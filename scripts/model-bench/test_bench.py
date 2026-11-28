@@ -63,6 +63,14 @@ class Credentials(unittest.TestCase):
         self.assertEqual(generated["plugins"][0]["grants"], base["plugins"][0]["grants"])
         self.assertEqual(trial.agent_text.count("[secrets.work-anthropic_2]"), 1)
 
+    def test_lean_agent_starts_from_its_own_file_and_names_no_plugin_twice(self):
+        config = self.config(lean=True)
+        with mock.patch.object(bench.Trial, "_own"):
+            trial = bench.Trial(config, "read", 1)
+        names = [plugin["name"] for plugin in tomllib.loads(trial.agent_text)["plugins"]]
+        self.assertEqual(names, ["pi-tools", "search", "approval", "compact", "today"])
+        self.assertEqual(bench.extra_plugins(""), bench.EXTRA_PLUGINS)
+
     def test_keychain_does_not_forward_environment_keys(self):
         config = self.config(keychain_secret="anthropic")
         with mock.patch.dict(os.environ, {

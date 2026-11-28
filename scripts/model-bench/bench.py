@@ -39,6 +39,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import traceback
 import urllib.error
 import urllib.request
@@ -252,6 +253,19 @@ path = "today.wasm"
 grants = { clock = "wall" }
 """
 
+# The agent every task starts from, and the one with the fewest tools (`--lean`).
+AGENT = "examples/local-model/corduroy.toml"
+LEAN_AGENT = "examples/local-model-lean/corduroy.toml"
+
+
+def extra_plugins(base: str) -> str:
+    """`EXTRA_PLUGINS` without the add-ons the agent file `base` already has: a name
+    belongs to one plugin."""
+    have = {plugin.get("name") for plugin in tomllib.loads(base).get("plugins", [])}
+    entries = ["[[plugins]]" + entry for entry in EXTRA_PLUGINS.split("[[plugins]]")[1:]]
+    kept = [entry for entry in entries if tomllib.loads(entry)["plugins"][0]["name"] not in have]
+    return "".join("\n" + entry.rstrip("\n") + "\n" for entry in kept)
+
 
 class Config:
     """What one invocation of the bench runs with."""
@@ -261,6 +275,8 @@ class Config:
         self.out = Path(args.out).resolve()
         self.timeout: int = args.timeout
         self.workspace_name: str = args.workspace_name
+        self.lean: bool = getattr(args, "lean", False)
+        self.agent = LEAN_AGENT if self.lean else AGENT
         self.user: str | None = None
         self.uid = self.gid = None
         self.home = None
@@ -391,8 +407,8 @@ class Trial:
         self.ws.mkdir(parents=True)
         self.private.mkdir(mode=0o700)
         self.agent = self.dir / "corduroy.toml"
-        base = (ROOT / "examples/local-model/corduroy.toml").read_text()
-        self.agent_text = config.hosted(base).replace(DEFAULT_URL, config.url) + EXTRA_PLUGINS
+        base = (ROOT / config.agent).read_text()
+        self.agent_text = config.hosted(base).replace(DEFAULT_URL, config.url) + extra_plugins(base)
         if config.keychain_secret:
             self.agent_text += f'\n[secrets.{config.keychain_secret}]\nkind = "keychain"\n'
         if config.srt:
@@ -1126,6 +1142,8 @@ def run_model(args, chosen: list[dict], tasks, model: str | None) -> Path:
         record["isolated"] = config.isolated
         if config.srt:
             record["sandbox_backend"] = "srt-tools"
+        if config.lean:
+            record["agent"] = "lean"
         if config.user:
             # A later trial must not find this one's attempt.
             os.chown(trial.dir, 0, 0)
@@ -1195,6 +1213,12 @@ def main() -> int:
     parser.add_argument("--srt", action="store_true", help="sandbox trial tools using SRT on macOS")
     parser.add_argument("--srt-check", action="store_true", help="check SRT isolation without running a model")
     parser.add_argument("--fresh", action="store_true", help="forget earlier results instead of going on from them")
+    parser.add_argument(
+        "--lean",
+        action="store_true",
+        help=f"start from {LEAN_AGENT}: the file tools, search and nothing else. Tasks that "
+        "need another add-on fail; name the ones to run with --only or --tier",
+    )
     parser.add_argument("--url", default=os.environ.get("CORDUROY_LOCAL_MODEL_URL", DEFAULT_URL))
     parser.add_argument("--out", default="/var/tmp/corduroy-bench")
     parser.add_argument("--results", help="the results file (default: <out>/private/results.jsonl)")

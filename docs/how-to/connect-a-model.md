@@ -181,6 +181,12 @@ context_tokens = 16384
 [`examples/local-model/corduroy.toml`](../../examples/local-model/corduroy.toml) is a whole
 agent set up this way.
 
+A model of a billion parameters or two is led astray by a long list of tools: asked to
+change one file, it may list skills or search its own history first.
+[`examples/local-model-lean/corduroy.toml`](../../examples/local-model-lean/corduroy.toml)
+is the same agent with the file tools and search alone; start there with a small model and
+add entries back as it shows it can use them.
+
 ## Tune the answers
 
 ```toml
