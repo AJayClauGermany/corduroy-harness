@@ -62,10 +62,10 @@ Source: the table in [`src/session.rs`](../../src/session.rs).
 | Topic | Source | Payload |
 | --- | --- | --- |
 | `session/start` | host | `{"parent", "task"}`, each only if there is one; with `"from"`, the id of an event of `parent`, for a session that [branched](../prototypes.md#x8-a-session-that-branches-from-another) from it there (a prototype): it begins with the conversation `parent` held once that event was stored |
-| `message` | user, agent or environment | the message: `{"role", "parts"}`; with `"via"`, the plugin a person's message was given through (the page), where it was not typed at the terminal |
+| `message` | user, agent or environment | the message: `{"role", "parts"}`; with `"via"`, the plugin a person's message was given through (the page), where it was not typed at the terminal. What a person said in refusing a call a gate asked about is one of these too: once every call of the model's message has its result, their reason is recorded as a `user` message, word for word, before the model is asked again (a refusal with no reason, `the user declined`, adds none) |
 | `tool/call` | agent | `{"id", "tool", "input"}`, caused by its `message` |
 | `gate/decision` | host | `{"point", "id", "tool", "verdict", "reason", "gate", "caller"}`, caused by its `tool/call`. For the point `session/start` (whose request is a [prototype](../prototypes.md#x5-the-decision-point-before-a-session-starts)) it holds the request in the place of the call, `{"point", "session", "parent", "starter", "task", "verdict", "reason", "gate"}`, and is recorded in the session that asked to start the other. With `"ask"`, an id: an ask put to a person at a point other than a tool call ([a prototype](../prototypes.md#x9-an-ask-that-reaches-a-person-anywhere)), as `{"point", "ask", "request", "verdict", "reason", "gate"}`, where `request` is what the gates were asked, as JSON text. One with the verdict `ask` is the question; a later one with `allow` or `deny` and `"answer"`, the id of the `gate/answer` it follows, says the answer was used |
-| `gate/answer` | user | `{"id", "tool", "allow", "reason"}`: a person's answer to a gate that asked; with `"via"`, the plugin it was given through (the page), where it was not typed at the terminal. For an ask at another point, `{"point", "ask", "allow", "reason"}`, caused by the `gate/decision` that asked ([a prototype](../prototypes.md#x9-an-ask-that-reaches-a-person-anywhere)). Only one from `user` is an answer |
+| `gate/answer` | user | `{"id", "tool", "allow", "reason"}`: a person's answer to a gate that asked; with `"via"`, the plugin it was given through (the page), where it was not typed at the terminal. For an ask at another point, `{"point", "ask", "allow", "reason"}`, caused by the `gate/decision` that asked ([a prototype](../prototypes.md#x9-an-ask-that-reaches-a-person-anywhere)). Only one from `user` is an answer. The `reason` of a refusal is `the user declined` where the person gave none; any other goes to the model as the result of the call and as a `message` of the person's |
 | `tool/start` | host | `{"id", "tool"}`: the tool is about to run |
 | `tool/result` | environment | `{"id", "tool", "ok", "output", "bytes", "tokens"}`, plus `"content"` when the result is not one block of text, and `"signal"` where the call waited and this is what that signal brought. What the tool returned, whole: the `message` that carries it to the model holds it cut where it was more than the call or the step [may add](../design.md#keeping-within-what-the-model-holds). `bytes` is the size of its text and `tokens` what that is counted as (three bytes to a token; an image is not counted). Where the call had a bound, `"budget"` is the tokens the model is shown of it at most, and `"cut": true` says the result is longer than that; what a step's results may add together can cut it further, which only the `message` shows. A log from before the sizes has none |
 | `tool/wait` | host | `{"id", "tool", "signal"}`: the call's result comes with that signal |
@@ -96,6 +96,15 @@ comes). After a crash this says whether each call never started (it runs), was
 running (it runs again only if `replay-safe`, else the model gets an `interrupted` error), or
 finished (its result is handed over from the log).
 
+A tool call an add-on makes through the `tools` capability is recorded by the add-on's host
+and not by the loop: `tool/call` and `tool/result` (`{"id", "tool", "ok", "output"}`, plus
+`"content"` when the result is not one block of text) have the source `plugin:<name>` and
+an id of the form `plugin:<name>:<n>`, there is no `tool/start`, and the `gate/decision`
+between them has `"caller": "plugin:<name>"`. A `gate/decision` at the point where an
+add-on loads another (see [Decision points](capabilities.md#decision-points)) holds the
+request in the place of the call: `{"point", "loader", "name", "hash", "requires", "grants",
+"verdict", "reason", "gate"}`.
+
 ## The log itself
 
 These belong to no session.
@@ -118,7 +127,7 @@ These belong to no session.
 | `plugin/trapped`, `plugin/restarted`, `plugin/stopped` | host | an add-on's instance trapped; it was restarted; it trapped too often and is stopped until reloaded |
 | `plugin/cascade` | host | an event was not delivered because it was too many causes deep |
 | `plugin/missed` | host | `{"plugin", "event"}`, caused by that event: an add-on did not hear the event, because it was in a call and as many events were already kept for it as the host keeps (1024 unless the host says otherwise). An event that arrives while an add-on is in a call is otherwise kept, and heard when the call returns |
-| `plugin/log` | the plugin | a line it wrote with the `log` capability |
+| `plugin/log` | the plugin | `{"level", "message", "truncated"}`: a line it wrote with the `log` capability, cut at 16 KiB |
 | `capability/denied` | host | `{"plugin", "capability", "resource"}`, and `"call"`, the id of the tool call the plugin was serving, where it was serving one: a call outside a grant. For `service` the resource is `<service>:<method>` |
 | `secret/refused` | host | `{"plugin", "secret", "host"}`, and `"call"` as above: a secret was not written into an add-on's request, because it names the hosts it may be sent to and the request's was not one. A [prototype](../prototypes.md#x1-a-secret-names-the-hosts-it-may-go-to) |
 | `state/set`, `state/remove` | the plugin | a write to its `state` store; the store is rebuilt from these |

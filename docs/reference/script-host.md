@@ -122,7 +122,7 @@ What the script returns. Every field is optional.
 | --- | --- |
 | `activate(config)` | Called once the script has returned, with the configuration's `config`. |
 | `tools: { name: { description, input, readOnly, replaySafe, result, run(input) } }` | Tools for the model. `input` is a JSON Schema (any object when absent); `result: { tokens, keep }` says the most one result should take and which part of a longer one is kept (`head`, `tail` or `ends`); `run` returns text, anything else as JSON, or `Content` blocks. |
-| `subscriptions`, `onEvent(event)` | Events whose topic matches one of the globs. An event is `{ id, session, source, cause, topic, payload }`, `payload` as JSON text. |
+| `subscriptions`, `onEvent(event)` | Events whose topic matches one of the globs. An event is `{ id, time, session, source, cause, topic, payload }`, `payload` as JSON text. |
 | `prompt()` | Text for the system prompt of the next request, or `undefined`. |
 | `gates: { point: (request) => 'allow' \| { ask } \| { deny } }` | A gate at a decision point other than `tool/call` and `plugin/load`. One that throws denies. |
 | `services: { name: { method(payload, call) } }` | Services other plugins call; `call` says who is calling. |

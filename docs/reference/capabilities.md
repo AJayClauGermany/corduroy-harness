@@ -14,8 +14,12 @@ through these imports.
    links followed) and checks it against the scope. A refusal comes back to the add-on as
    `denied` and is recorded as `capability/denied`. A refused path says where paths are
    relative to (the add-on's working directory) and nothing of what the grant covers: a
-   model that made up an absolute path is told where to start from. Calls that list (`tools.list`,
-   `state.keys`, `log-read.read`) leave out what the scope does not reach rather than refuse.
+   model that made up an absolute path is told where to start from. Where a file or directory
+   that the grant does reach exists in the working directory under a path that ends as the
+   refused one does (`notes.txt` for `/workspace/notes.txt`), the refusal names that path
+   instead, and so does the failure of a path that is within the grant and not there. Calls
+   that list (`tools.list`, `state.keys`, `log-read.read`) leave out what the scope does not
+   reach rather than refuse.
 
 A scope is a set of allow patterns and deny patterns; deny wins. `*` matches any run of
 characters, `/` included. A scope with no allow patterns links the interface but lets nothing
@@ -25,7 +29,7 @@ through. See [Grants](agent-file.md#grants) for how to write one in the agent fi
 
 | Capability | Lets an add-on | Scope matches | Example grant |
 | --- | --- | --- | --- |
-| `fs-read` | read text files (`read`), list directories (`list`) | absolute path | `["{workspace}", "{workspace}/*"]` |
+| `fs-read` | read text files (`read`; UTF-8, 8 MiB at most), list directories (`list`) | absolute path | `["{workspace}", "{workspace}/*"]` |
 | `fs-write` | create or replace (`write`, making parent directories) and delete (`remove`) files | absolute path | `{ allow = ["{workspace}/*"], deny = ["{workspace}/.git/*"] }` |
 | `kernel` | run code in a long-lived kernel (`exec`, with a timeout); gets output, status and whether output was cut | kernel name | `"shell"` |
 | `events` | publish an event (`emit`); `state/*` topics are refused | topic | `"skills/*"` |
@@ -33,12 +37,12 @@ through. See [Grants](agent-file.md#grants) for how to write one in the agent fi
 | `clock` | wall-clock time (`now`), and a monotonic clock starting with the instance | `wall`, `monotonic` | `"*"` |
 | `random` | bytes from the host's secure generator (64 KiB per call) | `secure` | `"secure"` |
 | `tools` | list and call other plugins' tools, through the gates | tool name | `["read", "tree"]` |
-| `state` | a durable key-value store of its own (`get`, `set`, `remove`, `keys`), kept on the log | key | `"*"` |
+| `state` | a durable key-value store of its own (`get`, `set`, `remove`, `keys`), kept on the log; a key is 256 bytes at most and a value 64 KiB | key | `"*"` |
 | `service` | call a service another plugin provides | `<service>:<method>`; a service's name alone is every method of it | `"sessions"`, `"sessions:start"` |
 | `plugins` | load and unload add-ons as its children, granting no more than it holds | the loaded plugin's name | `"*"` |
 | `llm` | one completion from a model of a [provider](agent-file.md#providersname), recorded as `llm/request` and `llm/response` with what it cost | model, as `<provider>/<model>` | `"main/claude-haiku-5-5"`, `"main/*"` |
 | `secret` | an opaque handle to a named credential, never its value | secret name | `"github"` |
-| `http` | an HTTP request through the host's client, which writes credentials in and follows no redirects | host name | `"api.github.com"` |
+| `http` | an HTTP request through the host's client, which writes credentials in and follows no redirects; a response body is 8 MiB at most | host name | `"api.github.com"` |
 | `log-read` | read events of any session, by topic, in pages of up to 1000 | `<session>:<topic>` (session percent-encodes `%` and `:`; empty for harness events) | `["*:message", "*:session/start"]` |
 | `session` | which session and tool call it is serving, whether the run was asked to stop, and how much the call's result may take | session id | `"*"` |
 
@@ -78,6 +82,7 @@ Each tool an add-on lists in `plugin-info` has:
 | `input-schema` | JSON Schema of the input object, as JSON text |
 | `read-only` | it only looks and changes nothing. Gates such as `approval` in `smart` mode let these through without asking |
 | `replay-safe` | calling it twice is the same as once, so a call that was running when the process died may simply be made again |
+| `more` | whatever else it says, as a list of names with values; a host passes over a name it does not know. Two are known: `result-tokens`, the most one result should take of the model's context (in tokens, three bytes of text to a token), which the host cuts a longer result to, and to less for a model that holds little; and `result-keep`, the part of a longer result that is kept: `head`, `tail` or `ends` (both, the middle left out; the default) |
 
 ## Decision points
 

@@ -1,7 +1,8 @@
 # Concepts
 
 This page is the mental model: what the parts of corduroy are, how they fit, and why it is
-built that way. [Where the ideas come from](inspirations.md) explains the projects each idea
+built that way. [What corduroy does, and what it is for](overview.md) comes before it: what
+happens in a run and what the harness is used for. [Where the ideas come from](inspirations.md) explains the projects each idea
 is borrowed from, and the [design record](../design.md) goes deeper on each point.
 
 ## A small core, and everything else plugged in

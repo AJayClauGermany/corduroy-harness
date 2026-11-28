@@ -1,9 +1,10 @@
 # Shipped add-ons
 
 The add-ons in [`plugins/`](../../plugins), built with `cargo plugins` to
-`plugins/target/wasm32-unknown-unknown/release/<name>.wasm` (with `-` as `_`). Every one but
-`plugin-manager` is in the default agent (`corduroy init`), which grants each exactly what is
-listed here. Configuration goes in the entry's `config`; every key is optional unless marked.
+`plugins/target/wasm32-unknown-unknown/release/<name>.wasm` (with `-` as `_`). Every one is
+in the default agent (`corduroy init`), which grants each exactly what is listed here;
+`lean-shell` (commented out) and `plugin-manager` (`enabled = false`) are off there.
+Configuration goes in the entry's `config`; every key is optional unless marked.
 
 Each crate's documentation (`src/lib.rs`) is the authoritative description.
 
