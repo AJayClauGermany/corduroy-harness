@@ -16,7 +16,9 @@ different needs. Pick the one that matches what you are doing right now.
 | **look something up** | [Reference](#reference) | every key, command, capability and event |
 | **understand** why it works the way it does | [Explanation](#explanation) | the ideas, the trade-offs, where they came from |
 
-New here? Do the two tutorials in order (about half an hour together), then read
+New here? Read [What corduroy does, and what it is for](explanation/overview.md) (five
+minutes: what happens in a run, what it is used for, what is built and what is not), do
+the two tutorials in order (about half an hour together), then read
 [Concepts](explanation/concepts.md).
 
 ## Tutorials
@@ -87,6 +89,8 @@ Working on corduroy itself:
 
 ## Explanation
 
+- [What corduroy does, and what it is for](explanation/overview.md): what happens in a run,
+  the uses it is built for, and what is not there yet. The page the others hang from.
 - [Concepts](explanation/concepts.md): the mental model in one page, with a glossary.
 - [Security model](explanation/security-model.md): what is trusted, what is sandboxed, and
   what is not.
@@ -110,3 +114,6 @@ Working on corduroy itself:
 - [What a small local model does in the harness](local-model-findings.md): the command
   driven from outside through 75 tasks against the local model, several times each: what
   works, what fails and how often, and what the log does not record.
+- [A trial run of every local model](local-model-trial-2026-11-28.md): the four quick evals
+  against each of the seven models the script serves, one trial each, what each failure
+  was, and what was changed in the harness afterwards.

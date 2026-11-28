@@ -6,7 +6,8 @@ native library, add a step to the loop or declare a decision point of its own. O
 write an [add-on](../tutorials/first-add-on.md); it needs no rebuild and is sandboxed.
 
 Extensions get into an agent by **kind**. The shipped command has the kinds `shell-kernel`,
-`powershell-kernel`, `mcp`, `page`, `env-secret`, `chatgpt-secret` and `http-client`. A new kind means a command of
+`powershell-kernel`, `mcp`, `page`, `nudges`, `env-secret`, `keychain-secret`,
+`chatgpt-secret` and `http-client`. A new kind means a command of
 your own: the shipped command with more kinds, rebuilt. The agent file then turns it on.
 
 ## 1. Make a binary crate
@@ -79,6 +80,8 @@ A misspelt kind is refused with the list of kinds this command has.
 | `without_kind("mcp")` | take a kind away |
 | `always("audit")` | load an extension of that kind for every agent, with no configuration |
 | `with_log(open)` | keep the log somewhere other than a JSON Lines file |
+| `with_removal(remove)` | say how sessions are taken out of such a log (without it, a log of your own cannot remove them) |
+| `with_keychain(keychain)` | keep secrets and sign-ins in a keychain other than the system's |
 | `without_addons()` | refuse agent files that list add-ons |
 
 A sandboxed kernel, for example, is a kind registered as `<name>-kernel`; then

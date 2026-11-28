@@ -222,13 +222,13 @@ corduroy log
 Find your last run in it. Leaving out the plugins starting up, it reads something like:
 
 ```text
-2026-11-23T10:15:33Z #49 main [user] message {"role":"user","parts":[{"type":"text","text":"Add 'post the letter' to todo.txt."}]}
-2026-11-23T10:15:33Z #51 main [agent] tool/call (after #50) {"id":"c1","tool":"edit",…}
-2026-11-23T10:15:33Z #53 main [host] gate/decision (after #51) {"point":"tool/call","verdict":"ask","reason":"`edit` can change things","gate":"approval",…}
-2026-11-23T10:16:02Z #82 main [user] gate/answer (after #51) {"id":"c1","tool":"edit","allow":true,"reason":""}
-2026-11-23T10:16:02Z #83 main [host] tool/start (after #51) {"id":"c1","tool":"edit"}
-2026-11-23T10:16:02Z #84 main [environment] tool/result (after #51) {"id":"c1","tool":"edit","ok":true,…}
-2026-11-23T10:16:03Z #88 main [host] turn/end {"status":"finished"}
+2026-11-23T10:15:33.412Z #49 main [user] message {"role":"user","parts":[{"type":"text","text":"Add 'post the letter' to todo.txt."}]}
+2026-11-23T10:15:33.415Z #51 main [agent] tool/call (after #50) {"id":"c1","tool":"edit",…}
+2026-11-23T10:15:33.417Z #53 main [host] gate/decision (after #51) {"point":"tool/call","verdict":"ask","reason":"`edit` can change things","gate":"approval",…}
+2026-11-23T10:16:02.981Z #82 main [user] gate/answer (after #51) {"id":"c1","tool":"edit","allow":true,"reason":""}
+2026-11-23T10:16:02.983Z #83 main [host] tool/start (after #51) {"id":"c1","tool":"edit"}
+2026-11-23T10:16:02.998Z #84 main [environment] tool/result (after #51) {"id":"c1","tool":"edit","ok":true,…}
+2026-11-23T10:16:03.604Z #88 main [host] turn/end {"status":"finished"}
 ```
 
 Each line is one **event**: when it was stored, its number, its session (`main`), who it

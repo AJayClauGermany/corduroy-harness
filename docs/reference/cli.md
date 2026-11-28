@@ -39,7 +39,7 @@ already ends in `--`). Source:
 | `--model <name>` | the file's `model` | Ask this model instead. |
 | `--provider <name>` | the file's `provider` | Ask this provider instead; it must be one of the file's `[providers.*]`, and a name that is not is refused with those it has. Give `--model` with it: each provider has its own names for its models. |
 | `--progress stdout\|stderr` | `stdout` at a terminal, `stderr` when standard output is piped or a file | Where [progress](#what-is-shown-while-a-run-goes) is written while runs are driven (`run`, `continue`, the conversation). The agent's answers always go to standard output. |
-| `-h`, `--help` | | Print the usage line. |
+| `-h`, `--help` | | Print the usage line. The word `help` in an option's place does the same. |
 | `-V`, `--version` | | Print the version, and the commit a [ready-made build](../how-to/install-a-build.md) was made from. |
 
 ## Commands
@@ -92,8 +92,8 @@ together for this, and no other `corduroy` may have the log open. It cannot be u
 
 **`log`** Print every event in the log, one per line, with the time it was stored (UTC, to
 the millisecond). With `--session <name>`, only that session's events and those of the
-sessions it started. See [Events](events.md) for how to read a line. The first lines each process writes are its
-`process/start`: what program, version and platform wrote what follows.
+sessions it started. See [Events](events.md) for how to read a line. The first lines each
+process writes are its `process/start`: what program, version and platform wrote what follows.
 
 **`report [N]`** Print what there is to hand to whoever looks into a problem, about the
 session's last run, or its last `N`: the version, what `check` prints, and for each run
@@ -124,6 +124,9 @@ apart on purpose: `check` says what the agent *has*, and asks nothing of the out
 - asks each model the agent names one short question, with how long the answer took and the
   tokens it used: the loop's model, and every model an enabled add-on's `llm` grant names
   outright (so a `reviewer` is tried too).
+
+A kernel has 20 seconds for its command and a model 60 for its answer. A plugin that did not
+start has a `plugin` line of its own, with why.
 
 ```text
 ✓ agent    /home/you/project/corduroy.toml: everything it lists started
@@ -230,20 +233,25 @@ whole, once it is finished.
 | `▸ tool {input}` | the model called a tool |
 | `  ✓ output` / `  ✗ output` | the tool returned / failed (the model sees the full text) |
 | `the agent's page is at http://127.0.0.1:<port>/<token>/ …` | before a run, where the agent file has a [`page`](agent-file.md#extensionsname) extension: the address to open in a browser. It is a new one each time, it lets in whoever has it, and it is never written to the log |
-| `? tool {input}`, `<gate> asks (<id>): reason`, then `allow? [y/N, or a reason to refuse]` | a gate asks you; `<id>` is the tool call's, by which [a program names the question](#answering-a-question-by-its-id). `y` runs the call; Enter or `n` refuses it; any other text refuses it and is the reason the model is given; Ctrl-D leaves the run waiting. With a page, the question is on it too, and the first answer given, here or there, is the answer |
+| `? tool {input}`, `<gate> asks (<id>): reason`, then `allow? [y/N, or a reason to refuse]` | a gate asks you; `<id>` is the tool call's, by which [a program names the question](#answering-a-question-by-its-id). `y` or `yes` runs the call; Enter, `n` or `no` refuses it; any other text refuses it and is the reason the model is given; Ctrl-D leaves the run waiting. With a page, the question is on it too, and the first answer given, here or there, is the answer |
 | `  ✓ allowed on <page>` / `  ✗ refused on <page>: reason` | the question was answered on the page; what you were typing here goes to the next one |
 | `› prompt (typed on <page>)` | in a conversation, a prompt was typed on the page; its run is shown as one typed here is |
+| `■ stopping` | the run was asked to stop, by Ctrl-C |
 | `■ stopping, as asked on <page>` | the run was stopped on the page |
 | `  ✗ denied by <gate>: reason` | a gate refused the call |
 | `  ! <plugin> was refused <capability> on <resource>` | an add-on asked for something its grant does not reach |
 | `  [plugin:<name>] message` | an add-on wrote to its log |
 | `  ! plugin <name> failed/stopped: reason` | an add-on could not start, or trapped too often |
+| `! plugin <name> did not start: reason` | when the agent is loaded, by any command that loads it: a plugin the agent file lists is not running |
 | `  ↻ picking up a run that was cut short` | a restart |
 | `  [<session>] …` | a line from a sub-agent's session |
 | `no corduroy.toml here: this is the default agent, …` | before a run, when there is no agent file: the model is one Ollama serves on this machine, no key is read, and `corduroy init` writes an agent for another |
 | `Using ChatGPT plan. Manage usage: <address>` | before a run, when the model's provider is paid by a [ChatGPT sign-in](agent-file.md#secretsname): whose account the run is on, and where to see and limit what it uses |
 | `stopped: the turn limit was reached` | the run reached `max_turns`; likewise `the time limit` (`max_seconds`) and `the model had written all it may in one run` (`max_output_tokens`) |
 | `  ! the answer was cut off at the most the model may write: …` then `cut off: …` | the model's answer stopped at its `max_tokens`, so the run did not finish: say "go on", or raise the limit |
+| `  ! the model declined to answer: …` | the model refused the request: say it another way, or ask another model |
+| `stopped` | the run ended as stopped |
+| `waiting for <n> answer(s), about <ids>; run …` | the input ended with questions unanswered, and `corduroy continue` is how to give them; a run that waits for a signal says `waiting for <signal>` |
 | `the run failed: …` | the run ended as failed, with why. Where the service's own answer came quoted as JSON, its message and its code are shown in its place; the log has the reason whole |
 | a line after `the run failed: …` | when such a run fails for a reason that is the plan's (its usage limit, a sign-in no longer accepted, something a plan does not pay for): what you can do about it. Where OpenAI's reason carries no code, the line is a guess and says "if" |
 
@@ -323,7 +331,7 @@ several. The agent is not put together for this.
 | `<workspace>/.corduroy/skills/`, `memory/` | what the default agent's `skills` and `memory` add-ons keep |
 | `<workspace>/.corduroy/viewer/` | the [`viewer`](shipped-add-ons.md#viewer) add-on's page of the log, as files, for when `corduroy` is not running: open `index.html` in a browser. A copy of the log, which add-ons granted the workspace can read |
 | `~/.config/corduroy/` (`$XDG_CONFIG_HOME/corduroy`; on Windows `%APPDATA%\corduroy`) | what is yours whatever you work on: `chatgpt/<secret>.json`, a ChatGPT sign-in (readable by you alone) where its entry says `keep = "file"`, and `host-id`, a random name for this computer that the sign-in sends |
-| your keychain, service `corduroy` | the values of `kind = "keychain"` secrets, each under its secret's name, and the ChatGPT sign-ins kept there, as `chatgpt-sign-in.<secret>`: in the macOS Keychain (Keychain Access shows them), the Windows Credential Manager (as `<name>.corduroy`) or the Secret Service on Linux (`secret-tool search service corduroy`) |
+| your keychain, service `corduroy` | the values of `kind = "keychain"` secrets, each under its secret's name (with the hosts `--hosts` named, if any, as `<name>.hosts`), and the ChatGPT sign-ins kept there, as `chatgpt-sign-in.<secret>`: in the macOS Keychain (Keychain Access shows them), the Windows Credential Manager (as `<name>.corduroy`) or the Secret Service on Linux (`secret-tool search service corduroy`) |
 
 The agent file, the log, the cache and your own configuration directory are out of reach of
 every add-on's `fs-read` and `fs-write`, whatever its grants say.
@@ -335,3 +343,7 @@ every add-on's `fs-read` and `fs-write`, whatever its grants say.
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` | `init`'s choice of model, and the key of an `anthropic` or `openai` provider in an agent file that names no `secret` for it. Never read without an agent file. |
 | `CORDUROY_PLUGIN_PATH` | more directories to find add-ons in, separated as `PATH` is, searched before the `plugins` directory beside the program |
 | whatever `api_key_env`, `[secrets.*] env` and `bearer_token_env` name | keys and secrets the agent file refers to |
+| whatever a kernel's `pass` names, and the [plain variables](agent-file.md#kernelsname) | handed to a kernel's shell and what it starts, which get nothing else of the environment |
+| `HOME` (`USERPROFILE` where there is none) | `{home}` in the agent file |
+| `XDG_CONFIG_HOME`, else `HOME`; on Windows `APPDATA` | where your own configuration directory is (see [Files](#files)) |
+| `SSL_CERT_FILE`, `SSL_CERT_DIR` | named in the error when a provider's HTTP client could not load certificates and one of them is set |

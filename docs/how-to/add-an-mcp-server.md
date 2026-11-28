@@ -15,7 +15,9 @@ env = { GITHUB_PERSONAL_ACCESS_TOKEN = "..." }
 
 The server is started through a kernel, `shell` by default, so the agent file needs a
 `[kernels.shell]` entry (the default agent has one). To start it in another kernel, for
-example a sandboxed one, add `kernel = "<name>"`.
+example a sandboxed one, add `kernel = "<name>"`. A kernel with a `prefix` (a launcher, such
+as a sandbox's) starts the server under it too
+([reference](../reference/agent-file.md#kernelsname)).
 
 The server's environment is the kernel's (a few plain variables such as `PATH` and `HOME`,
 and what the kernel's `env` and `pass` list) and what `env` names here. It gets nothing else

@@ -6,7 +6,7 @@ larger change.
 
 ## Set up
 
-You need [rustup](https://rustup.rs). The pinned toolchain, its components and targets
+You need [rustup](https://rustup.rs). The toolchain (stable), its components and targets
 install themselves from `rust-toolchain.toml` on the first `cargo` command. Then:
 
 ```bash
@@ -33,9 +33,15 @@ For the JavaScript and Python plugins and their tests, Node.js 20+ and Python 3.
 | `cargo test --doc` | doctests, which nextest skips |
 | `cargo test --manifest-path plugins/Cargo.toml` | the add-ons' own logic, natively |
 | `cargo eval` | the agent doing real small tasks against a local model (`scripts/local-model.sh start` first); minutes, not run in CI |
+| `scripts/model-bench/run.sh` | the long list of tasks against real models, several times each; hours, not run in CI. See [`scripts/model-bench`](../../scripts/model-bench/README.md) |
 
 Tests never need a network or a model: they drive the loop with `ScriptedProvider`. A test
 that does not end is killed after 15 seconds.
+
+Tests that need something a machine may lack skip, or are left out, where it is missing:
+the JavaScript and Python plugins (not built), PowerShell, a C compiler (for
+`corduroy-cabi`). Setting `CORDUROY_REQUIRE_GUESTS`, `CORDUROY_REQUIRE_POWERSHELL` or
+`CORDUROY_REQUIRE_C` makes the missing thing a failure, as CI does.
 
 Nor do they touch your keychain. The command's tests run it in the test's own process with a
 keychain in memory (`corduroy_std::keychain::Memory`, handed to `Standard::with_keychain`).

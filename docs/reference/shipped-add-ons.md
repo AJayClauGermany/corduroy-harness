@@ -1,9 +1,10 @@
 # Shipped add-ons
 
 The add-ons in [`plugins/`](../../plugins), built with `cargo plugins` to
-`plugins/target/wasm32-unknown-unknown/release/<name>.wasm` (with `-` as `_`). Every one but
-`plugin-manager` is in the default agent (`corduroy init`), which grants each exactly what is
-listed here. Configuration goes in the entry's `config`; every key is optional unless marked.
+`plugins/target/wasm32-unknown-unknown/release/<name>.wasm` (with `-` as `_`). Every one is
+in the default agent (`corduroy init`), which grants each exactly what is listed here;
+`lean-shell` (commented out) and `plugin-manager` (`enabled = false`) are off there.
+Configuration goes in the entry's `config`; every key is optional unless marked.
 
 Each crate's documentation (`src/lib.rs`) is the authoritative description.
 
@@ -143,7 +144,7 @@ A gate at `tool/call` and a reader of tool results, after Goose's inspectors.
 | --- | --- |
 | a command that destroys a lot at once (`rm -rf /`, `git push --force`, `curl … \| sh`, …) | ask |
 | a credential in the input (a private key; an AWS, GitHub, Slack or Anthropic key) | ask |
-| the same call with the same input `max_repeats` times in a row | deny |
+| the same call with the same input more than `max_repeats` times in a row, from the model | deny |
 | a tool result that tries to instruct the model ("ignore previous instructions") | a caution in the system prompt for the rest of the turn |
 
 Config: `max_repeats` (3), `ask` and `deny` (extra substrings that make it ask or refuse).

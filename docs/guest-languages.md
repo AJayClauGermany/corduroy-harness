@@ -3,16 +3,16 @@
 Step 8 of the [order of work](design.md#order-of-work), run early (November 2026) so that its
 answers can shape steps 4 to 7. One JavaScript and one Python plugin were built against
 `wit/corduroy.wit` as it stands, loaded by the unmodified `corduroy-wasm` host, and driven
-through `Tools`, `Prompts` and the event stream. Nothing from the spike is in the build; the
-sources that matter are reproduced at the end.
+through `Tools`, `Prompts` and the event stream. Nothing from the spike is in the build, and
+its sources are superseded by the SDKs ([Reproducing it](#reproducing-it)).
 
 **Read as a record.** The first three sections describe the host and the world as they were
 at the time, with four capabilities, no compiled-code cache and no `parallel-compilation`:
 "today" means then. Later sections record each export and import as it was checked. The
 cache and parallel compilation landed in step 6 ([Loading plugins](#loading-plugins)), the
-world now has fifteen imports and six exports, and the script-host sources at the end
-predate `gate`, `handle-call`, `read-only`, `gates` and `provides`, so they no longer build
-as they stand.
+world now has sixteen imports and six exports, and the spike's script-host sources
+predated `gate`, `handle-call`, `read-only`, `gates` and `provides`, so they are not kept
+here.
 
 | | JavaScript | Python |
 | --- | --- | --- |

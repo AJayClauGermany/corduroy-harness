@@ -8,7 +8,13 @@ once from inside the run, and two sessions, where the reviewer is a whole agent 
 
 ```bash
 export ANTHROPIC_API_KEY=...
+```
+
+```bash
 export OPENAI_API_KEY=...
+```
+
+```bash
 corduroy init
 ```
 
@@ -21,9 +27,17 @@ model = "claude-sonnet-5-5"
 
 [providers.main]
 kind = "anthropic"
+secret = "anthropic"
 
 [providers.reviewer]
 kind = "openai"
+secret = "openai"
+
+[secrets.anthropic]
+kind = "keychain"
+
+[secrets.openai]
+kind = "keychain"
 
 [[plugins]]
 name = "review"
@@ -31,6 +45,11 @@ path = "review.wasm"
 config = { model = "reviewer/gpt-5", kernel = "shell", dir = "{workspace}" }   # <provider>/<model>
 grants = { fs-read = ["{workspace}", "{workspace}/*"], kernel = "shell", llm = "reviewer/gpt-5" }
 ```
+
+Where the machine has a keychain, both keys are read from it and not from the environment,
+and `init` prints the command that copies each one there, once
+(`printenv OPENAI_API_KEY | corduroy secrets set openai`). Where it has none, each
+`[secrets.*]` entry names its variable instead (`env = "OPENAI_API_KEY"`).
 
 `corduroy check` lists `providers main, reviewer` and `tool review (read-only)`. Use any
 model your key can reach: change it in `config.model` and the `llm` grant together.
@@ -103,9 +122,9 @@ come back to the reviewer's session.
 
 ## Limits
 
-- A review must come back within two minutes (the `llm` bound for add-ons). A model that
-  thinks long over a large diff can run out of time; review smaller changes, or lower
-  `max_bytes`.
+- A review must come back within two minutes (the `llm` bound for add-ons) unless the
+  `review` entry says how long with `wait_seconds = 300`. A model that thinks long over a
+  large diff can run out of time; raise that, review smaller changes, or lower `max_bytes`.
 - The reviewer is asked once and has no tools. Within a run, a sub-agent (`delegate`)
   always runs on the main model. That a child session is started with a model, tools and
   limits of its own is decided and not built yet (see

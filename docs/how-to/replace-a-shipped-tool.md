@@ -35,7 +35,7 @@ says so; the command is not run without it.
 corduroy check
 ```
 
-`check` lists the same five tools as before, with `bash` marked
+`check` lists the same tools as before, with `bash` marked
 `(replaces another add-on's)`, and no add-on under `failed`.
 Nothing else in the agent file changes: `approval` still asks about `bash` in `smart` mode,
 and an `allow` or `deny` list that names it still applies.

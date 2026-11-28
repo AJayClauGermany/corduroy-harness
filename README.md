@@ -6,6 +6,14 @@ its system prompt, the kernels it computes in, and the reactions to what happens
 is anything you plug into the core and can unplug again, and comes in two kinds:
 extensions and add-ons.
 
+**What it is for.** An agent at a terminal, working in a folder of yours with only the
+capabilities you allow it, that can be left and come back to, and that grows the tools its
+work needs: what it once reasoned through each time it writes down as a skill or builds as
+an add-on, and from then on just runs. It works with any model, small ones served on your
+own machine included. [What corduroy does, and what it is
+for](docs/explanation/overview.md) is the five-minute version, with what is built today and
+what is not.
+
 **New here?** Start with the [documentation](docs/README.md): a tutorial that gets an agent
 running on a folder of yours, one that has you write an add-on, how-to guides, a full
 reference of the command, the agent file and the capabilities, and the ideas behind it.
@@ -211,6 +219,7 @@ in [`examples/local-model/`](examples/local-model/corduroy.toml) against Liquid 
 | `crates/corduroy-cli` | The `corduroy` command: an agent file (providers, kernels, secrets, extensions, plugins and their grants) run in a terminal; a library, so a binary can swap the standard extensions' parts or add extension kinds |
 | `crates/corduroy-std` | The standard extensions for macOS, Windows and Linux, as one `Standard` whose parts (kinds, kernels, the log store, the keychain, add-ons) can each be swapped |
 | `crates/corduroy-keychain` | The operating system's keychain (the macOS Keychain, the Windows Credential Manager, the Secret Service) as where a secret's value is kept |
+| `crates/corduroy-chatgpt` | Signing in with a ChatGPT plan, and the sign-in as a secret that renews itself |
 | `crates/corduroy-mcp` | MCP servers (stdio, through a kernel, or streamable HTTP) as plugins |
 | `crates/corduroy-providers` | Model providers from `oi-kit-providers` (Anthropic, OpenAI, Ollama and the providers Goose knows), converted to the harness's own messages at the boundary |
 | `crates/corduroy-http` | The HTTP client behind the `http` capability, which never follows a redirect |
@@ -218,17 +227,21 @@ in [`examples/local-model/`](examples/local-model/corduroy.toml) against Liquid 
 | `crates/corduroy-shell` | A persistent shell as a kernel: POSIX, or PowerShell on Windows |
 | `crates/corduroy-jsonl` | A JSON Lines file as the durable log behind an event stream |
 | `crates/corduroy-wasm` | wasmtime host that loads components as capability-gated plugins |
+| `crates/corduroy-cabi` | A prototype, promised to nobody: an extension written against a C header ([what it found](docs/c-extensions.md)). Not in the command |
 | `src/` | `corduroy-harness`: the agent loop (`no_std`, any executor; the loop itself swappable through the `Loops` registry), journaled to the event stream one commit per step; stopping a run; sessions, continuing an interrupted run, waiting for a person, and the model as a service |
 | `wit/corduroy.wit` | The plugin world: host capabilities in, tools / event handlers / prompt text out |
 | `sdk/js`, `sdk/python` | SDKs for plugins in JavaScript/TypeScript and Python, and the script host for automations written as scripts |
-| `examples/` | The same `notes` plugin in JavaScript and Python |
+| `examples/` | `demo.rs` (`cargo demo`); the same `notes` plugin in JavaScript and Python; agent files for a model served on this machine (`local-model`, and `local-model-lean` with fewer tools) and for a ChatGPT plan (`chatgpt-plan`) |
 | `plugins/guest` | `corduroy-guest`: write a plugin in Rust by implementing one trait |
 | `plugins/pi-tools` | read, write, edit, bash on a persistent kernel, and tree |
 | `plugins/skills` | Agent-written `SKILL.md` files with a prompt index and a review nudge |
 | `plugins/approval` | A gate: permission modes with allow and deny lists |
+| `plugins/{shell-tool,lean-shell}` | `bash`'s contract as a library, and a drop-in replacement for `bash` that shortens what each command prints (through `rtk`) |
+| `plugins/review` | A second model reviews the change the first one made |
 | `plugins/{hints,todo,memory,recall,summarize,compact,subagents,inspect,plugin-manager}` | The rest of the Goose baseline: context files, a todo list, memories, searching earlier sessions, summaries by a second model, auto-compaction, sub-agents, a gate inspecting calls, loading plugins at run time |
 | `plugins/{search,fetch,today,viewer}` | For work in a real workspace: `grep` and `find` without a shell, a web page as text, today's date in the prompt, and the log as a page in a browser |
 | `plugins/testbed` | For the host's own tests: makes host calls, loads plugins, echoes events and traps on demand |
+| `scripts/` | `check.sh` (what CI runs), `guests.sh`, `local-model.sh` (a small model served on this machine), `install.sh` and `package.sh` (the published builds), `trusted-base.sh`, and [`model-bench/`](scripts/model-bench/README.md): the command driven through a long list of tasks against a real model, several times each |
 | `crates/corduroy-test-support` | Test-only helpers: finds the built plugins, makes scratch directories |
 | `tests/`, `crates/*/tests/` | Integration tests through the public API |
 

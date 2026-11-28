@@ -32,11 +32,11 @@ Every string in the file (paths, grants, configuration) may use:
 | `max_turns` | integer | 25 (the default agent sets 50) | Model turns a run may take before it ends as `turn-limit`. |
 | `max_seconds` | integer | none: no limit | How long a run may go on before it ends as `time-limit`. Looked at before each request to the model, and a request still being answered when the time is up is dropped; a tool call under way is not cut short. Counted from when the command takes the run on, the sub-agents it runs included: time spent waiting for your answer is not counted, and `continue` gives a run its whole time again. |
 | `max_output_tokens` | integer | none: no limit | How many tokens the model may write in a run, thinking included, before it ends as `output-limit`. Looked at before each request, so the request that passes it is answered whole and its tools are called. Counted from your last prompt, as the provider reports them, so `continue` goes on from what the run had written. Not the same as a provider's [`max_tokens`](#providersname), which is the most *one answer* may take. |
+| `log` | string | `{data}/log.jsonl` | The event log. A relative path is in the workspace. |
 
-A run that reaches one of the three is not a failed run: what it did is done and recorded,
+A run that reaches one of the three limits is not a failed run: what it did is done and recorded,
 and the next prompt goes on in the same conversation. The command says which it was, and
 [exits with a code of its own](cli.md#exit-codes) for each.
-| `log` | string | `{data}/log.jsonl` | The event log. A relative path is in the workspace. |
 
 ## `[providers.<name>]`
 
@@ -103,8 +103,9 @@ name is what a `kernel` grant and a plugin's configuration refer to.
 **The environment.** A kernel's shell, and an MCP server it starts, begin from an empty
 environment and not from the one `corduroy` runs in, which is where a provider's API key
 is. They are given the plain variables a process needs to run (`PATH`, `HOME`, `USER`,
-`LANG`, `TZ`, `TMPDIR`, `TERM` and, on Windows, the system's own such as `SystemRoot`), each
-as you have it, and beyond those only what `env` sets and `pass` names. Whatever is given
+`LOGNAME`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TZ`, `TMPDIR`, `TERM` and, on Windows, the system's
+own such as `SystemRoot`), each as you have it, and beyond those only what `env` sets and
+`pass` names. Whatever is given
 this way is in the open: a command can print it, and what it prints is in the log. So
 `pass` a credential only when a command needs the value itself.
 
@@ -182,7 +183,7 @@ or `url`, not both.
 | `url` | string | A server reached over streamable HTTP. |
 | `secret` | string | The name of a [`[secrets.<name>]`](#secretsname) entry sent as the bearer token for `url`: a token kept in the keychain, or wherever that entry says. It is read once, when the server is connected to. |
 | `bearer_token_env` | string | The environment variable holding a bearer token for `url`, where no `secret` is named. Give one or the other. |
-| `timeout_seconds` | integer | How long to wait for it to start, and for each tool call. |
+| `timeout_seconds` | integer | How long to wait for it to start, and for each tool call. Default: 60. |
 
 ## `[extensions.<name>]`
 
@@ -196,7 +197,9 @@ know.
 | `powershell-kernel` | `dir`, `program`, `prefix`, `env`, `pass` | a PowerShell kernel named like the entry |
 | `nudges` | `empty_answer` (`true`), `repeats` (`3`) | two steps of the loop for a model that has lost its way, each said to it in the conversation, where the log shows it. **An empty answer:** a reply with no words and no tool call gets one message asking for the answer; a second empty reply ends the run as it would have, and a reply cut off at the most the model may write is left alone. The message starts a turn, so the run's `max_turns` are counted from it. **A repeated call:** once a call has been made `repeats` times in a row with the same input (as JSON, spacing and the order of keys aside) and the same result, asking for it again is answered with why, and the tool is not run, until the model makes another call or the person writes. `repeats = 0` turns that off, `empty_answer = false` the other. Not in the default agent until you take the `#` off its two lines |
 | `mcp` | as `[mcp.*]` | one MCP server's tools |
-| `env-secret` | `env` | one secret |
+| `env-secret` | `env`, `hosts` | one secret, read from an environment variable (what `[secrets.*]` with `env` builds) |
+| `keychain-secret` | none | one secret, kept in the keychain (what `[secrets.*]` with `kind = "keychain"`, or with nothing, builds) |
+| `chatgpt-secret` | `keep` | one secret, the token of a ChatGPT sign-in (what `[secrets.*]` with `kind = "chatgpt"` builds) |
 | `http-client` | none | the client the `http` capability sends through; every agent gets it already |
 | `page` | `port` (any free one by default) | the agent's [page in a browser](../how-to/watch-a-run-in-a-browser.md), served on `127.0.0.1` while `corduroy` runs the agent: what it does as it does it, a gate's question answered there, a prompt typed and a run stopped. The command says its address when it starts. Not in the default agent until you take the `#` off its two lines |
 
@@ -214,7 +217,7 @@ after every native plugin above.
 | `config` | any TOML value | none | Its configuration, handed to its `activate` as JSON. |
 | `grants` | table | none | Each capability it is granted, with its scope (below). |
 | `replaces` | list of strings | none | The tools it offers in the place of tools an add-on listed before it registered, by name. Without it, the second add-on to offer a name does not start. With it, each tool named takes the name over, and only if it can be taken for the tool it replaces: the same input schema (as JSON, spacing aside) and the same word on whether a call may be made again after a crash. A tool that differs, a name nothing has registered, or a name this add-on does not offer stops the add-on from starting, and says which. What it replaced is called again once this add-on is unloaded. See [Replace a shipped tool](../how-to/replace-a-shipped-tool.md). |
-| `wait_seconds` | integer | `120` | How long each of its `llm` and `http` calls waits for an answer before the call fails. Raise it for an add-on that asks a slow model, such as `summarize` or `compact` asking one served on the same machine: the provider's own `timeout_seconds` does not apply to an add-on's request, and the shorter of the two ends it. 0 is refused. An add-on this one loads waits the usual time. |
+| `wait_seconds` | integer | `120` | How long each of its `llm` and `http` calls waits for an answer before the call fails. Raise it for an add-on that asks a slow model, such as `summarize` or `compact` asking one served on the same machine: the provider's own `timeout_seconds` bounds the request as well, and the shorter of the two ends it, so raising that one alone is not enough. 0 is refused. An add-on this one loads waits the usual time. |
 | `enabled` | boolean | `true` | `false` keeps the entry without loading it. |
 
 **The plugin path.** A relative `path` is looked for, in order, in each directory in
@@ -249,8 +252,9 @@ is not granted here, it does not start, and `corduroy check` says which. A grant
 capability it does not import is harmless. A capability name that does not exist is an
 error.
 
-Whatever a grant says, the agent file, the log and the compiled-code cache cannot be read or
-written through `fs-read` and `fs-write`.
+Whatever a grant says, the agent file, the log, the compiled-code cache and your own
+configuration directory (where a sign-in kept in a file is) cannot be read or written through
+`fs-read` and `fs-write`.
 
 ## A complete example
 
@@ -291,4 +295,6 @@ config = { mode = "smart", allow = ["todo_write"] }
 
 `corduroy init` writes the full default agent, with a comment on each entry; it is the best
 starting point. [`examples/local-model/corduroy.toml`](../../examples/local-model/corduroy.toml)
-is the same agent with a model on this machine.
+is the same agent with a model on this machine, and
+[`examples/local-model-lean/corduroy.toml`](../../examples/local-model-lean/corduroy.toml)
+that agent with the fewest tools a coding task needs and the `nudges` extension on.
