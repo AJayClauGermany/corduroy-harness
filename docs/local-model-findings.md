@@ -123,7 +123,7 @@ Seen in `expression_evaluator` (3 of 3), `json_parser` and `spreadsheet` (2 of 2
 - **While it streams, nothing is recorded and nothing is printed.** The log's last event is
   `model/request`; the terminal is blank. From outside, a run that is thinking and a run
   that is lost look the same
-  ([G20](open-questions.md#g20-what-limits-a-run-besides-the-number-of-turns),
+  ([what bounds a run](design.md#what-an-extension-can-reach),
   [G22](open-questions.md#g22-is-the-event-stream-the-only-way-to-observe-a-run)).
 - What the model was writing is gone: a stopped request leaves no partial message.
 - `thinking = "off"` or a low setting is in the agent file's reference, but was not tried
@@ -192,7 +192,8 @@ Seen in `program_from_spec` (3 of 3), and once each in `add_feature` and
   work looks like a failure.
 
 *Would help:* a higher limit in the local-model example (the default agent's 50), and a
-budget in time or tokens beside it (G20), which is what actually runs out on a CPU.
+budget in time or tokens beside it (G20, decided since), which is what actually runs out
+on a CPU.
 
 ## Where to start on each
 
@@ -209,7 +210,7 @@ diagnoses: nothing was changed or tried there.
 | 3. A denial that says what would be right | the message in `crates/corduroy-core/src/capability.rs` ("does not cover") | How much of a grant a model may be told |
 | 3. A question that follows a refusal | `plugins/approval`, and what a `gate/decision` carries | Whether this is `approval`'s to notice or the terminal's to show (G6) |
 | 4. Paths | the `path` schemas in `specs()` in `plugins/pi-tools/src/lib.rs` and in `plugins/search`; `workspace()` in `crates/corduroy-cli/tests/local_model.rs` | Cheap to try: a description, then `--only write,edit,long_chain,crash_continue` a few times each way |
-| 5. The turn limit | `max_turns = 20` in `examples/local-model/corduroy.toml` | What else should bound a run (G20) |
+| 5. The turn limit | `max_turns = 20` in `examples/local-model/corduroy.toml` | What else should bound a run (G20, decided since) |
 | Exit code 1 for three endings | `crates/corduroy-cli/src/command.rs` | The codes are a contract once another program reads them; decide before changing |
 | A waiting call's result | `tool/wait` and `signal` in `src/session.rs` | Whether the `signal` gains the call's id, or a `tool/result` follows it |
 
@@ -259,7 +260,8 @@ provider was `http://127.0.0.1`.
 
 Not tried here: corduroy driving another harness; the `page` front end; `web_fetch`,
 `review`, `plugin-manager` and add-ons in JavaScript or Python; two processes on one log at
-once ([C18](open-questions.md#c18-how-many-processes-may-use-one-log)); any model but this
+once (decided since: [one process writes a log](design.md#what-the-record-promises)); any
+model but this
 one, so nothing here separates what is this model's from what any small model would do.
 
 ## What is not recorded, and was missed

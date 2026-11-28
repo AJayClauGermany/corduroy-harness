@@ -102,14 +102,32 @@ to: two agents doing test-driven development, one writing tests without being ab
 the code, the other writing code without being able to see the tests, passing work back and
 forth until it is done. Each has its own loop, its own tools and its own limits on what it
 can see, and either may be another harness. Expressing that needs an add-on to be able to
-define a loop and sessions to be able to differ; neither is possible yet. How sessions
-differ is decided ([What an extension can reach](#what-an-extension-can-reach)), and how an
-add-on defines a loop is still in [Open questions](open-questions.md) (E12).
+define a loop and sessions to be able to differ; neither is possible yet. Both are decided:
+how sessions differ ([What an extension can reach](#what-an-extension-can-reach)), and how
+an add-on defines a loop ([What a session runs on](#what-a-session-runs-on)).
 
 **The pair is a proof, not the demonstration.** It shows that the surface is enough for the
 second use, and it is easy to test. It does not show the thesis, which is growth: that what
-the agent builds takes the place of model calls it used to make. What will show that is not
-chosen yet (P15 in [Open questions](open-questions.md)).
+the agent builds takes the place of model calls it used to make.
+
+**The demonstration is this repository keeping its own account** (decided, not begun). The
+work chosen is the standing account of where this project is: what is open, what is a
+prototype, what is decided and not built, and what is built, checked against the code and
+ending in what can be worked on next. It recurs with every change, and its first piece was
+done by hand: a [test](prototypes.md#x3-one-list-of-topics-checked) now holds the events
+reference to the topics the code raises, where a person used to read both.
+
+- *How it should go.* At the start a model reads the pages and the code each time. As it
+  goes, the agent builds the checks and the index, until the account is made by code with
+  no model, and choosing what comes next takes at most a small model picking among a few.
+- *What is measured.* Model requests, tokens and the outcome, over repeated runs, the last
+  of them made with the provider taken out.
+- *What starts the work without a model.* A command that calls a loaded tool directly,
+  gated and with its trail, as the person's call. A scheduler is not needed for it.
+- *Its standing.* It is run before the freeze, as a trial of the surface
+  ([What the freeze waits on](#what-the-freeze-waits-on)): what it finds missing may be the
+  core's. Its figures are no condition of 1.0. Which models it is run with is still to
+  choose.
 
 **What is left out.** Nothing is refused for good. The test for anything proposed is whether
 it serves the agent adapting itself, for this use; what does not is neither built in nor
@@ -352,6 +370,31 @@ Every capability is scoped, even where there is one obvious resource, so that `S
 keeps meaning "linked but lets nothing through", which is how a script-host automation is
 denied a capability its interpreter imports.
 
+**What a pattern means (decided, not built).** Today `*` matches any run of characters, `/`
+and `.` included, and there is nothing else. The syntax being worked to is a
+`.gitignore`'s two stars, and no more of it:
+
+- *`*` matches within one segment, and `**` across segments.* `/work/*` is what lies
+  directly in `/work`, and `/work/**` everything below it.
+- *What divides segments depends on the resource:* `/` in a path, a topic, a model's name
+  and a session's id, and `.` in a host's name. So `*.example.org` is one label, as a
+  wildcard certificate reads, and `**.example.org` any number of them.
+- *In a host's name a wildcard stands for whole labels.* `*example.org`, which would reach
+  `evilexample.org`, is refused when the grant is read.
+- *A `*` by itself still means everything.* It is the one exception, kept because that is
+  what every grant written so far means by it.
+- *Nothing else is taken:* no `?`, no `[a-z]`, and no `!`, which a scope's `deny` already
+  says.
+- *`:` is refused in a service's name and in a method's,* so that `service:method` divides
+  one way.
+- *What it changes.* Every `/work/*` already written narrows to what lies directly in
+  `/work`. That fails safe, granting less and never more, and `corduroy check` is to point
+  at each such line.
+
+It is the working syntax. Whether it is declared final, and what would then keep a later
+addition from changing what a grant reaches, is still open (B12 in
+[Open questions](open-questions.md)).
+
 - **Declared by imports.** A plugin's requirements are its component's imports;
   `WasmPlugin::requires` reports them, and there is no separate manifest to fall out of step.
   For Rust the toolchain derives the imports from the host functions the code actually calls.
@@ -440,8 +483,9 @@ it asks a model a question; where the work needs an agent, that is a session. Th
 work between them, not an add-on running two loops of its own. The cost is that an add-on
 cannot make a new shape of loop out of bare model calls, so two things carry that weight.
 What may differ between sessions is decided
-([What an extension can reach](#what-an-extension-can-reach)); how an add-on says what a
-session's steps are is still in [Open questions](open-questions.md) (E12).
+([What an extension can reach](#what-an-extension-can-reach)), and so is how an add-on says
+what a session's steps are: through a service the harness asks at each step
+([What a session runs on](#what-a-session-runs-on)).
 
 **One description of a model call, in the core.** Whatever asks a model fills in the same
 request and reads the same reply:
@@ -571,7 +615,7 @@ sessions and events, and none of the candidates passed it:
 | --- | --- |
 | Embeddings, classifiers and other models that are not chat | Models, as above. |
 | Search, a vector database | A service. |
-| Stored bytes (images and large results, which the log holds as text) | Not something plugins contribute. Where a store keeps a large payload is the store's business; whether a message may name bytes kept elsewhere is still open (C20). |
+| Stored bytes (images and large results, which the log holds as text) | Not something plugins contribute. Where a store keeps a large payload is the store's business. At 1.0 the bytes stay in the event that carries them; a kind of part that names bytes kept elsewhere can be added later ([What the record promises](#what-the-record-promises)). |
 | Asking the person a question | Not a gate, which decides whether something may happen, and not a registry: a tool that asks and waits for the reply. It is in 1.0, and needs one agreed form before front ends are written: an event a front end must show, and a signal that carries the reply (D10). |
 | Schedules and timers | An extension that raises signals ([What an extension can reach](#what-an-extension-can-reach)). |
 
@@ -756,8 +800,9 @@ extension kinds an agent file can ask for (a kernel entry is one: `[kernels.<nam
 client), how the event log is kept, and whether add-ons are loaded at all. The `corduroy`
 command is put together from a `Standard` (`main_standard`), so a command for another kind
 of machine changes the parts that do not fit and keeps the rest; one for a device leaves
-`corduroy-std` out and brings its own over the same core and loop: a log on flash, a kernel
-that is an embedded interpreter, an HTTP client over its network stack. The harness
+`corduroy-std` out and brings its own over the same core and loop: a log on flash, an HTTP
+client over its network stack. It has no kernel, since kernels need an operating system
+([What a session runs on](#what-a-session-runs-on)). The harness
 itself carries none of these: its one optional part is `wasm` (on by default), the core
 tier's WebAssembly host, and without it the agent has no add-ons. A build that wants the
 shell kernel or the file log depends on `corduroy-shell` or `corduroy-jsonl` (or on
@@ -943,7 +988,8 @@ which files, which hosts, which models, which tools. It is the
   plain shell, and for now any shell on Windows) is refused to a narrowed session.
 - *The registry stops locking a whole kernel.* `Kernels` holds each kernel behind one lock
   today, so every cell waits for the one before it. That shape freezes with the core, and
-  changes first (B5).
+  changes first: the trait takes `&self` and each kernel locks inside
+  ([What a session runs on](#what-a-session-runs-on)).
 - *What a kernel starts for no session is held by the kernel alone.* An MCP server started
   through `Kernel::spawn` serves every session, with what the kernel was given.
 
@@ -1092,7 +1138,8 @@ together.
 
 - *Fan-out is several children.* Three `delegate` calls in one message start three sessions.
   The driver runs them together, and the parent goes on when each has answered. Children
-  are no longer run one after another. How deep they nest is still a limit (G16).
+  are no longer run one after another. How deep they nest is a limit a session is started
+  with ([What a session runs on](#what-a-session-runs-on)).
 - *No parallel tool calls in the loop at 1.0.* A tool that runs a set of calls together, and
   counts as one call of its session, is something an extension may offer. It has to be an
   extension, since an add-on makes one host call at a time, and calls to one add-on still
@@ -1172,7 +1219,271 @@ The grant is about what the add-on that calls may ask for, and says nothing of t
 sessions it starts, whose own grants are what they are started with. A pattern that
 matches the service's name speaks for each of its methods, when it denies as when it allows
 (`Scope::permits_part` in the core), and a refusal is recorded with the method asked for.
-What `:` means inside a service's or a method's own name is still open (B12).
+A `:` inside a service's or a method's own name is to be refused, so that the two divide one
+way ([Capabilities](#capabilities)); nothing refuses one yet.
+
+## Who asks, who answers and who speaks
+
+Four things are decided here: what waits when a person is asked, where an answer that lasts
+is kept, who may take a guard away, and how the record says who spoke to the model. All of
+it is *planned*. The code is as [Events, gates and hooks](#events-gates-and-hooks) describes
+it, with the form that lost still in the tree as a
+[prototype](prototypes.md#x9-an-ask-that-reaches-a-person-anywhere).
+[Order of work](#order-of-work) lists what changes.
+
+**What was asked for waits; the call that asked returns.** A tool call of the model's that a
+gate asks about already makes its run wait. An ask at any other point works by the same
+wait, and nothing has to be asked for twice.
+
+- *The request is kept, with its ask.* A load through `plugins` is only a request, which the
+  tree applies later. One a gate asked about stays a request, recorded with the ask, until a
+  person answers. Nothing holds a host call open: the add-on is in the middle of a call, an
+  instance cannot be kept across a restart, and no wait inside a plugin's call is without a
+  bound.
+- *The call is told that a person was asked.* The host call returns saying so, with the
+  ask's id. A tool that wants the outcome waits for that ask's signal, as a native tool
+  waits today (`call::wait_for`) and an add-on will through the interface for waiting
+  ([How the plugin world grows](#how-the-plugin-world-grows)). The run then waits, in the
+  log.
+- *The answer does the work.* A yes applies the request and raises the signal; a no raises
+  it with the person's reason. The run goes on by itself, and the model never has to ask
+  again.
+- *A session's start needs less.* Whoever started a child already waits for its end, so a
+  start the person refused is that signal, carrying the reason.
+- *An answer is for a request, not for a match.* The form that failed and was asked for
+  again had to find "the same request" a second time, to the letter, so a model that worded
+  its task differently was asked again. Here the answer belongs to the request that waits,
+  and what makes two requests the same never has to be said.
+- *Where there is nothing to carry out, the result waits.* A host the shell was refused
+  cannot be kept as a request: the command has failed by then, and the harness runs no
+  command twice. The tool call's result waits for the person's answer, and a yes arrives as
+  word that the host is allowed now, for the model to run the command again. A credential
+  the agent asked for by name waits the same way. This takes the place of the command
+  failing and the model trying again once the person has answered
+  ([What is safe by default](#what-is-safe-by-default)).
+- *An ask waits as long as it takes, unless it says otherwise.* That is what waiting in the
+  log is for, and waiting costs nothing. Whoever asks may state a bound: a gate with its
+  ask, or the limits a session is started with. It is counted from the time the ask was
+  recorded, so it holds across restarts, and when it passes the harness records a refusal
+  that says nobody answered in time. A bound never turns into a yes.
+
+**An answer that lasts is one of two kinds, and the host records both.** That an answer may
+last, and may be wider or narrower than its question, is
+[decided](#events-gates-and-hooks). Where it is kept depends on what it does.
+
+- *One that stops a question.* "Always allow `cargo test`" lets a gate stop asking. A gate
+  can only narrow what the grants allow, so such an answer never gives more than was
+  granted.
+- *One that gives more.* A host allowed, a host a secret may go to, what a package is
+  granted, an agent file accepted. These are grants. They are the host's, and no gate keeps
+  one.
+- *Both are in the record, written by the host.* A `gate/answer` says how far it reaches,
+  and taking an answer back is an event too. A gate builds what it remembers by reading
+  them, and keeps no state of its own for it. So a gate put in another's place inherits the
+  answers, and one command lists every lasting answer and takes any of them back without
+  asking an add-on. "The gate that asked remembers" is kept in this form: the gate applies
+  an answer, and the host holds it.
+- *What a pattern is matched against is the gate's to say.* A gate's ask names its subject
+  (the tool, and the text it was asking about), since only the gate knows what its question
+  was. A person's pattern is matched against that, in the syntax every
+  [scope](#capabilities) uses.
+- *An answer holds where it was said.* There are three reaches, and each has a home:
+
+  | Reach | Home |
+  | --- | --- |
+  | This person, this workspace | The answers kept at account level for that workspace. It is what "always" means unless more is said. |
+  | This person, every workspace | The same record, with the wider reach. Promoting an answer is a step of its own, which the person takes. |
+  | Everyone, this workspace | The project's agent file, which is a request each person accepts ([What is safe by default](#what-is-safe-by-default)). |
+
+  Nothing of an answer is written into the project's folder. The wider reach is in the
+  record and not in the person's own agent file, because a workspace with an accepted file
+  of its own never reads that file.
+- *A promoted package starts from nothing in each workspace.* What it wants is asked for
+  once there, and the answer is kept for that workspace.
+
+**A guard is the person's to take away.** A plugin that guards a decision point stands in
+for the person: it stops, or puts to them, what they did not think of when they said what
+the agent may do.
+
+- *Adding one is free.* A guard only narrows. The agent may build one, for itself or for
+  the sessions it starts, where a child is to work inside more padding than its starter:
+  it is a load like any other, asked at `plugin/load`.
+- *Removing or replacing one is asked of the person,* by the host, and of no gate. A gate
+  asked about its own removal could refuse for good, and one that is broken denies
+  everything, its own removal included. So no gate has a say, and the person can always
+  take a guard out with a command. This is about a guard that was loaded as a package. One
+  that an agent file lists is still taken out only by an agent file of the person's own
+  ([What is safe by default](#what-is-safe-by-default)).
+- *A guard's code is its policy.* For every other package the person's yes is for the
+  grants and not the code ([How people meet it](#how-people-meet-it)). A package that
+  guards a point is the exception: when its code changes the person is asked again, since a
+  guard rewritten to allow everything would hold the same grants.
+- *It is the one thing the agent built and cannot remove by itself.*
+- *A refusal that lasts is then safe.* The host records it, and the gate that applies it
+  cannot be dropped by the agent.
+- *Three decision points at 1.0:* `tool/call`, `plugin/load` and the loop's
+  `session/start`. Unloading is not a fourth. A point is declared, and a gate is asked only
+  at the points it lists, so the person's input, the request about to go to a model, or a
+  request about to leave for a host can each be declared later by whatever asks there,
+  breaking no gate. Until one is, where data may go is said by the lists: an add-on's
+  `http` grant, a kernel's hosts, a secret's hosts.
+- *A verdict is allow, ask or deny, and the set is closed,* in the core and in the plugin
+  world.
+
+**The source says who spoke, and `user` is always the person.** Four speakers besides the
+person and the model are decided and had no form: a plugin that sends a session a message,
+a loop telling the model what its check found, another agent, and a connected harness
+speaking unasked.
+
+- *Only the harness writes a `message`.* The topic is refused to `events.emit`, as
+  `state/*` is, so a message's source is something the harness vouches for.
+- *Each speaker has a source.* The person's words are `user`, with `via` where a front end
+  passed them on, as now. A message a plugin sends through the `sessions` service is the
+  plugin's (`plugin:<name>`). What a loop tells the model is recorded under the plugin that
+  provides the loop, and under `host` for the harness's own. The model is `agent`.
+- *Two roles, closed.* A provider knows the model and the other side, and the core's
+  `Message` says no more than that, as other harnesses' do. The system prompt is not a
+  role: it is a field of the request. What a message holds grows by kinds of part
+  ([What the core is made of](#what-the-core-is-made-of)); who said it is the event's
+  source.
+- *The sources are closed too:* `user`, `agent`, `environment`, `plugin:<name>` and `host`,
+  and with them the four names no plugin may take. Which person it was, on a host with more
+  than one, is a field a front end may add to the payload, and is not part of 1.0.
+- *Telling the model who spoke is a plugin's work.* The record holds it. What the model is
+  sent is the conversation in two roles, and marking what is not the person's is a step
+  that [shapes the request](#keeping-within-what-the-model-holds). Two things follow for
+  such a step: it is handed each message's source, and every request is shaped, whichever
+  loop asks, so that the marking does not stop without a word when a loop is swapped. A
+  step that marks is to ship switched on in the default agent, since a small model is the
+  one that takes a test runner for the person; that is a default and no contract. Safety
+  does not rest on it: the limits are on what tools reach, never on what the model is told.
+- *A loop's own check is a real tool call.* A loop that runs a tool the model did not ask
+  for leaves the call's whole trail, with `caller` naming the loop, and what came of it
+  reaches the model as the loop's message. It is never recorded as a call the model made: a
+  provider would accept that, and the record would say the model said something it did not.
+- *What changes in the code:* a message an operation records says who sent it. `nudges`
+  records "the answer was empty" as a plain message of the person's today.
+
+## What a session runs on
+
+Five things are decided here: how an add-on says what a loop is, what an add-on's memory is
+worth, where what lasts is kept, what a kernel is to a session, and how a budget passes
+from a session to what it starts. All of it is *planned*, and
+[Order of work](#order-of-work) lists what changes.
+
+**An add-on's loop is a service the harness asks at each step.** The exports stay at six,
+and an add-on runs no loop of its own ([What the core is made of](#what-the-core-is-made-of)).
+Of the two forms left, a description the harness carries out and a service it asks, it is
+the service.
+
+- *One question, one action.* A native loop hands the add-on the session's snapshot and is
+  told what to do next, one of a closed set: ask the model (with this request), run the
+  calls the model asked for, run a call of its own, say something to the model, end the
+  run, wait. The harness carries it out. The add-on reads and returns, as an
+  [operation](#what-an-extension-can-reach) does; only the harness acts.
+- *Nothing new freezes.* The actions are the parts of `Run`, which are stable already. A
+  description would have frozen a second vocabulary on top of them: repetition, conditions
+  on what a tool returned, a loop inside a loop.
+- *A trap loses nothing.* The add-on keeps nothing between steps that the snapshot does not
+  hold, so the step is asked again.
+- *It is registered by name,* in `Loops`, by native code on the add-on's behalf, under a
+  service name the harness defines: the first after `compaction` (the prefix is still open,
+  E18 in [Open questions](open-questions.md)). A session is started with that name.
+- *A description is an add-on's business.* An add-on that reads a description and answers
+  each step from it can be written, and its format may change, being in no contract.
+- *One loop for a session's life, and no loop inside a loop.* Work with a stopping
+  condition of its own is a child session, started with its own loop and limits. A child
+  begins with a task and an empty conversation. Where it needs its starter's, that is said
+  in the task, or the child [branches](prototypes.md#x8-a-session-that-branches-from-another)
+  from its starter, which gives branching its first use.
+- *What a person is shown before allowing one* is what the `session/start` request holds,
+  and not how the loop works. Where it starts: the task, the instructions, the conversation
+  it begins from. What it can do, as the difference from its starter: what is narrower,
+  anything more, and what it may ask for. How it ends, which has two parts. The limits
+  (turns, time, tokens, cost) are the harness's and hold whatever the loop does. The loop's
+  own condition is code, so a loop is registered with one sentence saying when it ends, and
+  that sentence is shown as the loop's own word and no more.
+- *The same mechanism* is how an add-on may come to shape a request.
+
+**An add-on's memory is a cache.** An instance for each session is
+[decided](#what-an-extension-can-reach); how long one lives is what an author would come to
+count on, so the promise is the least there can be.
+
+- *The host may let an instance go whenever none of its calls is running,* as after a trap.
+  What must last goes through `state`, and an add-on is to hold as little as it can.
+- *How long an instance lives is policy and no contract.* How long one may sit unused and
+  how many may live at once are limits of the host (`Limits`). An instance is made at the
+  first call of its session, or at the first event of it that the add-on subscribed to.
+- *Registrations are the add-on's, not an instance's.* What the first `activate` declares
+  is what is registered, and an instance that declares something else is refused.
+- *Traps are counted for the add-on,* since a fault is the code's whichever instance met
+  it, and are forgiven after a spell of calls that did not trap.
+- *A call an add-on makes leaves the whole trail,* in the session it was made for, and
+  passes that session's `tools` grant.
+- *A host call with no call scope, from a thread that is not the host's own, is refused.*
+  Work handed to another thread takes its scope with it
+  ([one form of the handle](prototypes.md#x6-a-calls-scope-carried-to-another-thread)).
+- *A guard kept in memory fails closed.* `write` and `edit` refuse a file that changed
+  since it was read. An instance that was let go has seen nothing, so a write to a file
+  that exists and was not read since is refused with "read it first". Today it refuses
+  nothing.
+
+**Three places hold what lasts,** each for a different thing:
+
+| Place | Holds | Lasts |
+| --- | --- | --- |
+| `state` | An add-on's own small facts. | In the log, and rebuilt after a restart. |
+| A kernel | One session's working state: its directory, its variables, what it left running. | While the process lives. |
+| The event stream, with messages, signals and files | What passes between sessions. | In the log, or on the disk. |
+
+A feed between sessions is the third. A sub-agent that gathers findings posts each as an
+event. Another session reads on from the last id it saw, which is its cursor, and waits
+for a signal when there is nothing new. The feed is append-only, it is read under
+`log-read` as any session's record is, and it is there after a restart, which nothing kept
+in a kernel would be. An add-on with two tools does it. It needs a child that is started
+without holding its starter until it ends, which is
+[decided](#what-an-extension-can-reach) (starting a session returns at once) and not built.
+
+**A kernel serves each session apart, and locks inside.**
+
+- *The trait takes `&self`.* Each kernel keeps its sessions inside, behind locks of its
+  own, and the registry holds none.
+- *A kernel is told when a session is over,* by a method whose default does nothing, so
+  shells do not pile up. Letting an unused one go sooner is the kernel's own policy, as it
+  is for an add-on's instance.
+- *Nothing is shared between sessions through a kernel.* A kernel is for a session's
+  working state from one cell to the next, which is what code mode wants: a script that
+  builds on what the last one left.
+- *Kernels need an operating system.* The trait is not split for a device, which has none.
+- *`Cell` and `Spawn` can grow.* A `Spawn` gains a directory, and a reach narrower than the
+  kernel's for that one process, so an MCP server need not be given all the shell has, and
+  needs no kernel of its own for it.
+- *The host bounds a cell's time.* An add-on passes the timeout it wants, and the host
+  holds it to a limit, as it does for `llm` and `http`.
+- *Code in a kernel calls the agent's tools through the kernel.* There is no method on
+  `Kernel` for it. The kernel offers its code the tools over a pipe inside the sandbox and
+  makes each call itself through `Tools`, so the call is gated, has its trail and passes
+  the session's `tools` grant. The core does not change. A spike has still to show what
+  such a call does when a gate asks while the cell runs.
+
+**Budgets nest as grants do.**
+
+- *A child is started with no more than its starter has left,* of time, of tokens written
+  and of cost. The starter says how much: all of it, or a part (three tenths for research,
+  four for the work, three for the review). With nothing said it is what the starter has
+  left, as with everything a session is started with.
+- *What a child uses is charged to every session above it.* A session ends when its own
+  limit is reached or one above it is. Ten children cannot each spend the whole.
+- *A child counts its own as the whole,* and divides it again for what it starts.
+- *Turns are each session's own,* since only its loop knows what a turn is.
+- *Depth is a limit a session is started with,* one less at each level, in place of the
+  constant.
+- *A run's end says what was spent in its session:* its own requests, and the model calls
+  add-ons made for it. The total over everything a run started is a reader's sum
+  (`corduroy report`), since a child may outlive the run that started it.
+- *Cost is in 1.0.* A hosted model is paid for, a small one included, so a budget of cost
+  stands beside time and tokens and nests as they do. The unit it is written in, and where
+  a price comes from when a provider states none, are still open (G17).
 
 ## What is stable
 
@@ -1227,6 +1538,36 @@ failure has been dealt with.
 | Another harness connected as a plugin | That a long-lived connection exchanging messages fits over a core whose every trait is [called and waited for](#what-the-core-is-made-of). The hardest test of whether the small core forces a design. It has to show four things: a task handed over and its result received through a wait that survives a restart; the other side's progress seen here as events; a stop here reaching the other side; and a message the other side sends unasked getting in. |
 | A second store for the log | That the `Log` trait is enough for a store that is not the file: a folder with a file per session, read on request ([What the record promises](#what-the-record-promises)). |
 | The test-driven pair, end to end | The second [measured use](#what-it-is-for): two agents with different loops, tools and views finishing one task. It needs an add-on to define a loop and sessions to differ. |
+
+**The connected harness speaks the Agent Client Protocol (decided, not built).** The proof
+is an extension that is the protocol's client, to an agent it starts through
+`Kernel::spawn`, so that the other side runs confined, as anything a kernel starts does.
+
+- *The protocol has the four things.* A prompt and its result (`session/prompt`), progress
+  as it comes (`session/update`), a stop (`session/cancel`), and the other side asking
+  unasked, for permission (`session/request_permission`), which is put to the gates here.
+  Taking a session up again after a restart is the protocol's to offer (`session/load`,
+  which an agent need not have); where the other side has not got it, the wait ends with
+  word that the other side was lost. Checked against the protocol's first version; a second
+  is in draft and renames some of this.
+- *The first to connect:* Claude Code, Codex, OpenCode, Pi and Hermes. Which of them speak
+  it, themselves or through an adapter, is found out as each is tried.
+- *Another corduroy is connected the same way,* and by no format of our own. That needs
+  corduroy to speak the protocol as the agent, which is a front end like any other
+  ([How people meet it](#how-people-meet-it)); whether it is built before 1.0 is open.
+- *A harness on another machine is wanted and is not part of the proof:* a run on Linux
+  and one on a Mac trading what they found. How the connection reaches the other machine
+  is not chosen.
+- *The agent grows a connection by asking for one.* At 1.0 it writes a package that asks
+  for a connection to a named command; the person approves, and the shipped extension
+  makes it. An add-on that holds a connection itself needs a capability the world does not
+  have, which can be added after 1.0
+  ([How the plugin world grows](#how-the-plugin-world-grows)).
+
+**A fifth thing is run before the freeze, and is not a proof.** The
+[demonstration](#what-it-is-for), this repository keeping its own account, is run against
+the surface as it then stands. What it finds missing in a contract that is about to freeze
+is dealt with first, as for the four. Its figures are no condition of 1.0.
 
 Not waited on: a scheduler and kernel snapshots, which serve unattended work and come after
 1.0; and code mode, which may be built before it and need not be. Secrets from a keychain
@@ -1366,10 +1707,10 @@ service, and a service needs no export.
   get calls it does not understand. A prefix is set aside before 1.0 for the services the
   harness defines. Which prefix, and whether `compaction` and `sessions` move under it, is
   still open (E18).
-- *A loop from an add-on is not an export.* How an add-on says what a run's steps are is
-  still open (E12), but it is a service the harness asks or a description it reads, not a
-  seventh way of being called. A model served by an add-on, if there ever is one, comes the
-  same way.
+- *A loop from an add-on is not an export.* An add-on says what a run's steps are through
+  a service the harness asks at each step ([What a session runs on](#what-a-session-runs-on)),
+  not a seventh way of being called. A model served by an add-on, if there ever is one,
+  comes the same way.
 
 **Which versions a host accepts.** The world's version is the WIT package's, and it reads as
 a semantic version does:
@@ -1467,16 +1808,21 @@ call waits for a person, and the answer is yes or no, once.
   start are asked about in one way and answered in one way: the ask is recorded and waits
   in the log, and one `gate/answer` names whichever it was. An ask at `plugin/load` is
   then no longer a denial, which the fourth [guarantee](#what-is-safe-by-default) waits
-  on. What the call that led to an ask does meanwhile is open: it waits, or it fails and
-  is made again. The second is built to be tried, for a host that takes answers
-  ([Prototypes](prototypes.md#x9-an-ask-that-reaches-a-person-anywhere)).
+  on. What the call that led to an ask does meanwhile is decided: what was asked for
+  waits, and the call returns
+  ([Who asks, who answers and who speaks](#who-asks-who-answers-and-who-speaks)). The form
+  that lost, in which the call fails and is made again, is still in the tree for a host
+  that takes answers ([Prototypes](prototypes.md#x9-an-ask-that-reaches-a-person-anywhere)).
 - *An answer says how far it reaches.* Allow or deny, for this once or from now on, and
   from now on either for exactly what was asked or within a pattern the person names. So
   an answer may be wider than its question (asked about one host, the person allows any)
   or narrower.
-- *The gate that asked remembers.* A lasting answer is recorded with its reach, and the
-  gate keeps it, as above; the loop keeps no list of its own. A remembered refusal is the
-  same thing pointing the other way, and it is the gate that says a question follows one.
+- *The gate that asked remembers.* A lasting answer is recorded with its reach, by the
+  host, and the gate applies it by reading the record; the loop keeps no list of its own.
+  A remembered refusal is the same thing pointing the other way, and it is the gate that
+  says a question follows one. Where an answer is kept, how far it reaches and how it is
+  taken back are in
+  [Who asks, who answers and who speaks](#who-asks-who-answers-and-who-speaks).
 - *A yes carries no words; a no carries a reason.* Approval means the agent was right to
   ask for this. Anything the person wants done differently is a denial with what to do
   instead, which goes to the model, and the model asks again. That is the same answer as
@@ -1715,11 +2061,47 @@ core before the freeze for that, and built:
   stream holds with what the store returns. The harness rebuilds sessions and the list of
   them through it, the WebAssembly host rebuilds an add-on's `state` and answers
   `log-read` through it, and `corduroy log` prints through it.
-- The existing ones (`events()`, `session()`, `matching()`, `after()`, `get()`) stay as the
-  convenient form. They cannot fail, so they answer from what the stream holds: the whole
-  log while the store loads everything, which at 1.0 it still may (the JSON Lines file
-  does). What they promise once a store keeps part of the log back, and which part it
-  hands over, is still open (C21).
+- The existing ones (`events()`, `session()`, `matching()`, `after()`, `get()`) cannot
+  fail, so they answer from what the stream holds: the whole log while the store loads
+  everything, which the JSON Lines file does.
+
+**One read answers from memory, and says when it cannot (decided, not built).** Under a
+store that keeps part of the log back, a read from memory that cannot fail answers from a
+part and does not say so: an old session reads as an empty one. So the core is cut to what
+cannot mislead.
+
+- *Memory is by whole session.* The stream holds all of a session or none of it.
+- *One read from memory stays:* a session's events, or word that the session is not held.
+- *The four that read across the whole log from memory go* before the freeze (`events()`,
+  `matching()`, `after()`, `get()`). `read` is the primitive, and whatever is convenient is
+  built on it, outside the core.
+- *What a store hands over.* The workspace's own events, and every session with a run
+  unfinished or waiting. Any other session is loaded whole the first time a read names it.
+- *What the stream lets go.* A session with no run under way may be let go. When is
+  policy, as it is for an add-on's instance.
+
+**One process writes a workspace's log (decided).** A second `corduroy` in the same
+workspace is refused, and told who holds the log. Reading alongside is allowed
+(`corduroy log`, `corduroy report`).
+
+- *Two chats on one repository are two workspaces:* a second working tree, which also
+  keeps two agents off the same files.
+- *Why, when two terminals would be in different sessions.* The sessions would not
+  collide; what they share would. Ids are one sequence for the workspace, counted by the
+  process that runs. Both processes would write the workspace's own events. And each one's
+  add-ons would not see what the other wrote through `state`.
+- *The way is left open.* `Log` gains a method with a default by which a store may hand
+  out the ids, marked before the freeze, so that a later store can serve two processes.
+
+**A session's id has a grammar (decided, not built).** Lowercase letters, digits and `-`,
+in segments joined by `/`, a child under its starter: `main`, `main/2`. Lowercase only, so
+that no two ids differ by case alone on a file system that does not tell. `:` and `%` never
+occur, so a `log-read` scope needs nothing escaped. The ids the harness makes already fit;
+a name a person gives a session (`/session <name>`) is held to the grammar from then on.
+
+**Bytes stay in the events that carry them at 1.0.** An image is in the log, as text. A
+kind of part that names bytes kept elsewhere can be added later, since the kinds of part
+can grow; removing a session would then have to remove its bytes.
 
 **The second store is a folder.** The [second store the freeze waits on](#what-the-freeze-waits-on)
 is this one (*planned*). A workspace is a folder holding one workspace file and one file per
@@ -1738,7 +2120,9 @@ starting) must still be stored whole or not at all, which is the store's to solv
 of what the proof shows. It replaces the single file as the default once it works
 ([How people meet it](#how-people-meet-it)); the single file stays as the simple store. Anything faster than
 paging through old sessions (an index, search) is an add-on's or an extension's to build
-beside the log, not a promise of the log. Branching a session from an earlier point fits
+beside the log, not a promise of the log. A child's file is kept in its starter's
+directory, as its id says, so removing a session with the sessions it started is removing
+a directory. Branching a session from an earlier point fits
 the layout as a new file whose start names the event it branches from, and is still an
 open question (C14).
 
@@ -2065,10 +2449,13 @@ it on and the promise is empty.
 - *The person does not write the list by hand.* A connection to a host not on it is
   refused and recorded with the host's name, and the person is offered it. A yes allows it
   from then on.
-- *A refused connection fails the command.* It does not hold the command while the person
-  decides; the model tries again after the answer. A call that is running cannot wait for a
-  person today, which is the same gap as approving a load (C15), and the two are closed
-  together.
+- *A refused connection fails the command, and the call's result waits.* The command is
+  not held while the person decides, and the harness does not run it again. The tool
+  call's result waits for the answer, and a yes reaches the model as word that the host is
+  allowed now, so that it runs the command again
+  ([Who asks, who answers and who speaks](#who-asks-who-answers-and-who-speaks)). Not
+  built: a call cannot wait for a person at this point today, which is the same gap as
+  approving a load (C15), and the two are closed together.
 - *What 1.0 says* is that the shell reaches only the hosts the person allowed. It does not
   say that data cannot leave: the filter tells hosts apart and not requests, so an allowed
   host can be sent anything.
@@ -2099,6 +2486,10 @@ credential is then in one of three states as far as a shell is concerned:
 - *A secret that names no host goes nowhere.* The safe reading is the one that needs
   nothing written: a value is written into a request only to a host its secret names, for
   an add-on, a shell and a provider alike.
+- *A host is named with its scheme and port understood.* A secret goes over HTTPS, to the
+  default port unless its entry names another, and plain HTTP carries one only to this
+  machine. A secret's hosts are patterns read label by label, so `*example.org` is refused
+  where it is written ([Capabilities](#capabilities)).
 - *A secret in the keychain has its hosts beside its value.* The person says them when
   they put the value in (`corduroy secrets set`), and they are kept with it, where no
   workspace's agent file can change them. An item is the person's and shared by every
@@ -2467,8 +2858,10 @@ is there today, and nothing has to load it again.
   and remove. What the person added, as an entry of an agent file or a package they
   promoted, only the person changes. It follows from the
   [two places](#what-is-safe-by-default) and needs no rule of its own: the agent file is
-  protected, and the account level is out of the agent's reach. Whether taking away a
-  package that guards a decision point is asked first is still open (D3).
+  protected, and the account level is out of the agent's reach. There is one exception: a
+  package that guards a decision point. Taking it away or changing it is asked of the
+  person, even where the agent built it
+  ([Who asks, who answers and who speaks](#who-asks-who-answers-and-who-speaks)).
 
 **Two places for packages.**
 
@@ -2707,6 +3100,44 @@ the step it waits on is done.
     place for promoted packages, the command that promotes one, and the order in which a
     name is looked for. Not in 1.0: the page in a browser, which is the first front end
     after the terminal.
+18. [Who asks, who answers and who speaks](#who-asks-who-answers-and-who-speaks).
+    *Decided, not built:* a request a gate asked about kept until a person answers, the
+    host call told that a person was asked, and the answer applying the request and
+    raising the ask's signal, in place of the prototype's ask that is made again; a tool
+    call's result waiting where a host was refused or a credential asked for; a bound an
+    ask may state, which ends as a refusal; a `gate/answer` that says how far it reaches
+    and an event that takes one back, with gates reading them and keeping no state for it;
+    the account-level record of answers, each for one workspace or for every one, and the
+    commands that list them, take one back and promote one; removing or replacing a guard
+    asked of the person, a guard asked about again when its code changes, and a command
+    that takes one out; `message` refused to `events.emit`; a plugin's and a loop's
+    message recorded under their own source, an operation's included; `Role`, `Source` and
+    `Verdict` closed on purpose; a loop's own tool call with its trail; every request
+    shaped whichever loop asks, a shaper handed each message's source, and one that marks
+    who spoke, on in the default agent.
+19. [What a session runs on](#what-a-session-runs-on). *Decided, not built:* the native
+    loop that asks an add-on's service for each step, and the set of actions it may answer
+    with; a loop registered with a sentence on when it ends, and `session/start`'s request
+    holding where a session starts, how it differs from its starter and how it ends; an
+    add-on's instance let go when unused, under limits of the host; registrations taken
+    from the first `activate`; traps counted for the add-on and forgiven; an add-on's own
+    tool calls leaving the whole trail; a host call with no scope refused; `write` and
+    `edit` refusing a file they have not seen; a child started without holding its
+    starter; `Kernel` taking `&self` and told when a session is over, with `Cell` and
+    `Spawn` able to grow and a spawned process given a narrower reach; the host's bound on
+    a cell's time; budgets that nest, with depth among them; a run's end counting the
+    model calls add-ons made for its session; cost, once its unit is chosen. To spike:
+    code in a kernel calling the agent's tools through the kernel.
+20. The rest of this round. *Decided, not built:* in
+    [what the record promises](#what-the-record-promises), one read from memory for one
+    session in place of five, what a store hands over, a second process refused, a store
+    that may hand out ids, and the grammar of a session's id; in
+    [capabilities](#capabilities), the two-star pattern syntax with hosts read by label,
+    and `corduroy check` pointing at grants it narrows; a secret held to HTTPS and its
+    port; the connected harness as a client of the Agent Client Protocol
+    ([What the freeze waits on](#what-the-freeze-waits-on)), and a package that asks for a
+    connection; the [demonstration](#what-it-is-for), and the command that calls a loaded
+    tool with no model.
 
 ## Open questions
 
@@ -2738,8 +3169,9 @@ settled by 1.0 is there as well, and one that can wait is only here.
 - **Operations from plugins.** Loop steps are native `Operation`s, which extensions
   register in `Operations`. A WebAssembly plugin will not get an export for one: the
   exports are closed at six ([How the plugin world grows](#how-the-plugin-world-grows)). It
-  says what a run's steps are through a service the harness asks, or as a description a
-  native step carries out; which is still open.
+  says what a run's steps are through a service the harness asks at each step. Decided,
+  not built ([What a session runs on](#what-a-session-runs-on)); a description a native
+  step carries out was the other form, and is an add-on's to offer if it is wanted.
 - **Delivery order across threads.** Commits are stored in one order, and each is
   delivered by the thread that made it, so two threads committing at once may deliver out
   of id order. Decided: one session's commits are heard in order, nothing is promised
