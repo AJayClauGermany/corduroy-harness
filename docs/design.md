@@ -700,7 +700,8 @@ always if a third party or the agent wrote it.
 
 The kernels, providers, MCP servers and secrets of an agent file are extensions with
 sections of their own; each section but `[providers.*]` builds a kind of the command's
-`Standard` (`<kind>-kernel`, `mcp`, `env-secret` or `<kind>-secret`), as `[extensions.*]` does. Any other goes under `[extensions.<name>]`, where `kind` names one of
+`Standard` (`<kind>-kernel`, `mcp`, `env-secret` or `<kind>-secret`), as `[extensions.*]`
+does. Any other goes under `[extensions.<name>]`, where `kind` names one of
 the kinds the command was built with and the remaining keys are its configuration. Kinds
 are compiled in, so a new kind means a command of one's own: the shipped one with more
 kinds (`corduroy_cli::command::main_with` and `extension::Extensions`), rebuilt. The agent
@@ -2694,7 +2695,8 @@ the step it waits on is done.
     the freeze, the call scope carrying a session's grants, a
     kernel saying whether it can hold a session to them, and a `Kernels` registry that does
     not lock a whole kernel; `session/start` carrying a model, a loop, instructions, grants
-    and limits, and a session keeping what it started with; host calls checked against the add-on's grant and the session's;
+    and limits, and a session keeping what it started with; host calls checked against the
+    add-on's grant and the session's;
     a shell for each session, confined to both; the `sessions` service raising a signal,
     starting a session and sending a message from anywhere, with signals named
     `<plugin>/<what>` and a message for a busy session queued in the log; the driver, and

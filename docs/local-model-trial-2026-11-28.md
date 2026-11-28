@@ -47,7 +47,7 @@ runs, which I read through, hold no plugin failure or stop and no model retry, a
 `capability/denied` events (13) are `qwen3.5-0.8b` writing a workspace path wrong. The
 failures are the models', with the two harness-side notes at the end.
 
-## A defect in the evals, fixed
+## A defect in the evals
 
 The first sweep, before any model was judged, showed LFM3 failing three of four, each time
 with a final answer that claimed success. The work had
@@ -59,8 +59,10 @@ program reading the answer reads nothing else
 ([the command's own docs](../crates/corduroy-cli/src/command.rs)). The evals' `run()` pipes
 standard output, and `succeeded()` looks for the `▸ tool` lines in it, so it could never see
 one. Three of the four evals (`fix`, `summarize`, and `memory`'s first half) could not pass
-for any model. `run()` now passes `--progress stdout`; that is the whole change, and every
-number above is from after it. The first sweep's results were
+for any model. For this trial `run()` was made to pass `--progress stdout`; that is the
+whole change, and every number above is from after it. The change was made on the trial's
+own branch and is not in this tree yet: until it is, `cargo eval` fails those three for
+every model. The first sweep's results were
 discarded.
 
 It is a case for the evals reading the command through its documented interface; one way to
