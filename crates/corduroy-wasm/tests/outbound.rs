@@ -81,6 +81,33 @@ fn payloads(app: &App, topic: &str) -> Vec<Value> {
 }
 
 #[test]
+fn a_plugin_given_a_wait_of_its_own_waits_that_long_for_a_model() {
+    let mut host = host(EventStream::new()).unwrap();
+    let local: Arc<dyn Model> = Arc::new(|_request: &ModelRequest, timeout: Duration| {
+        let said = format!("within {}ms", timeout.as_millis());
+        Ok(ModelReply::new(
+            Message::assistant().text(said),
+            Usage::new(None, None),
+        ))
+    });
+    host.models.insert("local", local).unwrap();
+    let patient = testbed(vec![("llm", Scope::none().allow("local/*"))])
+        .unwrap()
+        .waiting(Duration::from_secs(300));
+    host.app.plugin(patient);
+
+    let answered = call(
+        &host,
+        "ask",
+        &json!({"model": "local/small", "prompt": "hello"}),
+    )
+    .unwrap();
+
+    // The runtime's own wait here is a second and a half.
+    assert_eq!(answered, "within 300000ms");
+}
+
+#[test]
 fn a_plugin_asks_the_models_its_grant_names_and_the_exchange_is_recorded() {
     let mut host = host(EventStream::new()).unwrap();
     // Registered once, under the provider's name, for every model of it.

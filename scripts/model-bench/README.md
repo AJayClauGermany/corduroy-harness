@@ -143,7 +143,7 @@ sudo python3 scripts/model-bench/bench.py --trials 3
 | `--only a,b`, `--tier 1,2` | some of them |
 | `--trials N` | how often each is tried (3). One pass or one failure says little |
 | `--fresh` | forget earlier results instead of going on from them |
-| `--lean` | start from [`examples/local-model-lean/`](../../examples/local-model-lean/corduroy.toml), the agent with the file tools and search alone, in place of the default agent; records say `"agent": "lean"`. A task that needs another add-on (skills, memory, sub-agents) fails, so name the tasks with `--only` or `--tier`, and give the run a name of its own |
+| `--lean` | start from [`examples/local-model-lean/`](../../examples/local-model-lean/corduroy.toml), the agent with the file tools and search alone and the `nudges` extension on, in place of the default agent; records say `"agent": "lean"`. A task that needs another add-on (skills, memory, sub-agents) fails, so name the tasks with `--only` or `--tier`, and give the run a name of its own |
 | `--compare DIR` | print the models under a directory side by side, and write `summary.md` and `collected.jsonl` there |
 | `--summary FILE` | print the table for one results file again |
 | `--label NAME` | what a model served by hand is called in its records |

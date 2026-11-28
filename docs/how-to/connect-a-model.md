@@ -185,7 +185,10 @@ A model of a billion parameters or two is led astray by a long list of tools: as
 change one file, it may list skills or search its own history first.
 [`examples/local-model-lean/corduroy.toml`](../../examples/local-model-lean/corduroy.toml)
 is the same agent with the file tools and search alone; start there with a small model and
-add entries back as it shows it can use them.
+add entries back as it shows it can use them. It also turns on the
+[`nudges` extension](../reference/agent-file.md#extensionsname), which asks once more for an
+answer that came back empty and stops a tool call being repeated when its result does not
+change.
 
 ## Tune the answers
 

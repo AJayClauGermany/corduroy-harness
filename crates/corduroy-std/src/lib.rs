@@ -39,6 +39,7 @@
 )]
 
 pub mod extension;
+pub mod nudges;
 pub mod places;
 pub mod secrets;
 pub mod sign_in;
@@ -60,8 +61,8 @@ pub use corduroy_page as page;
 pub use corduroy_providers as providers;
 pub use corduroy_shell as shell;
 pub use extension::{
-    Asked, Built, CHATGPT_SECRET, ENV_SECRET, Extensions, KEYCHAIN_SECRET, MCP, PAGE, kernel_kind,
-    secret_kind,
+    Asked, Built, CHATGPT_SECRET, ENV_SECRET, Extensions, KEYCHAIN_SECRET, MCP, NUDGES, PAGE,
+    kernel_kind, secret_kind,
 };
 pub use places::{DATA_DIR, Places};
 pub use secrets::{Keep, State};

@@ -302,6 +302,10 @@ pub struct PluginEntry {
     /// Each has to be one that can be taken for the tool it replaces.
     #[serde(default)]
     pub replaces: Vec<String>,
+    /// How many seconds its `llm` and `http` calls wait for an answer, where that is not
+    /// the two minutes every add-on gets.
+    #[serde(default)]
+    pub wait_seconds: Option<u64>,
     /// Set to `false` to keep the entry without loading the plugin.
     #[serde(default = "yes")]
     pub enabled: bool,
@@ -700,6 +704,13 @@ kind = "{{shell}}"      # a persistent shell in {workspace}: shell (sh) or power
 # A third line, port = 4747, keeps the port the same.
 # [extensions.page]
 # kind = "page"
+
+# For a model that loses its way, a small one most of all: a reply that says nothing is
+# asked for once more, and a tool call made three times in a row with the same result is
+# not run a fourth time. Take the # off the two lines below to turn it on; a third line,
+# repeats = 5, lets a call be repeated more often.
+# [extensions.nudges]
+# kind = "nudges"
 
 # read, write, edit and bash, within the workspace. The agent file and the log are out of
 # reach whatever this says.
@@ -1220,6 +1231,16 @@ fn plugins(
             .named(entry.name.clone())
             .config(config.to_string())
             .replacing(entry.replaces.iter().cloned());
+        match entry.wait_seconds {
+            None => {}
+            Some(0) => {
+                return Err(failed(
+                    &"`wait_seconds` is how long its `llm` and `http` calls wait, and 0 is \
+                      no time at all; leave it out for the usual two minutes",
+                ));
+            }
+            Some(seconds) => plugin = plugin.waiting(Duration::from_secs(seconds)),
+        }
         for (capability, grant) in &entry.grants {
             plugin = plugin.grant(capability.clone(), grant.scope(places));
         }
@@ -1483,8 +1504,8 @@ mod tests {
         assert_eq!(
             error,
             "extension `box`: this command has no extension kind `docker-kernel` (it has: \
-             chatgpt-secret, env-secret, http-client, keychain-secret, mcp, page, \
-             powershell-kernel, shell-kernel)"
+             chatgpt-secret, env-secret, http-client, keychain-secret, mcp, nudges, \
+             page, powershell-kernel, shell-kernel)"
         );
 
         let refusing = Extensions::none().kind("picky", |_| Err("`image` is required".into()));

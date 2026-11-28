@@ -48,7 +48,8 @@ Whatever a grant says:
   command, the agent file and the log) are refused to `fs-read` and `fs-write`.
 - **Cascades end.** An add-on is not called for an event more than 16 causes deep.
 - **Each call is metered:** a fuel budget per call, and capped memory per instance.
-- **Outbound waits are bounded:** `llm` and `http` give up after a limit the host sets.
+- **Outbound waits are bounded:** `llm` and `http` give up after a limit the host sets
+  (two minutes, or the add-on's [`wait_seconds`](agent-file.md#plugins)).
 
 ## The exports
 
