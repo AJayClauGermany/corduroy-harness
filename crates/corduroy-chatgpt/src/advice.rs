@@ -51,9 +51,9 @@ pub fn advice(failure: &str) -> Option<String> {
             "The ChatGPT sign-in was not accepted. If it was disconnected in ChatGPT's \
              settings, sign in again with `{SIGN_IN}`."
         )
-    } else if has("rate limit") || has("usage limit") || has("429") {
+    } else if has("rate limit") || has("usage limit") || status(&failure, "429") {
         format!("If this is your ChatGPT plan's usage limit, see and change it at {USAGE_URL}")
-    } else if has("authentication failed") || has("401") {
+    } else if has("authentication failed") || status(&failure, "401") {
         format!(
             "If the ChatGPT sign-in was disconnected in ChatGPT's settings, sign in again \
              with `{SIGN_IN}`."
@@ -62,6 +62,26 @@ pub fn advice(failure: &str) -> Option<String> {
         return None;
     };
     Some(said)
+}
+
+/// Whether `failure` names the status `code`: the digits standing by themselves, and not
+/// inside a longer number, such as the port of the address the request went to
+/// (`127.0.0.1:44299` is not a 429).
+fn status(failure: &str, code: &str) -> bool {
+    let digit = |text: &str, last: bool| {
+        let mut characters = text.chars();
+        let beside = if last {
+            characters.next_back()
+        } else {
+            characters.next()
+        };
+        beside.is_some_and(|character| character.is_ascii_digit())
+    };
+    failure.match_indices(code).any(|(at, found)| {
+        let before = failure.get(..at).unwrap_or_default();
+        let after = failure.get(at + found.len()..).unwrap_or_default();
+        !digit(before, true) && !digit(after, false)
+    })
 }
 
 #[cfg(test)]
@@ -106,6 +126,22 @@ mod tests {
         );
         let signed_out = advice("Authentication failed for x. Status: 401").unwrap();
         assert!(signed_out.contains(SIGN_IN), "{signed_out}");
+        // A status is a number by itself: the port a request went to is not one.
+        let refused = advice(
+            "Authentication error: Authentication failed for http://127.0.0.1:44299/v1/responses. \
+             Status: 401 Unauthorized. Response: not accepted",
+        )
+        .unwrap();
+        assert_eq!(refused, signed_out);
+        assert_eq!(
+            advice("Network error: no answer from 127.0.0.1:14291"),
+            None
+        );
+        assert_eq!(
+            advice("Network error: no answer from 127.0.0.1:24013"),
+            None
+        );
+        assert!(advice("Status: 429").is_some_and(|said| said == guess));
         assert_eq!(advice("Network error: connection reset"), None);
         assert_eq!(advice("System messages are not allowed"), None);
     }
