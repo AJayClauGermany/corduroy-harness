@@ -45,6 +45,9 @@ The rules a prototype is held to:
 | [X11](#x11-the-log-as-a-folder) | [C21](open-questions.md#c21-what-does-the-stream-hold-once-a-store-keeps-part-of-the-log-back), [C13](open-questions.md#c13-what-may-a-session-id-contain) | The second store: a file for each session, read when asked for, and the command run over it | `crates/corduroy-folder`, `corduroy-jsonl` (`line`) |
 | [X12](#x12-checks-for-what-someone-else-implements) | [A12](open-questions.md#a12-is-there-a-conformance-kit) | Checks of a log store, an HTTP client and a kernel against their traits' rules | `crates/corduroy-conformance` |
 
+[What is missing](#what-is-missing) gathers, in one list to work from, what X10 to X12
+found the core and the loop do not give yet.
+
 [Built from decisions](#built-from-decisions-and-what-that-left-open) lists three things
 that were decided and are now built, each of which made a choice an open question still has
 to confirm. [What waits on a decision](#what-waits-on-a-decision) says what has to be
@@ -823,6 +826,43 @@ cargo nextest run -p corduroy-conformance
 **Still to decide.** Whether a kit is published at 1.0 and for which traits. Whether its
 rules are the contract, so that passing it is what "implements `Log`" means, or an aid
 beside the documentation. How a store offers a crash to be checked against (1).
+
+## What is missing
+
+What [X10](#x10-an-agent-built-from-the-core-and-the-loop-alone),
+[X11](#x11-the-log-as-a-folder) and [X12](#x12-checks-for-what-someone-else-implements)
+found the core and the loop do not give yet, gathered to be worked from. The surface was
+enough to build a second kind of agent and a second store; these are the gaps that
+building them met. Each is still a question or a piece of work, not a decision, and an
+entry leaves this list when it is built or decided. Where a test holds a gap down, the
+test fails on the day the gap closes, and is changed with the entry.
+
+In the order they would be taken up: first what makes a run wrong or unstoppable, then
+what an embedder meets early, then what is only untidy.
+
+| | Missing | Held down by | Hangs off |
+| --- | --- | --- | --- |
+| 1 | **Nothing ends a tool that does not look for a stop.** A run's time is looked at only where the model is asked, and a tool call has no bound of the harness's. | `as_it_stands_nothing_ends_a_tool_that_does_not_look` (`tests/embedder.rs`) | [G15](open-questions.md#g15-does-the-harness-bound-a-tool-call) |
+| 2 | **A read from memory loses what a store did not hand over, with no error.** Three reads answer from what the stream holds: a person's words in refusing a call and the hashes of what a model was shown (`src/session.rs`), and the page a browser is served (`corduroy-page`). | `as_it_stands_a_read_from_memory_loses_what_the_folder_did_not_hand_over` (`crates/corduroy-folder/tests/folder.rs`) | [C21](open-questions.md#c21-what-does-the-stream-hold-once-a-store-keeps-part-of-the-log-back) |
+| 3 | **Opening a workspace reads every session's file.** The harness and the add-on host ask by topic with no session, and a store cannot tell which files hold none of one. | `as_it_stands_opening_a_harness_reads_every_sessions_file` (same file) | C21 |
+| 4 | **A working session cannot be told anything.** A message for a session with a run under way is refused, not kept for its next step (the queue). | `as_it_stands_a_working_session_cannot_be_told_anything` (`tests/embedder.rs`) | no open question yet |
+| 5 | **A session handed work is its parent again:** the same prompt, model and tools. A session started with its own is decided and not built. | `a_case_is_handed_to_a_session_of_its_own` | [What an extension can reach](design.md#what-an-extension-can-reach); [E12](open-questions.md#e12-can-an-add-on-ever-contribute-a-loop-step-a-model-or-a-kernel) |
+| 6 | **A loop cannot say something to the model as itself.** What it adds is recorded as the person's. Nor can it run a tool call of its own. | `a_loop_of_ones_own_sends_an_answer_back_before_the_run_ends` | [B28](open-questions.md#b28-is-there-one-person); [What waits on a decision](#what-waits-on-a-decision) |
+| 7 | **A tool's input is not held to its schema.** | `as_it_stands_a_tools_input_is_not_held_to_its_schema` | [B25](open-questions.md#b25-whose-job-is-a-tools-input) |
+| 8 | **A reply does not say which model wrote it,** so a fallback leaves the wrong model in the record. | `a_second_model_answers_when_the_first_cannot` | [G21](open-questions.md#g21-who-retries-and-who-falls-back) |
+| 9 | **A person's message is text.** A picture reaches the model only through the journal and `take_on`. | `as_it_stands_a_picture_reaches_the_model_only_by_the_journal` | [G13](open-questions.md#g13-can-a-person-send-more-than-text) |
+| 10 | **The loop's model is not one an extension can ask.** A provider handed to `Harness::resume` is in `Providers` and not in `Models`. | `as_it_stands_the_loops_model_is_not_one_an_extension_can_ask` | no open question yet |
+| 11 | **A store has nowhere to refuse a session id** but in a commit, which closes the stream. | `a_sessions_file_is_named_so_that_any_id_is_a_safe_name` (`crates/corduroy-folder/tests/folder.rs`) | [C13](open-questions.md#c13-what-may-a-session-id-contain) |
+| 12 | **A store has to know two of the loop's topics, and check who wrote an event,** to keep the list of sessions and finish a removal. | `removing_a_session_deletes_its_file_and_keeps_one_started_again` | [C8](open-questions.md#c8-who-may-emit-which-topics), [C9](open-questions.md#c9-what-is-the-frozen-thing-the-log-file-or-the-event) |
+| 13 | **An event has no duration,** so a span of a trace is from one commit to another. | `a_trace_is_built_from_the_events_alone` | [G22](open-questions.md#g22-is-the-event-stream-the-only-way-to-observe-a-run) |
+| 14 | **"A batch whole or not at all" cannot be checked from outside a store,** and a provider and what a kernel starts have no check at all. | nothing: it is what the kit lacks | [A12](open-questions.md#a12-is-there-a-conformance-kit) |
+| 15 | **The types an embedder names are not all in the stable set,** and four shapes it depends on are JSON text no type describes. | the `use` lines of `tests/embedder.rs` | [G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set), [D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract), [E18](open-questions.md#e18-which-service-names-are-the-harnesss) |
+
+Two of these have no open question of their own (4 and 10) and are kept here until one is
+written or they are built. Not tried by any of the three, and so not on the list: a budget
+of cost, settings for one request ([G11](open-questions.md#g11-what-can-be-set-per-request)),
+and the other two proofs the freeze waits on, a confined kernel and another harness
+connected as a plugin.
 
 ## Built from decisions, and what that left open
 
