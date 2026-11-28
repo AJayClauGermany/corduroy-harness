@@ -23,6 +23,7 @@ corduroy-harness = { path = ".", version = "0.1.0", default-features = false }
 corduroy-core = { path = "crates/corduroy-core", version = "0.1.0", default-features = false }
 corduroy-wasm = { path = "crates/corduroy-wasm", version = "0.1.0" }
 corduroy-jsonl = { path = "crates/corduroy-jsonl", version = "0.1.0" }
+corduroy-folder = { path = "crates/corduroy-folder", version = "0.1.0" }
 corduroy-shell = { path = "crates/corduroy-shell", version = "0.1.0" }
 corduroy-http = { path = "crates/corduroy-http", version = "0.1.0" }
 corduroy-page = { path = "crates/corduroy-page", version = "0.1.0" }
@@ -166,6 +167,11 @@ required-features = ["wasm"]
 # A tool that blocks until it is stopped needs another thread to stop it from.
 [[test]]
 name = "stop"
+required-features = ["tokio"]
+
+# A prototype: an agent built from the core and the loop alone, with no add-on host.
+[[test]]
+name = "embedder"
 required-features = ["tokio"]
 
 [[test]]

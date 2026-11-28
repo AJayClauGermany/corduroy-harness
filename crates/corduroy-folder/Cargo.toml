@@ -1,0 +1,25 @@
+[package]
+name = "corduroy-folder"
+description = "A prototype: a folder with a file for each session as the durable log behind a corduroy event stream."
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+corduroy-core = { workspace = true, features = ["std"] }
+corduroy-jsonl = { workspace = true }
+serde_json = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+corduroy-harness = { workspace = true, features = ["tokio"] }
+corduroy-test-support = { workspace = true }
+tokio = { workspace = true }

@@ -250,6 +250,13 @@ is internal.
 
 *Direction.* A public test suite per trait an extension implements, in the stable set.
 
+*Prototype.* [X12](prototypes.md#x12-checks-for-what-someone-else-implements): a crate of
+checks for a store, an HTTP client and a kernel, which what ships passes and which catches
+a client that follows a redirect, a kernel deaf to a stop and a store that forgets where
+numbering carries on. It found that the rule that matters most (a batch whole or not at
+all) cannot be checked from outside a store, that stores share no way of being opened, and
+that a provider's rules are not a kit's to check.
+
 ## B. Core: types and traits
 
 ### B1. Which public types are closed on purpose?
@@ -565,6 +572,25 @@ Payloads and gate requests mix `read-only` (`src/gates.rs:65`) with `keep_from`,
 
 *Direction.* Pick one before the log freezes.
 
+### C13. What may a session id contain?
+
+A `SessionId` is any string. Children are named `<parent>/<n>`, and `log-read` scopes are
+`<session>:<topic>` with `%` and `:` escaped.
+
+The grammar is decided ([What the record promises](design.md#what-the-record-promises)):
+lowercase letters, digits and `-`, in segments joined by `/`, a child under its starter,
+and the folder store keeps a child's file in its starter's directory. A name is held to it
+where a session is named, in the harness, so a store is never the one to refuse an id.
+
+*Direction.* What is left is how long a segment and a whole id may be, since each becomes a
+file's name, and what is done with a log that holds an id from before the grammar.
+
+*Prototype.* [X11](prototypes.md#x11-the-log-as-a-folder): the folder store encodes
+instead. Any id is then a safe name, capitals and `con` included, and one too long for a
+file name refuses the commit that first names it, which closes the stream: a store has no
+earlier point to refuse an id at. That finding is why the grammar is the harness's to hold.
+The store is not yet made to match.
+
 ### C14. Can a session branch from an earlier point?
 
 Sessions are linear with a parent link. Design holds that branching can be added as "a new
@@ -609,6 +635,37 @@ page shows one yet ([H7](#h7-are-the-agent-files-older-names-final)).
 *Prototype.* [X9](prototypes.md#x9-an-ask-that-reaches-a-person-anywhere): the form that
 lost, in which the call fails and is made again, for `plugin/load` and `session/start`.
 What it found is why the other was chosen. The code stays until the decided form is built.
+
+### C21. What does the stream hold once a store keeps part of the log back?
+
+The read side is built ([What the record promises](design.md#what-the-record-promises)):
+`Log::read` with a default, and `EventStream::read` and `read_where`, which are paged, may
+fail, and are complete. The reads that cannot fail (`events()`, `session()`, `matching()`,
+`after()`, `get()`) answer from memory, so they are complete only while the store hands the
+stream everything, which the JSON Lines file does.
+
+What they promise is decided (the same section): the stream holds a session whole or not
+at all; one read from memory stays, a session's events or word that the session is not
+held; the four that read across the whole log go before the freeze; a store hands over the
+workspace's own events and every session with a run unfinished or waiting, and any other is
+loaded whole when a read first names it; and the stream may let go of a session with no
+run under way.
+
+*Direction.* What is left is how a store finds things without a search. The harness asks
+for every session's start, and the add-on host for what each add-on kept, with a query that
+names a topic and no session, so a folder store reads every session's file at each
+opening. Either a store is told which topics are kept where they are found without a
+search (the workspace's file), or `Query` says enough for a store to skip a file, or every
+store keeps an index. The same has to be answered for "every session with a run
+unfinished", which a store cannot know without reading each session unless the workspace's
+file says it. And whether a plugin that reads with `log-read` should know that a read
+reached the store, since it is slower and can fail.
+
+*Prototype.* [X11](prototypes.md#x11-the-log-as-a-folder): the folder store, handing over
+the workspace file alone. `Log` was enough and the whole command runs over it. It found
+that opening still reads every session's file, which is what is left above, and that a
+read from memory then loses what was not handed over without an error (a person's words in
+refusing a call, after a restart), which is why the four reads go.
 
 ## D. Core: gates, capabilities and scopes
 
@@ -874,6 +931,14 @@ program that embeds the harness. Make the ones that will grow growable: `Harness
 loop may answer with, which are `Run`'s parts
 ([What a session runs on](design.md#what-a-session-runs-on)).
 
+*Prototype.* [X10](prototypes.md#x10-an-agent-built-from-the-core-and-the-loop-alone): an
+agent that is not the shipped one, built from the public surface with nothing from
+`corduroy-std` and no add-on host. Everything a harness is expected to give could be
+built, and it lists the types that took: `Step`, `End`, `StandardLoop`, `Reports`, `Retry`,
+`Piece`, `ProviderError`, `Seen` and `Outside` beside those named here. Nine things it could
+not do, or could do only by a side route, are held down by tests, a tool call nothing
+bounds ([G15](#g15-does-the-harness-bound-a-tool-call)) first among them.
+
 ### G6. What can a person answer to an ask?
 
 `Answer` is closed: allow, or deny with a reason. "Always allow this tool" has no form.
@@ -974,6 +1039,9 @@ watch for a stop.
 
 *Direction.* Decide whether a per-call limit is the harness's job or each tool's.
 
+*Prototype.* [X10](prototypes.md#x10-an-agent-built-from-the-core-and-the-loop-alone)
+holds down how it stands: a run given 20 ms ends when its tool returns, 200 ms later.
+
 ### G17. Where is usage added up?
 
 Per request, as `usage` events, and for a plugin's `llm` call on its `llm/response`.
@@ -1055,6 +1123,11 @@ stay so ([Events, gates and hooks](design.md#events-gates-and-hooks)).
 
 *Direction.* Confirm it, and check that a trace exporter can be written as an extension
 from what events hold today.
+
+*Prototype.* [X10](prototypes.md#x10-an-agent-built-from-the-core-and-the-loop-alone)
+builds one: spans for each model request, each tool call and the run, from a listener
+alone. A span is from one commit to another, so what a tool took and what storing its
+result took are one figure.
 
 ### G23. Can an extension be written in a language other than Rust?
 

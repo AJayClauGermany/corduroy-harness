@@ -42,6 +42,12 @@ The rules a prototype is held to:
 | [X7](#x7-what-a-run-used-on-its-end) | [G17](open-questions.md#g17-where-is-usage-added-up) | A total of what a run's requests used, on its `turn/end` | `src/session.rs` |
 | [X8](#x8-a-session-that-branches-from-another) | [C14](open-questions.md#c14-can-a-session-branch-from-an-earlier-point) | A session that begins where another stood at an event | `src/session.rs` |
 | [X9](#x9-an-ask-that-reaches-a-person-anywhere) | [C15](open-questions.md#c15-can-a-person-answer-an-ask-at-pluginload), [E16](open-questions.md#e16-are-loads-by-a-plugin-durable) | An ask at `plugin/load` or `session/start` that is recorded, answered by a person, and found answered when the same is asked for again | `corduroy-core` (`gate`), `src/asks.rs`, `corduroy-wasm` |
+| [X10](#x10-an-agent-built-from-the-core-and-the-loop-alone) | [G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set), [G22](open-questions.md#g22-is-the-event-stream-the-only-way-to-observe-a-run) | A help desk built from the public surface and nothing shipped, with what the surface does not give held down beside it | `tests/embedder.rs` |
+| [X11](#x11-the-log-as-a-folder) | [C21](open-questions.md#c21-what-does-the-stream-hold-once-a-store-keeps-part-of-the-log-back), [C13](open-questions.md#c13-what-may-a-session-id-contain) | The second store: a file for each session, read when asked for, and the command run over it | `crates/corduroy-folder`, `corduroy-jsonl` (`line`) |
+| [X12](#x12-checks-for-what-someone-else-implements) | [A12](open-questions.md#a12-is-there-a-conformance-kit) | Checks of a log store, an HTTP client and a kernel against their traits' rules | `crates/corduroy-conformance` |
+
+[What is missing](#what-is-missing) gathers, in one list to work from, what X10 to X12
+found the core and the loop do not give yet.
 
 [Built from decisions](#built-from-decisions-and-what-that-left-open) lists three things
 that were decided and are now built, each of which made a choice an open question still has
@@ -593,6 +599,337 @@ two events. How a person meets an ask: no command, terminal line or page shows o
 and their names are H7's.
 
 ---
+
+## X10. An agent built from the core and the loop alone
+
+*For:* [G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set) and
+[G22](open-questions.md#g22-is-the-event-stream-the-only-way-to-observe-a-run), and, behind
+both, the claim the freeze rests on: that the core and the loop are enough to build a
+harness on, for work that is not the shipped agent's. G5 asks which types someone who
+embeds the harness depends on. The way to know is to embed it.
+
+*Decided since (28 November 2026).* What finding 4 below lacks has a form: what a loop
+tells the model is a message recorded under the loop's own source, and a check it runs is a
+real tool call with its trail
+([Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks)).
+A child's budget is decided too: it nests in its starter's
+([What a session runs on](design.md#what-a-session-runs-on)). Neither is built, so the
+tests that hold them down stand.
+
+**The form tried.** One test file builds a help desk. It takes nothing from `corduroy-std`,
+loads no add-on and uses no shipped plugin: its model (a `Provider`), its store for the log
+(a `Log`), its kernel (a ledger, not a shell), its tools, its part of the prompt, its gate
+and its loop are written there, against what the two crates make public. It builds without
+the add-on host (`--no-default-features --features tokio`): 22 crates from outside, where
+the harness with add-ons takes 145.
+
+**Try it.**
+
+```bash
+cargo nextest run -p corduroy-harness --test embedder --no-default-features --features tokio
+```
+
+**What building it answered.** Each line is a test that passes, with the part an embedder
+wrote for it.
+
+| Expected of a harness | Given by | Written here |
+| --- | --- | --- |
+| A model of one's own, asked with the prompt and the tools | `Provider`, `ModelRequest`, `ModelReply` | 45 lines |
+| Tools, and state between calls | `Tools`, `tool_fn`, `Kernels`, `Kernel` | a ledger, 40 lines |
+| A tool's failure told to the model, the run going on | `ToolError` | nothing |
+| A prompt put together from parts | `Prompts` | a closure |
+| A person asked before something happens, and the wait outliving the process | `Gates`, `Status::Waiting`, `Harness::answer` | a gate, 7 lines |
+| A refusal reaching the model in the person's words | `Answer::Deny` | nothing |
+| A run picked up after the process ended, a step at a time | `Log`, `Harness::step`, `continue_run` | a store, 12 lines |
+| Work handed to a session of its own | the `sessions` service | a tool, 6 lines |
+| A stop from outside, and a limit on turns | `Harness::stop`, `call::stopping`, `with_max_turns` | a tool that looks |
+| What the model writes shown while it writes | `Reports::piece`, `Harness::watch` | nothing |
+| An extension taken out taking what it gave | `App::dispose` | nothing |
+| A loop of one's own | `Loop`, `Run`, `StandardLoop` | 20 lines |
+| A second model when the first cannot answer | `Provider`, `Reports::retry` | 30 lines |
+| A trace of a run | `EventStream::subscribe` | 40 lines |
+
+Nothing in the core or the loop was changed to make these pass. The surface holds for a
+second kind of agent.
+
+- *G5, by use.* Besides the types design names (`Loop`, `Provider`, `Harness`, `Run`,
+  `Journal`, `Session`, `Status`, `Outcome`) the desk had to name `Step`, `End`,
+  `StandardLoop`, `Answer`, `HarnessError`, `Reports`, `Retry`, `Piece`, `ProviderError`,
+  `ProviderErrorKind`, `Seen` (with `Watch` and `Shown`), `Outside`, and the constants
+  `MAIN`, `SESSIONS` and `OUTSIDE`. It never names `anyhow`, and depends on it all the
+  same: a loop records through `Journal::record`, whose error is `anyhow`'s
+  ([G7](open-questions.md#g7-is-anyhow-part-of-the-contract)).
+- *It depends on four shapes that are JSON text,* and no type says so: the request a gate
+  is asked at `tool/call` ([D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract)),
+  what `sessions` takes and answers
+  ([E18](open-questions.md#e18-which-service-names-are-the-harnesss)), a `message` event's
+  `role`, and for the trace the topics and fields of five events
+  ([C11](open-questions.md#c11-which-topics-and-payload-fields-are-frozen-and-where-is-the-one-list)).
+- *G22: a trace can be written from events alone.* A listener builds a span for each model
+  request, each tool call and the run, from `model/request` to `usage`, `tool/start` to
+  `tool/result`, and the first `message` to `turn/end`.
+
+**What it found.** Each is held down by a test named `as_it_stands_…`, or by an assertion
+marked "as it stands", which fails on the day the surface changes.
+
+1. *Nothing ends a tool that does not look.* A run given 20 ms ended when its tool chose to
+   return, 200 ms later: the run's time is looked at where the model is asked, and a tool
+   call has no bound of the harness's
+   ([G15](open-questions.md#g15-does-the-harness-bound-a-tool-call)). Of everything here
+   this is the one a person would call the harness broken for: one tool written without
+   `call::stopping` and a run cannot be ended.
+2. *A session that is working cannot be told anything.* A person can stop it and cannot
+   say "not that": a message for a session with a run under way is refused
+   (`Outside::say`), not kept for its next step. Design calls this the queue and says it
+   is not built; nothing in the open questions asks for it.
+3. *A tool's input is not held to its schema.* The schema is sent to the model and to
+   nobody else: text where an integer was declared reaches the tool
+   ([B25](open-questions.md#b25-whose-job-is-a-tools-input)).
+4. *A loop cannot say something to the model as itself.* The desk's loop sends a vague
+   answer back with a message, and it is recorded as the person's: same source, same role,
+   nothing to tell them apart (that was B28, decided since: see above). The
+   test-driven loop [waited on the same thing](#what-waits-on-a-decision); this shows the
+   part of it that works today, and what the record then says.
+5. *A fallback can be written, and the record then names the wrong model.* The second
+   model answers, the retry is recorded with who made it, and the `usage` event says the
+   first model answered, since a reply does not say which model wrote it
+   ([G21](open-questions.md#g21-who-retries-and-who-falls-back)). `ModelReply` would need
+   the model's name.
+6. *A session handed work is its parent again.* The child is asked with the parent's
+   prompt, model and tools. A specialist with its own is decided and not built, and it is
+   what a help desk, or any pair of agents, wants first.
+7. *A picture reaches the model only by the journal.* `run_in` takes text. Recording a
+   `Message` on the session's journal and calling `take_on` works, and is the route a
+   front end's message takes, not one made for it
+   ([G13](open-questions.md#g13-can-a-person-send-more-than-text)).
+8. *The loop's model is not one an extension can ask.* A provider handed to
+   `Harness::resume` is in `Providers` and not in `Models`, so a tool that wants a
+   model's judgement has nothing to ask unless the host also loaded the `provider` plugin.
+   Two ways in, and the simpler one gives half.
+9. *A span is from one commit to another.* An event has the time it was stored and no
+   duration, so what a tool took and what storing its result took are one figure, and a
+   listener's own time is in the next span (G22).
+
+**Still to decide.** Which of the names above are in the stable set, and which the desk
+should not have needed. Whether a bound on a tool call is the harness's (1), which the
+first embedder to meet it will ask for. Whether the queue (2) is before 1.0. Whether
+`ModelReply` names the model that answered (5).
+
+## X11. The log as a folder
+
+*For:* [C21](open-questions.md#c21-what-does-the-stream-hold-once-a-store-keeps-part-of-the-log-back)
+and [C13](open-questions.md#c13-what-may-a-session-id-contain). That the second store is
+a folder is decided, and it is one of the four proofs
+[the freeze waits on](design.md#what-the-freeze-waits-on): that `Log` is enough for a store
+that is not the one file. C21 says to decide what the stream holds "with the folder
+store", and C13 that its file names need a grammar or an encoding. So this is that store,
+in one form.
+
+*Decided since (28 November 2026).* What the reads from memory promise (finding 2 below):
+the stream holds a session whole or not at all, one read from memory stays and says when a
+session is not held, and the four that read across the whole log go. What a store hands
+over: the workspace's own events, and every session with a run unfinished or waiting. That
+ids get a grammar, held to where a session is named, so that a store is never the one to
+refuse an id (finding 4), with a child's file in its starter's directory. And that one
+process writes a workspace's log. All of it is in
+[What the record promises](design.md#what-the-record-promises). The store here encodes ids
+and hands over the workspace's file alone, and is not yet made to match. Finding 1 is what
+is left of C21.
+
+**The form tried.** `crates/corduroy-folder`: a folder with `workspace.jsonl` (events of no
+session, and each session's start), a file for each session under `sessions/`, and
+`last.jsonl`, the last commit whole.
+
+- *Opening hands the stream the workspace file and nothing else,* and says where
+  numbering carries on. Of the forms C21 lists this is the strictest, chosen to show every
+  read that answers from memory.
+- *A commit is whole* because it is written to `last.jsonl` in one step before any file is
+  given its part, and opening the folder gives each file what a crash kept from it.
+- *A session's file is its id, encoded:* `s-` and the id, every byte but `a`–`z`, `0`–`9`,
+  `-` and `_` as `%XX`.
+- *Removing a session* stores the markers, then deletes the file; opening finishes a
+  removal a crash interrupted.
+
+It is in no agent file and not in the `Standard`. `corduroy-jsonl` gained a public module,
+`line`, so that each file is written as the single file is.
+
+**Try it.** The store's own tests, and the whole command over it:
+
+```bash
+cargo nextest run -p corduroy-folder
+```
+
+```bash
+cargo nextest run -p corduroy-cli --test folder_store
+```
+
+**What building it answered.**
+
+- *The proof passes for the trait.* `Log::commit`, `Log::read` and
+  `EventStream::continuing` were enough; nothing was added to the core. A run stored in a
+  folder carries on in a new process, a call that never ran is run by the process that
+  finds it, and removal takes the sessions the loop names.
+- *The command runs over it unchanged,* handed in through `Standard::with_log` and
+  `with_removal`: `run`, a second `run` that is sent what the first said, `log`, `report`,
+  `sessions`, `sessions remove`. One line of the command had to change, and was a defect:
+  `sessions remove` refused a log that was not a file.
+- *Each file is a log the single-file store reads,* so whatever reads one reads a session.
+- *Protected paths need nothing new:* a protected path covers what is below it.
+- *It keeps every rule [X12](#x12-checks-for-what-someone-else-implements) checks.*
+
+**What it found.**
+
+1. *Opening still grows with history.* The store hands over one file; the harness then asks
+   for every session's start with a query that names a topic and no session, and the host
+   of add-ons asks the same way for what each add-on kept. A store cannot tell which files
+   hold none of a topic, and the caller's own filter is a closure it cannot read, so it
+   reads every session's file: four files for four sessions, once at each opening. The
+   layout was meant to stop exactly this. Either a store is told which topics it must keep
+   where they are found without a search (the workspace file), or `Query` says enough for
+   a store to skip a file (the source, at least), or every store keeps an index.
+2. *A read from memory loses what was not handed over, silently.* A person refuses one of
+   two calls in their own words, and the process ends before the second is answered. Over
+   the single file the next process tells the model what they said. Over the folder it
+   tells the model nothing: the words are read with `matching()`, which answers from what
+   the stream holds. No error, and a test only sees it by comparing the two stores. Three
+   such reads were found: that one (`src/session.rs`), the hashes of what a model was
+   shown (the same file; right here only because those events have no session), and the
+   page a browser is served (`corduroy-page`).
+3. *"Stored" and "in its file" are two moments.* Once a commit is in `last.jsonl` it is
+   stored, and a file that then cannot be written does not make it not so. So the store
+   says yes to that commit and no to the next. The trait's words ("stored, all of it or
+   none") allow it and do not say it.
+4. *A store has nowhere to refuse a session id.* An id is any text, and a store learns of
+   one in a commit. One too long for a file name refuses the commit, which closes the
+   stream for every session. The encoding costs three bytes for one outside the plain
+   set, so 60 letters with accents are already too long.
+5. *The store had to learn two of the loop's topics,* `session/start` and
+   `session/removed`, and the marker's payload, to know what the workspace file holds and
+   to finish a removal. The single-file store knows neither. They are then part of what a
+   store is written against
+   ([C9](open-questions.md#c9-what-is-the-frozen-thing-the-log-file-or-the-event)).
+6. *Who wrote an event had to be checked.* An add-on may emit an event on any topic that
+   is not `state/*`. Had the store taken every `session/removed` for a marker, an add-on
+   granted `events` could have deleted a session's file. It takes the person's alone, and
+   the host's `session/start` alone
+   ([C8](open-questions.md#c8-who-may-emit-which-topics)).
+7. *It costs three syncs a commit where the single file costs one,* and one more for each
+   further file the commit touches. Not measured against a real run.
+8. *A read with no session reads every file each time,* a page at a time, so paging through
+   a whole log is the number of pages times the number of files. `corduroy log` and
+   `report` do that.
+
+**Still to decide.** What the convenient reads promise (2): the leaning C21 records, to
+keep them to memory and say so, leaves three defects in waiting; reaching the store makes
+them fallible. Which events a store must hand over or find without a search (1). Whether
+ids get a grammar or stores encode (4). Whether the folder may become the default while
+(1) and (2) stand: as built it is correct for runs and wrong for what reads from memory.
+
+## X12. Checks for what someone else implements
+
+*For:* [A12](open-questions.md#a12-is-there-a-conformance-kit), which asks whether a store,
+a kernel, a provider and an HTTP client written by someone else have anything to test
+themselves against.
+
+**The form tried.** `crates/corduroy-conformance`: a function for each of three traits,
+handed the implementation, returning every rule it found broken. It depends on the core
+alone and has no test framework in it, so it runs inside the implementer's own test.
+
+| Trait | Rules checked |
+| --- | --- |
+| `Log` | what was committed is read back byte for byte by a stream opened afterwards; numbering carries on after the last event stored; times do not run backwards across an opening; a read is complete, in order and paged, for a session, for topics and with a filter; a commit of nothing stores nothing; a second opening is refused |
+| `HttpClient` | a redirect is returned and not followed; the request is sent as given; an error status is a response; it stops waiting at the timeout |
+| `Kernel` | what one cell sets is there for the next; a failing cell is a status; `reset` throws the state away; a cell past its timeout ends as timed out and the next cell runs; a cell ends when its run is asked to stop |
+
+**Try it.**
+
+```bash
+cargo nextest run -p corduroy-conformance
+```
+
+**What building it answered.**
+
+- *What ships keeps every rule:* the single-file store, the folder store, the `ureq`
+  client and the POSIX shell.
+- *It catches what it should.* A client that follows a redirect, a kernel that does not
+  look for a stop, and a store that hands over part of a log without saying where
+  numbering carries on are each written in its tests, and each is found to break the one
+  rule it breaks.
+- *The checks need nothing the core does not make public,* so they could be published
+  beside it.
+
+**What it found.**
+
+1. *The rule that matters most cannot be checked from outside.* "A batch is stored whole
+   or not at all" is about what a crash leaves, and a check that is handed a store cannot
+   crash it. The folder store's own tests do it by writing the files a crash would have
+   left, which only its author can. A kit can ask a store for a way to cut a write short,
+   or leave the rule to prose.
+2. *Stores have no common way of being opened.* `Log` says how a store is written to and
+   read; how one is made, and what it hands the stream, is each store's own. The only
+   shape they share is the stream they are opened as, which is also what
+   `Standard::with_log` takes. So the kit checks "the store and how it is opened"
+   together, and cannot hand a store a batch out of order to see it refused.
+3. *One writer is a rule only some stores can keep.* A store in memory keeps every rule
+   but that one. Whether it is a rule of `Log` or of a file was C18, decided since: one
+   process writes a workspace's log
+   ([What the record promises](design.md#what-the-record-promises)). Whether the kit holds a
+   store in memory to it is the kit's to say.
+4. *A kernel's rules are split between its trait and the call scope.* That a cell ends on a
+   stop is said on `KernelError::Stopped`, and how a kernel learns of one
+   (`call::stopping`, on the thread that called it) is said elsewhere. A kernel that runs
+   its cell on another thread does not see the stop unless it carries the scope there
+   ([X6](#x6-a-calls-scope-carried-to-another-thread)).
+5. *What a kernel starts could not be checked.* That a process starts from an empty
+   environment is a rule every kernel is held to, and checking it needs a program that
+   prints its environment on every platform promised. Nor is the cap on a cell's output
+   checked.
+6. *A provider has no check.* Its rules (every retry told, nothing retried twice, a reply
+   converted without loss) need a fake of each API it speaks, which is the provider's own
+   test and not a kit's.
+7. *Checking a kernel that breaks the stop rule takes as long as the check will wait,* six
+   seconds here. A kit is slow exactly where an implementation is wrong.
+
+**Still to decide.** Whether a kit is published at 1.0 and for which traits. Whether its
+rules are the contract, so that passing it is what "implements `Log`" means, or an aid
+beside the documentation. How a store offers a crash to be checked against (1).
+
+## What is missing
+
+What [X10](#x10-an-agent-built-from-the-core-and-the-loop-alone),
+[X11](#x11-the-log-as-a-folder) and [X12](#x12-checks-for-what-someone-else-implements)
+found the core and the loop do not give yet, gathered to be worked from. The surface was
+enough to build a second kind of agent and a second store; these are the gaps that
+building them met. Each is still a question or a piece of work, not a decision, and an
+entry leaves this list when it is built or decided. Where a test holds a gap down, the
+test fails on the day the gap closes, and is changed with the entry.
+
+In the order they would be taken up: first what makes a run wrong or unstoppable, then
+what an embedder meets early, then what is only untidy.
+
+| | Missing | Held down by | Hangs off |
+| --- | --- | --- | --- |
+| 1 | **Nothing ends a tool that does not look for a stop.** A run's time is looked at only where the model is asked, and a tool call has no bound of the harness's. | `as_it_stands_nothing_ends_a_tool_that_does_not_look` (`tests/embedder.rs`) | [G15](open-questions.md#g15-does-the-harness-bound-a-tool-call) |
+| 2 | **A read from memory loses what a store did not hand over, with no error.** Three reads answer from what the stream holds: a person's words in refusing a call and the hashes of what a model was shown (`src/session.rs`), and the page a browser is served (`corduroy-page`). | `as_it_stands_a_read_from_memory_loses_what_the_folder_did_not_hand_over` (`crates/corduroy-folder/tests/folder.rs`) | Decided, not built: the reads from memory that span the log go ([What the record promises](design.md#what-the-record-promises)) |
+| 3 | **Opening a workspace reads every session's file.** The harness and the add-on host ask by topic with no session, and a store cannot tell which files hold none of one. | `as_it_stands_opening_a_harness_reads_every_sessions_file` (same file) | [C21](open-questions.md#c21-what-does-the-stream-hold-once-a-store-keeps-part-of-the-log-back), which is now this |
+| 4 | **A working session cannot be told anything.** A message for a session with a run under way is refused, not kept for its next step (the queue). | `as_it_stands_a_working_session_cannot_be_told_anything` (`tests/embedder.rs`) | no open question yet |
+| 5 | **A session handed work is its parent again:** the same prompt, model and tools. A session started with its own is decided and not built. | `a_case_is_handed_to_a_session_of_its_own` | Decided, not built: [What an extension can reach](design.md#what-an-extension-can-reach), [What a session runs on](design.md#what-a-session-runs-on) |
+| 6 | **A loop cannot say something to the model as itself.** What it adds is recorded as the person's. Nor can it run a tool call of its own. | `a_loop_of_ones_own_sends_an_answer_back_before_the_run_ends` | Decided, not built: [Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks); [What waits on a decision](#what-waits-on-a-decision) |
+| 7 | **A tool's input is not held to its schema.** | `as_it_stands_a_tools_input_is_not_held_to_its_schema` | [B25](open-questions.md#b25-whose-job-is-a-tools-input) |
+| 8 | **A reply does not say which model wrote it,** so a fallback leaves the wrong model in the record. | `a_second_model_answers_when_the_first_cannot` | [G21](open-questions.md#g21-who-retries-and-who-falls-back) |
+| 9 | **A person's message is text.** A picture reaches the model only through the journal and `take_on`. | `as_it_stands_a_picture_reaches_the_model_only_by_the_journal` | [G13](open-questions.md#g13-can-a-person-send-more-than-text) |
+| 10 | **The loop's model is not one an extension can ask.** A provider handed to `Harness::resume` is in `Providers` and not in `Models`. | `as_it_stands_the_loops_model_is_not_one_an_extension_can_ask` | no open question yet |
+| 11 | **A store has nowhere to refuse a session id** but in a commit, which closes the stream. | `a_sessions_file_is_named_so_that_any_id_is_a_safe_name` (`crates/corduroy-folder/tests/folder.rs`) | Decided, not built: an id has a grammar, held to where a session is named ([What the record promises](design.md#what-the-record-promises)); its length is left ([C13](open-questions.md#c13-what-may-a-session-id-contain)) |
+| 12 | **A store has to know two of the loop's topics, and check who wrote an event,** to keep the list of sessions and finish a removal. | `removing_a_session_deletes_its_file_and_keeps_one_started_again` | [C8](open-questions.md#c8-who-may-emit-which-topics), [C9](open-questions.md#c9-what-is-the-frozen-thing-the-log-file-or-the-event) |
+| 13 | **An event has no duration,** so a span of a trace is from one commit to another. | `a_trace_is_built_from_the_events_alone` | [G22](open-questions.md#g22-is-the-event-stream-the-only-way-to-observe-a-run) |
+| 14 | **"A batch whole or not at all" cannot be checked from outside a store,** and a provider and what a kernel starts have no check at all. | nothing: it is what the kit lacks | [A12](open-questions.md#a12-is-there-a-conformance-kit) |
+| 15 | **The types an embedder names are not all in the stable set,** and four shapes it depends on are JSON text no type describes. | the `use` lines of `tests/embedder.rs` | [G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set), [D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract), [E18](open-questions.md#e18-which-service-names-are-the-harnesss) |
+
+Two of these have no open question of their own (4 and 10) and are kept here until one is
+written or they are built. Not tried by any of the three, and so not on the list: a budget
+of cost, settings for one request ([G11](open-questions.md#g11-what-can-be-set-per-request)),
+and the other two proofs the freeze waits on, a confined kernel and another harness
+connected as a plugin.
 
 ## Built from decisions, and what that left open
 

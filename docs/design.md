@@ -2067,8 +2067,10 @@ core before the freeze for that, and built:
 
 **One read answers from memory, and says when it cannot (decided, not built).** Under a
 store that keeps part of the log back, a read from memory that cannot fail answers from a
-part and does not say so: an old session reads as an empty one. So the core is cut to what
-cannot mislead.
+part and does not say so: an old session reads as an empty one. A
+[prototype of the folder store](prototypes.md#x11-the-log-as-a-folder) found three such
+reads in the tree, one of which loses a person's words after a restart. So the core is cut
+to what cannot mislead.
 
 - *Memory is by whole session.* The stream holds all of a session or none of it.
 - *One read from memory stays:* a session's events, or word that the session is not held.
@@ -2077,6 +2079,8 @@ cannot mislead.
   built on it, outside the core.
 - *What a store hands over.* The workspace's own events, and every session with a run
   unfinished or waiting. Any other session is loaded whole the first time a read names it.
+  How a store finds either without reading every session's file is still open (C21 in
+  [Open questions](open-questions.md)).
 - *What the stream lets go.* A session with no run under way may be let go. When is
   policy, as it is for an add-on's instance.
 
