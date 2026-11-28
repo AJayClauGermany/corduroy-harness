@@ -279,9 +279,10 @@ A grant is a pattern, so `llm = "main/*"` is every model of that provider, and
 
 Using a smaller model here than the main one saves the main model's context and cost.
 
-An add-on's request to a model waits two minutes for the answer, whatever the provider's
-own `timeout_seconds`. For a model that takes longer (a small one served on this machine,
-say), set `wait_seconds` on the add-on's entry:
+An add-on's request to a model waits two minutes for the answer, however much longer the
+provider's own `timeout_seconds` allows (the shorter of the two ends the request). For a
+model that takes longer (a small one served on this machine, say), set `wait_seconds` on
+the add-on's entry:
 
 ```toml
 [[plugins]]
