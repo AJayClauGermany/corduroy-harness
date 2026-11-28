@@ -156,6 +156,42 @@ async fn a_task_runs_across_both_plugins_within_their_grants() {
 }
 
 #[tokio::test]
+async fn a_made_up_path_is_answered_with_the_one_that_exists() {
+    let work = scratch("meant");
+    fs::write(work.join("notes.txt"), "the code is 7\n").unwrap();
+    let agent = agent(
+        &work,
+        [
+            // Outside the grant, as a small model writes it: a directory it invented.
+            call("1", "read", &json!({"path": "/workspace/notes.txt"})),
+            // Inside the grant, and not there.
+            call("2", "read", &json!({"path": "workspace/notes.txt"})),
+            // Nothing by that name anywhere: the refusal is the plain one.
+            call("3", "read", &json!({"path": "/workspace/other.txt"})),
+            call("4", "read", &json!({"path": "notes.txt"})),
+            say("7"),
+        ],
+    )
+    .unwrap();
+
+    agent.harness.run("what is the code?").await.unwrap();
+
+    let outputs = outputs(&agent.harness);
+    assert_eq!(
+        outputs[0],
+        "permission denied: capability `fs-read` does not cover `/workspace/notes.txt`: paths \
+         are relative to the working directory, where `notes.txt` exists; use that path"
+    );
+    assert!(
+        outputs[1].ends_with("; `notes.txt` exists, if that is the path meant"),
+        "{}",
+        outputs[1]
+    );
+    assert_eq!(outputs[2], refused_read(&work, "/workspace/other.txt"));
+    assert!(outputs[3].contains("the code is 7"), "{}", outputs[3]);
+}
+
+#[tokio::test]
 async fn denials_and_plugin_events_are_on_the_stream() {
     let work = scratch("stream");
     let agent = agent(

@@ -8,9 +8,13 @@
 # goes through the same plugins, gates and log as one against a hosted model. `cargo eval`
 # runs its tasks against this file.
 
+# The prompt does not spell out where the workspace is: a small model copies a long absolute
+# path into every call, or mistypes it, and a relative path always works.
 system = """
-You are a careful coding agent working in {workspace}. Use the tools to do the task: read \
-before you change anything, keep changes small, check your work, then say briefly what you did."""
+You are a careful coding agent. The project is the working directory: name its files by \
+relative path (`notes.txt`, `src/main.rs`), never by an absolute one. Use the tools to do the \
+task: read before you change anything, keep changes small, check your work, then say briefly \
+what you did."""
 provider = "local"
 model = "local"     # the server answers to any name; the script calls it `local`
 max_turns = 50      # a small model checks one thing a request, so a real task takes many

@@ -46,6 +46,27 @@ pub(super) fn scope_key(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
+/// A relative path that exists under `root` and ends as `path` does, the longest such:
+/// `notes.txt` for `/workspace/notes.txt`, `src/lib.rs` for `project/src/lib.rs`. `None`
+/// where no ending of `path` names anything there. `path` itself is not an answer: it is
+/// the path that failed.
+pub(super) fn nearby(root: &Path, path: &str) -> Option<String> {
+    let written = Path::new(path);
+    let names: Vec<_> = written
+        .components()
+        .filter_map(|component| match component {
+            Component::Normal(name) => Some(name),
+            _ => None,
+        })
+        .collect();
+    // A relative path was looked for whole already; an absolute one was not, under `root`.
+    let first = usize::from(written.is_relative());
+    (first..names.len()).find_map(|skipped| {
+        let ending: PathBuf = names.iter().skip(skipped).collect();
+        root.join(&ending).exists().then(|| scope_key(&ending))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -73,6 +94,33 @@ mod tests {
             resolve(&root, "/etc/hostname"),
             PathBuf::from("/etc/hostname")
         );
+    }
+
+    #[test]
+    fn the_path_meant_is_the_longest_ending_that_exists_under_the_root() {
+        let root = scratch("nearby");
+        fs::create_dir_all(root.join("src")).unwrap();
+        fs::write(root.join("notes.txt"), "").unwrap();
+        fs::write(root.join("src/lib.rs"), "").unwrap();
+        fs::write(root.join("lib.rs"), "").unwrap();
+
+        assert_eq!(
+            nearby(&root, "/workspace/notes.txt").as_deref(),
+            Some("notes.txt")
+        );
+        assert_eq!(nearby(&root, "/notes.txt").as_deref(), Some("notes.txt"));
+        assert_eq!(
+            nearby(&root, "workspace/notes.txt").as_deref(),
+            Some("notes.txt")
+        );
+        assert_eq!(
+            nearby(&root, "/a/b/src/lib.rs").as_deref(),
+            Some("src/lib.rs")
+        );
+        // The path that failed is not offered back, and nothing is made up.
+        assert_eq!(nearby(&root, "missing.txt"), None);
+        assert_eq!(nearby(&root, "/workspace/missing.txt"), None);
+        assert_eq!(nearby(&root, "/"), None);
     }
 
     #[cfg(unix)]

@@ -19,7 +19,7 @@ use serde::Deserialize;
 pub const NAME: &str = "bash";
 
 /// The JSON Schema of the tool's input.
-pub const SCHEMA: &str = r#"{"type":"object","properties":{"command":{"type":"string"},"timeout":{"type":"integer","description":"Seconds before the command is stopped (default 120)"}},"required":["command"]}"#;
+pub const SCHEMA: &str = r#"{"type":"object","properties":{"command":{"type":"string"},"timeout":{"type":"integer","description":"Seconds before the command is stopped (default 120; 0 is the default too)"}},"required":["command"]}"#;
 
 /// Seconds a command may run when the call does not say.
 pub const DEFAULT_TIMEOUT: u32 = 120;
@@ -51,7 +51,8 @@ pub fn spec(description: &str, tokens: u32) -> ToolSpec {
 }
 
 /// Run `script` in the host kernel `kernel` for a call that asked for `timeout` seconds,
-/// and give the result as the model reads it (see [`shown`]).
+/// and give the result as the model reads it (see [`shown`]). No `timeout`, or 0, is
+/// [`DEFAULT_TIMEOUT`].
 ///
 /// # Errors
 ///
@@ -62,9 +63,20 @@ pub fn run(
     timeout: Option<u32>,
     limits: Limits,
 ) -> Result<String, ToolError> {
-    let timeout_ms = timeout.unwrap_or(DEFAULT_TIMEOUT).saturating_mul(1000);
-    let cell = kernel::exec(kernel, script, timeout_ms)?;
+    let cell = kernel::exec(kernel, script, milliseconds(timeout))?;
     Ok(shown(&cell.output, cell.status, cell.truncated, limits))
+}
+
+/// How long a call that asked for `timeout` seconds may run, in milliseconds.
+///
+/// 0 is the default and not no time at all: a model that wants no limit writes it, and a
+/// command stopped before it starts tells the model only that nothing can be run.
+#[must_use]
+pub fn milliseconds(timeout: Option<u32>) -> u32 {
+    timeout
+        .filter(|&seconds| seconds > 0)
+        .unwrap_or(DEFAULT_TIMEOUT)
+        .saturating_mul(1000)
 }
 
 /// A command's result as the model reads it: the end of `output` within `limits`, a line
@@ -177,6 +189,14 @@ mod tests {
         assert_eq!(binary("naïve café ✓\n"), None);
         let mostly = format!("{}\u{fffd}\u{fffd}", "a line of a log\n".repeat(50));
         assert_eq!(binary(&mostly), None);
+    }
+
+    #[test]
+    fn no_timeout_and_a_timeout_of_zero_are_the_default() {
+        assert_eq!(milliseconds(None), DEFAULT_TIMEOUT * 1000);
+        assert_eq!(milliseconds(Some(0)), DEFAULT_TIMEOUT * 1000);
+        assert_eq!(milliseconds(Some(3)), 3000);
+        assert_eq!(milliseconds(Some(u32::MAX)), u32::MAX);
     }
 
     #[test]
