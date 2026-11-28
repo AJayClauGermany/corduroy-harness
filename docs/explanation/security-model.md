@@ -22,7 +22,7 @@ so code a third party or the agent wrote is always an add-on.
 | Layer | Question | Where in corduroy |
 | --- | --- | --- |
 | Plugin isolation | What can a plugin's code do? | the **core**: WebAssembly with no WASI, granted interfaces only, scope checks, fuel and memory limits |
-| Execution sandbox | What can a command the model runs do? | a **kernel**. The shipped shell kernel is *not* a sandbox; a container or bubblewrap kernel would be, and registers under a name like any other |
+| Execution sandbox | What can a command the model runs do? | a **kernel**. The shipped shell kernel is *not* a sandbox; a container or bubblewrap kernel would be, and registers under a name like any other. A shell kernel's `prefix` key puts a launcher you name, such as an OS sandbox's, before the shell and every process started through it |
 | Policy | Should this call happen at all? | **gates**: `approval`, `inspect`, or your own |
 
 The default agent relies on all three in different ways. `pi-tools` can only touch the

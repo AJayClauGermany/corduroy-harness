@@ -231,7 +231,8 @@ extension hooking typed events.
 **The idea taken.** A small, sharp toolset. Each tool a model does not have to choose between
 is prompt space and attention saved, and these four are enough for real work.
 `plugins/pi-tools` has the same tools, schemas and limits, plus `tree` from Goose so an agent
-without a shell can find its way. It is one add-on among others, not a built-in: the harness
+without a shell can find its way. Its `edit` also takes one replacement as `oldText` and
+`newText` beside `path`, without the list. It is one add-on among others, not a built-in: the harness
 has no tools of its own.
 
 **A second idea, from Pi Durable.** Pi's experimental durable runtime (`@earendil-works/pi-durable`)
@@ -245,7 +246,8 @@ in an extension.** corduroy's loop is durable for every run. See
 
 **Left behind.** Fuzzy matching in `edit`, saving cut-off `bash` output to a file, per-tool
 prompt snippets, Pi's session tree (branching a session from any earlier point; the log could
-grow it without a format change), and hooks that rewrite a call's input (gates deny with a
+grow it without a format change, which a
+[prototype](../prototypes.md#x8-a-session-that-branches-from-another) tries), and hooks that rewrite a call's input (gates deny with a
 reason instead; [why](../design.md#events-gates-and-hooks)).
 
 ---

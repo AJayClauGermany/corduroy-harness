@@ -75,9 +75,14 @@ What to know:
   imports something not granted does not start; `plugin/failed` on the stream says why.
 - `run` uses the `main` session; `run_in(&session, prompt)` another. `continue_run(&session)`
   finishes an interrupted run, `answer(..)` answers a gate, `stop(&session)` stops one.
+  A refusal is `Answer::Deny(reason)`: the reason is the call's result, and where it is the
+  person's own words it is also recorded as a message of theirs.
 - Model and tool failures are not `Err`: they end the run as `Status::Failed` or reach the
   model as error results. `Err` means the pipeline broke, for example the log refused a
   write.
+- `.waiting(duration)` on a loaded add-on sets how long its `llm` and `http` calls wait, in
+  place of the runtime's `Limits::outbound_wait` (120 seconds): what `wait_seconds` on a
+  `[[plugins]]` entry does.
 - `WasmRuntime::protect(path)` puts a path out of reach of every add-on, as the `corduroy`
   command does for its log and agent file. Do it for yours.
 - `harness.events()` is the stream: read `events()` for everything so far, or subscribe.

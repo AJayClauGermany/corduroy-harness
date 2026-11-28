@@ -106,7 +106,8 @@ After that the agent runs as with a key. The token is renewed as it runs out; `c
 logout` revokes the sign-in. Usage counts against your plan, alongside every other tool you
 use it from; see and limit it at <https://chatgpt.com/settings/usage>. A request the plan
 does not cover fails the run with OpenAI's reason, followed by what you can do about it
-(the usage page, or `corduroy login` again): nothing falls back to another way of paying. Do not set `max_tokens` on this provider: a plan-paid request is refused a limit.
+(the usage page, or `corduroy login` again): nothing falls back to another way of paying. Do
+not set `max_tokens` on this provider: a plan-paid request is refused a limit.
 
 The tokens are in your keychain and no file holds them. `corduroy secrets` says who is
 signed in, where the sign-in is kept and how long its token is good for. If you signed in
@@ -278,6 +279,19 @@ A grant is a pattern, so `llm = "main/*"` is every model of that provider, and
 
 Using a smaller model here than the main one saves the main model's context and cost.
 
+An add-on's request to a model waits two minutes for the answer, whatever the provider's
+own `timeout_seconds`. For a model that takes longer (a small one served on this machine,
+say), set `wait_seconds` on the add-on's entry:
+
+```toml
+[[plugins]]
+name = "compact"
+path = "compact.wasm"
+wait_seconds = 300
+config = { model = "main/claude-haiku-5-5" }
+grants = { llm = "main/claude-haiku-5-5" }
+```
+
 The same way, the `review` add-on can have a model from another provider check the main
 model's work: see [Have a second model review the work](review-with-a-second-model.md).
 
@@ -287,5 +301,6 @@ model's work: see [Have a second model review the work](review-with-a-second-mod
 corduroy check
 ```
 
-The first line names the model and provider. `check` does not call the model; a wrong key
-shows up on the first `run`, as `the run failed: …`.
+The `agent` line names the file that was read, and the `model` line the model and its
+provider. `check` does not call the model: `corduroy doctor` does, and says whether it
+answers. A wrong key otherwise shows up on the first `run`, as `the run failed: …`.

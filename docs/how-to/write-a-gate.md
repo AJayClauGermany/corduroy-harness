@@ -3,7 +3,9 @@
 A gate is a plugin asked at a decision point before something happens, most often
 `tool/call`, before each tool call. It answers **allow**, **ask** (a person decides; the run
 waits) or **deny** (the model is told your reason). Where several gates guard a point the
-strictest answer wins, and the decision is logged before the call can run.
+strictest answer wins, and the decision is logged before the call can run. When a person
+refuses an ask with a reason of their own, the reason is the call's result and is also
+recorded as a message of theirs.
 
 ## The request
 

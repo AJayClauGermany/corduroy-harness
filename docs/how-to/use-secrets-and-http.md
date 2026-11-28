@@ -75,6 +75,7 @@ is not on a granted host.
   lead anywhere. A 3xx comes back to the add-on as a response.
 - URLs that parsers might read differently (a user name before the host, a backslash,
   whitespace, control characters) are refused.
-- Requests wait at most a bounded time, set by the host.
+- A request waits at most two minutes for its response, or the `wait_seconds` of the add-on's
+  entry (`wait_seconds = 300`).
 - The request and response are recorded as `http/request` and `http/response`, with the
   secret named and bodies left out.
