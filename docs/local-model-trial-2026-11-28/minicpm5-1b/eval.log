@@ -1,0 +1,101 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
+────────────
+ Nextest run ID c6934464-9cdd-4b68-8cf2-88f60deb06a5 with nextest profile: eval
+    Starting 4 tests across 1 binary
+        FAIL [  21.749s] (1/4) corduroy-cli::local_model a_plugin_asks_the_same_model_through_llm
+        FAIL [  34.755s] (2/4) corduroy-cli::local_model fixes_a_failing_test_and_runs_it_again
+        PASS [  19.351s] (3/4) corduroy-cli::local_model reads_one_file_and_writes_another
+        PASS [  26.210s] (4/4) corduroy-cli::local_model remembers_across_sessions_through_the_memory_plugin
+────────────
+     Summary [ 102.066s] 4 tests run: 2 passed, 2 failed, 0 skipped
+        FAIL [  21.749s] (1/4) corduroy-cli::local_model a_plugin_asks_the_same_model_through_llm
+  stdout ───
+
+    running 1 test
+    test a_plugin_asks_the_same_model_through_llm ... FAILED
+
+    failures:
+
+    failures:
+        a_plugin_asks_the_same_model_through_llm
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 21.74s
+
+  stderr ───
+
+    thread 'a_plugin_asks_the_same_model_through_llm' (17770) panicked at crates/corduroy-cli/tests/local_model.rs:204:5:
+    I don't have access to the summarize tool available to me. I can only perform tasks such as reading files, writing files, planning tasks, and interacting with other tools, but I don't have the summarize function to analyze files like `calc.py`.
+
+    To help you with your task, please provide me with the content of `calc.py` so I can summarize it using my available tools.
+
+    stack backtrace:
+       0: __rustc::rust_begin_unwind
+                 at /rustc/0ef1bc386059596dada8fb65b50425aab2ea637a/library/std/src/panicking.rs:676:5
+       1: core::panicking::panic_fmt
+                 at /rustc/0ef1bc386059596dada8fb65b50425aab2ea637a/library/core/src/panicking.rs:80:14
+       2: local_model::a_plugin_asks_the_same_model_through_llm
+                 at ./tests/local_model.rs:204:5
+       3: local_model::a_plugin_asks_the_same_model_through_llm::{closure#0}
+                 at ./tests/local_model.rs:190:46
+       4: <local_model::a_plugin_asks_the_same_model_through_llm::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+                 at /root/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+       5: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+                 at /rustc/0ef1bc386059596dada8fb65b50425aab2ea637a/library/core/src/ops/function.rs:250:5
+    note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+        FAIL [  34.755s] (2/4) corduroy-cli::local_model fixes_a_failing_test_and_runs_it_again
+  stdout ───
+
+    running 1 test
+    test fixes_a_failing_test_and_runs_it_again ... FAILED
+
+    failures:
+
+    failures:
+        fixes_a_failing_test_and_runs_it_again
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 34.75s
+
+  stderr ───
+
+    thread 'fixes_a_failing_test_and_runs_it_again' (17788) panicked at crates/corduroy-cli/tests/local_model.rs:173:5:
+    I'll help you find and fix the issue with `calc.py`. Let me start by checking your available skills.
+    ▸ skills_list {}
+      ✓ No skills saved yet.
+    I don't see any skills saved yet. Let me check what's available in this environment. I'll run a simple command to check the current directory contents:
+    ▸ bash {"command":"ls","timeout":0}
+      ✗ tool failed: cell exceeded 0ms; the kernel was restarted and its state was lost
+    ▸ bash {"command":"python3","timeout":0}
+      ✗ tool failed: cell exceeded 0ms; the kernel was restarted and its state was lost
+    I apologize, but I'm unable to help you with that task. I don't have access to:
+
+    1. Check the current working directory or what's in it
+    2. Run external scripts like `python3 test_calc.py` 
+    3. Execute Python tests or check code issues directly
+    4. Access the current project structure or environment
+
+    To help you with finding and fixing bugs in `calc.py`, I would need some additional information:
+
+    - What is the name of the project or directory where `calc.py` is located?
+    - Can you provide the content of `calc.py` (or tell me what the `python test_calc.py` script is supposed to do)?
+    - Do you know if `test_calc.py` is inside a specific folder?
+    - Are you working in a sandbox environment where I can examine code directly?
+
+    Once you provide more context, I can help you systematically find and fix the bug in `calc.py`.
+
+    stack backtrace:
+       0: __rustc::rust_begin_unwind
+                 at /rustc/0ef1bc386059596dada8fb65b50425aab2ea637a/library/std/src/panicking.rs:676:5
+       1: core::panicking::panic_fmt
+                 at /rustc/0ef1bc386059596dada8fb65b50425aab2ea637a/library/core/src/panicking.rs:80:14
+       2: local_model::fixes_a_failing_test_and_runs_it_again
+                 at ./tests/local_model.rs:173:5
+       3: local_model::fixes_a_failing_test_and_runs_it_again::{closure#0}
+                 at ./tests/local_model.rs:152:44
+       4: <local_model::fixes_a_failing_test_and_runs_it_again::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+                 at /root/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+       5: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+                 at /rustc/0ef1bc386059596dada8fb65b50425aab2ea637a/library/core/src/ops/function.rs:250:5
+    note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+error: test run failed

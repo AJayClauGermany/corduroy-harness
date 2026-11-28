@@ -1,0 +1,66 @@
+=== lfm3-1.7b: start 08:23:01
+server up after 1s
+exit 0  eval took 152s
+        PASS [  41.351s] (1/4) corduroy-cli::local_model a_plugin_asks_the_same_model_through_llm
+        PASS [  57.705s] (2/4) corduroy-cli::local_model fixes_a_failing_test_and_runs_it_again
+        PASS [  23.335s] (3/4) corduroy-cli::local_model reads_one_file_and_writes_another
+        PASS [  29.266s] (4/4) corduroy-cli::local_model remembers_across_sessions_through_the_memory_plugin
+     Summary [ 151.657s] 4 tests run: 4 passed, 0 skipped
+=== qwen3-0.6b: start 08:25:34
+server up after 2s
+exit 100  eval took 211s
+        PASS [  37.019s] (1/4) corduroy-cli::local_model a_plugin_asks_the_same_model_through_llm
+        FAIL [  35.540s] (2/4) corduroy-cli::local_model fixes_a_failing_test_and_runs_it_again
+        FAIL [ 100.470s] (3/4) corduroy-cli::local_model reads_one_file_and_writes_another
+        PASS [  37.424s] (4/4) corduroy-cli::local_model remembers_across_sessions_through_the_memory_plugin
+     Summary [ 210.454s] 4 tests run: 2 passed, 2 failed, 0 skipped
+        FAIL [  35.540s] (2/4) corduroy-cli::local_model fixes_a_failing_test_and_runs_it_again
+        FAIL [ 100.470s] (3/4) corduroy-cli::local_model reads_one_file_and_writes_another
+=== qwen3-1.7b: start 08:29:07
+server up after 13s
+exit 100  eval took 550s
+        PASS [  64.040s] (1/4) corduroy-cli::local_model a_plugin_asks_the_same_model_through_llm
+     TIMEOUT [ 300.010s] (2/4) corduroy-cli::local_model fixes_a_failing_test_and_runs_it_again
+        FAIL [ 134.487s] (3/4) corduroy-cli::local_model reads_one_file_and_writes_another
+        PASS [  50.081s] (4/4) corduroy-cli::local_model remembers_across_sessions_through_the_memory_plugin
+     Summary [ 548.618s] 4 tests run: 2 passed (1 slow), 1 failed, 1 timed out, 0 skipped
+     TIMEOUT [ 300.010s] (2/4) corduroy-cli::local_model fixes_a_failing_test_and_runs_it_again
+        FAIL [ 134.487s] (3/4) corduroy-cli::local_model reads_one_file_and_writes_another
+=== qwen3.5-0.8b: start 08:38:30
+server up after 5s
+exit 100  eval took 490s
+        FAIL [ 153.351s] (1/4) corduroy-cli::local_model a_plugin_asks_the_same_model_through_llm
+     TIMEOUT [ 300.007s] (2/4) corduroy-cli::local_model fixes_a_failing_test_and_runs_it_again
+        PASS [  19.329s] (3/4) corduroy-cli::local_model reads_one_file_and_writes_another
+        PASS [  17.563s] (4/4) corduroy-cli::local_model remembers_across_sessions_through_the_memory_plugin
+     Summary [ 490.250s] 4 tests run: 2 passed, 1 failed, 1 timed out, 0 skipped
+        FAIL [ 153.351s] (1/4) corduroy-cli::local_model a_plugin_asks_the_same_model_through_llm
+     TIMEOUT [ 300.007s] (2/4) corduroy-cli::local_model fixes_a_failing_test_and_runs_it_again
+=== qwen3.5-2b: start 08:46:45
+server up after 10s
+exit 0  eval took 160s
+        PASS [  59.123s] (1/4) corduroy-cli::local_model a_plugin_asks_the_same_model_through_llm
+        PASS [  49.287s] (2/4) corduroy-cli::local_model fixes_a_failing_test_and_runs_it_again
+        PASS [  25.601s] (3/4) corduroy-cli::local_model reads_one_file_and_writes_another
+        PASS [  25.734s] (4/4) corduroy-cli::local_model remembers_across_sessions_through_the_memory_plugin
+     Summary [ 159.746s] 4 tests run: 4 passed, 0 skipped
+=== minicpm5-1b: start 08:49:35
+server up after 6s
+exit 100  eval took 102s
+        FAIL [  21.749s] (1/4) corduroy-cli::local_model a_plugin_asks_the_same_model_through_llm
+        FAIL [  34.755s] (2/4) corduroy-cli::local_model fixes_a_failing_test_and_runs_it_again
+        PASS [  19.351s] (3/4) corduroy-cli::local_model reads_one_file_and_writes_another
+        PASS [  26.210s] (4/4) corduroy-cli::local_model remembers_across_sessions_through_the_memory_plugin
+     Summary [ 102.066s] 4 tests run: 2 passed, 2 failed, 0 skipped
+        FAIL [  21.749s] (1/4) corduroy-cli::local_model a_plugin_asks_the_same_model_through_llm
+        FAIL [  34.755s] (2/4) corduroy-cli::local_model fixes_a_failing_test_and_runs_it_again
+=== minicpm5-2b: start 08:51:23
+server up after 12s
+exit 100  eval took 193s
+        FAIL [  46.996s] (1/4) corduroy-cli::local_model a_plugin_asks_the_same_model_through_llm
+        PASS [  68.284s] (2/4) corduroy-cli::local_model fixes_a_failing_test_and_runs_it_again
+        PASS [  32.013s] (3/4) corduroy-cli::local_model reads_one_file_and_writes_another
+        PASS [  45.949s] (4/4) corduroy-cli::local_model remembers_across_sessions_through_the_memory_plugin
+     Summary [ 193.244s] 4 tests run: 3 passed (1 slow), 1 failed, 0 skipped
+        FAIL [  46.996s] (1/4) corduroy-cli::local_model a_plugin_asks_the_same_model_through_llm
+=== ALL DONE 08:54:48

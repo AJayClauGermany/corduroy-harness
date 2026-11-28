@@ -1,0 +1,67 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
+────────────
+ Nextest run ID 85f1b8ba-8a61-41be-bcc4-33f948ce6617 with nextest profile: eval
+    Starting 4 tests across 1 binary
+        SLOW [> 60.000s] (───) corduroy-cli::local_model a_plugin_asks_the_same_model_through_llm
+        SLOW [>120.000s] (───) corduroy-cli::local_model a_plugin_asks_the_same_model_through_llm
+        FAIL [ 153.351s] (1/4) corduroy-cli::local_model a_plugin_asks_the_same_model_through_llm
+        SLOW [> 60.000s] (───) corduroy-cli::local_model fixes_a_failing_test_and_runs_it_again
+        SLOW [>120.000s] (───) corduroy-cli::local_model fixes_a_failing_test_and_runs_it_again
+        SLOW [>180.000s] (───) corduroy-cli::local_model fixes_a_failing_test_and_runs_it_again
+        SLOW [>240.000s] (───) corduroy-cli::local_model fixes_a_failing_test_and_runs_it_again
+ TERMINATING [>300.000s] (───) corduroy-cli::local_model fixes_a_failing_test_and_runs_it_again
+     TIMEOUT [ 300.007s] (2/4) corduroy-cli::local_model fixes_a_failing_test_and_runs_it_again
+        PASS [  19.329s] (3/4) corduroy-cli::local_model reads_one_file_and_writes_another
+        PASS [  17.563s] (4/4) corduroy-cli::local_model remembers_across_sessions_through_the_memory_plugin
+────────────
+     Summary [ 490.250s] 4 tests run: 2 passed, 1 failed, 1 timed out, 0 skipped
+        FAIL [ 153.351s] (1/4) corduroy-cli::local_model a_plugin_asks_the_same_model_through_llm
+  stdout ───
+
+    running 1 test
+    test a_plugin_asks_the_same_model_through_llm has been running for over 60 seconds
+    test a_plugin_asks_the_same_model_through_llm ... FAILED
+
+    failures:
+
+    failures:
+        a_plugin_asks_the_same_model_through_llm
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 153.35s
+
+  stderr ───
+
+    thread 'a_plugin_asks_the_same_model_through_llm' (17079) panicked at crates/corduroy-cli/tests/local_model.rs:204:5:
+    ▸ tree {"depth":12,"path":"."}
+      ✓ . (+2 lines)
+    ▸ summarize {"paths":["calc.py"],"question":"Explain what the calc.py file contains and what purpose(s) it serve…
+      ✗ tool failed: the model did not answer within 120000ms
+    I'll look at the file using read first, then explain its purposes more comprehensively:
+    ▸ read {"path":"calc.py","limit":200,"offset":1}
+      ✓ def add(a, b): (+1 lines)
+    The calc.py file very likely only has one line: just a basic Python function `def add(a, b): return a + b`. If you're working on an exercise about adding two numbers, tell me which project/concept this belongs to so I can give you the best possible summary based on context.
+
+    stack backtrace:
+       0: __rustc::rust_begin_unwind
+                 at /rustc/0ef1bc386059596dada8fb65b50425aab2ea637a/library/std/src/panicking.rs:676:5
+       1: core::panicking::panic_fmt
+                 at /rustc/0ef1bc386059596dada8fb65b50425aab2ea637a/library/core/src/panicking.rs:80:14
+       2: local_model::a_plugin_asks_the_same_model_through_llm
+                 at ./tests/local_model.rs:204:5
+       3: local_model::a_plugin_asks_the_same_model_through_llm::{closure#0}
+                 at ./tests/local_model.rs:190:46
+       4: <local_model::a_plugin_asks_the_same_model_through_llm::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+                 at /root/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+       5: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+                 at /rustc/0ef1bc386059596dada8fb65b50425aab2ea637a/library/core/src/ops/function.rs:250:5
+    note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+     TIMEOUT [ 300.007s] (2/4) corduroy-cli::local_model fixes_a_failing_test_and_runs_it_again
+  stdout ───
+
+    running 1 test
+    test fixes_a_failing_test_and_runs_it_again has been running for over 60 seconds
+
+    (test timed out)
+
+error: test run failed

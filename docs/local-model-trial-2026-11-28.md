@@ -15,6 +15,9 @@ instrument, and
 other models. What this page adds is the first look at all seven side by side, a defect in the
 evals themselves, and what each failure looked like, so the models can be reviewed one by one.
 
+The raw evidence (each run's event log, each model's eval output, the timings) is in
+[`local-model-trial-2026-11-28/`](local-model-trial-2026-11-28/README.md).
+
 ## Result
 
 | Model | Size | `sum` | `fix` | `summarize` | `memory` | Passed |

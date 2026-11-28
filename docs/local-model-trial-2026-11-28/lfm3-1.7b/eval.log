@@ -1,0 +1,10 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
+────────────
+ Nextest run ID f840ca2b-7d5a-4d41-965f-5db28e465d93 with nextest profile: eval
+    Starting 4 tests across 1 binary
+        PASS [  41.351s] (1/4) corduroy-cli::local_model a_plugin_asks_the_same_model_through_llm
+        PASS [  57.705s] (2/4) corduroy-cli::local_model fixes_a_failing_test_and_runs_it_again
+        PASS [  23.335s] (3/4) corduroy-cli::local_model reads_one_file_and_writes_another
+        PASS [  29.266s] (4/4) corduroy-cli::local_model remembers_across_sessions_through_the_memory_plugin
+────────────
+     Summary [ 151.657s] 4 tests run: 4 passed, 0 skipped
