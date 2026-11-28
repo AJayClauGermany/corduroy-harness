@@ -176,20 +176,59 @@ impl HostState {
         }
         // A refusal says where paths start from, as a person refusing would: the usual
         // cause is an absolute path a model made up, and the plain message gives it
-        // nowhere to go but another tool. It says nothing of what the grant covers.
+        // nowhere to go but another tool. It says nothing of what the grant covers, but
+        // for a file the plugin may reach anyway: one whose path ends as this one does.
         self.check(capability, &key).map_err(|error| match error {
-            HostError::Denied(why) => HostError::Denied(format!(
-                "{why}: paths are relative to `{}`, and a relative path is the usual case",
-                paths::scope_key(&self.root)
+            HostError::Denied(why) => HostError::Denied(self.meant(capability, path).map_or_else(
+                || {
+                    format!(
+                        "{why}: paths are relative to `{}`, and a relative path is the usual \
+                         case",
+                        paths::scope_key(&self.root)
+                    )
+                },
+                |meant| {
+                    format!(
+                        "{why}: paths are relative to the working directory, where `{meant}` \
+                         exists; use that path"
+                    )
+                },
             )),
             failed @ HostError::Failed(_) => failed,
         })?;
         Ok(resolved)
     }
-}
 
-fn failed(path: &str, error: &std::io::Error) -> HostError {
-    HostError::Failed(format!("{path}: {error}"))
+    /// The relative path the plugin most likely meant by `path`, which it could not have:
+    /// a file or directory that exists where relative paths start, whose path ends as
+    /// `path` does, and which `capability` covers. A model that invents a directory in
+    /// front of a real name (`/workspace/notes.txt`) is told the name that works.
+    fn meant(&self, capability: &str, path: &str) -> Option<String> {
+        let meant = paths::nearby(&self.root, path)?;
+        let resolved = paths::resolve(&self.root, &meant);
+        let reachable = !self
+            .protected
+            .iter()
+            .any(|protected| resolved.starts_with(protected))
+            && self
+                .grants
+                .check(capability, &paths::scope_key(&resolved))
+                .is_ok();
+        reachable.then_some(meant)
+    }
+
+    /// What to tell the plugin when the system refused `path`, which `capability` let it
+    /// ask for. A path that is not there is answered with the one likely meant, where
+    /// there is one.
+    fn failed(&self, capability: &str, path: &str, error: &std::io::Error) -> HostError {
+        let meant = (error.kind() == std::io::ErrorKind::NotFound)
+            .then(|| self.meant(capability, path))
+            .flatten();
+        HostError::Failed(meant.map_or_else(
+            || format!("{path}: {error}"),
+            |meant| format!("{path}: {error}; `{meant}` exists, if that is the path meant"),
+        ))
+    }
 }
 
 impl types::Host for HostState {}
@@ -222,21 +261,23 @@ impl fs_read::Host for HostState {
     fn read(&mut self, path: String) -> Result<String, HostError> {
         let resolved = self.path("fs-read", &path)?;
         let size = fs::metadata(&resolved)
-            .map_err(|error| failed(&path, &error))?
+            .map_err(|error| self.failed("fs-read", &path, &error))?
             .len();
         if size > MAX_FILE {
             return Err(HostError::Failed(format!(
                 "{path}: {size} bytes is over the {MAX_FILE} byte limit"
             )));
         }
-        fs::read_to_string(&resolved).map_err(|error| failed(&path, &error))
+        fs::read_to_string(&resolved).map_err(|error| self.failed("fs-read", &path, &error))
     }
 
     fn list(&mut self, path: String) -> Result<Vec<String>, HostError> {
         let resolved = self.path("fs-read", &path)?;
         let mut names = Vec::new();
-        for entry in fs::read_dir(&resolved).map_err(|error| failed(&path, &error))? {
-            let entry = entry.map_err(|error| failed(&path, &error))?;
+        for entry in
+            fs::read_dir(&resolved).map_err(|error| self.failed("fs-read", &path, &error))?
+        {
+            let entry = entry.map_err(|error| self.failed("fs-read", &path, &error))?;
             let mut name = entry.file_name().to_string_lossy().into_owned();
             if entry.path().is_dir() {
                 name.push('/');
@@ -252,14 +293,14 @@ impl fs_write::Host for HostState {
     fn write(&mut self, path: String, contents: String) -> Result<(), HostError> {
         let resolved = self.path("fs-write", &path)?;
         if let Some(parent) = resolved.parent() {
-            fs::create_dir_all(parent).map_err(|error| failed(&path, &error))?;
+            fs::create_dir_all(parent).map_err(|error| self.failed("fs-write", &path, &error))?;
         }
-        fs::write(&resolved, contents).map_err(|error| failed(&path, &error))
+        fs::write(&resolved, contents).map_err(|error| self.failed("fs-write", &path, &error))
     }
 
     fn remove(&mut self, path: String) -> Result<(), HostError> {
         let resolved = self.path("fs-write", &path)?;
-        fs::remove_file(&resolved).map_err(|error| failed(&path, &error))
+        fs::remove_file(&resolved).map_err(|error| self.failed("fs-write", &path, &error))
     }
 }
 

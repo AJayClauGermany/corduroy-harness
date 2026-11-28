@@ -958,13 +958,35 @@ impl From<Message> for Effect {
     }
 }
 
+/// The reason of a refusal the person gave no reason for: what a front end records when
+/// they say no and nothing more.
+pub const DECLINED: &str = "the user declined";
+
 /// A person's answer to a gate that asked about a tool call.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Answer {
     /// Let the call run.
     Allow,
-    /// Do not run it. The reason goes to the model.
+    /// Do not run it. The reason goes to the model: as the result of the call, and, where
+    /// it is the person's own words (anything but [`DECLINED`]), as a message of theirs
+    /// once the calls beside it are done.
     Deny(String),
+}
+
+impl Answer {
+    /// A refusal with no reason given.
+    #[must_use]
+    pub fn declined() -> Self {
+        Self::Deny(DECLINED.into())
+    }
+
+    /// What the person said in refusing, if they said anything.
+    pub(crate) fn said(&self) -> Option<&str> {
+        match self {
+            Self::Deny(reason) if reason != DECLINED && !reason.trim().is_empty() => Some(reason),
+            Self::Allow | Self::Deny(_) => None,
+        }
+    }
 }
 
 /// A tool call that waits for a person's answer because a gate asked about it.
@@ -1834,6 +1856,24 @@ impl Journal {
     /// What the gates decided about the unanswered tool call `call`, if they were asked.
     pub(crate) fn gated(&self, call: &str) -> Option<Gated> {
         self.state(|state| state.calls.get(call).and_then(|open| open.gated.clone()))
+    }
+
+    /// What a person said in refusing the tool call `call` at a gate, if they refused it and
+    /// said anything: read from the log, which keeps the answer after the call has its
+    /// result.
+    pub(crate) fn refused_saying(&self, call: &str) -> Option<String> {
+        self.events
+            .matching(&Pattern::new(GATE_ANSWER))
+            .into_iter()
+            .filter(|event| event.session.as_ref() == Some(&self.id))
+            .filter_map(|event| serde_json::from_str::<Value>(&event.payload).ok())
+            .filter(|answer| answer.get("id").and_then(Value::as_str) == Some(call))
+            .find_map(|answer| {
+                let allowed = answer.get("allow").and_then(Value::as_bool)?;
+                let reason = answer.get("reason").and_then(Value::as_str)?;
+                (!allowed).then(|| Answer::Deny(reason.into()))
+            })
+            .and_then(|answer| answer.said().map(String::from))
     }
 
     /// The tool calls a gate asked about that nobody has answered yet, in order of id. While

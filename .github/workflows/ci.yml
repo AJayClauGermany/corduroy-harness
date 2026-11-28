@@ -91,7 +91,9 @@ jobs:
           CORDUROY_REQUIRE_KEYCHAIN: "1"
 
   macos:
-    # The keychain on macOS: the login Keychain, which must be there.
+    # The keychain on macOS: the login Keychain, which must be there. And the shell kernel
+    # on macOS's `sh`, an older bash than any Linux has (it keeps a here-document in a
+    # temporary file, which the kernel once depended on).
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -106,3 +108,4 @@ jobs:
       - run: cargo nextest run -p corduroy-keychain --profile ci
         env:
           CORDUROY_REQUIRE_KEYCHAIN: "1"
+      - run: cargo nextest run -p corduroy-shell --profile ci

@@ -2,14 +2,17 @@
 
 use alloc::boxed::Box;
 use alloc::format;
-use alloc::string::ToString;
+use alloc::string::{String, ToString};
 use alloc::sync::Arc;
+use alloc::vec;
 use alloc::vec::Vec;
 
 use anyhow::Result;
 use async_trait::async_trait;
 use corduroy_core::call::Serve;
-use corduroy_core::{Decision, Gates, Message, TOOL_CALL, ToolCall, ToolResult, Tools, Verdict};
+use corduroy_core::{
+    Decision, Gates, Message, Role, TOOL_CALL, ToolCall, ToolResult, Tools, Verdict,
+};
 use serde_json::{Value, json};
 
 use crate::operation::{Next, Operation};
@@ -26,6 +29,12 @@ use crate::session::{Answer, Effect, Gated, Session, Sessions};
 ///   model can try something else.
 /// - A call a gate asked about waits for [`Harness::answer`]. While any call waits, the
 ///   step stops the run and no call of the message runs; the run is *waiting*.
+///
+/// A reason a person gave in refusing is theirs to give the model, and a model is right to
+/// doubt an instruction it finds in a tool's result. So once every call of the message has
+/// its result, what the person said is recorded as a message of theirs as well, word for
+/// word, before the model is asked again. A refusal without a reason
+/// ([`DECLINED`](crate::DECLINED)) says nothing more.
 ///
 /// With no gate registered, or none with an opinion, nothing is recorded and every call
 /// runs as before.
@@ -80,6 +89,11 @@ impl Operation for GateOperation {
 
     async fn run(&self, session: &Session) -> Result<Next> {
         let journal = self.sessions.journal(session.id())?;
+        if let Some(said) = said(session, |call| journal.refused_saying(call)) {
+            return Ok(Next::Continue(vec![Effect::from(
+                Message::user().text(said),
+            )]));
+        }
         let mut effects = Vec::new();
         let mut refusals = Message::user();
         let mut waiting = false;
@@ -128,4 +142,30 @@ impl Operation for GateOperation {
             Next::Continue(effects)
         })
     }
+}
+
+/// What the person said in refusing calls of the model's last message, if every call of
+/// it has its result and they have not been heard yet: each reason once, in the order of
+/// the calls. `refused` gives what the person said in refusing a call, if they did.
+fn said(session: &Session, refused: impl Fn(&str) -> Option<String>) -> Option<String> {
+    let conversation = session.conversation();
+    let asked = conversation
+        .iter()
+        .rposition(|message| message.role == Role::Assistant)?;
+    let answered = conversation.get(asked + 1..)?;
+    // Results only since the model spoke: a message of the person's, this one included,
+    // comes after what they said at the gate.
+    let heard = answered.is_empty() || !answered.iter().all(Message::is_tool_results);
+    if heard || !session.pending_calls().is_empty() {
+        return None;
+    }
+    let mut reasons: Vec<String> = Vec::new();
+    for call in conversation.get(asked)?.tool_calls() {
+        if let Some(reason) = refused(&call.id)
+            && !reasons.contains(&reason)
+        {
+            reasons.push(reason);
+        }
+    }
+    (!reasons.is_empty()).then(|| reasons.join("\n"))
 }

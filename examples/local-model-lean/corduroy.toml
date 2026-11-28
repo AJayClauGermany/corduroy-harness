@@ -1,0 +1,69 @@
+# The local-model agent with the fewest tools a coding task needs, for a small model that
+# a long list of tools leads astray: asked to change one file, it lists skills, searches
+# its own history or writes a to-do list first, and each tool's description is paid for in
+# every request.
+#
+#   scripts/local-model.sh start
+#   cargo corduroy -- --agent examples/local-model-lean/corduroy.toml --workspace DIR run "..."
+#
+# What is left is `pi-tools` (read, write, edit, bash, tree) and `search` (grep, find). No
+# skills, to-do list, memory, recall, summarize or sub-agents: add an entry back from
+# `examples/local-model/corduroy.toml`, which is the whole default agent, when a model
+# shows it can use it. `approval` and `compact` stay; neither offers the model a tool. The
+# `nudges` extension is on, which the default agent leaves off.
+
+system = """
+You are a careful coding agent. The project is the working directory: name its files by \
+relative path (`notes.txt`, `src/main.rs`), never by an absolute one. Use the tools to do the \
+task: read before you change anything, keep changes small, check your work, then say briefly \
+what you did."""
+provider = "local"
+model = "local"     # the server answers to any name; the script calls it `local`
+max_turns = 50      # a small model checks one thing a request, so a real task takes many
+
+[providers.local]
+kind = "openai-compatible"
+base_url = "http://127.0.0.1:8080/v1/chat/completions"
+timeout_seconds = 300   # a long answer from a small model on a CPU takes a while
+
+# A model served on this machine reports nothing about itself, so what it holds is stated
+# here: the script's server has a 16k-token context.
+[providers.local.models.local]
+context_tokens = 16384
+
+[kernels.shell]
+kind = "shell"
+
+# For a model that loses its way: a reply that says nothing is asked for once more, and a
+# tool call made three times in a row with the same result is not run a fourth time.
+[extensions.nudges]
+kind = "nudges"
+
+[[plugins]]
+name = "pi-tools"
+path = "pi_tools.wasm"
+config = { kernel = "shell" }
+[plugins.grants]
+fs-read = ["{workspace}", "{workspace}/*"]
+fs-write = { allow = ["{workspace}", "{workspace}/*"], deny = ["{workspace}/.git/*"] }
+kernel = "shell"
+
+[[plugins]]
+name = "search"
+path = "search.wasm"
+grants = { fs-read = ["{workspace}", "{workspace}/*"] }
+
+# `auto` lets every tool through, so a run needs nobody at the terminal; the workspace grants
+# above still bound what the tools can touch. Use `smart` to be asked before changes.
+[[plugins]]
+name = "approval"
+path = "approval.wasm"
+config = { mode = "auto" }
+
+# Compacts once a request passes three quarters of the context stated above.
+[[plugins]]
+name = "compact"
+path = "compact.wasm"
+wait_seconds = 300   # an add-on's request waits two minutes unless its entry says
+config = { model = "local/local" }
+grants = { llm = "local/local" }

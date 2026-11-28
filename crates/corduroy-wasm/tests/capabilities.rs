@@ -122,6 +122,24 @@ fn granted_tools_work_within_their_scope() {
         ),
         Ok("Applied 1 edit(s) to notes/a.txt".into())
     );
+    // One replacement written flat, as a model that loses the list's shape sends it.
+    assert_eq!(
+        host.tools.call(
+            "edit",
+            r#"{"path":"notes/a.txt","oldText":"three","newText":"3"}"#
+        ),
+        Ok("Applied 1 edit(s) to notes/a.txt".into())
+    );
+    assert_eq!(
+        host.tools
+            .call("edit", r#"{"path":"notes/a.txt"}"#)
+            .map_err(|error| error.to_string()),
+        Err(
+            "invalid input: give `edits`, a list of {\"oldText\": .., \"newText\": ..}, or one \
+             `oldText` and `newText` beside `path`"
+                .to_owned()
+        )
+    );
     assert_eq!(
         host.tools
             .call("read", r#"{"path":"notes/a.txt","offset":2,"limit":1}"#),
@@ -129,7 +147,7 @@ fn granted_tools_work_within_their_scope() {
     );
     assert_eq!(
         fs::read_to_string(dir.join("notes/a.txt")).unwrap(),
-        "one\n2\nthree\n"
+        "one\n2\n3\n"
     );
 }
 
@@ -203,11 +221,14 @@ fn bash_runs_in_a_kernel_that_keeps_its_state() {
             "bash",
             r#"{"command":"echo $answer in $(basename $(pwd))"}"#
         ),
-        Ok("42 in sub\n".into())
+        Ok("42 in sub\n[the shell is now in `sub`, not the directory it started in]".into())
     );
     assert_eq!(
         host.tools.call("bash", r#"{"command":"echo oops; false"}"#),
-        Ok("oops\n[exit status 1]".into())
+        Ok(
+            "oops\n[the shell is now in `sub`, not the directory it started in]\n[exit status 1]"
+                .into()
+        )
     );
 }
 

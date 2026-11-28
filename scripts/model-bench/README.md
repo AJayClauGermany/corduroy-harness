@@ -71,8 +71,8 @@ scripts/model-bench/local.sh models       # tasks, check (macOS: the sandbox alo
 
 `local.sh` is the bench for local models with nothing to steer it but its arguments, each
 checked before anything runs: models `scripts/local-model.sh` knows, a name for the run
-(results in `.bench-runs/<name>`, nowhere else), and `trials=`, `tier=`, `only=`, `climb=`
-and `fresh`. It passes on no other option (`--binary`, `--out`, `--provider`), drops every
+(results in `.bench-runs/<name>`, nowhere else), and `trials=`, `tier=`, `only=`, `climb=`,
+`fresh` and `lean`. It passes on no other option (`--binary`, `--out`, `--provider`), drops every
 `CORDUROY_*` variable and any `PATH` entry inside this checkout, and uses `--srt` on macOS.
 It is for an agent whose own sandbox lets this one command out: allow
 `scripts/model-bench/local.sh` there, and not `run.sh`.
@@ -143,6 +143,7 @@ sudo python3 scripts/model-bench/bench.py --trials 3
 | `--only a,b`, `--tier 1,2` | some of them |
 | `--trials N` | how often each is tried (3). One pass or one failure says little |
 | `--fresh` | forget earlier results instead of going on from them |
+| `--lean` | start from [`examples/local-model-lean/`](../../examples/local-model-lean/corduroy.toml), the agent with the file tools and search alone and the `nudges` extension on, in place of the default agent; records say `"agent": "lean"`. A task that needs another add-on (skills, memory, sub-agents) fails, so name the tasks with `--only` or `--tier`, and give the run a name of its own |
 | `--compare DIR` | print the models under a directory side by side, and write `summary.md` and `collected.jsonl` there |
 | `--summary FILE` | print the table for one results file again |
 | `--label NAME` | what a model served by hand is called in its records |

@@ -272,12 +272,14 @@ impl ShellKernel {
         };
         let preamble: &[u8] = match self.dialect {
             // From here on the shell's own diagnostics arrive interleaved with cell output.
-            Dialect::Posix => b"exec 2>&1\n",
+            // And where it starts is kept, to say when a cell has left it.
+            Dialect::Posix => b"exec 2>&1\ncorduroy_home=$PWD\n",
             // Output as UTF-8, with no progress bars and (PowerShell 7) no colours in it.
             Dialect::PowerShell => {
                 b"[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false; \
                   $ProgressPreference = 'SilentlyContinue'; \
-                  if ($PSStyle) { $PSStyle.OutputRendering = 'PlainText' }\n"
+                  if ($PSStyle) { $PSStyle.OutputRendering = 'PlainText' }; \
+                  $global:__corduroy_home = (Get-Location).Path\n"
             }
         };
         stdin.write_all(preamble).map_err(unavailable)?;
@@ -342,13 +344,19 @@ impl Kernel for ShellKernel {
 
 /// The script that runs `code` in a POSIX shell and then prints `marker` and its status.
 ///
-/// `command eval` keeps a syntax error from ending a non-interactive shell, and the quoted
-/// here-document passes the cell through untouched. Cells read no input, so they cannot
-/// swallow the commands queued behind them.
+/// The cell travels as one single-quoted word, which passes it through untouched, and not
+/// as a here-document: some shells (macOS's `sh` among them) keep one in a temporary file,
+/// and a shell that can no longer write there (a sandbox, a full disk, a `TMPDIR` an
+/// earlier cell changed) would run no cell again, each failing before it started.
+/// `command eval` keeps a syntax error from ending a non-interactive shell. Cells read no
+/// input, so they cannot swallow the commands queued behind them.
 fn posix_cell(code: &str, marker: &str) -> String {
+    let quoted = code.replace('\'', "'\\''");
     format!(
-        "command eval \"$(cat <<'{marker}'\n{code}\n{marker}\n)\" </dev/null\n\
-         printf '\\n{marker} %s\\n' \"$?\"\n"
+        "command eval '{quoted}' </dev/null\n\
+         corduroy_status=$?; [ \"$PWD\" = \"$corduroy_home\" ] && corduroy_at= || \
+         corduroy_at=${{PWD#\"$corduroy_home/\"}}\n\
+         printf '\\n{marker} %s %s\\n' \"$corduroy_status\" \"$corduroy_at\"\n"
     )
 }
 
@@ -368,8 +376,40 @@ fn powershell_cell(code: &str, marker: &str) -> String {
          catch {{ $__corduroy_failed = $true; $_ | Out-String -Stream -Width 4096 }}; \
          $__corduroy_status = if ($__corduroy_failed) {{ 1 }} \
          elseif ($LASTEXITCODE) {{ $LASTEXITCODE }} else {{ 0 }}; \
-         Write-Output (\"`n{marker} \" + $__corduroy_status)\n"
+         $__corduroy_at = if ((Get-Location).Path -ne $global:__corduroy_home) \
+         {{ (Get-Location).Path }} else {{ '' }}; \
+         Write-Output (\"`n{marker} \" + $__corduroy_status + ' ' + $__corduroy_at)\n"
     )
+}
+
+/// The cell that wrote `written` and ended with `ended`, the rest of its marker line: its
+/// status, then the directory the shell is in if that is no longer the one it started in,
+/// which the output then ends by saying ([`moved`]).
+fn ended_cell(written: &str, ended: &str, truncated: bool) -> Cell {
+    let ended = ended.trim();
+    let (status, elsewhere) = ended.split_once(' ').unwrap_or((ended, ""));
+    let mut output = written.to_owned();
+    if !elsewhere.is_empty() {
+        if !output.is_empty() && !output.ends_with('\n') {
+            output.push('\n');
+        }
+        output.push_str(&moved(elsewhere));
+    }
+    Cell {
+        output,
+        status: status.parse().unwrap_or(-1),
+        truncated,
+    }
+}
+
+/// The line a cell's output ends with while the shell is not in the directory it started in.
+///
+/// A `cd` outlives its cell, and whoever reads the output (a model, most of all) goes on
+/// naming files from the directory it was told of, where other tools still look.
+/// `directory` is where the shell is: from where it started, if it is beneath that.
+#[must_use]
+pub fn moved(directory: &str) -> String {
+    format!("[the shell is now in `{directory}`, not the directory it started in]")
 }
 
 /// A process a [`ShellKernel`] started. Dropping it stops the process and its group.
@@ -450,18 +490,14 @@ impl Session {
                 Dialect::PowerShell => powershell_line(&line),
                 Dialect::Posix => line,
             };
-            let Some(status) = line.strip_prefix(marker) else {
+            let Some(ended) = line.strip_prefix(marker) else {
                 truncated |= !keep(&mut output, &line);
                 continue;
             };
             // The marker is printed on a line of its own; drop the newline that put it there
             // so the output is exactly what the cell wrote.
             let written = output.strip_suffix('\n').unwrap_or(&output);
-            return Ok(Cell {
-                output: written.to_owned(),
-                status: status.trim().parse().unwrap_or(-1),
-                truncated,
-            });
+            return Ok(ended_cell(written, ended, truncated));
         }
     }
 }
@@ -567,6 +603,19 @@ mod tests {
 
     /// A variable the test program has and no kernel is given: cargo sets it for every test.
     const OURS: &str = "CARGO_MANIFEST_DIR";
+
+    #[test]
+    fn a_cell_is_passed_through_untouched_whatever_it_quotes() {
+        let mut kernel = ShellKernel::new();
+        let cell =
+            "printf '%s|' 'it'\\''s' \"a 'b' c\" '$HOME' \\\\ \ncat <<'END'\n'quoted' $x `y`\nEND";
+        assert_eq!(
+            run(&mut kernel, cell).output,
+            "it's|a 'b' c|$HOME|\\|'quoted' $x `y`\n"
+        );
+        // No here-document of the kernel's own: nothing is written to run a cell.
+        assert!(!posix_cell("echo hi", "MARK").contains("<<"));
+    }
 
     #[test]
     fn a_shell_starts_from_an_empty_environment_with_the_plain_variables() {
@@ -706,12 +755,44 @@ mod tests {
     fn state_survives_between_cells() {
         let mut kernel = ShellKernel::new();
 
-        assert_eq!(run(&mut kernel, "total=40; cd /").output, "");
+        // A cell that leaves the directory the shell started in says so, since the next
+        // cell starts where this one ended.
+        assert_eq!(run(&mut kernel, "total=40; cd /").output, moved("/"));
         let cell = run(&mut kernel, "echo $((total + 2)) in $(pwd)");
 
-        assert_eq!(cell.output, "42 in /\n");
+        assert_eq!(cell.output, format!("42 in /\n{}", moved("/")));
         assert_eq!(cell.status, 0);
         assert!(!cell.truncated);
+    }
+
+    #[test]
+    fn a_cell_says_where_the_shell_is_only_while_it_is_not_where_it_started() {
+        let dir = std::env::temp_dir().canonicalize().unwrap();
+        let mut kernel = ShellKernel::new().in_dir(&dir);
+
+        assert_eq!(run(&mut kernel, "echo here").output, "here\n");
+        // Gone and back within one cell: the next starts where the shell did.
+        assert_eq!(
+            run(&mut kernel, "cd / && cd \"$OLDPWD\" && echo back").output,
+            "back\n"
+        );
+        let away = run(&mut kernel, "cd / && false");
+        assert_eq!((away.output, away.status), (moved("/"), 1));
+        assert_eq!(
+            run(&mut kernel, "echo still").output,
+            format!("still\n{}", moved("/"))
+        );
+        // A directory beneath where it started is named from there.
+        let beneath = format!(
+            "cd '{}' && mkdir -p corduroy-moved/in && cd corduroy-moved/in",
+            dir.display()
+        );
+        assert_eq!(
+            run(&mut kernel, &beneath).output,
+            moved("corduroy-moved/in")
+        );
+        let home = format!("cd '{}' && echo home", dir.display());
+        assert_eq!(run(&mut kernel, &home).output, "home\n");
     }
 
     #[test]
@@ -857,6 +938,24 @@ mod tests {
 
         assert_eq!(cell.output, "line 1\nline 2\n42\n");
         assert_eq!(cell.status, 0);
+    }
+
+    #[test]
+    fn powershell_says_where_it_is_while_it_is_not_where_it_started() {
+        let Some(mut kernel) = powershell() else {
+            return;
+        };
+        let home = run(&mut kernel, "(Get-Location).Path").output;
+
+        let away = run(&mut kernel, "Set-Location ..; 'gone'");
+        assert!(
+            away.output.starts_with("gone\n[the shell is now in `")
+                && away.output.ends_with("`, not the directory it started in]"),
+            "{}",
+            away.output
+        );
+        let back = format!("Set-Location '{}'; 'back'", home.trim());
+        assert_eq!(run(&mut kernel, &back).output, "back\n");
     }
 
     #[test]

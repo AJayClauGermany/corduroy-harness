@@ -194,6 +194,7 @@ know.
 | --- | --- | --- |
 | `shell-kernel` | `dir`, `program`, `prefix`, `env`, `pass` | a shell kernel named like the entry (what `[kernels.*]` with `kind = "shell"` builds) |
 | `powershell-kernel` | `dir`, `program`, `prefix`, `env`, `pass` | a PowerShell kernel named like the entry |
+| `nudges` | `empty_answer` (`true`), `repeats` (`3`) | two steps of the loop for a model that has lost its way, each said to it in the conversation, where the log shows it. **An empty answer:** a reply with no words and no tool call gets one message asking for the answer; a second empty reply ends the run as it would have, and a reply cut off at the most the model may write is left alone. The message starts a turn, so the run's `max_turns` are counted from it. **A repeated call:** once a call has been made `repeats` times in a row with the same input (as JSON, spacing and the order of keys aside) and the same result, asking for it again is answered with why, and the tool is not run, until the model makes another call or the person writes. `repeats = 0` turns that off, `empty_answer = false` the other. Not in the default agent until you take the `#` off its two lines |
 | `mcp` | as `[mcp.*]` | one MCP server's tools |
 | `env-secret` | `env` | one secret |
 | `http-client` | none | the client the `http` capability sends through; every agent gets it already |
@@ -213,6 +214,7 @@ after every native plugin above.
 | `config` | any TOML value | none | Its configuration, handed to its `activate` as JSON. |
 | `grants` | table | none | Each capability it is granted, with its scope (below). |
 | `replaces` | list of strings | none | The tools it offers in the place of tools an add-on listed before it registered, by name. Without it, the second add-on to offer a name does not start. With it, each tool named takes the name over, and only if it can be taken for the tool it replaces: the same input schema (as JSON, spacing aside) and the same word on whether a call may be made again after a crash. A tool that differs, a name nothing has registered, or a name this add-on does not offer stops the add-on from starting, and says which. What it replaced is called again once this add-on is unloaded. See [Replace a shipped tool](../how-to/replace-a-shipped-tool.md). |
+| `wait_seconds` | integer | `120` | How long each of its `llm` and `http` calls waits for an answer before the call fails. Raise it for an add-on that asks a slow model, such as `summarize` or `compact` asking one served on the same machine: the provider's own `timeout_seconds` does not apply to an add-on's request, and the shorter of the two ends it. 0 is refused. An add-on this one loads waits the usual time. |
 | `enabled` | boolean | `true` | `false` keeps the entry without loading it. |
 
 **The plugin path.** A relative `path` is looked for, in order, in each directory in

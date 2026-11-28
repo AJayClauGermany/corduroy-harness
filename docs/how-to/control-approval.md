@@ -73,7 +73,7 @@ At the `allow? [y/N, or a reason to refuse]` prompt:
 | --- | --- |
 | `y` | the call runs |
 | Enter or `n` | it is refused; the model is told you declined |
-| any other text | it is refused, and your text is the reason the model is given |
+| any other text | it is refused, and your text is the reason the model is given: as the result of the call and, once the calls beside it are done, as a message from you, word for word, so that an instruction in it ("name the file second.txt instead") is taken as yours |
 | Ctrl-D | nothing is decided; the run waits, in the log |
 
 A waiting run survives the process. Answer whenever you like:

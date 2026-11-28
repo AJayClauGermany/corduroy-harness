@@ -231,10 +231,12 @@ async fn a_replacement_leaves_the_trail_its_original_would() {
     assert_eq!(
         outputs_of(shipped),
         [
-            "",
-            "yes in sub\n",
-            "oops\n[exit status 3]",
-            "a b\nit's {here}\n",
+            // The first command went into `sub`, and each result says so while the shell
+            // is there. The last is `read`'s, which is not the shell's to speak for.
+            "[the shell is now in `sub`, not the directory it started in]",
+            "yes in sub\n[the shell is now in `sub`, not the directory it started in]",
+            "oops\n[the shell is now in `sub`, not the directory it started in]\n[exit status 3]",
+            "a b\nit's {here}\n[the shell is now in `sub`, not the directory it started in]",
             "it's {here}"
         ]
     );

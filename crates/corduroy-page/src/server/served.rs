@@ -42,8 +42,6 @@ const CHUNK: u64 = 200;
 const MAX_PAYLOAD: usize = 256 * 1024;
 /// Characters kept of a payload that is cut.
 const KEPT: usize = 4000;
-/// What a refusal with no reason given is recorded as, as at the terminal.
-const DECLINED: &str = "the user declined";
 
 /// The page as it is served: allowed what the response's own header allows it. A browser
 /// takes `frame-ancestors` from a header only, so the page's copy of the policy leaves it
@@ -242,7 +240,7 @@ impl Served {
         };
         let answer = match (allow, reason.trim()) {
             (true, _) => Answer::Allow,
-            (false, "") => Answer::Deny(DECLINED.to_owned()),
+            (false, "") => Answer::declined(),
             (false, reason) => Answer::Deny(reason.to_owned()),
         };
         let recorded = self

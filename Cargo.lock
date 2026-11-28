@@ -599,6 +599,8 @@ dependencies = [
 name = "corduroy-std"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
+ "async-trait",
  "corduroy-chatgpt",
  "corduroy-harness",
  "corduroy-http",
@@ -610,6 +612,7 @@ dependencies = [
  "corduroy-shell",
  "corduroy-test-support",
  "serde_json",
+ "tokio",
 ]
 
 [[package]]

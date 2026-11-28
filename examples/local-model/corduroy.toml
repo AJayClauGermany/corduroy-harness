@@ -8,9 +8,13 @@
 # goes through the same plugins, gates and log as one against a hosted model. `cargo eval`
 # runs its tasks against this file.
 
+# The prompt does not spell out where the workspace is: a small model copies a long absolute
+# path into every call, or mistypes it, and a relative path always works.
 system = """
-You are a careful coding agent working in {workspace}. Use the tools to do the task: read \
-before you change anything, keep changes small, check your work, then say briefly what you did."""
+You are a careful coding agent. The project is the working directory: name its files by \
+relative path (`notes.txt`, `src/main.rs`), never by an absolute one. Use the tools to do the \
+task: read before you change anything, keep changes small, check your work, then say briefly \
+what you did."""
 provider = "local"
 model = "local"     # the server answers to any name; the script calls it `local`
 max_turns = 50      # a small model checks one thing a request, so a real task takes many
@@ -27,6 +31,12 @@ context_tokens = 16384
 
 [kernels.shell]
 kind = "shell"
+
+# For a model that loses its way: a reply that says nothing is asked for once more, and a
+# tool call made three times in a row with the same result is not run a fourth time. Take
+# the # off the two lines below to turn it on (`examples/local-model-lean/` has it on).
+# [extensions.nudges]
+# kind = "nudges"
 
 [[plugins]]
 name = "pi-tools"
@@ -79,9 +89,12 @@ name = "recall"
 path = "recall.wasm"
 grants = { log-read = ["*:message", "*:session/start"] }
 
+# `wait_seconds`: an add-on's request to a model waits two minutes unless its entry says,
+# whatever the provider's own `timeout_seconds`; a small model on a CPU can take longer.
 [[plugins]]
 name = "summarize"
 path = "summarize.wasm"
+wait_seconds = 300
 config = { model = "local/local" }   # an add-on names a model as <provider>/<model>
 grants = { fs-read = ["{workspace}", "{workspace}/*"], llm = "local/local" }
 
@@ -94,5 +107,6 @@ grants = { service = "sessions" }
 [[plugins]]
 name = "compact"
 path = "compact.wasm"
+wait_seconds = 300
 config = { model = "local/local" }
 grants = { llm = "local/local" }

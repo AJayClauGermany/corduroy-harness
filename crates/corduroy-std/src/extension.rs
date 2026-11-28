@@ -55,6 +55,10 @@ pub const KEYCHAIN_SECRET: &str = "keychain-secret";
 /// The extension kind that serves the agent's page in a browser.
 pub const PAGE: &str = "page";
 
+/// The extension kind that speaks to a model that has lost its way: one that answers with
+/// nothing, or makes the same call over and over ([`crate::nudges`]).
+pub const NUDGES: &str = "nudges";
+
 /// The extension kind a `[secrets.<name>]` entry of `kind` is built from: `<kind>-secret`.
 #[must_use]
 pub fn secret_kind(kind: &str) -> String {
@@ -183,6 +187,32 @@ fn page_in(asked: &Asked<'_>) -> Built {
     };
     let config = corduroy_page::Config::new().port(port);
     Ok(Box::new(corduroy_page::page(asked.name, config)))
+}
+
+/// The nudges an entry of the kind [`NUDGES`] asks for.
+fn nudges_in(asked: &Asked<'_>) -> Built {
+    asked.only(&["empty_answer", "repeats"])?;
+    let empty_answer = match asked.config.get("empty_answer") {
+        None => true,
+        Some(on) => on.as_bool().ok_or("`empty_answer` is true or false")?,
+    };
+    let repeats = match asked.config.get("repeats") {
+        None => crate::nudges::REPEATS,
+        Some(repeats) => repeats
+            .as_u64()
+            .and_then(|repeats| usize::try_from(repeats).ok())
+            .ok_or(
+                "`repeats` is how many times in a row a call may be made with the same \
+                 result: a whole number, 0 for no limit",
+            )?,
+    };
+    let config = crate::nudges::Config::new()
+        .empty_answer(empty_answer)
+        .repeats(repeats);
+    Ok(Box::new(crate::nudges::nudges(
+        asked.name.to_owned(),
+        config,
+    )))
 }
 
 fn mcp_server_in(asked: &Asked<'_>) -> Built {
@@ -424,6 +454,7 @@ impl Extensions {
     /// | `powershell-kernel` | `dir` (default `{workspace}`), `program` (default `powershell` on Windows, `pwsh` elsewhere), `prefix`, `env`, `pass` | a persistent PowerShell as the kernel named like the entry; what `[kernels.<name>]` with `kind = "powershell"` builds |
     /// | `http-client` | none | the client the `http` capability sends through, for `http` and `https` |
     /// | `page` | `port` (any free one by default) | the agent's page in a browser, served on `127.0.0.1` at an address the command says when it is about to run the agent: the record as it grows, a gate's question answered there, a prompt typed and a run stopped |
+    /// | `nudges` | `empty_answer` (`true`), `repeats` (3; 0 for no limit) | two steps of the loop for a model that has lost its way: a reply with no words and no tool call is answered once with a request for the answer, and a call made `repeats` times in a row with the same input and the same result is answered with why instead of being run again |
     /// | `mcp` | `command` (with `args`, `env` and `kernel`, `shell` by default) or `url` (with `secret` or `bearer_token_env`), and `timeout_seconds` | the tools of one MCP server, as `<name>__<tool>`; what `[mcp.<name>]` builds |
     /// | `env-secret` | `env`, and `hosts` (a prototype: the hosts the value may be sent to) | the secret named like the entry, read from that environment variable when it is used; what `[secrets.<name>]` builds |
     /// | `keychain-secret` | none | the secret named like the entry, read from the system's keychain (the macOS Keychain, the Windows Credential Manager, the Secret Service) when it is first used; what `[secrets.<name>]` with `kind = "keychain"` builds |
@@ -448,6 +479,7 @@ impl Extensions {
                 Ok(Box::new(corduroy_http::http_client()))
             })
             .kind(PAGE, page_in)
+            .kind(NUDGES, nudges_in)
             .kind(MCP, mcp_server_in);
         let system: Arc<dyn Keychain> = Arc::new(Os::new());
         kinds.kind(ENV_SECRET, env_secret_in).keeping_in(&system)

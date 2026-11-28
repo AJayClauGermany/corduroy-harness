@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use corduroy_core::{
     CallError, Context, ContextError, Draft, Event, EventStream, GATES, Gate, Gates, Grants, HTTP,
@@ -13,7 +14,7 @@ use corduroy_core::{
 use serde_json::Value;
 use wasmtime::component::{Component, HasSelf, Linker};
 
-use crate::runtime::{WasmError, WasmRuntime};
+use crate::runtime::{Limits, WasmError, WasmRuntime};
 
 mod bindings;
 mod host;
@@ -73,6 +74,8 @@ pub struct WasmPlugin {
     config: String,
     /// The names of the tools it offers in the place of tools already registered.
     replaces: Vec<String>,
+    /// How long its `llm` and `http` calls wait, where that is not the runtime's own time.
+    wait: Option<Duration>,
     /// The SHA-256 of the component's bytes, in hex.
     hash: String,
 }
@@ -127,6 +130,7 @@ impl WasmPlugin {
             grants: Grants::none(),
             config: "{}".to_owned(),
             replaces: Vec::new(),
+            wait: None,
             hash,
         };
         // Built for a later version of this major: it loads only if each function it
@@ -178,6 +182,25 @@ impl WasmPlugin {
     pub fn replacing(mut self, tools: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.replaces = tools.into_iter().map(Into::into).collect();
         self
+    }
+
+    /// Have this plugin's `llm` and `http` calls wait `wait` for an answer, in place of the
+    /// runtime's [`Limits::outbound_wait`](crate::Limits::outbound_wait): for a plugin that
+    /// asks a model slower than that, such as one served on the same machine. The wait is
+    /// still bounded, by `wait`. A plugin this one loads waits the runtime's time.
+    #[must_use]
+    pub const fn waiting(mut self, wait: Duration) -> Self {
+        self.wait = Some(wait);
+        self
+    }
+
+    /// The runtime's limits, with this plugin's own wait where it was given one.
+    fn limits(&self) -> Limits {
+        let limits = self.runtime.limits();
+        Limits {
+            outbound_wait: self.wait.unwrap_or(limits.outbound_wait),
+            ..limits
+        }
     }
 
     /// The SHA-256 of the component's bytes, in lowercase hex: what a gate deciding whether to
@@ -301,7 +324,7 @@ impl WasmPlugin {
             root: self.runtime.root().to_owned(),
             protected: self.runtime.protected().to_vec(),
             lent,
-            limits: self.runtime.limits(),
+            limits: self.limits(),
             config: self.config.clone(),
         };
         let inner = blueprint.instantiate().map_err(PluginError::new)?;

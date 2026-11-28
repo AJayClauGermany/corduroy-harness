@@ -127,7 +127,7 @@ pub use provider::{
     ProviderErrorKind, ProviderPlugin, Providers, Reports, Retry, pieces_of, provider,
 };
 pub use session::{
-    Answer, Ask, COMPACTION, Effect, End, Journal, MAIN, MODEL_PARTIAL, MODEL_PROGRESS,
+    Answer, Ask, COMPACTION, DECLINED, Effect, End, Journal, MAIN, MODEL_PARTIAL, MODEL_PROGRESS,
     MODEL_REQUEST, MODEL_RETRY, MODEL_SHOWN, PROCESS_START, ProcessInfo, Removal, SESSION_REMOVED,
     SIGNAL, Session, SessionInfo, Sessions, Wait, removal,
 };
