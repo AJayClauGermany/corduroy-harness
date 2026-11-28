@@ -221,11 +221,14 @@ fn bash_runs_in_a_kernel_that_keeps_its_state() {
             "bash",
             r#"{"command":"echo $answer in $(basename $(pwd))"}"#
         ),
-        Ok("42 in sub\n".into())
+        Ok("42 in sub\n[the shell is now in `sub`, not the directory it started in]".into())
     );
     assert_eq!(
         host.tools.call("bash", r#"{"command":"echo oops; false"}"#),
-        Ok("oops\n[exit status 1]".into())
+        Ok(
+            "oops\n[the shell is now in `sub`, not the directory it started in]\n[exit status 1]"
+                .into()
+        )
     );
 }
 

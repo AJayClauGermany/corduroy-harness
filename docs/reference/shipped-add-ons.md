@@ -17,7 +17,7 @@ from Goose.
 | `read` | `path`, `offset` (first line, from 1), `limit` | yes |
 | `write` | `path`, `content`: create or replace a file; refused if the file changed since these tools last read or wrote it | |
 | `edit` | `path`, `edits`: a list of `oldText`/`newText` pairs, each unique in the file, all matched against the original (one pair may be given flat, as `oldText` and `newText` beside `path`, in place of the list); refused if the file changed since these tools last read or wrote it | |
-| `bash` | `command`, `timeout` (seconds; 120 when left out or 0): run in the kernel, whose working directory and variables persist | |
+| `bash` | `command`, `timeout` (seconds; 120 when left out or 0): run in the kernel, whose working directory and variables persist. While the shell is in another directory than the one it started in, the result ends with a line saying which (`[the shell is now in `sub`, not the directory it started in]`): `read`, `write` and `edit` still take relative paths from the workspace | |
 | `tree` | `path` (`.`), `depth`: a directory's layout through `fs-read` alone; skips `.git`, `node_modules`, `target`, `.corduroy`, `.venv` | yes |
 
 Output is capped at 2000 lines or 50 KB, and `read`, `bash` and `tree` say so to the harness
