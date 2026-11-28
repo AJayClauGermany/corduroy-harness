@@ -257,6 +257,13 @@ is internal.
 
 *Direction.* A public test suite per trait an extension implements, in the stable set.
 
+*Prototype.* [X12](prototypes.md#x12-checks-for-what-someone-else-implements): a crate of
+checks for a store, an HTTP client and a kernel, which what ships passes and which catches
+a client that follows a redirect, a kernel deaf to a stop and a store that forgets where
+numbering carries on. It found that the rule that matters most (a batch whole or not at
+all) cannot be checked from outside a store, that stores share no way of being opened, and
+that a provider's rules are not a kit's to check.
+
 ## B. Core: types and traits
 
 ### B1. Which public types are closed on purpose?
@@ -597,6 +604,11 @@ A `SessionId` is any string. Children are named `<parent>/<n>`, and `log-read` s
 session, so the grammar also has to be safe as a file name on every platform promised, or
 the store has to encode ids.
 
+*Prototype.* [X11](prototypes.md#x11-the-log-as-a-folder): the folder store encodes. Any
+id is then a safe name, capitals and `con` included, and one too long for a file name
+refuses the commit that first names it, which closes the stream: a store has no earlier
+point to refuse an id at.
+
 ### C14. Can a session branch from an earlier point?
 
 Sessions are linear with a parent link. Design holds that branching can be added as "a new
@@ -698,6 +710,13 @@ does not, and four things are then unsettled:
 what `EventStream`'s reads promise for good. Keeping the convenient reads to memory and
 saying so in their names (or their docs) costs nothing now; making them reach the store
 later changes what they promise.
+
+*Prototype.* [X11](prototypes.md#x11-the-log-as-a-folder): the folder store, handing over
+the workspace file alone. `Log` was enough and the whole command runs over it. It found
+that opening still reads every session's file, because the harness asks by topic and a
+store cannot tell which files hold none of one; and that a read from memory then loses
+what was not handed over without an error (a person's words in refusing a call, after a
+restart).
 
 ## D. Core: gates, capabilities and scopes
 
@@ -1064,6 +1083,14 @@ program that embeds the harness. Make the ones that will grow growable: `Harness
 (`src/harness.rs:55`), `Outcome` (`:185`), `Answer`, `SessionInfo`, `Ask`, `Wait`
 (`src/session.rs`), the fields of `Status::Waiting`.
 
+*Prototype.* [X10](prototypes.md#x10-an-agent-built-from-the-core-and-the-loop-alone): an
+agent that is not the shipped one, built from the public surface with nothing from
+`corduroy-std` and no add-on host. Everything a harness is expected to give could be
+built, and it lists the types that took: `Step`, `End`, `StandardLoop`, `Reports`, `Retry`,
+`Piece`, `ProviderError`, `Seen` and `Outside` beside those named here. Nine things it could
+not do, or could do only by a side route, are held down by tests, a tool call nothing
+bounds ([G15](#g15-does-the-harness-bound-a-tool-call)) first among them.
+
 ### G6. What can a person answer to an ask?
 
 `Answer` is closed: allow, or deny with a reason. "Always allow this tool" has no form.
@@ -1161,6 +1188,9 @@ watch for a stop.
 
 *Direction.* Decide whether a per-call limit is the harness's job or each tool's.
 
+*Prototype.* [X10](prototypes.md#x10-an-agent-built-from-the-core-and-the-loop-alone)
+holds down how it stands: a run given 20 ms ends when its tool returns, 200 ms later.
+
 ### G16. How deep may child sessions nest?
 
 At most three deep (`MAX_DEPTH`, a constant in `src/children.rs`). That the children of one
@@ -1256,6 +1286,11 @@ stay so ([Events, gates and hooks](design.md#events-gates-and-hooks)).
 
 *Direction.* Confirm it, and check that a trace exporter can be written as an extension
 from what events hold today.
+
+*Prototype.* [X10](prototypes.md#x10-an-agent-built-from-the-core-and-the-loop-alone)
+builds one: spans for each model request, each tool call and the run, from a listener
+alone. A span is from one commit to another, so what a tool took and what storing its
+result took are one figure.
 
 ### G23. Can an extension be written in a language other than Rust?
 

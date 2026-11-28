@@ -512,7 +512,7 @@ fn remove(
     standard: &Standard,
     out: &Out,
 ) -> Result<ExitCode, Box<dyn Error>> {
-    if !log.is_file() {
+    if !log.exists() {
         return Err(format!("there is no log at {}", log.display()).into());
     }
     let removed = standard.remove_session(log, session)?;
