@@ -483,6 +483,7 @@ dependencies = [
 name = "corduroy-cli"
 version = "0.1.0"
 dependencies = [
+ "corduroy-folder",
  "corduroy-harness",
  "corduroy-providers",
  "corduroy-std",
@@ -495,10 +496,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "corduroy-conformance"
+version = "0.1.0"
+dependencies = [
+ "corduroy-core",
+ "corduroy-folder",
+ "corduroy-http",
+ "corduroy-jsonl",
+ "corduroy-shell",
+ "corduroy-test-support",
+]
+
+[[package]]
 name = "corduroy-core"
 version = "0.1.0"
 dependencies = [
  "critical-section",
+]
+
+[[package]]
+name = "corduroy-folder"
+version = "0.1.0"
+dependencies = [
+ "corduroy-core",
+ "corduroy-harness",
+ "corduroy-jsonl",
+ "corduroy-test-support",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

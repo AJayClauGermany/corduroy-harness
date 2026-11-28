@@ -201,6 +201,45 @@ fn open_locked(path: &Path) -> Result<Opened, LogError> {
     })
 }
 
+/// The lines of a log, for a store that keeps them somewhere other than one file.
+///
+/// **A prototype** (C21 in `docs/open-questions.md`; `docs/prototypes.md`, X11): the folder
+/// store writes each of its files as this crate writes its one, so that every file of a
+/// workspace is read by whatever reads a JSON Lines log. Nothing here is promised.
+pub mod line {
+    use corduroy_core::Event;
+
+    /// The header line this crate writes, without its newline.
+    #[must_use]
+    pub fn header() -> String {
+        super::header()
+    }
+
+    /// The schema version a header `line` names.
+    ///
+    /// # Errors
+    ///
+    /// Why `line` is not the header of a log this crate reads.
+    pub fn version(line: &str) -> Result<u64, String> {
+        super::check_header(line)
+    }
+
+    /// One commit as the line that stores it, without its newline.
+    #[must_use]
+    pub fn write(batch: &[Event]) -> String {
+        super::line_of(batch).to_string()
+    }
+
+    /// The events of the commit `line` stores, whose ids must rise from above `last`.
+    ///
+    /// # Errors
+    ///
+    /// Why `line` is not a commit.
+    pub fn read(line: &str, last: u64) -> Result<Vec<Event>, String> {
+        super::parse_commit(line, last)
+    }
+}
+
 /// The header line this crate writes.
 fn header() -> String {
     format!("{}", json!({HEADER_KEY: SCHEMA_VERSION}))

@@ -1,0 +1,26 @@
+[package]
+name = "corduroy-conformance"
+description = "A prototype: checks that a log store, an HTTP client and a kernel written by someone else keep the rules of the corduroy core's traits."
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+corduroy-core = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+# What ships, held to the same checks as anyone else's.
+corduroy-jsonl = { workspace = true }
+corduroy-folder = { workspace = true }
+corduroy-http = { workspace = true }
+corduroy-shell = { workspace = true }
+corduroy-test-support = { workspace = true }

@@ -32,3 +32,5 @@ rpassword = "7.5.5"
 
 [dev-dependencies]
 corduroy-test-support = { workspace = true }
+# A prototype: the command run over the folder store, which is in no `Standard`.
+corduroy-folder = { workspace = true }
