@@ -45,7 +45,12 @@ breaks one of these stops before the first trial and names it. (A sandbox that d
 ```bash
 scripts/model-bench/run.sh --srt --provider anthropic --model-id claude-haiku-5-5 \
   --out .bench-runs/haiku
-scripts/model-bench/bench.py --srt-check        # the wall alone, no model
+```
+
+The wall alone, with no model:
+
+```bash
+scripts/model-bench/bench.py --srt-check
 ```
 
 `--srt` puts the agent's shell, and the checks that run what it wrote, under
@@ -66,7 +71,13 @@ environment.
 
 ```bash
 scripts/model-bench/local.sh run lfm3-1.7b,qwen3-0.6b first-try trials=1 tier=1,4
-scripts/model-bench/local.sh models       # tasks, check (macOS: the sandbox alone), stop
+```
+
+Its other actions take no arguments: `models` and `tasks` list what can be named, `check`
+tries the sandbox alone (macOS), `stop` stops the model server, and `watch` is below.
+
+```bash
+scripts/model-bench/local.sh models
 ```
 
 `local.sh` is the bench for local models with nothing to steer it but its arguments, each
@@ -144,12 +155,15 @@ sudo python3 scripts/model-bench/bench.py --trials 3
 | `--trials N` | how often each is tried (3). One pass or one failure says little |
 | `--fresh` | forget earlier results instead of going on from them |
 | `--lean` | start from [`examples/local-model-lean/`](../../examples/local-model-lean/corduroy.toml), the agent with the file tools and search alone and the `nudges` extension on, in place of the default agent; records say `"agent": "lean"`. A task that needs another add-on (skills, memory, sub-agents) fails, so name the tasks with `--only` or `--tier`, and give the run a name of its own |
+| `--srt`, `--srt-check` | on macOS, put the agent's shell behind the sandbox runtime (see above; `--out` under `.bench-runs/`); or only check that wall, with no model |
+| `--keychain-secret NAME` | with `--provider`, read the key from the keychain and not from a variable (not with `--api-key-env`) |
 | `--compare DIR` | print the models under a directory side by side, and write `summary.md` and `collected.jsonl` there |
 | `--summary FILE` | print the table for one results file again |
 | `--label NAME` | what a model served by hand is called in its records |
 | `--workspace-name NAME` | what the workspace directory is called (`workspace`) |
 | `--out DIR` | where trials and results go (`/var/tmp/corduroy-bench`) |
 | `--url`, `--binary`, `--plugins`, `--timeout`, `--user` | the endpoint, the command, its add-ons, seconds per command, who the agent runs as |
+| `--port`, `--results` | the port a model of `--models` is served on (8080), and the results file (`<out>/private/results.jsonl`) |
 
 ## The models
 
@@ -248,10 +262,13 @@ It is not one of `--models`: its runtime is fetched by its own package, not pinn
 
 | File | What |
 | --- | --- |
-| `bench.py` | the runner: a `Trial` sets up a workspace and an agent file (the local-model example plus `search` and `today`), runs the command, reads the log |
+| `bench.py` | the runner: a `Trial` sets up a workspace and an agent file (the local-model example plus `search` and `today`, or with `--lean` the lean one), runs the command, reads the log |
 | `tasks.py` | the tasks, in tiers: 0 the command itself, 1 one ability each, 2 gates and grants, 3 being driven (killed, stopped, continued), 4 real work, 5 past that, 6 awkward tools and larger programs |
 | `mcp_vault.py` | a one-tool MCP server whose answer only it knows |
 | `run.sh` | everything from a fresh checkout, with nobody watching |
+| `local.sh` | the bench for local models, steered by nothing but checked arguments, or by requests left under `.bench-runs/requests` (`watch`) |
+| `piece.sh` | the bench for a stated number of minutes, with what it found kept in `results/` |
+| `test_bench.py` | tests of the runner's own parts |
 | `needle_server.py` | a model that only calls tools, behind the same endpoint (an experiment) |
 
 Each record in the results file has, besides pass or fail and why: the model and the platform, seconds, model requests,

@@ -187,6 +187,8 @@ snapshot and restore, and a bridge that lets code in the kernel call back into t
 `Kernels` the registry. Implementations live outside the core: `corduroy-shell` has
 `ShellKernel`, a persistent shell (POSIX, or PowerShell on Windows) whose variables and working directory survive between cells. A cell that times out or
 calls `exit` costs the kernel its state, and the error says so, as Prime's reset notice does.
+While the shell is in another directory than the one it started in, a cell's output ends
+with a line that says so, since the file tools still start from there.
 WebAssembly plugins reach kernels through the `kernel` capability, scoped by kernel name; the
 `bash` tool in `pi-tools` is a thin layer over it. A WebAssembly plugin is also a small kernel
 in its own right: its instance memory lives as long as the plugin stays loaded.
@@ -224,8 +226,10 @@ scanning and write approval, and the separate memory files.
 all matched against the original) and `bash`. Output is capped at 2000 lines or 50 KB. Tools
 carry their own prompt snippets, and everything else is an extension hooking typed events.
 
-**Here.** `plugins/pi-tools`, with the same four tools, schemas and limits. It is one plugin
-among others rather than a built-in: the harness has no tools of its own.
+**Here.** `plugins/pi-tools`, with the same four tools, schemas and limits, and a fifth,
+`tree`. `edit` also takes one replacement written flat, `oldText` and `newText` beside
+`path`, which is the shape a model that loses the list sends. It is one plugin among others
+rather than a built-in: the harness has no tools of its own.
 
 **Tool results.** A tool returns content blocks, text or images, as MCP tools do, so an
 MCP server's image reaches the model and a plugin's tool can return one. Text is the
@@ -403,7 +407,7 @@ Everything else is a plugin, and a plugin may itself offer primitives to other p
 | Conversation projection | built | Messages, and the `compaction` event: the messages before `keep_from` stay in the log and the conversation but are hidden from the model, which sees the summary in their place. The harness cuts where a step begins, inside the current turn too ([Keeping within what the model holds](#keeping-within-what-the-model-holds)); when, and the summary, come from the plugin providing the `compaction` service, asked by a loop step (`CompactOperation`). |
 | Model access | built | The loop asks the provider registered under a name in `Providers`, on every request, so a plugin supplies the model and unloading it takes the model away. `Harness::new` registers its argument there for convenience. For plugins, the core's `Models` registry: one completion, synchronously, of a model named `<provider>/<model>`; a `provider` plugin serves its provider's models there. The loop and plugins fill in one request and read one reply, the core's (`ModelRequest`, `ModelReply`, with `Usage` and `StopReason`), and a model describes itself (`ModelInfo`). *Planned:* the general typed part, a cost on the usage, and listing models through `llm` ([What the core is made of](#what-the-core-is-made-of)). |
 | Secrets and outbound requests | built | `Secrets` and `HttpClients` registries. The core checks and records; native plugins hold the values and send the requests, so an HTTP client is a plugin like a kernel is. |
-| Versioning | WIT package version, log schema version | Built: a schema version in each log's header (3, which holds a payload as JSON; 2 added the time; 1 and 2 are still read), and the rule for the world in [What is stable](#what-is-stable). and the check of the world's version when an add-on is loaded ([How the plugin world grows](#how-the-plugin-world-grows)). Still to do: a version on each plugin's stored state. |
+| Versioning | WIT package version, log schema version | Built: a schema version in each log's header (3, which holds a payload as JSON; 2 added the time; 1 and 2 are still read), and the rule for the world in [What is stable](#what-is-stable), and the check of the world's version when an add-on is loaded ([How the plugin world grows](#how-the-plugin-world-grows)). Still to do: a version on each plugin's stored state. |
 
 **Child sessions, a service rather than a capability (built).** The plan was a `session`
 capability to start a child session and await it. It became a service the harness
@@ -520,7 +524,8 @@ differ in their model.
   [What an extension can reach](#what-an-extension-can-reach).
 - *Rules about the choice are policy.* That a child may not run on its parent's model, or on
   one of the same family, is a gate's to say, at the decision point for starting a session
-  (`session/start`, decided there and not yet built).
+  (`session/start`, decided there; the point is declared and asked before a child starts,
+  with a request that does not yet name a model).
 - *Cost is reported for each call, not described.* It comes with the usage, as far as the
   provider says, and goes into the log: the tokens read, the tokens written, those spent on
   reasoning (built, for the loop's calls and a plugin's), and what the call cost if the
@@ -599,7 +604,8 @@ and whatever holds the host's authority was compiled in by whoever built the bin
 
 - **Turning on an extension the command already has is configuration.** The shipped
   command has the providers and the kinds `shell-kernel`, `powershell-kernel`, `mcp`,
-  `env-secret`, `keychain-secret`, `chatgpt-secret` and `http-client`; the agent file picks which are loaded (`[providers.*]`,
+  `env-secret`, `keychain-secret`, `chatgpt-secret`, `http-client`, `page` and `nudges`; the
+  agent file picks which are loaded (`[providers.*]`,
   `[kernels.*]`, `[mcp.*]`, `[secrets.*]`, `[extensions.<name>]`). Every entry but a
   provider is built from a kind of the command's `Standard`, so a command of one's own can
   swap any of them (secrets from a vault of its own, a sandboxed kernel) without touching
@@ -674,6 +680,10 @@ from the capabilities alone belongs in an add-on instead.
 | `corduroy-providers` | `[providers.*]` | async HTTP clients, credentials, streaming | Not yet: the loop asks a `Provider` for every step, and the world has no export to serve one and gains none in 1.x ([How the plugin world grows](#how-the-plugin-world-grows)). The route, if it is ever wanted, is a service an add-on provides over `http` and `secret`, which an extension registers as a provider. |
 | `corduroy-mcp` | `mcp` | starting a server through `Kernel::spawn` and holding its pipes; a streaming HTTP client | Over stdio, no: no capability spawns. Over streamable HTTP, possibly, through `http` (one request at a time, no streams); not done. |
 | `corduroy-std` | `env-secret` | the process environment | No: an add-on has no environment, and must never see the value. |
+| `corduroy-keychain` | `keychain-secret` | the operating system's keychain | No, for the same reason: the value must never reach an add-on. |
+| `corduroy-chatgpt` | `chatgpt-secret` | a browser sign-in with a loopback callback, a file lock, the keychain | No: it holds tokens, and no capability listens on a socket. |
+| `corduroy-page` | `page` | a listening socket on the loopback interface, and `Outside` | No: no capability listens, and what answers a gate's question is not for an add-on ([How people meet it](#how-people-meet-it)). |
+| `corduroy-std` | `nudges` | steps of the loop (`Operations`) | No: add-ons cannot contribute loop steps. |
 
 The loop's own built-ins are core tier, not extensions: `GateOperation` (every tool call
 passes it), `CompactOperation` (the bridge that lets an add-on provide the `compaction`
@@ -690,7 +700,7 @@ always if a third party or the agent wrote it.
 
 The kernels, providers, MCP servers and secrets of an agent file are extensions with
 sections of their own; each section but `[providers.*]` builds a kind of the command's
-`Standard` (`<kind>-kernel`, `mcp`, `env-secret`), as `[extensions.*]` does. Any other goes under `[extensions.<name>]`, where `kind` names one of
+`Standard` (`<kind>-kernel`, `mcp`, `env-secret` or `<kind>-secret`), as `[extensions.*]` does. Any other goes under `[extensions.<name>]`, where `kind` names one of
 the kinds the command was built with and the remaining keys are its configuration. Kinds
 are compiled in, so a new kind means a command of one's own: the shipped one with more
 kinds (`corduroy_cli::command::main_with` and `extension::Extensions`), rebuilt. The agent
@@ -749,7 +759,8 @@ only with `tokio`. CI lints the loop for `thumbv7em-none-eabihf` as it does the 
 
 **The standard extensions** (`corduroy-std`) are what the shipped command carries over the
 core and the loop, for an ordinary computer running macOS, Windows or Linux: tokio, the JSON
-Lines log, the shell kernel, the HTTP client, the providers, MCP and the WebAssembly host.
+Lines log, the shell kernel, the HTTP client, the providers, MCP, the keychain, the ChatGPT
+sign-in, the page, `nudges` and the WebAssembly host.
 `corduroy_std::Standard` is that set as one value whose parts can each be swapped: the
 extension kinds an agent file can ask for (a kernel entry is one: `[kernels.<name>]` with
 `kind = "shell"` builds the kind `shell-kernel`), the extensions every agent gets (the HTTP
@@ -772,8 +783,9 @@ code of a native program. Stopping a cell ends the shell's whole tree of process
 (`taskkill /T`), as a process group does elsewhere. CI runs the kernel's tests against
 PowerShell 7 on Linux and Windows PowerShell on Windows, where it also builds the command.
 
-*Planned.* The whole test suite on Windows and macOS: CI there builds the command and tests the
-core and the PowerShell kernel; the rest of the suite still assumes a POSIX shell.
+*Planned.* The whole test suite on Windows and macOS. CI on Windows builds the command and
+tests the core, the log's file, the PowerShell kernel and the keychain; on macOS it tests the
+keychain and the shell kernel. The rest of the suite still assumes a POSIX shell.
 
 ## The loop
 
@@ -865,9 +877,14 @@ and nothing shipped uses it.
 
 Five things are decided here: what a session is started with and held to, what something
 outside a run may do, who takes a run on, what may run at once, and what a step an extension
-wrote may read and write. All of it is *planned*. The code is as [The loop](#the-loop) above
-and [Durability](#durability) describe it: every session runs alike, and only the host can
-raise a signal. [Order of work](#order-of-work) lists what changes.
+wrote may read and write. Most of it is *planned*, and what is built says so here or where it
+is described: a tool replaced where that is said, the three budgets that bound a run (set for
+the whole agent, `max_turns`, `max_seconds` and `max_output_tokens` in the agent file, and
+not yet for a session), `session/start` as a decision point, a `service` grant naming one
+method, and of what something outside a run may do, the part a front end needs
+([How people meet it](#how-people-meet-it)). Otherwise the code is as [The loop](#the-loop)
+above and [Durability](#durability) describe it: every session runs alike, and only the host
+can raise a signal. [Order of work](#order-of-work) lists what changes.
 
 **A session holds grants of its own, and whatever it starts holds no more.** Today a grant
 belongs to an add-on and never to a session: every session is offered every tool, and `read`
@@ -1449,7 +1466,10 @@ call goes on to the tools step; a denied one is answered with an error result. A
 asked about makes the whole message wait: none of its calls runs, the run stops with
 `Status::Waiting` and no `turn/end`, and the session refuses a new prompt.
 `Harness::answer(session, call, Answer)` stores a `gate/answer` and, once nothing else is
-waiting, takes the run on; a declined call goes to the model with the person's reason.
+waiting, takes the run on; a declined call goes to the model with the person's reason, as
+the call's result and, where the person said anything, as a message of theirs once every
+call of the model's message has its result (a model is right to doubt an instruction it
+finds in a tool's result).
 `continue_run` leaves a waiting run alone and does not count it as a restart, so a run can
 wait across any number of process lifetimes. With no gate registered nothing is asked or
 recorded, and the loop is as it was.
@@ -1952,7 +1972,7 @@ Three different things go by this name, and they land in different places.
 | Layer | Question it answers | Where |
 | --- | --- | --- |
 | Plugin isolation | What can plugin code do? | **Core** (`corduroy-wasm`): no WASI, granted interfaces only, scope checks, fuel and memory limits. Built. |
-| Execution sandbox | What can a command the model runs do? | **Plugin**: a kernel implementation. A container, bubblewrap or Landlock kernel registers under a name like any other. |
+| Execution sandbox | What can a command the model runs do? | **Plugin**: a kernel implementation. A container, bubblewrap or Landlock kernel registers under a name like any other. Built so far: a shell kernel's `prefix`, a launcher's arguments its shell is started behind (a sandbox runtime, say). |
 | Policy | Should this call happen at all? | **Plugin**: a gate (approval modes, allow lists, injection scanning). |
 
 The core supplies the choke points, not the sandbox. What it must guarantee:
@@ -2052,9 +2072,10 @@ own environment, which is where the provider's key is. `ShellKernel` now gives i
 and each process it starts, the plain variables a process needs (`corduroy_shell::PLAIN`:
 `PATH`, `HOME` and their like, each as the command has it) and beyond those only what the
 kernel's entry sets (`env`) or hands through by name (`pass`), which is the *passed through*
-state below. A provider's key and an MCP server's token are still read from the command's
-environment by the extension that uses them, until every credential comes through
-`Secrets`.
+state below. A provider's key and an MCP server's token come through `Secrets` where their
+entry names a `secret`, and are still read from the command's environment by the extension
+that uses them where it names a variable (`api_key_env`, `bearer_token_env`), until every
+credential comes through `Secrets`.
 
 **The shell reaches only the hosts listed for it.** The list is written as an add-on's
 `http` grant is. The operating system offers a network that is on or off, so the kernel
@@ -2545,8 +2566,8 @@ the step it waits on is done.
    *Done:* the `Gates` registry, the `tool/call` decision point, the `gate` export (checked
    from JavaScript and Python, see [Guest languages](guest-languages.md#the-gate-export)),
    `read-only`, and waiting for a person's answer to an ask, with the `approval` plugin as
-   the first gate. *Still to do:* general waits and signals, content blocks, progress and
-   cancellation.
+   the first gate. *Done since:* general waits and signals (step 9), content blocks (step 10)
+   and stopping a run (step 11). *Still to do:* progress from a running tool.
 5. Services across the WebAssembly boundary; `state`; `tools`. Also `log`, `clock` and
    `random`, brought forward from step 7 because JavaScript and Python plugins cannot do
    without them, and re-instantiating a trapped plugin under the restart limit. *Done:*
@@ -2560,12 +2581,13 @@ the step it waits on is done.
    component compiled once per process, wasmtime's `cache` and `parallel-compilation`
    features switched on, and the cache directory among the protected paths. Checked from
    JavaScript and Python, see [Guest languages](guest-languages.md#loading-plugins).
-7. *Done,* but for `session`. `provider` as a service (`Providers`, the `provider` plugin, a
+7. *Done.* `provider` as a service (`Providers`, the `provider` plugin, a
    loop that looks its provider up on every request); `ShellKernel` out of the core into
    `corduroy-shell`; and `llm`, `secret`, `http` and `log-read`, with the `Models`,
    `Secrets` and `HttpClients` registries behind them. Checked from JavaScript and Python,
    see [Guest languages](guest-languages.md#reaching-out-llm-secret-http-and-log-read).
-   *Still to do:* `session`, after general waits and signals; an HTTP client plugin.
+   *Done since:* the `session` capability (step 11; starting a child became the `sessions`
+   service, step 9) and the HTTP client plugin (`http_client` in `corduroy-http`).
 8. *Done.* Guest languages. The spike ran early and settled the WASI question (build
    without it); then, as phase three's first part: `corduroy-guest`, the crate every Rust
    plugin builds on; an SDK for JavaScript and TypeScript (`sdk/js`) and for Python
@@ -2621,10 +2643,12 @@ the step it waits on is done.
     read through; removing a session through the command (`corduroy sessions remove`),
     with its marker, and readers that tolerate what is gone (the JSON Lines store reads
     ids with gaps); `process/start`, what each process runs as; and `EventStream::replay`,
-    which loads a log and re-executes nothing, renamed `EventStream::load`. *Still to do:*
-    the folder store, as the second store the freeze waits on; then the live channel, a
-    streaming method on `Provider`, output from a running tool and checkpoints, tried
-    against a real provider before their shapes are fixed.
+    which loads a log and re-executes nothing, renamed `EventStream::load`; the live
+    channel, pieces told through `Provider::complete_reporting` and checkpoints
+    (`model/progress`, `model/partial`), for a model's answer, tried against a streamed
+    response on loopback. *Still to do:* the folder store, as the second store the freeze
+    waits on; output from a running tool; and the live channel tried against a provider
+    over the network.
 13. What [the core is made of](#what-the-core-is-made-of). *Done:* the one request and
     reply in the core, with usage that counts reasoning and the reason a model stopped;
     `Model` taking them, and a plugin's calls recording their usage and that reason; models
@@ -2663,12 +2687,14 @@ the step it waits on is done.
     which a function says which version it arrived in.
 16. What [an extension can reach](#what-an-extension-can-reach). *Built:* a `service`
     grant naming one method; `write` and `edit` refusing a file that changed since they
-    last saw it, for what one instance has seen. *Decided, not built:* in the core before
+    last saw it, for what one instance has seen; one tool standing in for another
+    (`replaces`, `Tools::stand_in`); limits of time and of tokens written beside turns, for
+    the whole agent; `session/start` declared as a decision point and asked before a child
+    starts (its request a prototype). *Decided, not built:* in the core before
     the freeze, the call scope carrying a session's grants, a
     kernel saying whether it can hold a session to them, and a `Kernels` registry that does
     not lock a whole kernel; `session/start` carrying a model, a loop, instructions, grants
-    and limits, with `session/start` declared as a decision point and a session keeping
-    what it started with; host calls checked against the add-on's grant and the session's;
+    and limits, and a session keeping what it started with; host calls checked against the add-on's grant and the session's;
     a shell for each session, confined to both; the `sessions` service raising a signal,
     starting a session and sending a message from anywhere, with signals named
     `<plugin>/<what>` and a message for a busy session queued in the log; the driver, and
@@ -2691,8 +2717,10 @@ the step it waits on is done.
     so, in the person's own directory; the keychain as what a `[secrets.*]` entry gets by
     saying nothing, with the environment only where it names a variable; `corduroy doctor`,
     which tries each credential, kernel and model; the agent with no file reading no key
-    (it asks a model served on the machine, says so, and points to `init`). *Decided, not built:* the handle an
-    extension drives through gaining an answer to an ask and a stop; provider kinds as
+    (it asks a model served on the machine, says so, and points to `init`); the handle an
+    extension drives through (`Outside`: an answer to an ask, a message for a session that
+    is doing nothing, a stop), front ends the host opens (`Fronts`), and the `page`
+    extension over them. *Decided, not built:* provider kinds as
     kinds of the `Standard`, five of them promised and the
     library's other names marked as outside the promise; `api_key_env` going from a
     provider entry and `bearer_token_env` from an MCP entry, so that no agent file reads
@@ -2705,8 +2733,8 @@ the step it waits on is done.
     for the grants and not the code; an ask that lets the person give a package more than
     its loader holds; approved packages loaded by the host at start; the account-level
     place for promoted packages, the command that promotes one, and the order in which a
-    name is looked for. Not in 1.0: the page in a browser, which is the first front end
-    after the terminal.
+    name is looked for. Not promised by 1.0: the page in a browser, which is the first front
+    end after the terminal (it ships with the command, and nothing of it is frozen).
 
 ## Open questions
 

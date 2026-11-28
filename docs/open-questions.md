@@ -209,7 +209,7 @@ figures, and nothing fails on it.
 
 ### A5. What carries the version 1.0, and are the versions tied?
 
-The crates are `0.1.0`, the WIT package is `corduroy:plugin@0.1.0`, the log's schema is `2`.
+The crates are `0.1.0`, the WIT package is `corduroy:plugin@0.1.0`, the log's schema is `3`.
 Whether these move together decides what a guest SDK, a store and an extension each pin.
 What a version of the world means is decided, and an add-on built against its 1.0 loads on
 every host whose world is 1.x
@@ -233,8 +233,10 @@ patch).
 
 ### A10. What is published, where, and under which names?
 
-Every crate has `publish = false`. Nothing is on crates.io, npm or PyPI, and there is no
-built command to download. The licence is `BSL-1.0`, the Boost licence.
+Every crate has `publish = false`. Nothing is on crates.io, npm or PyPI. A build of the
+command is published as a GitHub release for each commit on `main` that passes CI, named
+after the commit and carrying no version ([Install a ready-made build](how-to/install-a-build.md)).
+The licence is `BSL-1.0`, the Boost licence.
 
 *Direction.* Decide names and channels before 1.0, since a crate's name is the first thing
 to freeze, and confirm the licence is the one meant.
@@ -266,23 +268,23 @@ for good, or `#[non_exhaustive]` with a constructor.
 
 | Type | Where | Direction |
 | --- | --- | --- |
-| `Event` | `core/event.rs:146` | Open. Design says events gain fields; a store builds one when reading a log back, so it also needs a constructor. |
-| `Source` | `core/event.rs:101` | Decide with [B21](#b21-are-the-reserved-names-and-event-sources-a-closed-set). |
+| `Event` | `core/event.rs:156` | Open. Design says events gain fields; a store builds one when reading a log back, so it also needs a constructor. |
+| `Source` | `core/event.rs:111` | Decide with [B21](#b21-are-the-reserved-names-and-event-sources-a-closed-set). |
 | `Role` | `core/message.rs:44` | Decide: are `user` and `assistant` the only roles, with tool results said by the user, for good? |
-| `ToolError` | `core/tool.rs:241` | Open (a stopped or timed-out call has no case). |
+| `ToolError` | `core/tool.rs:331` | Open (a stopped or timed-out call has no case). |
 | `CallError` | `core/service.rs:31` | Open. |
 | `ContextError` | `core/context.rs:187` | Open. |
-| `Verdict` | `core/gate.rs:179` | See [D1](#d1-is-a-verdict-allow-ask-or-deny-for-good). |
-| `Decision` | `core/gate.rs:231` | Open (the other gates' verdicts may be wanted). |
+| `Verdict` | `core/gate.rs:230` | See [D1](#d1-is-a-verdict-allow-ask-or-deny-for-good). |
+| `Decision` | `core/gate.rs:282` | Open (the other gates' verdicts may be wanted). |
 | `Cell`, `Spawn` | `core/kernel.rs:43,134` | See [B6](#b6-what-does-a-cell-return-and-what-can-a-spawned-process-be-given). |
 | `HttpRequest`, `HttpResponse` | `core/http.rs:24,49` | See [B8](#b8-is-an-http-exchange-always-one-whole-body). |
-| `Denied` | `core/capability.rs:158` | Open, or closed on purpose. |
+| `Denied` | `core/capability.rs:199` | Open, or closed on purpose. |
 | `Duplicate` | `core/registry.rs:22` | Closed is fine; confirm. |
 
 ### B2. Can the struct-shaped variants grow?
 
-`Part::Image`, `Part::Thinking` (`core/message.rs:52,60`) and `Content::Image`
-(`core/tool.rs:117`) are in `#[non_exhaustive]` enums, but their own fields are fixed: a
+`Part::Image`, `Part::Thinking` (`core/message.rs:60,68`) and `Content::Image`
+(`core/tool.rs:207`) are in `#[non_exhaustive]` enums, but their own fields are fixed: a
 provider that returns something more about its thinking, or an image with a name, cannot be
 represented without breaking every match.
 
@@ -294,7 +296,7 @@ holds: a media type and bytes, or JSON text.
 
 ### B5. Are there kernels without the standard library?
 
-`kernel` is compiled only with `std` (`core/lib.rs:77`), and `Kernels` is
+`kernel` is compiled only with `std` (`core/lib.rs:78`), and `Kernels` is
 `Registry<std::sync::Mutex<dyn Kernel>>` (`core/kernel.rs:35`). Design promises a device "a
 kernel that is an embedded interpreter"
 ([Without the standard library](design.md#without-the-standard-library)), which the core
@@ -337,7 +339,7 @@ add-on.
 
 ### B9. How does a secret say where it may be sent?
 
-`Secret` is `reveal()` and nothing else (`core/secret.rs:20`). A plugin granted a secret
+`Secret` is `reveal()` and nothing else (`core/secret.rs:30`). A plugin granted a secret
 and a broad `http` scope can send that secret to any host its scope reaches.
 
 What it means is decided ([What is safe by default](design.md#what-is-safe-by-default)): a
@@ -441,7 +443,7 @@ settle on their own.
 
 ### B17. Does the call scope follow work to another thread?
 
-It is thread-local (`core/call.rs:56`). An extension that hands a tool call to another
+It is thread-local (`core/call.rs:64`). An extension that hands a tool call to another
 thread loses the session, the waits and the stop flag, and there is no way to carry them.
 
 It now loses more. The scope is to carry what the session is granted
@@ -582,7 +584,7 @@ payload, and nothing of which topics are contract.
 
 ### C12. Which spelling do JSON keys use?
 
-Payloads and gate requests mix `read-only` (`src/gates.rs:65`) with `keep_from`,
+Payloads and gate requests mix `read-only` (`src/gates.rs:74`) with `keep_from`,
 `mime_type` and `input_tokens`. After 1.0 neither can be renamed.
 
 *Direction.* Pick one before the log freezes.
@@ -703,7 +705,7 @@ later changes what they promise.
 
 ### D1. Is a verdict allow, ask or deny, for good?
 
-`Verdict` is closed (`core/gate.rs:179`), and so is `verdict` in the world. Rewriting a
+`Verdict` is closed (`core/gate.rs:230`), and so is `verdict` in the world. Rewriting a
 call was decided against. Remembering is decided to be the gate's
 ([Events, gates and hooks](design.md#events-gates-and-hooks)): a lasting answer is the
 person's, the gate that asked keeps it, and it needs no verdict of its own.
@@ -713,7 +715,7 @@ person's, the gate that asked keeps it, and it needs no verdict of its own.
 ### D2. Are the gate requests' JSON shapes contract?
 
 `tool/call` and `plugin/load` requests are described in doc comments
-(`core/gate.rs:33-41`).
+(`core/gate.rs:41-52`).
 
 *Direction.* Yes, under the same rule as events: fields are added, never removed.
 
@@ -805,7 +807,7 @@ plugin can read what a tool said that this host has no word for.
 
 ### E5. Can a header mix text and a secret?
 
-A `header-value` is all text or all secret (`wit/corduroy.wit:333`), so
+A `header-value` is all text or all secret (`wit/corduroy.wit:352`), so
 `Authorization: Bearer <secret>` works only if the stored secret includes `Bearer `.
 
 *Direction.* A value as a list of text and secret parts.
@@ -835,7 +837,7 @@ The tool that asks the person
 
 ### E8. How does a model call cross the boundary?
 
-Text in, a string out today (`wit/corduroy.wit:300-318`). What it carries is decided
+Text in, a string out today (`wit/corduroy.wit:316-338`). What it carries is decided
 ([What the core is made of](design.md#what-the-core-is-made-of)): the core's one request
 without tools, a reply with a message, usage and the reason the model stopped, models named
 `<provider>/<model>`, and a way to list the models a grant reaches with their descriptions.
@@ -942,7 +944,7 @@ what the grant is scoped by.
 ### E15. What trail does a tool call made by an add-on leave?
 
 A call through `tools.call` is gated with no session and leaves no `tool/start`
-(`crates/corduroy-wasm/src/plugin/host.rs:439`), unlike a call the model makes.
+(`crates/corduroy-wasm/src/plugin/host.rs:570`), unlike a call the model makes.
 
 The session is no longer optional here. A session is to hold a `tools` grant of its own,
 and a call an add-on makes for it has to pass that grant as well as the add-on's
@@ -987,7 +989,7 @@ the one list of defined names and their payloads is kept (with the topics,
 
 ### F1. Can the host's limits and errors grow?
 
-`Limits` has public fields and no constructor (`crates/corduroy-wasm/src/runtime.rs:19`),
+`Limits` has public fields and no constructor (`crates/corduroy-wasm/src/runtime.rs:20`),
 `WasmError` is closed, and `CAPABILITIES` is typed `[&str; 16]`, so the next capability
 changes its type.
 
@@ -996,7 +998,7 @@ changes its type.
 ### F2. Which resources are capped?
 
 Linear memory and fuel. Tables, the number of memories and instances are not set
-(`crates/corduroy-wasm/src/plugin/instance.rs:52`).
+(`crates/corduroy-wasm/src/plugin/instance.rs:54`).
 
 *Direction.* Decide the full list, since each is a field on `Limits`.
 
@@ -1061,7 +1063,7 @@ signal, message, list, read) and the host a driver.
 
 *Direction.* List them, with the new ones, by who may use each: an extension, or only a
 program that embeds the harness. Make the ones that will grow growable: `HarnessError`
-(`src/harness.rs:55`), `Outcome` (`:185`), `Answer`, `SessionInfo`, `Ask`, `Wait`
+(`src/harness.rs:63`), `Outcome` (`:208`), `Answer`, `SessionInfo`, `Ask`, `Wait`
 (`src/session.rs`), the fields of `Status::Waiting`.
 
 ### G6. What can a person answer to an ask?
@@ -1099,8 +1101,8 @@ gate flags a question that repeats what was refused.
 
 ### G8. May the API differ by feature?
 
-`Harness::app()` returns a standard-library guard; `kernels()` and provider `serving()` are
-feature-gated.
+`Harness::app()` returns a standard-library guard; `kernels()`, and a `provider` plugin
+offering its models to plugins, are feature-gated.
 
 *Direction.* Decide what an extension that builds for both a desktop and a device may use.
 
@@ -1127,10 +1129,12 @@ recorded. A session says how the model's last answer stopped (`Session::stopped`
 the terminal tells the person when it was cut off or declined. A run whose answer was cut off
 ends as `cut-off`, not `finished`; beyond that the loop acts on none of it: what to do (go
 on after a cut-off answer, ask the person after a refusal) is policy, for a step of the
-loop an extension adds. `ProviderError` is text, so a loop cannot tell a full
-context from a rate limit or a bad key.
+loop an extension adds. `ProviderError` has a kind beside its text (`ProviderErrorKind`: a
+full context, a rate limit, a refused key, a timeout, a provider that cannot be reached, or
+other; the set can grow), so a loop can tell them apart, and a `turn/end` records it.
 
-*Direction.* What is left is whether those four are the reasons, and a kind on the error.
+*Direction.* What is left is whether those four are the reasons, and whether the error's
+kinds, which are built, are the ones wanted.
 
 ### G11. What can be set per request?
 
@@ -1149,14 +1153,14 @@ there is one an add-on can use too.
 
 ### G13. Can a person send more than text?
 
-`run_in` takes `&str` (`src/harness.rs:611`). `Message` and the provider adapter already
+`run_in` takes `&str` (`src/harness.rs:845`). `Message` and the provider adapter already
 carry images both ways; nothing puts one into a user's message.
 
 *Direction.* A way to run a `Message`, and a decision on how the command accepts a file.
 
 ### G15. Does the harness bound a tool call?
 
-It awaits a tool with no limit of its own (`src/tools.rs:67`); each tool is trusted to
+It awaits a tool with no limit of its own (`src/tools.rs:90`); each tool is trusted to
 watch for a stop.
 
 *Direction.* Decide whether a per-call limit is the harness's job or each tool's.
@@ -1263,8 +1267,8 @@ An extension is Rust compiled into the command. Other languages reach the agent 
 (JavaScript and Python, sandboxed) or as MCP servers (tools only), and neither is given what
 an extension is: a kernel, a decision point, a step of the loop, the host's authority. A C
 interface for extensions would open that tier to anything that can call or be called
-through C. Nothing is built, and nothing has been tried; this is to be studied on its own
-before any of it is decided.
+through C. Nothing of it is in the command, and all that has been tried is a prototype
+(below); this is to be studied on its own before any of it is decided.
 
 Where the code stands. The core's types cannot be given a C layout as they are: `String`,
 `Vec`, `Result`, `Arc<dyn Tool>` and a borrowed `Context` have none. So the interface would
@@ -1308,7 +1312,8 @@ A prototype exists to study it with: `crates/corduroy-cabi`, a header, an extens
 and tests that run it, covering tools, services, gates, prompt parts, secrets, listeners,
 effects and a model provider that answers through a completion, linked in or loaded from
 a shared library. It decides nothing, ships
-in nothing, and [what it found](c-extensions.md) adds to the list:
+in nothing ([Prototypes](prototypes.md#x10-an-extension-written-against-a-c-header)), and
+[what it found](c-extensions.md) adds to the list:
 
 6. *Who vouches for a loaded library.* The prototype does both: linked, the `unsafe`
    declaration of the entry function is written by whoever builds the command; loaded,
@@ -1345,7 +1350,8 @@ harness only through a `Context`.
 
 ### H3. What of the harness can the agent file set?
 
-Provider, model, system prompt and turn limit. Not the loop (so a `Loop` an extension
+Provider, model, system prompt, and the limits on turns, time and tokens written
+(`max_turns`, `max_seconds`, `max_output_tokens`). Not the loop (so a `Loop` an extension
 registers can never be chosen), the restart limit, extra steps, or the WebAssembly limits.
 
 The file is where the person says what a session they start is started with: its model,
@@ -1413,8 +1419,9 @@ Tools, listed once at start. No resources, prompts, sampling, list changes or re
 
 ### H10. Which platforms does 1.0 promise?
 
-CI runs the whole suite on Linux; on Windows and macOS it builds the command and tests the
-core and the PowerShell kernel.
+CI runs the whole suite on Linux. On Windows it builds the command and tests the core, the
+log's file, the PowerShell kernel and the keychain; on macOS it tests the keychain and the
+shell kernel.
 
 A confined shell is promised on Linux and macOS
 ([What is safe by default](design.md#what-is-safe-by-default)), and each guarantee has a
@@ -1481,9 +1488,9 @@ The script host is promised already: what a script is handed (the `host` object)
 plugin object it returns hold for all of 1.x
 ([How the plugin world grows](design.md#how-the-plugin-world-grows)).
 
-*Direction.* Name the first-class ones among the compiled languages. Write the script
-host's `host` object down as a reference page before 1.0, since it is now a contract and
-is described only in `sdk/js/script-host/host.js`.
+*Direction.* Name the first-class ones among the compiled languages. The script host's
+`host` object, now a contract, is written down as a
+[reference page](reference/script-host.md), beside `sdk/js/script-host/host.js`.
 
 ### I6. What does "the agent extends itself" need at 1.0?
 

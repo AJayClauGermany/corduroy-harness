@@ -40,6 +40,7 @@ The rules a prototype is held to:
 | [X7](#x7-what-a-run-used-on-its-end) | [G17](open-questions.md#g17-where-is-usage-added-up), with [T8](trials.md#t8-who-adds-up-what-a-run-used) | A total of what a run's requests used, on its `turn/end` | `src/session.rs` |
 | [X8](#x8-a-session-that-branches-from-another) | [C14](open-questions.md#c14-can-a-session-branch-from-an-earlier-point) | A session that begins where another stood at an event | `src/session.rs` |
 | [X9](#x9-an-ask-that-reaches-a-person-anywhere) | [C15](open-questions.md#c15-can-a-person-answer-an-ask-at-pluginload), [E16](open-questions.md#e16-are-loads-by-a-plugin-durable) | An ask at `plugin/load` or `session/start` that is recorded, answered by a person, and found answered when the same is asked for again | `corduroy-core` (`gate`), `src/asks.rs`, `corduroy-wasm` |
+| [X10](#x10-an-extension-written-against-a-c-header) | [G23](open-questions.md#g23-can-an-extension-be-written-in-a-language-other-than-rust) | An extension written in C against a header, as an ordinary `Plugin`, linked in or loaded from a shared library | `crates/corduroy-cabi` |
 
 [Built from decisions](#built-from-decisions-and-what-that-left-open) lists three things
 that were decided and are now built, each of which made a choice an open question still has
@@ -545,6 +546,28 @@ Whether an answer can be for more than once, and where it is kept (G6). The fiel
 two events. How a person meets an ask: no command, terminal line or page shows one yet,
 and their names are H7's.
 
+## X10. An extension written against a C header
+
+*For:* [G23](open-questions.md#g23-can-an-extension-be-written-in-a-language-other-than-rust).
+Nothing is decided there: it asks whether an extension can be written in a language other
+than Rust, and is to be studied before any of it is.
+
+**The form tried.** `crates/corduroy-cabi`: a header (`include/corduroy.h`, mirrored by hand
+in `src/abi.rs`) and `CExtension`, which wraps what a foreign library exports as an ordinary
+`corduroy_core::Plugin`, so that every registration is an effect of its own `Context`. It
+carries tools, services, gates, prompt parts, secrets, listeners and effects, and, with the
+`harness` feature, a model provider answered through a completion. An extension gets in
+linked when the program is built, or, with the `load` feature, from a shared library when
+it runs (`CExtension::open`), never to be unloaded. It is in neither the command nor the
+`Standard`, and it is the one host crate with `unsafe`, all of it in `src/raw.rs` and below.
+
+**Try it.** `crates/corduroy-cabi/tests/c_extension.rs` runs
+`crates/corduroy-cabi/examples/c/notes.c`, which the build script compiles where there is a
+C compiler.
+
+**What it found, and what is still to decide** are on a page of their own,
+[Extensions through C](c-extensions.md), and listed under G23.
+
 ---
 
 ## Built from decisions, and what that left open
@@ -604,8 +627,10 @@ thing more: when the model says it is done, the loop itself runs the tests, and 
 fail it tells the model so and goes round again. Neither half of that has a form:
 
 - *Telling the model.* The test output has to go into the conversation as something said
-  to the model. Today the only one who says things to the model is the person. A message
-  from the loop needs to say it is the loop's, so that a review does not take it for the
+  to the model. Today the only one who says things to the model is the person (the
+  `nudges` extension, added since, asks a model again for an answer its reply lacked, and
+  records that as a message in the person's role with nothing to tell it from theirs). A
+  message from the loop needs to say it is the loop's, so that a review does not take it for the
   person's: that is [B28](open-questions.md#b28-is-there-one-person), which offers a field
   on the message or an event source of its own.
 - *Running the tests.* The loop would call a tool the model did not ask for. A loop can
