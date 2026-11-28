@@ -71,6 +71,23 @@ class Credentials(unittest.TestCase):
         self.assertEqual(names, ["pi-tools", "search", "approval", "compact", "today"])
         self.assertEqual(bench.extra_plugins(""), bench.EXTRA_PLUGINS)
 
+    def test_staging_again_puts_a_new_file_in_the_command_s_place(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            scratch = Path(scratch)
+            for name in ("corduroy", "plugins"):
+                (scratch / name).mkdir() if name == "plugins" else (scratch / name).write_text("one")
+            config = self.config(binary=str(scratch / "corduroy"), plugins=str(scratch / "plugins"))
+            config.out = scratch / "out"
+            config.stage()
+            first = (config.out / "stage" / "corduroy").stat().st_ino
+            again = self.config(binary=str(scratch / "corduroy"), plugins=str(scratch / "plugins"))
+            again.out = scratch / "out"
+            (scratch / "corduroy").write_text("two")
+            again.stage()
+            staged = config.out / "stage" / "corduroy"
+            self.assertEqual(staged.read_text(), "two")
+            self.assertNotEqual(staged.stat().st_ino, first)
+
     def test_keychain_does_not_forward_environment_keys(self):
         config = self.config(keychain_secret="anthropic")
         with mock.patch.dict(os.environ, {

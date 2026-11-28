@@ -316,7 +316,13 @@ class Config:
         close this directory and the results to it."""
         stage = self.out / "stage"
         (stage / "plugins").mkdir(parents=True, exist_ok=True)
-        shutil.copy2(self.binary, stage / "corduroy")
+        # A new file each time, moved into place: written over the one a run before this
+        # left, a rebuilt command keeps that file's identity, and macOS, which remembers a
+        # program's signature by it, kills the new one as it starts (exit -9, no output).
+        fresh = stage / "corduroy.new"
+        fresh.unlink(missing_ok=True)
+        shutil.copy2(self.binary, fresh)
+        os.replace(fresh, stage / "corduroy")
         for wasm in self.plugins.glob("*.wasm"):
             shutil.copy2(wasm, stage / "plugins" / wasm.name)
         shutil.copy2(HERE / "mcp_vault.py", stage / "mcp_vault.py")
