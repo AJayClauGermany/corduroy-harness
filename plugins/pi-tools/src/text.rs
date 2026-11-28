@@ -4,11 +4,32 @@
 use serde::Deserialize;
 
 /// One `edit` replacement.
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Replacement {
     pub old_text: String,
     pub new_text: String,
+}
+
+/// The replacements an `edit` call asks for: its `edits` list, or the one replacement it
+/// wrote flat as `oldText` and `newText`. A call says it one way, and says something.
+pub fn replacements(
+    edits: Option<Vec<Replacement>>,
+    old_text: Option<String>,
+    new_text: Option<String>,
+) -> Result<Vec<Replacement>, String> {
+    match (edits, old_text, new_text) {
+        (Some(edits), None, None) => Ok(edits),
+        (None, Some(old_text), Some(new_text)) => Ok(vec![Replacement { old_text, new_text }]),
+        (Some(_), _, _) => {
+            Err("give `edits` or one `oldText` and `newText` beside `path`, not both".to_owned())
+        }
+        (None, _, _) => Err(
+            "give `edits`, a list of {\"oldText\": .., \"newText\": ..}, or one `oldText` and \
+             `newText` beside `path`"
+                .to_owned(),
+        ),
+    }
 }
 
 /// A window onto a file.
@@ -87,6 +108,26 @@ mod tests {
             old_text: old.to_owned(),
             new_text: new.to_owned(),
         }
+    }
+
+    #[test]
+    fn one_replacement_may_be_written_flat_in_place_of_the_list() {
+        let flat = replacements(None, Some("a".to_owned()), Some("b".to_owned())).unwrap();
+        assert_eq!(replace("a c", &flat).unwrap(), "b c");
+        let listed = replacements(Some(vec![edit("c", "d")]), None, None).unwrap();
+        assert_eq!(replace("a c", &listed).unwrap(), "a d");
+        // Neither, half of one, or both ways at once says how to ask.
+        assert!(
+            replacements(None, None, None)
+                .unwrap_err()
+                .starts_with("give `edits`, a list")
+        );
+        assert!(replacements(None, Some("a".to_owned()), None).is_err());
+        assert!(
+            replacements(Some(Vec::new()), Some("a".to_owned()), Some("b".to_owned()))
+                .unwrap_err()
+                .ends_with("not both")
+        );
     }
 
     #[test]

@@ -10,7 +10,7 @@ use corduroy_harness::core::{
     EventStream, GATES, Gate, Gates, Pattern, Plugin, SessionId, TOOL_CALL, TOOLS, ToolSpec, Tools,
     Verdict, plugin_fn, tool_fn,
 };
-use corduroy_harness::core::{Message, ToolCall};
+use corduroy_harness::core::{Message, Role, ToolCall};
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Answer, FRONTS, Harness, HarnessError, MAIN, OUTSIDE, Outside, Status};
 use corduroy_jsonl as jsonl;
@@ -453,6 +453,68 @@ async fn a_declined_ask_goes_back_to_the_model_with_the_reason() {
     assert_eq!(
         payloads(&harness, "tool/result")[0]["output"],
         "the person you are working for declined this call: not today"
+    );
+}
+
+#[tokio::test]
+async fn what_a_person_says_in_refusing_is_also_a_message_of_theirs() {
+    let runs = Arc::new(AtomicUsize::new(0));
+    let mut both = Message::assistant();
+    for (id, tool) in [("c1", "poke"), ("c2", "poke")] {
+        both = both.call(ToolCall::new(id, tool, "{}"));
+    }
+    let script = [both, call("c3", "poke", &json!({})), say("left alone")];
+    let harness = harness(EventStream::new(), script, &runs).unwrap();
+    let main = SessionId::new(MAIN);
+    harness.run("poke it").await.unwrap();
+
+    // Refused with words, while the call beside it is let through: the words wait for it.
+    harness
+        .answer(&main, "c1", Answer::Deny("poke the other one".into()))
+        .await
+        .unwrap();
+    harness.answer(&main, "c2", Answer::Allow).await.unwrap();
+    // Refused with nothing said: there is nothing of the person's to pass on.
+    let outcome = harness
+        .answer(&main, "c3", Answer::declined())
+        .await
+        .unwrap();
+
+    assert_eq!(
+        outcome.status,
+        Status::Finished {
+            answer: "left alone".into()
+        }
+    );
+    assert_eq!(runs.load(Ordering::SeqCst), 1);
+    let said: Vec<String> = outcome
+        .session
+        .conversation()
+        .iter()
+        .filter(|message| message.role == Role::User && !message.is_tool_results())
+        .map(Message::text_content)
+        .collect();
+    assert_eq!(said, ["poke it", "poke the other one"]);
+    // Their words come after every result of the message they answered, and once.
+    let order: Vec<&str> = outcome
+        .session
+        .conversation()
+        .iter()
+        .map(|message| {
+            if message.role == Role::Assistant {
+                "model"
+            } else if message.is_tool_results() {
+                "results"
+            } else {
+                "person"
+            }
+        })
+        .collect();
+    assert_eq!(
+        order,
+        [
+            "person", "model", "results", "results", "person", "model", "results", "model"
+        ]
     );
 }
 

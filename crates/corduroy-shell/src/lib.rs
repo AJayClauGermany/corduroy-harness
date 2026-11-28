@@ -342,12 +342,16 @@ impl Kernel for ShellKernel {
 
 /// The script that runs `code` in a POSIX shell and then prints `marker` and its status.
 ///
-/// `command eval` keeps a syntax error from ending a non-interactive shell, and the quoted
-/// here-document passes the cell through untouched. Cells read no input, so they cannot
-/// swallow the commands queued behind them.
+/// The cell travels as one single-quoted word, which passes it through untouched, and not
+/// as a here-document: some shells (macOS's `sh` among them) keep one in a temporary file,
+/// and a shell that can no longer write there (a sandbox, a full disk, a `TMPDIR` an
+/// earlier cell changed) would run no cell again, each failing before it started.
+/// `command eval` keeps a syntax error from ending a non-interactive shell. Cells read no
+/// input, so they cannot swallow the commands queued behind them.
 fn posix_cell(code: &str, marker: &str) -> String {
+    let quoted = code.replace('\'', "'\\''");
     format!(
-        "command eval \"$(cat <<'{marker}'\n{code}\n{marker}\n)\" </dev/null\n\
+        "command eval '{quoted}' </dev/null\n\
          printf '\\n{marker} %s\\n' \"$?\"\n"
     )
 }
@@ -567,6 +571,19 @@ mod tests {
 
     /// A variable the test program has and no kernel is given: cargo sets it for every test.
     const OURS: &str = "CARGO_MANIFEST_DIR";
+
+    #[test]
+    fn a_cell_is_passed_through_untouched_whatever_it_quotes() {
+        let mut kernel = ShellKernel::new();
+        let cell =
+            "printf '%s|' 'it'\\''s' \"a 'b' c\" '$HOME' \\\\ \ncat <<'END'\n'quoted' $x `y`\nEND";
+        assert_eq!(
+            run(&mut kernel, cell).output,
+            "it's|a 'b' c|$HOME|\\|'quoted' $x `y`\n"
+        );
+        // No here-document of the kernel's own: nothing is written to run a cell.
+        assert!(!posix_cell("echo hi", "MARK").contains("<<"));
+    }
 
     #[test]
     fn a_shell_starts_from_an_empty_environment_with_the_plain_variables() {

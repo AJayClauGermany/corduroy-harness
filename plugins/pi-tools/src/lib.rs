@@ -108,9 +108,14 @@ struct Write {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Edit {
     path: String,
-    edits: Vec<text::Replacement>,
+    /// The replacements, as a list.
+    edits: Option<Vec<text::Replacement>>,
+    /// One replacement, written flat: what a model that loses the list's shape sends.
+    old_text: Option<String>,
+    new_text: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -154,7 +159,7 @@ impl Plugin for PiTools {
         match name.as_str() {
             "read" => read(&parse(&input)?),
             "write" => write(&parse(&input)?),
-            "edit" => edit(&parse(&input)?),
+            "edit" => edit(parse(&input)?),
             "bash" => bash(&parse(&input)?),
             "tree" => tree(&parse(&input)?),
             _ => Err(ToolError::UnknownTool(name)),
@@ -213,19 +218,17 @@ fn write(args: &Write) -> Result<String, ToolError> {
     ))
 }
 
-fn edit(args: &Edit) -> Result<String, ToolError> {
+fn edit(args: Edit) -> Result<String, ToolError> {
+    let edits = text::replacements(args.edits, args.old_text, args.new_text)
+        .map_err(ToolError::InvalidInput)?;
     let original = fs_read::read(&args.path)?;
     if seen().changed(&args.path, &original) {
         return Err(stale(&args.path));
     }
-    let edited = text::replace(&original, &args.edits).map_err(ToolError::InvalidInput)?;
+    let edited = text::replace(&original, &edits).map_err(ToolError::InvalidInput)?;
     fs_write::write(&args.path, &edited)?;
     seen().note(&args.path, &edited);
-    Ok(format!(
-        "Applied {} edit(s) to {}",
-        args.edits.len(),
-        args.path
-    ))
+    Ok(format!("Applied {} edit(s) to {}", edits.len(), args.path))
 }
 
 fn bash(args: &shell_tool::Call) -> Result<String, ToolError> {
@@ -322,8 +325,9 @@ fn specs() -> Vec<ToolSpec> {
             "edit",
             (false, false),
             "Replace exact text in a file. Each oldText must occur exactly once in the file \
-             as it is now; edits must not overlap.",
-            r#"{"type":"object","properties":{"path":{"type":"string","description":"The path of the file, relative to the working directory; an absolute path is rarely needed"},"edits":{"type":"array","items":{"type":"object","properties":{"oldText":{"type":"string"},"newText":{"type":"string"}},"required":["oldText","newText"]}}},"required":["path","edits"]}"#,
+             as it is now; edits must not overlap. For one replacement, oldText and newText \
+             may be given beside path in place of edits.",
+            r#"{"type":"object","properties":{"path":{"type":"string","description":"The path of the file, relative to the working directory; an absolute path is rarely needed"},"edits":{"type":"array","items":{"type":"object","properties":{"oldText":{"type":"string"},"newText":{"type":"string"}},"required":["oldText","newText"]}},"oldText":{"type":"string","description":"With newText, one replacement in place of edits"},"newText":{"type":"string"}},"required":["path"]}"#,
         ),
         shell_tool::spec(
             "Run a shell command. The shell is persistent: the working directory and \

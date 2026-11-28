@@ -513,7 +513,7 @@ fn answer_of(line: &str) -> (Option<&str>, Answer) {
     });
     let answer = match said {
         "y" | "Y" | "yes" => Answer::Allow,
-        "" | "n" | "N" | "no" => Answer::Deny("the user declined".to_owned()),
+        "" | "n" | "N" | "no" => Answer::declined(),
         reason => Answer::Deny(reason.to_owned()),
     };
     (id, answer)
