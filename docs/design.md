@@ -1010,7 +1010,7 @@ log says what each session ran as:
 | Loop | A name in `Loops`. |
 | Instructions | The text its system prompt starts with. Plugins' prompt parts follow it, rendered for the session and so under its grants. |
 | Grants | As above. |
-| Limits | A set that can grow. Turns are its first entry, counted as the session's loop counts them. Time and what the model writes are the next two, and cost has a place to go once usage carries one (see below). |
+| Limits | A set that can grow. Turns are its first entry, counted as the session's loop counts them. Time and what the model writes are the next two, and cost is the fourth, in 1.0. A child's nest in its starter's, and depth is among them ([What a session runs on](#what-a-session-runs-on)). |
 
 Gates are not on the list. They hold for every session, since taking a guard away widens
 what an agent may do. A gate is told the session, and may treat sessions differently.
@@ -1023,9 +1023,10 @@ what an agent may do. A gate is told the session, and may treat sessions differe
   loaded is not a limit. Each ends the run with an ending of its own (`turn-limit`,
   `time-limit`, `output-limit`), none of them a failure: what the run did is done, and the
   next message goes on. Time is a budget of the clock and the other two of fuel; cost is
-  fuel too, and joins them when usage states one. A gate may also end a run, for a reason
-  no budget expresses (a run about to read what it must not), but that is a guard someone
-  adds, never the default. Time is counted while a host drives the run, so waiting for a
+  fuel too, and joins them at 1.0, priced from the agent file where a provider states no
+  cost ([What a session runs on](#what-a-session-runs-on)). A gate may also end a run, for
+  a reason no budget expresses (a run about to read what it must not), but that is a guard
+  someone adds, never the default. Time is counted while a host drives the run, so waiting for a
   person costs nothing and a run picked up again has all of it; what the model wrote is
   read from the log, so it carries over.
 - *The values are recorded, not a name for them.* A session picked up after its agent file
@@ -2707,8 +2708,9 @@ of a kernel; and any source of secrets but those two.
 - *Code mode may be built before 1.0 and is not among its promises.* What it leans on is
   there already: a kernel does not know who calls it, so add-ons written in different
   languages that serve one session reach the same shell and what it holds. Between sessions
-  nothing is shared, [as decided](#what-an-extension-can-reach). Whether code in a kernel
-  can call back into the agent is still open (B27).
+  nothing is shared, [as decided](#what-an-extension-can-reach). Code in a kernel calls
+  back into the agent through the kernel, which makes each call as a tool call
+  ([What a session runs on](#what-a-session-runs-on)); a spike has still to show it (B27).
 
 **A credential comes from the keychain where there is one.** The safe choice is to be the
 easy one. A value in an environment variable, or in a file of variables beside a project,
@@ -2894,9 +2896,11 @@ is there today, and nothing has to load it again.
 - *A project adapts a promoted package by building on it,* not by copying it. A linter
   promoted from a JavaScript project is used in a TypeScript one through a small package
   that strips the types and calls it, as a tool or a service.
-- *What a promoted package is granted in a workspace is still open* (H6). The leaning is
-  that grants belong to a workspace and are not carried from one to the next: a package
-  allowed a whole tree in one may be allowed a single folder in another.
+- *A promoted package is granted nothing in a workspace until it is asked for there.*
+  Grants belong to a workspace and are not carried from one to the next: a package allowed
+  a whole tree in one may be allowed a single folder in another. It is asked for once in
+  each, and the answer is kept for that workspace
+  ([Who asks, who answers and who speaks](#who-asks-who-answers-and-who-speaks)).
 
 **What is not promised.**
 

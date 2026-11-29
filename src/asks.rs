@@ -1,10 +1,11 @@
 //! Asks put to a person anywhere but a tool call of the model's, kept in the log.
 //!
-//! **A prototype.** That an ask at any declared point can reach a person, and that one
-//! `gate/answer` names whichever it was, is decided. What the call that led to the ask does
-//! meanwhile is not: this is the form in which it *fails and is made again*, tried first
-//! because it is the smaller; the form in which it waits is still open (C15 in
-//! `docs/open-questions.md`). `docs/prototypes.md` says what this found.
+//! **A prototype, and the form that lost.** That an ask at any declared point can reach a
+//! person, and that one `gate/answer` names whichever it was, is decided. This is the form
+//! in which the call that led to the ask *fails and is made again*, tried first because it
+//! was the smaller. What it found decided the question the other way: the thing asked for
+//! waits as a request, and the person's answer carries it out. This code stays until that
+//! is built (C15 in `docs/open-questions.md`). `docs/prototypes.md` says what this found.
 //!
 //! A host that will show a person the asks and take their answers says so
 //! ([`Harness::answers_asks`](crate::Harness::answers_asks)). From then on, when a gate
