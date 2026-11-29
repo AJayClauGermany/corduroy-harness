@@ -235,29 +235,14 @@ and front matter, and renders the `<available_skills>` index as a prompt part. I
 hook a reviewer would attach to), supporting files, usage tracking and the curator, threat
 scanning and write approval, and the separate memory files.
 
-### Pi: a minimal toolset
+### Pi: a durable run
 
-**What it is.** [Pi](https://github.com/earendil-works/pi) ships four default tools: `read`
-(`path`, `offset`, `limit`), `write`, `edit` (a list of `oldText`/`newText` pairs, each unique,
-all matched against the original) and `bash`. Output is capped at 2000 lines or 50 KB. Tools
-carry their own prompt snippets, and everything else is an extension hooking typed events.
-
-**Here.** `plugins/pi-tools`, with the same four tools, schemas and limits. It is one plugin
-among others rather than a built-in: the harness has no tools of its own.
-
-**Tool results.** A tool returns content blocks, text or images, as MCP tools do, so an
-MCP server's image reaches the model and a plugin's tool can return one. Text is the
-common case and stays a one-liner in every guest language: a string is one text block.
-
-**Left out.** Fuzzy matching in `edit`, saving truncated `bash` output to a file, per-tool
-prompt snippets, and the session tree. Pi's gate-style hooks have an equivalent in
-[gates](#events-gates-and-hooks), which WebAssembly plugins can be, and in
-`Harness::with_operation` for native code.
-
-**Pi Durable.** `@earendil-works/pi-durable` (`packages/durable`, marked experimental) stores
-each step of a run so that the run survives a crash. It is a separate runtime with its own
-loop, not an extension of Pi's agent core, which is the lesson taken here: durability is a
-property of the loop and the log, so it belongs in the core. Its mechanisms:
+**What it is.** [Pi](https://github.com/earendil-works/pi) is a minimal coding agent.
+`@earendil-works/pi-durable` (`packages/durable`, marked experimental) is its durable
+runtime: it stores each step of a run so that the run survives a crash. It is a separate
+runtime with its own loop, not an extension of Pi's agent core, which is the lesson taken
+here: durability is a property of the loop and the log, so it belongs in the core. Its
+mechanisms:
 
 - Every change is one atomic commit, and nothing is shown before its commit is stored.
 - A tool call's intent is committed before the tool runs. After a crash the call runs again
@@ -267,9 +252,34 @@ property of the loop and the log, so it belongs in the core. Its mechanisms:
 - A restart limit (default 5) turns a crash loop into an error.
 - Storage is pluggable (memory, JSONL, SQLite) and single-writer.
 
-See [Durability](#durability) for what is adopted.
+**Here.** Every run is durable; there is no second runtime to choose. A step of the loop is
+one commit (the `Journal`, `EventStream::commit`), stored before anyone sees it; each tool
+call leaves `tool/start` and `tool/result`, and `continue_run` runs a call in doubt again only
+if its tool is `replay_safe`; a run waiting for a person or a signal waits in the log; each
+restart is a `run/restart` counted against `Harness::with_restart_limit`; and stores implement
+the core's `Log` trait (`corduroy-jsonl`, locked to one writer). See [Durability](#durability)
+for each. A sleep that survives a restart is not built.
 
-### OpenHands: event stream and programmable loop
+**The tools.** Pi's four default tools, `read` (`path`, `offset`, `limit`), `write`, `edit`
+(a list of `oldText`/`newText` pairs, each unique, all matched against the original) and
+`bash`, with output capped at 2000 lines or 50 KB, gave `plugins/pi-tools` its schemas and
+limits, and `search` its `grep` and `find`. The tools have grown past Pi's (`tree`, a write
+refused when the file changed since it was read, the nearest line offered for a missed
+`oldText`; `fetch` and `lean-shell` beside them), and a small toolset is where most
+harnesses begin, so this is lineage, not the idea taken. `pi-tools` is one plugin among
+others rather than a built-in: the harness has no tools of its own.
+
+**Tool results.** A tool returns content blocks, text or images, as MCP tools do, so an
+MCP server's image reaches the model and a plugin's tool can return one. Text is the
+common case and stays a one-liner in every guest language: a string is one text block.
+
+**Left out.** A sleep that survives a restart (it waits on a `scheduler` extension), an
+`edit` that applies a near match, saving truncated `bash` output to a file, per-tool prompt
+snippets, and the session tree. Pi's gate-style hooks have an equivalent in
+[gates](#events-gates-and-hooks), which WebAssembly plugins can be, and in
+`Harness::with_operation` for native code.
+
+### OpenHands: the event stream as the record
 
 **What it is.** OpenHands V0 was a threaded pub/sub `EventStream` of actions and observations
 with `source` and `cause`. The V1 [SDK](https://github.com/OpenHands/software-agent-sdk) made
@@ -290,6 +300,13 @@ See [Durability](#durability).
 **Elsewhere.** Condensation is the `compaction` event, written by the `compact` plugin.
 The security analyser and the confirmation policy are gates: the `inspect` and `approval`
 plugins.
+
+**A direction.** The V1 SDK separates where an agent works from the agent: `LocalWorkspace`,
+and `DockerWorkspace` and `RemoteAPIWorkspace` behind `openhands-agent-server`, which serves
+the conversation and its events over REST and WebSocket. Here a kernel is already the only
+way code runs and the log a trait whose store can be anywhere; a session whose kernels and
+log are on another machine, followed by a front end on this one, is not built (see
+[What a session runs on](#what-a-session-runs-on)).
 
 ### Goose: a loop of steps over the persisted conversation
 
@@ -322,16 +339,20 @@ conversation is the core's `Message`; and oi-kit is confined to `corduroy-provid
 `build` returns a harness `Provider` that converts at the boundary. That keeps what is worth
 keeping, real and maintained HTTP clients for many providers (oi-kit-providers is 17,000
 lines, its formats another 15,000), without letting their types past it. The harness library
-lost about 60 crates of dependencies with it.
+lost about 60 crates of dependencies with it. `oi-kit-providers` is the one crate of any of the six that
+corduroy depends on: lineage, not an idea taken.
 
 **Not taken from oi-kit.** Its MCP, compaction and sub-agent operations. Here those are
 plugins over the core's own primitives (`corduroy-mcp` through a kernel, the `compaction`
 event, child sessions), so that they are recorded, gated and unloaded like everything
 else.
 
-**The baseline.** Goose is also the measure for the plugins shipped with the harness: what a
-user gets from Goose out of the box should be reachable here with shipped plugins alone. See
-[Shipped plugins](#shipped-plugins-the-goose-baseline). That is a test that the plugin
+**The baseline, a yardstick rather than an idea taken.** Goose is also the measure for the
+plugins shipped with the harness: what a person gets from Goose out of the box should be
+reachable here with shipped plugins alone. See
+[Shipped plugins](#shipped-plugins-the-goose-baseline). Any full-featured harness would
+serve; Goose is the one used because its features map one to one onto add-ons, several of
+which keep its names (`approval`'s modes, `.goosehints`). That is a test that the plugin
 system can express enough, and not a goal: a list someone else writes is not what 1.0 is
 judged by. What it is judged by is what a person gets here and not there, which the
 [demonstration](#what-it-is-for) is to show.

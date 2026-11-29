@@ -1,8 +1,8 @@
-//! The minimal coding toolset, after Pi: `read`, `write`, `edit` and `bash`, and `tree`
-//! from Goose's developer extension.
+//! The coding toolset: `read`, `write`, `edit` and `bash`, whose schemas and limits come from
+//! Pi's default tools, and `tree` from Goose's developer extension.
 //!
-//! Four tools are enough for a model to do real work, and each one the model does not have
-//! to choose between is prompt space and attention saved. This plugin holds no authority of
+//! A few sharp tools are enough for a model to do real work, and each one the model does not
+//! have to choose between is prompt space and attention saved. This plugin holds no authority of
 //! its own: files are reached through the `fs-read` and `fs-write` capabilities and commands
 //! run in a host kernel through the `kernel` capability, each within whatever scope the host
 //! granted.

@@ -15,9 +15,9 @@ version, with the research dates.
 | [Cordis](#cordis-plugins-that-clean-up-after-themselves) | every registration is an effect that unloading reverts; plugins follow the services they depend on | `corduroy-core::context` |
 | [Prime Intellect](#prime-intellect-a-kernel-that-remembers) | a long-lived kernel the model computes in, keeping state between calls | `corduroy-core::kernel`, `corduroy-shell` |
 | [Hermes](#hermes-skills-the-agent-writes-for-itself) | skills the agent writes, loads and repairs for itself | `plugins/skills` |
-| [Pi](#pi-four-tools-and-a-durable-run) | a minimal toolset; and, from Pi Durable, durability as a property of the loop | `plugins/pi-tools`, `src/session.rs` |
+| [Pi](#pi-a-run-that-survives-a-crash) | from Pi Durable: durability as a property of the loop and the log, each step one commit and each tool call's intent stored before it runs | `src/session.rs`, `src/harness.rs`, `corduroy-core::event`, `corduroy-jsonl` |
 | [OpenHands](#openhands-the-log-is-the-truth) | an append-only event stream as the source of truth; the conversation as a view of it | `corduroy-core::event`, `src/session.rs` |
-| [Goose](#goose-a-loop-of-steps-and-a-baseline) | the loop as a list of steps over the persisted conversation; its providers; its feature set as the baseline | `src/loops.rs`, `crates/corduroy-providers`, `plugins/` |
+| [Goose](#goose-a-loop-of-steps) | the loop as a list of steps, each reading the persisted conversation and returning effects; its providers, as a dependency | `src/loops.rs`, `crates/corduroy-providers` |
 
 ---
 
@@ -220,33 +220,75 @@ write approval of agent-written skills. Approval has a natural home here already
 
 ---
 
-## Pi: four tools, and a durable run
+## Pi: a run that survives a crash
 
 **The project.** [Pi](https://github.com/earendil-works/pi) is a deliberately minimal coding
-agent. Its default tools are four: `read` (with `offset` and `limit`), `write`, `edit` (a
-list of exact `oldText`/`newText` replacements, each unique, all matched against the
-original) and `bash`, with output capped at 2000 lines or 50 KB. Everything else is an
-extension hooking typed events.
+agent. Its experimental durable runtime, Pi Durable (`@earendil-works/pi-durable`, in
+`packages/durable`), stores each step of a run so that the run survives a crash. It is a
+separate runtime with a loop of its own, not an extension of Pi's agent core.
 
-**The idea taken.** A small, sharp toolset. Each tool a model does not have to choose between
-is prompt space and attention saved, and these four are enough for real work.
-`plugins/pi-tools` has the same tools, schemas and limits, plus `tree` from Goose so an agent
-without a shell can find its way. It is one add-on among others, not a built-in: the harness
-has no tools of its own.
+**The problem it solves.** An agent's run is long and acts on the world. When the process
+dies partway (a crash, a killed container, a laptop closed), most harnesses lose the run or
+pick it up blind: a tool that already wrote a file or pushed a commit may run a second time,
+and what the person saw on screen may be something that was never stored, so the record
+and what happened disagree.
 
-**A second idea, from Pi Durable.** Pi's experimental durable runtime (`@earendil-works/pi-durable`)
-stores each step of a run so it survives a crash: every change is one atomic commit; nothing
-is shown before its commit is stored; a tool call's intent is committed before it runs, and
-after a crash it is repeated only if the tool declared that safe; waits survive restarts; a
-restart limit turns a crash loop into an error. Pi Durable is a separate runtime with its own
-loop, and the lesson taken is exactly that: **durability belongs in the loop and the log, not
-in an extension.** corduroy's loop is durable for every run. See
-[Durability](../design.md#durability) and [Stop, resume and recover runs](../how-to/recover-runs.md).
+**The idea.** Make every step of a run a stored fact before anything acts on it:
 
-**Left behind.** Fuzzy matching in `edit`, saving cut-off `bash` output to a file, per-tool
-prompt snippets, Pi's session tree (branching a session from any earlier point; the log could
-grow it without a format change), and hooks that rewrite a call's input (gates deny with a
-reason instead; [why](../design.md#events-gates-and-hooks)).
+- Every change is one atomic commit, and nothing is shown before its commit is stored.
+- A tool call's intent is committed before the tool runs. After a crash the call runs again
+  only if the tool declared that safe (`replay: "safe"`); otherwise the model is told the
+  call was interrupted and decides what to do.
+- A task can sleep or wait for a signal, and the wait survives a restart.
+- A restart limit (5 by default) turns a crash loop into an error.
+- Storage is pluggable (memory, JSONL, SQLite), with one writer.
+
+And the lesson Pi Durable's shape teaches, which is the one taken: **durability belongs in
+the loop and the log, not in an extension.** A run that is durable only when a plugin
+remembers to be is not durable.
+
+**How it works here.** Every run is durable; there is no second runtime to choose.
+
+- **One step, one commit.** A step of the loop returns effects (see
+  [Goose](#goose-a-loop-of-steps)), and the `Journal` turns them into one batch for
+  `EventStream::commit`, which writes it to the `Log` before any listener, front end or next
+  step sees it. A refused write closes the stream and reaches the caller.
+- **Each tool call has a trail.** The model's message and its `tool/call` events are one
+  commit; `tool/start` is committed just before the tool runs and `tool/result` as soon as it
+  returns. `Harness::continue_run` reads the trail: a result is handed back without running
+  the tool again, a call with no `tool/start` runs now, and a call with only `tool/start` runs
+  again only if its tool is `replay_safe` (`replay-safe` in the WIT); otherwise it gets an
+  `interrupted` error result, which the model recovers from like any tool failure.
+- **Waiting is in the log.** A run waiting on a person (a gate asked) or on a signal (a tool
+  call waiting for a child session) has no `turn/end`; `Harness::answer` and `Harness::signal`
+  resume it, after a restart as before one.
+- **Crash loops end.** Each `continue_run` of an unfinished run is a `run/restart` event;
+  past `Harness::with_restart_limit` (5 by default) the run ends as failed, and the session
+  takes prompts again.
+- **Stores are plugins of the log.** The core holds the `Log` trait and touches no disk.
+  `corduroy-jsonl` is the store that ships: one synced line per commit, an unfinished last
+  line cut off on opening, the file locked to one writer.
+- **Plugin state survives too.** An add-on's durable state goes through the `state`
+  capability as `state/set` and `state/remove` events, so it is rebuilt from the log with
+  everything else.
+
+See [Durability](../design.md#durability) and
+[Stop, resume and recover runs](../how-to/recover-runs.md).
+
+**The tools, briefly.** Pi's default tools gave `pi-tools` its shape: `read` with `offset`
+and `limit`, `edit` as a list of exact `oldText`/`newText` pairs each matched against the
+original, output capped at 2000 lines or 50 KB; and `search` takes `grep` and `find` from
+Pi's tools of those names. The tools have grown well past Pi's since (`tree`, `fetch`,
+`lean-shell`, a refusal to overwrite a file that changed since it was read, the nearest line
+offered when an `oldText` misses), and a small read, write, edit and shell set is where most
+harnesses start, so it is a lineage rather than the idea taken.
+
+**Left behind.** A sleep that survives a restart (a signal's wait does; a timer waits on a
+`scheduler` extension, not built), Pi's session tree (branching a session from any earlier
+point; the log could grow it without a format change), hooks that rewrite a call's input
+(gates deny with a reason instead; [why](../design.md#events-gates-and-hooks)), an `edit`
+that applies a near match, saving cut-off `bash` output to a file, and per-tool prompt
+snippets.
 
 ---
 
@@ -269,9 +311,18 @@ plugin-defined topics share the same stream, so the model, the plugins and the p
 **Elsewhere here.** OpenHands's security analyser and confirmation policy correspond to the
 `inspect` and `approval` gates.
 
+**A direction, not taken yet.** The V1 SDK also separates where an agent works from the
+agent: a `LocalWorkspace` is the machine it is on, and `DockerWorkspace` and
+`RemoteAPIWorkspace` put it in a container or behind `openhands-agent-server`, which serves
+the conversation and its events over REST and WebSocket. The pieces of the same split are
+here: a kernel is the only way code runs, so a kernel in a container moves every command
+there, and the log is a trait whose store can be anywhere. What is not built is a session
+whose kernels and log live on another machine and that a front end follows from this one;
+see [What a session runs on](../design.md#what-a-session-runs-on).
+
 ---
 
-## Goose: a loop of steps, and a baseline
+## Goose: a loop of steps
 
 **The project.** [Goose](https://github.com/aaif-goose/goose) is an open-source agent whose
 building blocks are published as the `oi-kit` crates. `oi-kit-agent` unrolls the agent loop
@@ -279,25 +330,42 @@ into an ordered list of operations, each of which looks at the persisted convers
 either declines or returns effects to persist, with asking the model as the last step.
 `oi-kit-providers` holds HTTP clients for Anthropic, OpenAI, Ollama and many more.
 
-**The ideas taken.**
+**The problem it solves.** Most agent loops are a `while` loop held in memory: ask the model,
+run the tools, append both, repeat. Where the run stands lives in local variables, so it
+cannot be picked up from the record, a new kind of step means editing the loop, and what was
+stored when is whatever the loop happened to save.
 
-- **The loop as steps.** The harness's own loop (`StandardLoop`, about 300 lines) has the same
-  shape: at each step it tries the host's operations, those extensions registered,
-  compaction, the gates, the tools, waiting for a signal, the turn limit and the model, and
-  the first that does something is the step, committed as one batch. The loop itself is
-  swappable by name. See [The loop](../design.md#the-loop).
-- **The providers, behind a wall.** `corduroy-providers` uses `oi-kit-providers` for the
+**The idea taken.** The loop as a list of steps over the persisted conversation. Each step
+reads only what is stored, and what it does is effects the host persists, so the
+conversation *is* the loop's state and there is nothing else to save or restore. That is
+what lets one step be one commit, which is what [Pi Durable's lesson](#pi-a-run-that-survives-a-crash)
+needs of the loop.
+
+**How it works here.** The harness's own loop (`StandardLoop` in `src/loops.rs`, about 300
+lines) has the same shape: at each step it tries the host's operations, those extensions
+registered (the `Operations` registry), compaction, the gates, the tools, waiting for a
+signal, the turn limit and the model, and the first that does something is the step,
+committed as one batch. An `Operation` is a small trait of the harness's own (pass,
+continue, stop), and the loop itself is swappable by name in the `Loops` registry. See
+[The loop](../design.md#the-loop). *Changed from the plan:* an earlier version ran
+oi-kit-agent's state machine and messages directly; that tied the log format to an alpha
+crate, and was undone.
+
+**What else comes from Goose.**
+
+- **Its providers, as a dependency.** `corduroy-providers` uses `oi-kit-providers` for the
   HTTP side of each model's API and converts to and from the harness's own `Message` at the
-  boundary, so no oi-kit type reaches the loop, the log or a plugin. An earlier version used
-  oi-kit's loop and message types directly; that tied the log format to an alpha crate, and
-  was undone.
-- **The baseline.** What a user gets from Goose out of the box should be reachable here with
-  shipped plugins alone. Each Goose feature maps to an add-on or extension:
-  developer tools to `pi-tools`, MCP extensions to `corduroy-mcp`, permission modes to
-  `approval`, its inspectors to `inspect`, auto-compaction to `compact`, summon to
-  `subagents`, `.goosehints` to `hints`, and so on through `todo`, `memory`, `recall`,
-  `summarize` and `plugin-manager`. See [Shipped add-ons](../reference/shipped-add-ons.md)
-  and the [baseline table](../design.md#shipped-plugins-the-goose-baseline).
+  boundary, so no oi-kit type reaches the loop, the log or a plugin. It is the one piece of
+  any of the six that corduroy depends on, which is lineage rather than an idea.
+- **Features, one add-on each.** Several shipped add-ons follow a Goose feature, and each
+  one's crate says so ("after Goose"): `approval` keeps Goose's four permission modes (here `auto`,
+  `smart`, `approve`, `chat`), `inspect` its security and repetition inspectors, `hints`
+  reads `.goosehints`, `subagents` is its summon, and so on through `compact`, `todo`,
+  `memory`, `recall`, `summarize` and `plugin-manager`.
+- **A yardstick.** What a person gets from Goose out of the box should be reachable here
+  with shipped plugins alone ([the baseline table](../design.md#shipped-plugins-the-goose-baseline)).
+  That tests whether the plugin system can express enough. It is not an idea taken: any
+  full-featured harness would serve as the measure.
 
 **Left behind.** oi-kit's own MCP, compaction and sub-agent operations, in favour of plugins
 over the core's primitives that are logged, gated and unloadable like everything else; and
