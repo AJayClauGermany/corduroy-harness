@@ -50,8 +50,9 @@ How a run ended: the `status` of its `turn/end` (`End` in the loop, `Status` in 
 | `stopped` | a person stopped it |
 | `yielded` | the loop had nothing left to do and there was no answer |
 
-The three limits are not failures: what the run did is done, and the next message goes on
-in the same conversation. Each ending has an [exit code](command.md#exit-code) of its own.
+The three limits are not failures: what the run did is done, and the next message goes on in
+the same conversation. The command's [exit code](command.md#exit-code) says which ending it
+was.
 
 ### failure kind
 

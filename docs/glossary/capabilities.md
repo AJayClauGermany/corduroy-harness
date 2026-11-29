@@ -63,9 +63,10 @@ instance after a trap.
 
 ### host call
 
-A call from an add-on into a function of an interface it imports, which the WebAssembly
-host implements (a *host function*). Every side effect of an add-on is a host call, and
-every host call checks its resource against the grant's scope before it acts.
+A call from an add-on into a function of an interface it imports, which the WebAssembly host
+implements (a *host function*). Every side effect of an add-on is a host call, and every
+host call checks its resource against the grant's scope before it acts. Where a sentence
+about this boundary says *the host* checked something, it means the WebAssembly host.
 
 ### WASI
 
@@ -121,16 +122,3 @@ person's own directory.
 
 - It holds for add-ons only. A shell kernel is not held to it.
 
-## Rules the boundary keeps
-
-### no impersonation
-
-The rule that a plugin cannot take another's identity. A plugin's stored state and its
-place as a caller go by [name](plugins.md#name), so the tree never applies a plugin whose
-name another loaded plugin holds.
-
-### authority does not travel
-
-A service acts with the grants of the plugin that provides it, never the caller's. So
-providing a service is a deliberate grant of some of the provider's power to whoever may
-call it, and the `service` scope says who may.

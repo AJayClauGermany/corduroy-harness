@@ -4,6 +4,8 @@ Part of the [glossary](../../GLOSSARY.md). The words a person meets at the termi
 `corduroy.toml`. *Agent file* and *workspace* are in the [top-level
 file](../../GLOSSARY.md#an-agent-on-disk). Every command and key is in the [command
 reference](../reference/cli.md) and the [agent file reference](../reference/agent-file.md).
+`secrets set` and `login` are under [secrets](secrets.md#secrets-set-login), and
+`sessions remove` under [removal](log.md#removal).
 
 ## The command
 
@@ -46,7 +48,7 @@ command that looks at the environment to choose a vendor, because the person run
 ### chat command
 
 A line typed in a conversation that begins with `/` and is the command's, not the model's:
-`/help`, `/tools`, `/sessions`, `/session <name>`, `/exit`.
+`/help`, `/tools`, `/sessions`, `/session <name>`, and `/exit` or `/quit`.
 
 ### answer and progress
 
@@ -61,10 +63,11 @@ terminal.
 
 ### exit code
 
-What `run` and `continue` exit with, one number for each [ending](runs.md#ending): 0
-finished, 1 failed, 3 turn-limit, 4 time-limit, 5 output-limit, 6 cut-off, 7 waiting, 130
-stopped. A number keeps its meaning, and a new ending takes a new number. `corduroy codes`
-prints the table.
+What `run` and `continue` exit with, so that a program which started the command can tell
+how the run stands without reading the log: 0 finished (and yielded), 1 failed, 3
+turn-limit, 4 time-limit, 5 output-limit, 6 cut-off, 7 waiting, 130 stopped. Each is an
+[ending](runs.md#ending) except 7: a waiting run is not over. A number keeps its meaning,
+and a new ending takes a new number. `corduroy codes` prints the table.
 
 ## The agent file
 
@@ -121,14 +124,6 @@ whatever the environment holds. It carries most of the shipped add-ons, with `ap
 `.corduroy/` in the workspace, `{data}` in an agent file: where the log, the compiled-code
 cache and what the default agent's add-ons keep (skills, memories, the viewer's page) live.
 
-### plugin path
-
-Where an add-on given by a relative `path` is looked for, in order: each directory in
-`CORDUROY_PLUGIN_PATH`, the `plugins` directory beside the program, the source tree's
-`plugins/target`, and last the agent file's directory. What ships comes before what a
-workspace holds, so a repository cannot stand its own `approval.wasm` in for the shipped
-one.
-
 ## Whose it is
 
 ### account level, project level
@@ -139,8 +134,9 @@ answers, the packages they promoted, and for each workspace its log and its cach
 *project level* is the workspace's: `corduroy.toml` and `.corduroy/`, with what the agent
 builds there.
 
-- Built today: the person's own directory (`~/.config/corduroy/`), which holds a sign-in
-  kept as a file and is a protected path.
+- Built today: the person's own directory (`$XDG_CONFIG_HOME/corduroy` or
+  `~/.config/corduroy`, and `%APPDATA%\corduroy` on Windows), which holds a sign-in kept as
+  a file and is a protected path.
 
 ### request (of a workspace or a package)
 

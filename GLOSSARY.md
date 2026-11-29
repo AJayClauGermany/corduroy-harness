@@ -19,17 +19,17 @@ what is wrong.
 | **person** | The human who uses an agent. The docs say *the person* and not "the user", because `user` is taken: it is an event source and a message role ([user](docs/glossary/log.md#user)). |
 | **harness** | (1) This project, as against other agent harnesses. (2) `Harness`, the value a host holds: one agent. (3) The crate `corduroy-harness` (`src/`), also called *the loop*: "the harness records" means its code that holds for every run, outside any `Loop`. |
 | **host** | The program that holds a `Harness`: it puts the agent together, opens the log and drives the runs. The `corduroy` command is one. Four other things share the word: the WebAssembly host (`corduroy-wasm`, as in *host call*), the event source `host` (the harness itself), a network host name (an `http` grant, a secret's hosts), and the script host with the `host` object it hands a script. |
-| **core** | (1) The crate `corduroy-core`: the plugin tree, capabilities, the event stream, the registries and their traits. "The core is frozen at 1.0" means this. (2) The core *tier*: what is always there and cannot be unloaded, which is `corduroy-core`, the plugin world, the WebAssembly host and the loop. It is the trusted base. |
+| **core** | (1) The crate `corduroy-core`: the plugin tree, capabilities, the event stream, the registries and their traits. "The core is frozen at 1.0" means this. (2) The core *tier*: what is always there and cannot be unloaded, which is `corduroy-core`, the plugin world, the WebAssembly host and the loop (`corduroy-harness`). It is the trusted base: the code that enforces the rules whatever the plugins become. Only sense 1 is what freezes. |
 
 ## Plugins
 
 | Word | Means here |
 | --- | --- |
-| **plugin** | Anything plugged into the core through `corduroy_core::Plugin` and unplugged again, leaving nothing behind. Extensions and add-ons are the two kinds, told apart by how they get in and not by what they contribute. Older identifiers (`[[plugins]]`, `plugin/load`) say *plugin* and reach add-ons only. |
+| **plugin** | Anything plugged into the core through `corduroy_core::Plugin` and unplugged again, leaving nothing behind. Extensions and add-ons are the two sorts, told apart by how they get in and not by what they contribute. Older identifiers (`[[plugins]]`, `plugin/load`) say *plugin* and reach add-ons only. |
 | **extension** | A native plugin: Rust compiled into the command, trusted with the host's authority. It gets in by rebuilding the command, and the agent file then turns it on by kind. |
 | **add-on** | A WebAssembly plugin: a component plugged in as a `.wasm` file, at start or while the agent runs, with nothing rebuilt. It holds no authority beyond its grants. Anything a third party or the agent itself wrote is one. |
 | **effect** | Something a plugin set up through its `Context`, recorded with the function that undoes it: a tool registered, a service provided, a listener. Unloading a plugin runs its effects backwards. The loop's `Effect` is unrelated: see [effect (of a step)](docs/glossary/loop.md#effect-of-a-step). |
-| **service** | (1) A value a plugin or the host provides under a name, which others list in `inject` and use: typed, and native only. The registries are of this sort. (2) A `Service` in the `Services` registry: called by name with a method and a JSON payload, and told its caller's name. It is what crosses the WebAssembly boundary. `sessions` and `compaction` are of this sort, and a `service` grant means this. |
+| **service** | (1) A value a plugin or the host provides under a name, which others list in `inject` and use: typed, and native only. The registries are of this sort. (2) A `Service` in the `Services` registry: called by name with a method and a JSON payload, and told its caller's name. It is what crosses the WebAssembly boundary. `sessions` and `compaction` are of this sort, and a `service` grant means this. The two are separate mechanisms. |
 
 The rest: [plugins](docs/glossary/plugins.md), [add-ons](docs/glossary/add-ons.md).
 
@@ -37,7 +37,7 @@ The rest: [plugins](docs/glossary/plugins.md), [add-ons](docs/glossary/add-ons.m
 
 | Word | Means here |
 | --- | --- |
-| **capability** | One host interface of the plugin world that an add-on may import: `fs-read`, `kernel`, `http` and thirteen more. An add-on reaches nothing any other way. Capabilities are for add-ons only: an extension is checked by nothing. |
+| **capability** | One host interface of the plugin world (`wit/corduroy.wit`, the typed boundary between the host and an add-on) that an add-on may import: `fs-read`, `kernel`, `http` and thirteen more. An add-on reaches nothing any other way. Capabilities are for add-ons only: an extension is checked by nothing. |
 | **grant** | A capability given to an add-on together with its scope (the `grants` of a `[[plugins]]` entry). An add-on that imports a capability it was not granted never starts. |
 | **scope** | (1) A capability's scope: allow and deny patterns over its resources, where deny wins. Every host call is checked against it. (2) The [call scope](docs/glossary/tools.md#call-scope): what a thread is being called for. |
 
@@ -61,9 +61,9 @@ The rest: [tools](docs/glossary/tools.md), [kernels](docs/glossary/kernels.md),
 
 | Word | Means here |
 | --- | --- |
-| **event** | One thing that happened, on the event stream. It has an id, a time, a source, a topic and a payload, and where they apply a session and a cause. Whoever emits one gets nothing back. |
-| **commit** | A batch of events stored whole or not at all, before any listener or the next step sees them. One step of the loop is one commit. Not a git commit. |
-| **log** | (1) *The log*: everything committed, as it is kept (`.corduroy/log.jsonl` for the command). The *event stream* is the log in the running process, a *store* is what keeps it durably, and the *record* is the same thing taken as an account of what happened. (2) `Log`, the trait a store implements. (3) The `log` capability: a diagnostic line an add-on writes. |
+| **event** | One thing that happened, on the event stream. It has an id, a time, a source (who produced it), a topic (what kind of event it is, such as `tool/result`) and a payload (its body), and where they apply a session and a cause (the earlier event it answers). Whoever emits one gets nothing back. |
+| **commit** | A batch of events stored whole or not at all, before any listener or the next step sees them. The effects of one step of the loop are one commit, and each tool call adds commits of its own (its trail). Not a git commit. |
+| **log** | (1) *The log*: everything committed, as it is kept (`.corduroy/log.jsonl` for the command). The *event stream* is the log in the running process, a *store* is what keeps it durably, and the *record* is the same thing taken as an account of what happened. (2) `Log`, the trait a store implements. (3) The `log` capability: a diagnostic line an add-on writes. The `log-read` capability reads the log in the first sense. |
 
 The rest: [the log](docs/glossary/log.md).
 
@@ -72,9 +72,9 @@ The rest: [the log](docs/glossary/log.md).
 | Word | Means here |
 | --- | --- |
 | **session** | One conversation among the many a log holds, with an id (`main` to begin with). Every event of a run names its session. It is the unit of concurrency: inside one, one thing happens at a time. It outlives any number of processes. |
-| **run** | The work one message starts, from that `message` to the `turn/end` that says how it ended: a series of steps over one session. A session has at most one run under way. |
-| **turn** | (1) *The current turn*: the messages from the last one a person wrote on. (2) A *model turn*: one answer of the model's within it, which `max_turns` and the ending `turn-limit` count. The event `turn/end` ends a *run*, whatever its name says. |
-| **step** | (1) One pass of the loop: the first part that does something is the step, and its effects are one commit. (2) In a conversation: one message of the model's with the results of the calls it asked for. |
+| **run** | The work one message starts, from that `message` to the `turn/end` that says how it ended: a series of steps over one session. A session has at most one run under way, and a run usually spans one turn. |
+| **turn** | (1) *The current turn*: the messages from the last one a person wrote on. (2) A *model turn*: one answer of the model's within it, which is what `max_turns` and the ending `turn-limit` count. The event `turn/end` ends a *run*, whatever its name says. |
+| **step** | (1) One pass of the loop: it tries what it has in order (operations, the gates, the tool calls, the model), the first that does something is the step, and its effects are one commit. (2) In a conversation: one answer of the model's together with the results of the calls it asked for. A model turn is that answer alone. |
 | **loop** | (1) The agent loop: steps taken until the run ends or waits. *The loop* is also the crate `corduroy-harness`. (2) A `Loop`: what one step does, registered by name and looked up on every step. An *operation* is one step added to the standard loop. What every run must keep (a stop, a wait, the recorded end) stays in the harness, outside any `Loop`. |
 | **signal** | A named event that brings a waiting tool call its result. A child session's end is one. The wait is in the log, so it outlives the process. Not an operating system's signal. |
 
@@ -96,8 +96,8 @@ The rest: [the command and the agent file](docs/glossary/command.md),
 | Word | Means here |
 | --- | --- |
 | **built, planned** | The design record's marks. *Built*: in the code, as described. *Planned*: where the design is going, not the code. *Decided, not built*: the question is answered and the answer is not yet in the code. A sentence with no mark describes the code. |
-| **prototype** | One form of an open answer, built to be tried. It decides nothing, is promised to nobody, and is listed in `docs/prototypes.md` (X-numbered). |
-| **frozen, stable** | The two levels a contract holds at from 1.0. *Frozen*: closed, growing only where that was marked beforehand (`corduroy-core`, the plugin world's exports). *Stable*: changes only by adding (the world's imports, the loop's traits, the log, the agent file). |
+| **prototype** | One possible answer to a question that is still open, built to be tried. It decides nothing, is promised to nobody, and is listed in `docs/prototypes.md` (X-numbered). |
+| **frozen, stable** | The two levels a contract holds at from 1.0. *Frozen*: closed, growing only where that was marked beforehand (`corduroy-core`; the plugin world's exports, which are what the host calls in an add-on). *Stable*: changes only by adding (the world's imports, which are the capabilities; the loop's traits; the log; the agent file). Before 1.0 nothing is frozen. |
 
 The rest: [the project's own words](docs/glossary/project.md).
 
@@ -108,32 +108,35 @@ work on a topic reads and changes one file.
 
 | Topic | Its words |
 | --- | --- |
-| [Plugins](docs/glossary/plugins.md) | plugin tree, fiber, context, apply, inject, provide, pending, active, failed, suspend, dispose, settle, request (to the tree), name, reserved names, child plugin, registry, kinds of contribution, prompt part, HTTP client, implementation, host configuration, extension kind, standard, command of one's own, native plugin, WebAssembly plugin, names older than the terms |
-| [Capabilities](docs/glossary/capabilities.md) | plugin world, component, guest, import, export, activate, host call, WASI, linked, resource, pattern, empty scope, within, protected path, no impersonation, authority does not travel |
-| [Add-ons](docs/glossary/add-ons.md) | instance, blueprint, trap, restart, memory, state, fuel, limits, cascade, re-entry, missed event, script host, automation, package, manifest, promote, shipped add-on, skill, hint file |
+| [Plugins](docs/glossary/plugins.md) | plugin tree, fiber, context, apply, inject, provide, pending, active, failed, suspend, dispose, settle, request (to the tree), name, reserved names, no impersonation, child plugin, registry, authority does not travel, kinds of contribution, prompt part, HTTP client, implementation, host configuration, extension kind, standard, command of one's own, native plugin, WebAssembly plugin, names older than the terms |
+| [Capabilities](docs/glossary/capabilities.md) | plugin world, component, guest, import, export, activate, host call, WASI, linked, resource, pattern, empty scope, within, protected path |
+| [Add-ons](docs/glossary/add-ons.md) | instance, blueprint, trap, restart, memory (of an instance), state, fuel, limits, cascade, re-entry, missed event, script host, automation, package, manifest, promote, shipped add-on, plugin path, skill, hint file, memory (saved) |
 | [Kernels](docs/glossary/kernels.md) | cell, spawn, plain variables, plain shell, confined shell, sandbox |
 | [Tools](docs/glossary/tools.md) | tool call, trail, call scope, read-only, replay-safe, content block, result budget, cut, stand-in, MCP server |
 | [Gates](docs/glossary/gates.md) | hook, decision point, declare, request (to a gate), caller, verdict, strictest wins, decision, fail closed, a gate does not make tool calls, ask, answer, ask at any point, policy, guard, permission mode, unattended run, rewrite |
-| [Models](docs/glossary/models.md) | model request, `Provider` and `Model`, model name, provider kind, completion, scripted provider, usage, stop reason, retry, model description, context, token, shown, piece, live channel, checkpoint |
+| [Models](docs/glossary/models.md) | model request, `Provider` and `Model`, model name, provider kind, completion, scripted provider, oi-kit, usage, stop reason, retry, model description, context, token, shown, piece, live channel, checkpoint |
 | [Secrets](docs/glossary/secrets.md) | secret, credential, handle, reveal, stands, hosts, keychain, env secret, sign-in, keep, vault, `secrets set` and `login`, absent, masked, passed through |
 | [The log](docs/glossary/log.md) | event stream, store, record, schema version, from memory, topic, payload, source, user, cause, via, event of no session, batch, commit then deliver, listener, replay, removal, process start |
 | [Sessions](docs/glossary/sessions.md) | session id, parent, unit of concurrency, child session, sub-agent, starter, sessions service, branch, conversation, message, projection, role, part, thinking |
 | [Runs](docs/glossary/runs.md) | unfinished, interrupted, waiting, ending, failure kind, limits of a run, wait, placeholder, stop, resume, restart |
 | [The loop](docs/glossary/loop.md) | standard loop, operation, parts of a run, step result, effect (of a step), journal, compaction, shaping, nudge |
-| [The command and the agent file](docs/glossary/command.md) | command, `check` and `doctor`, `continue` and `stop`, `log` and `report`, `init`, chat command, answer and progress, exit code, entry, kind, key, placeholder, default agent, data directory, plugin path, account level, project level, request (of a workspace) |
+| [The command and the agent file](docs/glossary/command.md) | command, `check` and `doctor`, `continue` and `stop`, `log` and `report`, `init`, chat command, answer and progress, exit code, entry, kind, key, placeholder, default agent, data directory, account level, project level, request (of a workspace) |
 | [Front ends](docs/glossary/front-ends.md) | front end, terminal, page, token, outside, drive, take on |
-| [The project's own words](docs/glossary/project.md) | 1.0, freeze, contract, marked for growth, promise, direction, changed from the plan, decided against, open question, decided since, what is missing, as it stands, trial, spike, proof, demonstration, two uses, property that leads, six guarantees, trusted base, tier, Goose baseline, test-driven pair, six inspirations, oi-kit, MCP, connected harness, code mode, shipped, embed, eval, outcome, local model, conformance, definition of done |
+| [The project's own words](docs/glossary/project.md) | 1.0, freeze, contract, marked for growth, promise, direction, changed from the plan, decided against, open question, decided since, what is missing, as it stands, trial, spike, proof, demonstration, two uses, property that leads, six guarantees, trusted base, tier, Goose baseline, test-driven pair, six inspirations, connected harness, code mode, shipped, embed, eval, outcome, local model, conformance, definition of done |
 
 ## Words that are not what they seem
 
 Each of these means more than one thing in this repository, or something else outside it.
-Where it is defined, its entry says which meanings there are:
+Its entry says which meanings there are. Find the word in the tables above or in the Topics
+table; where the entry goes by another name, that name is in brackets.
 
-agent, answer, ask, budget, call, check, commit, compaction, context, core, cut, effect,
-entry, environment, harness, host, instance, interrupted, keep, kernel, kind, limit, log,
-loop, memory, model, package, page, part, piece, placeholder, plugin, progress, provider,
-replay, request, restart, scope, service, session, settle, shape, signal, source, state,
-step, stop, store, tier, token, trial, turn, user, wait, workspace, world.
+agent, answer, ask, budget (result budget), call (tool call), check, commit, compaction,
+context, core, cut, effect, entry, environment (source), harness, host, instance,
+interrupted, keep, kernel, kind, limit (limits of a run), log, loop, memory, model, package,
+page, part, piece, placeholder, plugin, progress (answer and progress), provider, replay,
+request (model request), restart, scope, service, session, settle, shape (shaping), signal,
+source, state, step, stop, store, tier, token, trial, turn, user, wait (waiting),
+workspace, world (plugin world).
 
 ## Adding a word
 

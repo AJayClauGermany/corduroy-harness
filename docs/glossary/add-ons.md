@@ -117,7 +117,8 @@ object and returns a *plugin object*.
 An add-on that does without a model what the agent used to do by hand. It has a trigger (an
 event subscription), an action (host calls, and other plugins' tools through the `tools`
 capability) and, if it wants one, a model (`llm` for one question, the `sessions` service
-for a run). Most are scripts the script host runs.
+for a run). Most are scripts the script host runs. A trigger by event is built. A trigger by
+time needs a scheduler extension, which is not.
 
 ### package
 
@@ -170,6 +171,14 @@ keep changing after 1.0.
 
 `testbed` is for the host's tests only. `plugins/guest` and `plugins/shell-tool` are
 libraries, not add-ons.
+
+### plugin path
+
+Where an add-on given by a relative `path` is looked for, in order: each directory in
+`CORDUROY_PLUGIN_PATH`, the `plugins` directory beside the program, the source tree's
+`plugins/target`, and last the agent file's directory. What ships comes before what a
+workspace holds, so a repository cannot stand its own `approval.wasm` in for the shipped
+one.
 
 ## What an add-on manages
 

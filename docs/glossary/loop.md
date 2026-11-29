@@ -35,8 +35,9 @@ What a step came to. A loop's step returns a `Step`: something was *applied* and
 goes on, the run *waits*, or the run *ends* with an ending. An operation returns a `Next`:
 *pass* (the next is tried), *continue* with effects, or *stop* with effects.
 
-- `Next::Stop` does not end a run as `stopped`. The run ends as finished or yielded, or
-  waits. Only a person's [stop](runs.md#stop) gives the ending `stopped`.
+- `Next::Stop` does not end a run as `stopped`. The run ends as finished, cut-off or
+  yielded, according to what the conversation then ends with, or it waits. Only a person's
+  [stop](runs.md#stop) gives the ending `stopped`.
 
 ### effect (of a step)
 
@@ -57,11 +58,12 @@ it.
 
 ### compaction
 
-A summary in place of the start of a long conversation. A `compaction` event names the
-first message to keep (`keep_from`): the messages before it stay in the log and in the
+A summary in place of the start of a long conversation. A `compaction` event names the first
+message to keep (`keep_from`): the messages before it stay in the log and in the
 conversation, and are hidden from the model, which sees the summary. The harness decides
-where a conversation may be cut and records the cut. A plugin decides when and writes the
-summary.
+where a conversation may be cut and records the cut: where a
+[step](../../GLOSSARY.md#sessions-and-runs) begins, in the word's second sense, so that no
+tool call is parted from its result. A plugin decides when and writes the summary.
 
 The word names four things: the event topic `compaction`, the service `compaction` (its
 methods are `due` and `summarize`), the step that asks it (`CompactOperation`), and the

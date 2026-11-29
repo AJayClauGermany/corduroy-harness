@@ -77,15 +77,20 @@ directory.
 
 ### keep
 
-Two unrelated things. In the agent file, `keep` says where a sign-in is kept (`keychain`
-or `file`). In the code, `Keep` is how a person puts a value into, and takes it out of, one
-kind of secret (what `corduroy secrets set` runs), and `tool::Keep` is which part of a
-long tool result is kept. `keep_from` is something else again: the first message a
-[compaction](loop.md#compaction) leaves in the model's view.
+Four unrelated things carry the word.
+
+- `keep`, a key of the agent file: where a sign-in is kept (`keychain` or `file`).
+- `Keep` in `corduroy-std`: how a person puts a value into one kind of secret, and takes it
+  out (what `corduroy secrets set` runs).
+- `tool::Keep`: which part of a long tool result is kept ([result
+  budget](tools.md#result-budget)).
+- `keep_from`: the first message a [compaction](loop.md#compaction) leaves in the model's
+  view.
 
 ### vault
 
-Somewhere other than a file that keeps one sign-in (`Vault`): the keychain, in what ships.
+A place that keeps one sign-in and is not a file (`Vault`): the keychain, in what ships. A
+sign-in is kept in a vault or, where its entry says `keep = "file"`, in a file.
 
 ### secrets set, login
 

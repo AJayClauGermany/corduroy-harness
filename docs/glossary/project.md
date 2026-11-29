@@ -23,9 +23,12 @@ by then, because it cannot be added after.
 
 ### contract
 
-Something others write against, which is therefore held still. The four *stable contracts*
-that change only by adding are the plugin world, the core's traits, the log, and the agent
-file. An exit code and a capability's meaning are contracts too.
+Something others write against, which is therefore held still. `CLAUDE.md` names four
+*stable contracts* that change only by adding: the plugin world, the core's traits, the log,
+and the agent file. *Stable* there is the plain word, for contracts that hold. By the two
+levels of [frozen and stable](../../GLOSSARY.md#how-settled-something-is), the core's traits
+and the world's exports are frozen, which is stricter, and the rest are stable. An exit code
+and a capability's meaning are contracts too.
 
 ### marked for growth
 
@@ -119,7 +122,8 @@ built to be used and argued with.
 One of the four things built before the freeze to show that the surface is enough, each
 without changing the core: a confined kernel, another harness connected as a plugin, a
 second store for the log, and the test-driven pair end to end. What one of them cannot do
-becomes a change to the core, made before 1.0.
+becomes a change to the core, made before 1.0, or an open question. None has passed yet: the
+second store exists as a prototype (X11), and the other three are not built.
 
 ### demonstration
 
@@ -164,9 +168,9 @@ told apart by how a thing gets in and what it is trusted with.
 
 ### Goose baseline
 
-The measure for the shipped plugins: what a person gets from Goose out of the box should
-be reachable here with shipped plugins alone. It is a test that the plugin system can
-express enough, and not a goal.
+The measure for the shipped plugins: what a person gets from Goose out of the box should be
+reachable here with shipped plugins alone. It is a yardstick for whether the plugin system
+can express enough, and not a goal.
 
 ### test-driven pair
 
@@ -182,16 +186,6 @@ The six harnesses one mechanism was taken from each: Cordis (effects that revert
 Intellect (long-lived kernels), Hermes (skills the agent writes), Pi (a minimal toolset),
 OpenHands (the event stream as the record) and Goose (a loop of steps). A crate's doc that
 says "after Goose" or "after Pi" marks a borrowed design.
-
-### oi-kit
-
-The set of crates Goose is built from, used here for the HTTP side of model providers and
-nowhere else. Its types stop at `corduroy-providers`, the only crate that sees them.
-
-### MCP
-
-The Model Context Protocol: the standard by which other programs offer tools. A tool is as
-welcome from an [MCP server](tools.md#mcp-server) as from an add-on.
 
 ### connected harness
 
@@ -234,9 +228,13 @@ model's wording.
 ### local model
 
 A small model served on this machine behind an OpenAI-compatible endpoint
-(`scripts/local-model.sh`). *Lean* names three things made for one: the `lean-shell`
-add-on, the agent in `examples/local-model-lean/` with the fewest tools, and the bench's
-`--lean`.
+(`scripts/local-model.sh`, which runs llama.cpp's server on `127.0.0.1:8080`). The agent in
+`examples/local-model/` asks it, and the evals run against it. *Lean* names three things
+made for one: the `lean-shell` add-on, the agent in `examples/local-model-lean/` with the
+fewest tools, and the bench's `--lean`.
+
+- **Not** what the [default agent](command.md#default-agent) asks when there is no agent
+  file. That is also a model on this machine, but one served by Ollama.
 
 ### conformance
 

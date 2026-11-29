@@ -30,16 +30,18 @@ their not doing so.
 
 ### child session
 
-A session started from another for a task, through the `sessions` service while a tool
-call is being served. The starting call waits, in the log, for the signal of the child's
-end (`session/<id>/end`), and the child's answer becomes that call's result. The child is a
-run of its own, with the same model, tools and gates and an empty conversation but for the
-task. It is named under its starter (`main/2`), and sessions nest at most `MAX_DEPTH`
-(3) deep.
+A session started from another for a task, through the `sessions` service while a tool call
+is being served. The starting call waits, in the log, for the signal of the child's end
+(`session/<id>/end`), and the child's answer becomes that call's result. The child is a run
+of its own, with the same model, tools and gates and an empty conversation but for the task.
+The harness runs the child while its starter waits for it, so whoever drives the starter's
+run drives the child's. It is named under its starter (`main/2`), and sessions nest at most
+`MAX_DEPTH` (3) deep.
 
 - **Not** a [child plugin](plugins.md#child-plugin).
-- **Planned:** a child started with a model, a loop, instructions, grants and limits of its
-  own, none wider than its starter's.
+- **Planned:** a child started with a model, a loop, grants and limits of its own, none
+  wider than its starter's. Today a child can only be given instructions, which are put
+  before its task.
 
 ### sub-agent
 
@@ -50,8 +52,9 @@ a kernel.
 ### starter
 
 Whoever starts a session. In prose it is usually the session that started a child. In the
-request the gates are asked at `session/start`, `parent` is that session and `starter` is
-who asked, written as a source is (`plugin:subagents`).
+request the gates are asked at `session/start` (a prototype, X5, whose fields may change),
+`parent` is that session and `starter` is who asked, written as a source is
+(`plugin:subagents`).
 
 ### sessions service
 

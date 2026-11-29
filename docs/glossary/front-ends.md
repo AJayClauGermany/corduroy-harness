@@ -44,18 +44,21 @@ read the log.
 
 `Outside`: what an extension may do to runs from outside them. It reads the questions that
 wait, records an answer to one, records a message said to a session that is doing nothing,
-and asks a run to stop. It only records and returns, and the host takes the run on. It is
-handed to native plugins by name and is not in the `Services` registry, so no add-on
-reaches it: a gate's question is the person's to answer.
+asks a run to stop, and lets a front end watch what a model is writing. What it does to a
+run it only records: it returns, and the host takes the run on. It is handed to native
+plugins by name and is not in the `Services` registry, so no add-on reaches it: a gate's
+question is the person's to answer. The design calls it *the handle an extension drives
+through*.
 
 ### drive
 
 To take a run through its steps until it ends or waits. Only the
-[host](../../GLOSSARY.md#the-whole) drives: no plugin and no front end runs a loop. The *driver*
-is the host's code that does it.
+[host](../../GLOSSARY.md#the-whole) drives: no plugin and no front end runs a loop. The
+*driver* is the host's code that does it. A child session's run is driven with its
+starter's: the harness runs the child while the starter waits for it.
 
-- **Planned:** one driver that takes on every session the log says is ready, several at
-  once if set so.
+- **Planned:** one driver that takes on every session the log says is ready, several at once
+  if set so.
 
 ### take on
 

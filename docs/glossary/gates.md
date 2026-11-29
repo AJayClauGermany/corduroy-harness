@@ -139,6 +139,8 @@ on neither of its lists.
 | `approve` | ask | ask |
 | `chat` | refused | refused |
 
+In the table, *run* is the verdict allow and *refused* is the verdict deny.
+
 Its `allow` and `deny` lists are tool names matched exactly. `deny` wins over `allow`, and
 both win over the mode.
 

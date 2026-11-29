@@ -44,9 +44,12 @@ a provider itself receives is its own name for the model alone, as in the agent 
 
 ### provider kind
 
-The protocol a `[providers.<name>]` entry speaks. Five are to be promised: `anthropic`,
-`openai`, `ollama`, `anthropic-compatible` and `openai-compatible`. Any other name the
-provider library knows is *shorthand*, outside the promise.
+The protocol a `[providers.<name>]` entry speaks: `anthropic`, `openai`, `ollama`,
+`anthropic-compatible` or `openai-compatible`. Any other name the provider library knows
+works today as well, as *shorthand*.
+
+- **Decided, not built:** those five are the kinds that are promised, and shorthand is
+  marked as outside the promise.
 
 ### completion
 
@@ -62,6 +65,11 @@ a loop inside a plugin.
 
 `ScriptedProvider`: a provider that answers with the messages it was given, in order. It is
 how tests drive the real loop with no network and no model.
+
+### oi-kit
+
+The set of crates Goose is built from, used here for the HTTP side of model providers and
+nowhere else. Its types stop at `corduroy-providers`, the only crate that sees them.
 
 ## What comes back
 
@@ -85,9 +93,10 @@ Why a model stopped writing, where its provider says (`StopReason`): `finished`,
 
 ### retry
 
-A model request made again after an *attempt* at it failed. It is made by one layer only
-and told to the harness, which records it as `model/retry` with who retried (`by`):
-`client`, the HTTP client beneath the provider, or `provider`.
+A model request made again after an *attempt* at it failed. It is made by one layer only and
+told to the harness, which records it as `model/retry` with who retried (`by`): `client` for
+the HTTP client beneath the provider, `provider` for the provider's own policy, and anything
+else that asks again names itself.
 
 - **Not** a [restart](runs.md#restart-of-a-run).
 

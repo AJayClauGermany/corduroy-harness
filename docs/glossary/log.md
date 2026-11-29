@@ -68,7 +68,7 @@ Who produced an event. The set is closed.
 
 | Source | Is |
 | --- | --- |
-| `user` | the person |
+| `user` | the person, or a program driving the agent in their place |
 | `agent` | the model |
 | `environment` | a tool or a kernel reporting what happened: a `tool/result`, a `signal` |
 | `host` | the harness itself |
@@ -123,11 +123,13 @@ the stream.
 
 ### listener
 
-Code subscribed to the stream by topic (`ctx.on`, an add-on's `subscriptions`). It is
-called on the thread that committed, before the commit returns to its caller, so a listener
-does little and hands on what takes long. The docs say a listener *hears* an event.
+Code subscribed to the stream by topic (`ctx.on`, an add-on's `subscriptions`). It is called
+on the thread that committed, before the commit returns to its caller, so a listener does
+little and hands on what takes long. The docs say a listener *hears* an event.
 
-- One session's commits are heard in order. Between two sessions nothing is promised.
+- One session's commits are heard in the order they were stored, and between two sessions
+  nothing is promised. That holds today for a run's own commits, and not yet for one
+  recorded from outside the run (an answer, a message or a stop at a front end).
 - A listener hears from when it subscribes. What was committed before is in the log.
 
 ## Reading it back

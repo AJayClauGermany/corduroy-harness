@@ -39,8 +39,8 @@ quarter of it.
 ### cut
 
 To shorten a result that is longer than its bound. The cut is made to what the model is
-shown, the `message` that carries the results. The `tool/result` holds what the tool
-returned, whole, and says `"cut": true`.
+shown, the `message` that carries the results. The `tool/result` event still holds what the
+tool returned, whole. Its `"cut": true` says the model was shown less than that.
 
 - Compaction also *cuts*: the point where the start of a conversation gives way to a
   summary.
@@ -59,9 +59,11 @@ replacement* means an add-on that does this.
 
 ### MCP server
 
-A program or an HTTP endpoint that speaks the Model Context Protocol. The `mcp` extension
-registers each of its tools as `<server>__<tool>`, as one native plugin for each server,
-named `mcp-<server>`. A server over standard input and output is started through a kernel.
+A program or an HTTP endpoint that speaks MCP, the Model Context Protocol: the standard by
+which other programs offer tools, so a tool is as welcome from a server as from an add-on.
+The `mcp` extension registers each of a server's tools as `<server>__<tool>`, as one native
+plugin for each server, named `mcp-<server>`. A server over standard input and output is
+started through a kernel.
 
 - A server is something an extension reaches, outside the harness. Capability grants do not
   reach into it: offering its tools is the decision.
@@ -79,7 +81,7 @@ which goes back to the model: it is data, not a failure of the run.
 
 ### trail
 
-The events one tool call leaves, each its own commit: `tool/call` with the model's message,
+The events one tool call leaves, one commit at a time: `tool/call` with the model's message,
 `gate/decision` where a gate guards, `tool/start` just before the tool runs, and
 `tool/result` as soon as it returns. A call that waits leaves `tool/wait`, and its
 `tool/result` comes with its signal. After a crash the trail says whether a call never

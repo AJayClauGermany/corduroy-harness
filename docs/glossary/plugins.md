@@ -63,7 +63,7 @@ The states of a fiber (`FiberState`).
 | --- | --- |
 | pending | Waiting for an injected service, or for its parent to become active. |
 | active | Applied. Its effects are in place. |
-| failed | `apply` returned an error, or the plugin's name is held by another. Its effects were rolled back. |
+| failed | `apply` returned an error, or the plugin may not go by its name (it is empty, reserved, or held by another). Its effects were rolled back. |
 
 A disposed plugin has no state at all.
 
@@ -87,11 +87,11 @@ and applies it again.
 ### settle
 
 The tree settles when it applies every pending plugin whose needs are now met, and the
-requests queued for it. The harness settles the tree before every step of the loop, which
-is why a tool a newly loaded add-on registers is offered to the model at the next step.
+requests queued for it. The harness settles the tree before every step of the loop, which is
+why a tool a newly loaded add-on registers is offered to the model at the next step.
 
-- **Not** `End::settled` (how a run with nothing left to do ends) or `Gates::settle` (a
-  [prototype](gates.md#ask-at-any-point)).
+- **Not** `End::settled` (the ending of a run with nothing left to do: finished, cut-off or
+  yielded) or `Gates::settle` (a [prototype](gates.md#ask-at-any-point)).
 
 ### request (to the plugin tree)
 
@@ -118,6 +118,12 @@ Native plugins take names an add-on would not be given by chance: `kernel-<name>
 [sources](log.md#source) of events are written, so no plugin may take one, nor the empty
 name.
 
+### no impersonation
+
+The rule that a plugin cannot take another's identity. A plugin's stored state and its place
+as a caller go by [name](plugins.md#name), so the tree never applies a plugin whose name
+another loaded plugin holds.
+
 ### child plugin
 
 A plugin loaded by another plugin, its *loader*, and disposed with it. An add-on loads
@@ -133,11 +139,17 @@ children through the `plugins` capability: each is granted
 
 A named collection plugins contribute entries to (`Registry`). A name has one entry in use,
 and an entry is removed when the plugin that registered it is unloaded. The core has eight,
-one for each [kind of contribution](#kinds-of-contribution):
-`Tools`, `Prompts`, `Kernels`, `Gates`, `Services`, `Models`, `Secrets`, `HttpClients`. The
-loop has its own: `Providers`, `Operations`, `Loops`.
+one for each [kind of contribution](#kinds-of-contribution): `Tools`, `Prompts`, `Kernels`,
+`Gates`, `Services`, `Models`, `Secrets`, `HttpClients`. The loop has its own: `Providers`,
+`Operations`, `Loops` and `Fronts`, and `Shapers`, which is a prototype.
 
 - **Not** a package registry. There is none.
+
+### authority does not travel
+
+A service acts with the grants of the plugin that provides it, never the caller's. So
+providing a service is a deliberate grant of some of the provider's power to whoever may
+call it, and the `service` scope says who may.
 
 ### kinds of contribution
 
