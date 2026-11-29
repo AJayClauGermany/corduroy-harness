@@ -112,6 +112,9 @@ widening the sandbox: an add-on never gains authority, only something to ask.
 
 ## Glossary
 
+The words of this page in a line each. The [glossary](../../GLOSSARY.md) has every word
+with its exact meaning, and the words that have more than one.
+
 | Term | Meaning |
 | --- | --- |
 | **add-on** | a WebAssembly plugin, sandboxed and granted capabilities |

@@ -17,6 +17,10 @@ an add-on is a `.wasm` file. Identifiers that predate these terms (`[[plugins]]`
 add-ons only; keep them. `docs/design.md` says what goes where ("Three tiers") and which
 contracts must not break ("What is stable").
 
+`GLOSSARY.md` defines the words the code and the docs are written in. Many are ordinary
+words with a narrow meaning here (*effect*, *commit*, *step*, *turn*, *host*, *service*),
+and several mean two things: read it before taking one at its everyday sense.
+
 ## Layout
 
 | Path | What it is |
@@ -37,6 +41,7 @@ contracts must not break ("What is stable").
 | `plugins/` | The add-ons. **Separate workspace**, built for `wasm32-unknown-unknown`: `guest` (the `corduroy-guest` crate every Rust plugin builds on: bindings generated once, a `Plugin` trait with default exports, `export!`), `pi-tools` (read, write, edit, bash, tree), `shell-tool` (a library, not an add-on: `bash`'s contract, which `pi-tools` and `lean-shell` build on), `lean-shell` (`bash` in `pi-tools`' place, each command through `rtk`; the drop-in replacement `tests/replacement.rs` proves), `skills`, `approval` (a gate: permission modes), the Goose-baseline plugins `hints`, `todo`, `memory`, `recall`, `summarize`, `compact` (the `compaction` service), `subagents` (`delegate`), `inspect` (a gate) and `plugin-manager`; `review` (a second model reviews the change); `search` (`grep` and `find` through `fs-read` alone), `fetch` (`web_fetch`), `today` (the date in the prompt) and `viewer` (the log as a page of files, in `plugins/viewer/page/`); and `testbed` (for the host's tests only: host calls, loads, echoes and traps on demand). |
 | `sdk/js`, `sdk/python` | Guest SDKs: write a plugin in JavaScript/TypeScript or Python; `corduroy-js build` / `corduroy-py build` make a component importing only the listed capabilities. `sdk/js/script-host` is the script host (automations as scripts). |
 | `docs/` | User documentation, organised by [Diátaxis](https://diataxis.fr) from `docs/README.md`: `tutorials/`, `how-to/`, `reference/` (command, agent file, capabilities, shipped add-ons, events, the script host), `explanation/`; plus `design.md` (the design record), `guest-languages.md`, `open-questions.md` (the decisions still to make before 1.0: questions and directions, never answers; a decided entry is deleted there and its answer written where it belongs) and `prototypes.md` (one built form of an open answer, with what it found; its question stays open; its "What is missing" lists the gaps the prototypes met in the core and the loop, to be worked from). **Update the matching reference page when you change a command, an agent-file key, a capability, a shipped add-on's tools or configuration, or an event topic.** |
+| `GLOSSARY.md`, `docs/glossary/` | The project's vocabulary, each word defined once: the core words, the words with more than one meaning and an index in `GLOSSARY.md`, the rest by topic in `docs/glossary/` (plugins, add-ons, the record, runs, gates, the command, the project's own words). An entry says what the word means here, what it is not, and whether the thing is built, planned or a prototype. |
 | `examples/` | `demo.rs` (`cargo demo`: a scripted model through the shell kernel and two add-ons); the same `notes` plugin in each guest language, built by `scripts/guests.sh`; `local-model/corduroy.toml`, the default agent with its model served on this machine (the agent `cargo eval` runs); `local-model-lean/corduroy.toml`, the same with the file tools and search alone, for a small model; `chatgpt-plan/corduroy.toml`, the same agent paid by a ChatGPT plan. |
 | `crates/corduroy-std` | The standard extensions for an ordinary computer (macOS, Windows, Linux): `Standard`, the set as swappable parts (extension kinds: kernels as `<kind>-kernel`, `[mcp.*]` as `mcp`, `[secrets.*]` as `env-secret` or `<kind>-secret`, `http-client`, `nudges`: an empty answer asked for once more and a call repeated with one result no longer run; sign-ins by kind, which `corduroy login` runs; the keychain, with how a value is put into it (`Keep`, which `corduroy secrets set` runs) and how each kind of secret says it stands; extensions every agent gets; the log store; add-ons on or off), `Extensions`/`Asked`/`Places` (the CLI re-exports them), and re-exports of the std extension crates. |
 | `crates/corduroy-cabi` | **A prototype, promised to nobody** (G23 in `docs/open-questions.md`; findings in `docs/c-extensions.md`): an extension written against a C header (`include/corduroy.h`, mirrored by hand in `src/abi.rs`) as a `Plugin`, `CExtension`. Not in the command or the `Standard`. The one host crate with `unsafe`, all of it in `src/raw.rs` and below; it carries a copy of the workspace lint table with `unsafe_code = "deny"`, to be kept in step. Features: `harness` (a provider answered through a completion), `load` (`CExtension::open`: an extension from a shared library at run time, never unloaded). Its tests run `examples/c/notes.c`, which the build script compiles where there is a C compiler; without one they are left out, unless `CORDUROY_REQUIRE_C` is set (CI). |
@@ -343,6 +348,12 @@ as design guidance, not noise.
 
 ## Style
 
+- A word means what `GLOSSARY.md` says it means. Use the word that is there in place of a
+  near-synonym (*the person*, not "the user"; *add-on*, not "WebAssembly plugin", in new
+  text), and never give a word a second meaning where another word would do. When a change
+  brings in a word, or moves the meaning of one, its entry is written or corrected in the
+  same change, in the one file that defines it, with the index in `GLOSSARY.md`. Where the
+  glossary and the code disagree, the glossary is what is wrong.
 - A command's name is as far in meaning from every other command's as it can be, so that no
   two are taken for each other: `check` says what an agent has, `doctor` whether it works,
   `secrets set` puts a key in, `login` signs in to a subscription. Do not add an alias for

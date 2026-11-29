@@ -73,6 +73,8 @@ Working on corduroy itself:
 
 ## Reference
 
+- [Glossary](../GLOSSARY.md): what each word means here, defined once, with the words that
+  have more than one meaning and an index. The parts by topic are in [`glossary/`](glossary/).
 - [The `corduroy` command](reference/cli.md): commands, options, chat commands, files, exit
   codes, environment variables.
 - [The agent file](reference/agent-file.md): every key of `corduroy.toml`.
@@ -87,7 +89,7 @@ Working on corduroy itself:
 
 ## Explanation
 
-- [Concepts](explanation/concepts.md): the mental model in one page, with a glossary.
+- [Concepts](explanation/concepts.md): the mental model in one page, with a short glossary.
 - [Security model](explanation/security-model.md): what is trusted, what is sandboxed, and
   what is not.
 - [Where the ideas come from](explanation/inspirations.md): the one mechanism taken from each
