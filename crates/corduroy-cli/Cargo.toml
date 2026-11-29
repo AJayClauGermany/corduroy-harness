@@ -30,7 +30,8 @@ toml = { workspace = true }
 # A value typed for the keychain is read without showing it.
 rpassword = "7.5.5"
 
+# A prototype: the log as a folder, which `[experimental] store = "folder"` turns on.
+corduroy-folder = { workspace = true }
+
 [dev-dependencies]
 corduroy-test-support = { workspace = true }
-# A prototype: the command run over the folder store, which is in no `Standard`.
-corduroy-folder = { workspace = true }

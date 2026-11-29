@@ -459,6 +459,9 @@ impl Extensions {
     /// | `env-secret` | `env`, and `hosts` (a prototype: the hosts the value may be sent to) | the secret named like the entry, read from that environment variable when it is used; what `[secrets.<name>]` builds |
     /// | `keychain-secret` | none | the secret named like the entry, read from the system's keychain (the macOS Keychain, the Windows Credential Manager, the Secret Service) when it is first used; what `[secrets.<name>]` with `kind = "keychain"` builds |
     /// | `chatgpt-secret` | `keep` (`keychain`, the default, or `file`) | the secret named like the entry: the access token of a `ChatGPT` sign-in (`corduroy login`), renewed as it runs out; what `[secrets.<name>]` with `kind = "chatgpt"` builds |
+    ///
+    /// And the prototypes of [`crate::experimental`], under kinds that begin with `x-`
+    /// ([`crate::experimental::kinds`]): promised to nobody.
     #[must_use]
     pub fn builtin() -> Self {
         let kinds = Self::none()
@@ -482,7 +485,10 @@ impl Extensions {
             .kind(NUDGES, nudges_in)
             .kind(MCP, mcp_server_in);
         let system: Arc<dyn Keychain> = Arc::new(Os::new());
-        kinds.kind(ENV_SECRET, env_secret_in).keeping_in(&system)
+        // The prototypes a person can switch on, each under a kind that begins with `x-`.
+        crate::experimental::kinds(kinds)
+            .kind(ENV_SECRET, env_secret_in)
+            .keeping_in(&system)
     }
 
     /// With the kinds that keep something in a keychain reading `keychain`:

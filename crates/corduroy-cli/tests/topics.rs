@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 /// What the topics of the core, the loop and the standard extensions begin with. An
 /// add-on's own topics (`skills/…`) are its own, and are not looked for.
-const PREFIXES: [&str; 13] = [
+const PREFIXES: [&str; 14] = [
     "session",
     "tool",
     "gate",
@@ -29,6 +29,7 @@ const PREFIXES: [&str; 13] = [
     "http",
     "process",
     "secret",
+    "message",
 ];
 
 /// Literals of a topic's form that are something else: `plugin/load` is a decision point

@@ -204,6 +204,12 @@ in [`examples/local-model/`](examples/local-model/corduroy.toml) against Liquid 
 (1.7B parameters, 4-bit), served on `127.0.0.1` by llama.cpp through the ordinary
 `openai-compatible` provider, so they need no API key and, once set up, no network.
 
+Answers that are still open before 1.0 can be tried by use: `corduroy experiments` lists the
+prototypes an agent file can switch on, a key each in its `[experimental]` table, and
+[`examples/small-model/`](examples/small-model/corduroy.toml) and
+[`examples/haiku/`](examples/haiku/corduroy.toml) are agents for a small model with them on.
+[Trials](docs/trials.md) says how to try each and what to look at; none of it is promised.
+
 ## Layout
 
 | Path | Purpose |

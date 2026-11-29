@@ -45,9 +45,52 @@ The rules a prototype is held to:
 | [X10](#x10-an-agent-built-from-the-core-and-the-loop-alone) | [G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set), [G22](open-questions.md#g22-is-the-event-stream-the-only-way-to-observe-a-run) | A help desk built from the public surface and nothing shipped, with what the surface does not give held down beside it | `tests/embedder.rs` |
 | [X11](#x11-the-log-as-a-folder) | [C21](open-questions.md#c21-what-does-the-stream-hold-once-a-store-keeps-part-of-the-log-back), [C13](open-questions.md#c13-what-may-a-session-id-contain) | The second store: a file for each session, read when asked for, and the command run over it | `crates/corduroy-folder`, `corduroy-jsonl` (`line`) |
 | [X12](#x12-checks-for-what-someone-else-implements) | [A12](open-questions.md#a12-is-there-a-conformance-kit) | Checks of a log store, an HTTP client and a kernel against their traits' rules | `crates/corduroy-conformance` |
+| [X13](#x13-a-bound-on-a-tool-call) | [G15](open-questions.md#g15-does-the-harness-bound-a-tool-call) | The harness stops waiting for a tool call that outlasts a bound, and tells the tool and the model | `src/tools.rs`, `src/stop.rs` |
+| [X14](#x14-a-message-for-a-session-that-is-working) | [G24](open-questions.md#g24-what-form-does-the-queue-take) | A message for a busy session kept in the log, said after the run or before the model's next request | `src/session.rs`, `src/outside.rs`, `src/harness.rs` |
+| [X15](#x15-a-tools-input-held-to-its-schema) | [B25](open-questions.md#b25-whose-job-is-a-tools-input) | A step of the loop that refuses a call whose input does not fit, before the gates are asked | `corduroy-std` (`experimental::input`) |
+| [X16](#x16-two-shapers-to-turn-on) | [G19](open-questions.md#g19-who-decides-what-the-model-sees) | Old tool results sent as stubs, and tools described in a sentence | `corduroy-std` (`experimental::shapers`) |
+| [X17](#x17-going-on-after-an-answer-that-was-cut-off) | [G10](open-questions.md#g10-why-did-the-model-stop-and-why-did-it-fail) | A step of the loop that asks a model to go on after a cut-off answer | `corduroy-std` (`experimental::go_on`) |
+| [X18](#x18-a-second-model-when-the-first-cannot-answer) | [G21](open-questions.md#g21-who-retries-and-who-falls-back) | A provider made of two, and a reply that names the model that wrote it | `corduroy-core` (`model`), `corduroy-std` (`experimental::fallback`) |
+| [X19](#x19-prototypes-switched-on-from-the-agent-file) | [H3](open-questions.md#h3-what-of-the-harness-can-the-agent-file-set), [G13](open-questions.md#g13-can-a-person-send-more-than-text) | The `[experimental]` table, `corduroy experiments`, the loop and the folder store by a key, a branch by a command, a picture by an option | `corduroy-cli` (`experimental`, `command`) |
 
 [What is missing](#what-is-missing) gathers, in one list to work from, what X10 to X12
 found the core and the loop do not give yet.
+
+## Switching them on
+
+A prototype that only a test reaches teaches whoever wrote the test. From X13 on, and for
+three of the earlier ones, a prototype can be turned on for one agent, so that it is tried
+against a real model by using the agent. The `[experimental]` table of the
+[agent file](reference/agent-file.md#experimental) has a key for each
+([X19](#x19-prototypes-switched-on-from-the-agent-file)):
+
+```toml
+[experimental]
+tool_seconds = 300            # X13: a tool call is given up on after five minutes
+tool_input = true             # X15: a call whose input does not fit its schema is refused
+trim_results = 4              # X16: tool results older than the last steps are sent as stubs
+tool_descriptions = "short"   # X16: each tool is described to the model in a sentence
+go_on = 2                     # X17: a cut-off answer is asked to go on, twice at most
+fallback = "other/model"      # X18: another provider's model answers when the loop's cannot
+queue = "after"               # X14: a message for a working session waits ("after" or "steer")
+store = "folder"              # X11: the log as a folder, a file for each session
+loop = "default"              # X19: the loop that takes each step, by name
+```
+
+```bash
+corduroy experiments
+```
+
+lists every switch, says which this agent has on and what each does, and `corduroy check`
+has a line beginning `trying` for each that is on. With the table left out an agent is what
+it was before any of this, and every key has a value that turns it off, so a line can stay
+in the file while it is tried both ways. [Trials](trials.md) has the commands for each and
+what to look at. Two agents with the switches for a small model already on are in
+`examples/small-model/` (a model served on this machine) and `examples/haiku/` (a small
+hosted one).
+
+Three more are commands and not switches: `corduroy sessions branch` (X8),
+`corduroy run --attach` (X19) and `corduroy secrets set --hosts` (X1).
 
 [Built from decisions](#built-from-decisions-and-what-that-left-open) lists three things
 that were decided and are now built, each of which made a choice an open question still has
@@ -231,8 +274,10 @@ loop asks. What the record holds of a shaped request. The names `shapers`, `Shap
 
 **Not built.** An add-on as a shaper, through `handle-call` under a name the harness
 defines ([E18](open-questions.md#e18-which-service-names-are-the-harnesss)): the request
-would cross as JSON on every model call, which is the cost to measure first. A shipped
-shaper: nothing in the default agent uses the registry.
+would cross as JSON on every model call, which is the cost to measure first.
+
+*Tried since.* Two shapers a person can turn on, and what using the registry for something
+real found, are [X16](#x16-two-shapers-to-turn-on).
 
 ## X3. One list of topics, checked
 
@@ -466,10 +511,21 @@ starter's conversation and runs another loop
 one event: a `session/start` with `{"parent", "from"}`, where `from` is the id of an event
 of the parent. The branch's journal begins with what the parent held once that event was
 stored, with nothing under way, and then reads its own events. The parent is not touched.
-There is no command for it.
+The command for it came later, and is as little promised:
+`corduroy sessions branch <name> [event]` starts `<name>` as a branch of `--session`
+(`main` unless said) after that event, or as the session stands now.
 
 **Try it.** `tests/branching.rs`: two answers in a session, a branch after the first, and
-each going its own way.
+each going its own way. Or by hand, where `corduroy log --session main` shows the events'
+numbers:
+
+```bash
+corduroy sessions branch aside
+```
+
+```bash
+corduroy --session aside run "and now the other way"
+```
 
 **What building it answered.**
 
@@ -694,7 +750,9 @@ marked "as it stands", which fails on the day the surface changes.
    model answers, the retry is recorded with who made it, and the `usage` event says the
    first model answered, since a reply does not say which model wrote it
    ([G21](open-questions.md#g21-who-retries-and-who-falls-back)). `ModelReply` would need
-   the model's name.
+   the model's name. *Built since:* a reply may name the model that answered
+   (`ModelReply::answered_by`), the `usage` event then names that one, and the desk's
+   fallback says it ([X18](#x18-a-second-model-when-the-first-cannot-answer)).
 6. *A session handed work is its parent again.* The child is asked with the parent's
    prompt, model and tools. A specialist with its own is decided and not built, and it is
    what a help desk, or any pair of agents, wants first.
@@ -750,8 +808,11 @@ session, and each session's start), a file for each session under `sessions/`, a
 - *Removing a session* stores the markers, then deletes the file; opening finishes a
   removal a crash interrupted.
 
-It is in no agent file and not in the `Standard`. `corduroy-jsonl` gained a public module,
-`line`, so that each file is written as the single file is.
+It is not in the `Standard`, and an agent file reaches it only as a prototype:
+`store = "folder"` in its [`[experimental]` table](#switching-them-on) keeps that agent's
+log as a folder (`.corduroy/log/`), for a person to live with the layout and with the two
+defects below, which stand. `corduroy-jsonl` gained a public module, `line`, so that each
+file is written as the single file is.
 
 **Try it.** The store's own tests, and the whole command over it:
 
@@ -894,6 +955,448 @@ cargo nextest run -p corduroy-conformance
 rules are the contract, so that passing it is what "implements `Log`" means, or an aid
 beside the documentation. How a store offers a crash to be checked against (1).
 
+## X13. A bound on a tool call
+
+*For:* [G15](open-questions.md#g15-does-the-harness-bound-a-tool-call), and the first line
+of [What is missing](#what-is-missing): nothing ends a tool that does not look for a stop.
+G15 asks whether a bound on a call is the harness's job or each tool's. As it stands it is
+each tool's. This is the other answer.
+
+**The form tried.** `Harness::with_tool_limit` (the switch `tool_seconds`). The harness
+waits for a tool call that long and no longer. When the time is up:
+
+- *The tool is told to stop,* the way it is told when a person stops the run
+  (`call::stopping`). A call held to a time is given a flag of its own, set by a stop of
+  the run and by its time being up, so the run itself is not stopped.
+- *The call is answered as failed,* with a result that begins `timed out:` and says the
+  tool was told to stop and that what it had done stays done. Its trail is whole:
+  `tool/start`, then a `tool/result` with `"ok": false`.
+- *The run goes on.* The model reads the result and decides, as with any other failure.
+- *What the tool returns later is dropped.*
+
+A call that waits for a signal (a sub-agent) has returned, and is not held to this.
+
+**Try it.** `tests/limits.rs`: a tool that sleeps without looking, and one that works until
+it is told to stop. Or `tool_seconds` ([T9](trials.md#t9-should-the-harness-give-up-on-a-tool-call)).
+
+**What building it answered.**
+
+- It is an addition to the loop, some sixty lines, and the core did not change: the call
+  scope already carries what stops a call, and the harness chooses which flag that is.
+- A tool that looks ends when its time is up with nothing else asked of it. The shell
+  kernel does, so a `bash` that hangs is ended, and the shell is there for the next call.
+- The embedder's test that holds the gap down still passes with no bound set: nothing
+  changes for an agent that does not ask.
+
+**What it found.**
+
+1. *The harness can stop waiting and cannot stop the tool.* A tool that does not look goes
+   on where it runs. For an add-on that means its instance is still in a call, and the
+   next call to the same add-on waits for that one to return (a call from the loop waits
+   for a busy instance with no bound of its own), until its own time is up and it is given
+   up on too. So one deaf tool call still costs the add-on its other tools for as long as
+   it runs: with the bound each of them fails after a wait, where without it the run
+   stood still. Read from the code, and not tried with an add-on that does not look.
+2. *A bound needs a thread to leave the tool on.* On tokio a tool runs on the blocking
+   pool, and the loop can walk away from it. Where a tool runs where the loop does (no
+   tokio, a device with one thread) there is nothing to walk away to, and the bound is not
+   kept. So "the harness's job" cannot be the whole answer: on a device it is the tool's
+   again.
+3. *The record cannot tell a timeout from a failure but by its words.* `ToolError` has no
+   case for it ([B1](open-questions.md#b1-which-public-types-are-closed-on-purpose)), and
+   the `tool/result` is `"ok": false` with a text. A reader that wants to count timeouts
+   matches `timed out:`.
+4. *One bound for every tool is too coarse.* A `read` that takes five minutes is broken; a
+   build that takes ten is not. The tool's own description is where a longer bound would
+   be said, as it says how large its result may be (`ToolSpec::result`), with the agent
+   file's figure as the most any tool gets.
+5. *What the tool did is not undone, and the model is the one told, in words it may
+   misread.* A `write` given up on may have written, and the result says so. The first
+   wording said the harness "stopped waiting" and that what the tool had done "stays
+   done". A model of 1.7 billion parameters, given `sleep 30 && echo done` and five
+   seconds, read that as the command having finished: it ran `echo done` itself "to
+   confirm" and reported a thirty-second wait that never happened. With "It did not
+   finish" in the result it reported the timeout correctly. One run each, so no rate; but
+   the wording of a failure is most of what a small model has to go on, and it is in the
+   harness's own words here, not the tool's.
+6. *The run's own time is still not held against a tool.* `max_seconds` is looked at where
+   the model is asked. With both set, a run can outlast `max_seconds` by one tool's bound.
+
+**Still to decide.** Whether the bound is the harness's at all (2 says not everywhere).
+Whether a tool states its own. Whether a timed-out call is a case of `ToolError` and a
+field of `tool/result`. Whether a run's time limit should end a tool as this does. The
+names `with_tool_limit` and `tool_seconds`.
+
+## X14. A message for a session that is working
+
+*For:* [G24](open-questions.md#g24-what-form-does-the-queue-take), and line 4 of
+[What is missing](#what-is-missing): a working session cannot be told anything. Decided
+([What an extension can reach](design.md#what-an-extension-can-reach)): a message for a
+session that is working or waiting is recorded at once and starts the next run when this
+one ends, and slipping one in before the model's next request "is not promised". Open: the
+form, and whether the second is wanted after all.
+
+**The form tried.** Both, chosen by `Harness::queues_messages` (the switch `queue`):
+
+- *Kept in the log.* `Outside::say` for a session that is working or waiting records a
+  `message/waiting` event (the message, and `via`) and returns. Unless the host says such
+  messages are kept, it is refused as before.
+- *`after`: it begins the next run.* When the run under way has ended, the driver that
+  has it records the oldest message that waits as a `message`, caused by the event that
+  kept it, and goes on: a second run, with a `turn/end` of its own.
+- *`steer`: it is said before the model's next request.* Between two steps, when every
+  call the model asked for has its result, the message is recorded and the model reads it
+  with those results. One run.
+- *A stop begins nothing.* A run that was stopped leaves its messages waiting, and they
+  are said when the session is next taken on (`Harness::take_on`).
+- *It is rebuilt from the log,* as everything of a session is: the messages that wait are
+  the `message/waiting` events no later `message` names as its cause. Another process
+  finds them.
+
+**Try it.** `tests/queue.rs`. By hand it needs something that reaches `Outside`, which the
+terminal is not: turn on the page (`[extensions.page]`) and type there while a run is
+under way ([T15](trials.md#t15-what-becomes-of-a-message-for-a-working-session)). The page
+is told what the host does with such a message, and keeps its box open while the agent
+works where one is kept; without the switch the box is shut then, as before. The terminal
+says when a message was kept and again when it is said.
+
+Tried that way against a model on this machine, with the page in a browser: with `after`
+the model finished reading five files, answered, and then answered the message that had
+waited, in a run of its own; with `steer` it answered both in one reply.
+
+**What building it answered.**
+
+- The decided form needs one topic and nothing else: no change to a store, to `message`,
+  or to how a run is read. The design said a waiting message "cannot be a `message` event
+  until its run begins", and that is exactly the shape that worked.
+- "The host takes the run on" holds: nothing but the driver ever says a waiting message,
+  so a front end still only records.
+
+**What it found.**
+
+1. *Steering could not be built as an extension's step,* which is where the design leaves
+   it. An `Operation` is handed the session, which does not show what waits, and its
+   effects can add a message but cannot mark one as said. It is in the harness here. For
+   an extension to build it, a step has to be able to read the queue and take from it.
+2. *A steered message begins "the current turn" again.* The turn is counted from the last
+   thing a person said, so the model's turns and what it has written are counted from the
+   steering message: a run that is steered now and then never reaches `max_turns`. The
+   same is true of every message a step records as the person's (`nudges`, X17), and is
+   one more reason for a message to say who sent it.
+3. *A stop and a queue pull opposite ways.* Someone who types "not that" and then stops
+   the run wants the message to be next. It waits instead, until the session is taken on,
+   and a prompt typed meanwhile runs first: the order is turned round. Stopping could
+   begin the next run itself, or drop what waits; neither is obviously right.
+4. *The next run inherits the clock.* The same driver takes it, and a run's time is counted
+   from when the driver took the session on, so a queued run has what its predecessor left
+   of `max_seconds`.
+5. *The terminal has a queue of its own, outside the log.* What is typed during a run is
+   read only when a gate asks, so it sits in the terminal's buffer and becomes the next
+   prompt. It works, it is not recorded until then, and it is lost if the process ends.
+   Only the page reaches the log's queue today.
+6. *Only a person's message waits.* A plugin that sends a session a message, and its
+   source, are decided and not built, so `message/waiting` has one source.
+7. *A session that waits for an answer takes the message too,* and it is said when that run
+   has ended. Somebody who meant the message as the answer to the question gets neither.
+
+**Still to decide.** Whether steering is in, and if so as what an extension builds (1).
+What a stop does to what waits (3). The topic's name and the `message`'s `cause`. Whether
+`Harness::run_in` on a busy session queues as well, in place of failing.
+
+## X15. A tool's input held to its schema
+
+*For:* [B25](open-questions.md#b25-whose-job-is-a-tools-input), and line 7 of
+[What is missing](#what-is-missing). B25's direction: say it is the tool's, or have the
+loop refuse an input that does not fit the schema before the gates are asked. As it stands
+it is the tool's. This is the other answer.
+
+**The form tried.** An extension (`x-tool-input`, the switch `tool_input`) that registers
+one `Operation`, tried ahead of the gates. A pending call whose input does not fit its
+tool's `input_schema` is answered as failed, with a result that begins `invalid input:`
+and names the parameter and what it was: ``` `amount` must be integer, and is the text
+"a lot" ```. The tool is not run, the gates are not asked, and the model reads the result
+as any other failure.
+
+The check reads the part of JSON Schema the shipped tools use: `type`, `required`,
+`properties`, `additionalProperties: false`, `items`, `enum`, `anyOf`, `oneOf`, `allOf`.
+A keyword it does not know is not held against an input.
+
+**Try it.** `crates/corduroy-std/tests/experimental.rs`, or `tool_input`
+([T10](trials.md#t10-whose-job-is-a-tools-input)).
+
+**What building it answered.**
+
+- It is an extension, and needed nothing of the core or the loop: an operation runs
+  before the gates already, and reads each tool's schema from `Tools`.
+- A person is no longer asked about a call that could never have run.
+- A call nobody registered a tool for is left to the tools step, which says so.
+
+**What it found.**
+
+1. *Each tool already says it its own way.* `pi-tools` reads its input with a typed
+   decoder and answers `invalid input: invalid type: string "5", expected usize`, with the
+   line and column of the input. That is correct and written for a programmer. What the check adds is one wording for
+   every tool, in words chosen for a model. Whether that is worth a second check is the
+   question a small model answers.
+2. *A schema is a promise the tool may not keep.* `edit` says only `path` is required, and
+   then needs `edits`, or `oldText` with `newText`. An input that fits the schema is still
+   refused by the tool. The check cannot know more than the schema says.
+3. *Refusing is not repairing.* A small model sends `"5"` for 5 and `"true"` for true. The
+   check could mend those and run the call, and that was left out on purpose: the harness
+   would then run a call the model did not write, and the record would hold one input and
+   the tool another. If mending is wanted it is a gate's rewrite or the tool's leniency.
+4. *It costs a parse of every schema at every step,* while calls are pending. Small, and
+   it could be kept by the tools' hash.
+5. *An MCP server's tools are checked too,* since they are tools like any other. Their
+   schemas are the least trusted and the most varied, so that is where an unknown keyword
+   will first be met.
+6. *A small model on this machine could not be made to send a wrong input.* Asked outright
+   to pass `limit` as the text "two", it sent the number 2, with the switch and without,
+   and said it had sent the text. Whether that is the model or its server holding a call
+   to the schema was not looked into. Either way the check had nothing to do there: the
+   inputs it is for have to be found first, and a hosted model or an MCP server is where
+   to look.
+
+**Still to decide.** Whose job it is. If the loop's, whether it is this extension, on in
+the default agent, or the harness's own. What subset of JSON Schema is read, since a
+keyword read later refuses calls that pass today.
+
+## X16. Two shapers to turn on
+
+*For:* [G19](open-questions.md#g19-who-decides-what-the-model-sees), on the registry
+[X2](#x2-shaping-a-request) built, which nothing a person could turn on had used. Both are
+for a model that holds little.
+
+**The form tried.**
+
+- *Old results as stubs* (`x-trim-results`, the switch `trim_results = N`). The results of
+  the last N steps at least are sent whole. An older result longer than 240 bytes is sent
+  as its first line and a note of how many bytes were left out and that the tool can be
+  called again. The line between old and new moves N steps at a time and not at every
+  step, so between N and 2N−1 steps are whole, and what a request begins with is the same
+  for N requests running.
+- *Tools in a sentence* (`x-short-tools`, the switch `tool_descriptions = "short"`). Each
+  tool is described by the first sentence of its description. Parameters are untouched.
+
+Neither changes the record: the log holds each result whole and each description as its
+tool gave it, and the `model/request` of a request one of them changed names it under
+`shaped`.
+
+**Try it.** `crates/corduroy-std/tests/experimental.rs`, or the two switches
+([T11](trials.md#t11-are-old-tool-results-worth-their-room),
+[T12](trials.md#t12-how-much-does-a-model-need-to-be-told-about-a-tool)).
+
+**What building it answered.**
+
+- A shaper worth having is a dozen lines, and X2's trait was enough for both.
+- The record already says what it should: `tools_hash` names the declarations as they were
+  sent, so the short ones are in a `model/shown` of their own, and a review can read what
+  the model was told about each tool.
+
+**What it found.**
+
+1. *A shaper that changes what was already sent undoes the cache.* A line that moved at
+   every step would make every request differ from the last somewhere near its start, and
+   a provider's prompt cache (and a local server's, which is most of its speed on a CPU)
+   would read the conversation again each time. So the line moves a block at a time, and
+   the cost was measured where it does move, on a model served on four cores: that request
+   read 4799 tokens in place of 6499, and only 1144 of them from the server's cache in
+   place of 5939. A quarter of the room saved, and three and a half thousand tokens read
+   over again. Where the limit is the context that is a good trade, and where it is time
+   it is a bad one. What a shaper is owed is then not only the request: it is some notion
+   of "what you sent before", which the trait does not carry.
+2. *A stub's first line is rarely what mattered.* For `read` it is the first line of the
+   file; for `bash` the first line of a build's output, where the error is the last.
+   The tool already says which part of a long result is worth keeping (`Keep`: head, tail,
+   ends), and the shaper is not handed the tool that made a result, only the result.
+3. *It is handed the conversation as the model sees it, without ids.* It cannot tell which
+   event a message came from, so the record cannot say which results were stubbed, only
+   that some were. That is X2's first finding, met again by the first real use.
+4. *Tool calls are as large as results.* A `write` of a whole file is in the model's own
+   message, and stays there in full. Trimming what the model said is a different thing
+   from trimming what a tool said, and was left alone.
+5. *This and compaction now do one job twice.* Compaction summarises the start of the
+   conversation once a request passes a share of the context; trimming keeps that from
+   happening for longer. They do not know of each other: compaction goes by the tokens of
+   the last request, which trimming has already made smaller, so it comes later. Which
+   one a small model is better served by is for use to say.
+6. *A sentence is too little for some tools.* `edit`'s description says how its two forms
+   of input differ, in its second sentence. Whether a model finds that out from the
+   parameters alone is exactly what the switch is for.
+7. *And it saves less than was thought.* A first request of 1166 tokens became 996 with
+   the seven tools of the lean agent, and 1889 became 1603 with the seventeen of the whole
+   one: about a seventh. Most of what a tool costs in a request is its parameters and
+   their own descriptions, which this leaves alone.
+8. *A step is not a call.* "The last N steps" was meant as "the last few results". A model
+   that asks for ten files at once puts ten results in one step, so `trim_results = 2`
+   kept twenty whole. The count wants to be of results, or of bytes.
+
+**Still to decide.** What X2 lists, and with it: whether a shaper is told what it sent
+before (1), and handed the tool that made each result (2).
+
+## X17. Going on after an answer that was cut off
+
+*For:* [G10](open-questions.md#g10-why-did-the-model-stop-and-why-did-it-fail). A run whose
+answer was cut off ends as `cut-off`; what to do then "is policy, for a step of the loop
+an extension adds". This is that step.
+
+**The form tried.** An extension (`x-go-on`, the switch `go_on = N`) with one `Operation`:
+when the model's last reply was cut off at the most it may write and asks for no tool, it
+is answered with a request to go on from where it stopped, N times in a row at most. After
+that the run ends as cut off, as it would have.
+
+**Try it.** `crates/corduroy-std/tests/experimental.rs`, or `go_on` with a small
+`max_tokens` on the provider's entry
+([T13](trials.md#t13-should-a-cut-off-answer-be-asked-to-go-on)).
+
+**What building it answered.**
+
+- `Session::stopped` is enough to write the policy: the step needed nothing new.
+- It is twenty lines, which is the point of G10's "the loop acts on none of it".
+
+**What it found.**
+
+1. *The answer is then in pieces.* The run ends as finished, and its answer is the last
+   piece: `Status::Finished` and what the terminal prints last hold the tail. The whole is
+   in the conversation, in two or three messages with a request to go on between them.
+   Something that reads "the answer" of a run reads less than was written.
+2. *The request to go on is recorded as the person's.* As with `nudges`: same source, same
+   role. That a step's message says who sent it is decided
+   ([Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks))
+   and not built, and this is one more thing waiting on it.
+3. *And so it begins the turn again* ([X14](#x14-a-message-for-a-session-that-is-working),
+   finding 2): the model's turns and its output are counted from the request to go on, so
+   a run's `max_output_tokens` is not what stops a model that is cut off again and again.
+   The step's own count does.
+4. *A cut-off tool call is not this step's.* A reply cut off in the middle of a call's
+   arguments arrives as a call with broken input, or as none. The step leaves a reply that
+   asks for a tool alone.
+5. *Thinking is where a small model is cut off.* A model that spends its whole answer
+   thinking has written nothing to go on from; asked to go on, it thinks again. Seen with
+   a model on this machine held to 120 tokens an answer: three replies of thinking and not
+   a word of the list it was asked for, and the run ended as cut off, two requests later
+   than it would have. The count is why this does not loop.
+6. *Where there is an answer to go on from, the pieces join.* The same model held to 330
+   tokens wrote a list of twelve in four replies, each picking up at the item the last
+   broke off in, and the run ended as finished.
+7. *The terminal tells the person to do what the step is doing.* Each cut-off reply still
+   prints "say "go on" for the rest", while the step says it for them. What is shown for a
+   reply goes by the reply, and nothing tells the terminal that a step will act on it.
+
+**Still to decide.** Whether this is `nudges`' third nudge, on wherever `nudges` is. What
+"the answer" of a run is when it came in pieces (1).
+
+## X18. A second model when the first cannot answer
+
+*For:* [G21](open-questions.md#g21-who-retries-and-who-falls-back), and line 8 of
+[What is missing](#what-is-missing). G21 asks whether falling back to another model is the
+provider's or the loop's. X10 wrote one as a provider and found that the record then names
+the wrong model.
+
+**The form tried.** Two parts.
+
+- *A reply may name the model that wrote it:* `ModelReply::answered_by`, an addition to
+  the core. The loop records that model in the `usage` event, and the one asked where the
+  reply names none. This part is built to stay; its name is not promised.
+- *A provider made of two* (`x-fallback`, the switch `fallback = "<provider>/<model>"`).
+  It asks the loop's provider. If that fails for anything but a request too large for the
+  model, it tells the harness (a `model/retry` whose `by` names it) and asks the second
+  provider for the model named, and the reply says `<provider>/<model>` answered. Both
+  providers are looked up by name at every request, as the loop looks its own up.
+
+**Try it.** `crates/corduroy-std/tests/experimental.rs`, or `fallback`
+([T14](trials.md#t14-who-falls-back-to-another-model)): a model on this machine first and
+a hosted one behind it, then stop the local server.
+
+**What building it answered.**
+
+- The record is right now: the retry says who turned to another model and why, and the
+  answer is put down to the model that wrote it.
+- A provider is enough to build it. The loop did not change.
+- Telling it as a retry is what keeps the preview right: whoever watches is told that the
+  answer starts over, and what the first model had written is not taken for the second's.
+
+**What it found.**
+
+1. *It breaks "a request is made again by one layer".* The provider beneath has retried
+   and given up, and this asks again, elsewhere. It is told (`model/retry`), so the rule's
+   second half holds. The first half needs a clause for "another model".
+2. *The session's limits are the first model's.* What a result may add, when compaction is
+   due and how much an answer may take are worked out from the model the session names.
+   The second may hold a quarter of that, and is then sent a request it cannot read, by a
+   fallback that was meant to help.
+3. *An add-on's model call does not fall back.* `llm` asks the `Models` registry by
+   `<provider>/<model>`, and the fallback is in `Providers` under a name of its own.
+4. *The loop's provider is then a name nobody wrote.* The agent file says `main`, and the
+   record says `main+fallback` asked. `corduroy check` shows it among the providers.
+5. *Which failures should fall back is a guess.* A bad key falls back as an unreachable
+   server does, which hides the bad key until someone reads the log.
+
+**Still to decide.** Whether falling back is a provider's, the loop's, or nobody's. If
+anybody's: for which kinds of failure, and what the session's limits are held against (2).
+The name `answered_by`.
+
+## X19. Prototypes switched on from the agent file
+
+*For:* [H3](open-questions.md#h3-what-of-the-harness-can-the-agent-file-set) (what of the
+harness an agent file can set: the loop first) and
+[G13](open-questions.md#g13-can-a-person-send-more-than-text) (a person sending more than
+text), and for every prototype above that a person could not reach.
+
+**The form tried.**
+
+- *One table.* `[experimental]` in the agent file, a key to a prototype, read by
+  `corduroy-cli` (`experimental`). A key sets something on the harness (`tool_seconds`,
+  `queue`, `loop`), swaps a part of the `Standard` (`store`), or loads an extension kind
+  whose name begins with `x-` (`tool_input`, `trim_results`, `tool_descriptions`, `go_on`,
+  `fallback`). A key the table does not have is an error, as everywhere in the file.
+- *One list.* `corduroy experiments` prints every switch with the question it is for,
+  what it takes and what it does, and which are on. `corduroy check` and `report` say
+  `trying` for each that is on, so a report handed over says which agent it was.
+- *The loop by a key:* `loop = "<name>"`, checked when the agent is put together.
+- *A picture by an option:* `corduroy run --attach box.png "what is this?"`, over
+  `Harness::run_message_in`, a way to run a `Message`.
+- *A branch by a command:* `corduroy sessions branch` ([X8](#x8-a-session-that-branches-from-another)).
+
+**Try it.** `crates/corduroy-cli/tests/experimental.rs`; `corduroy experiments`.
+
+**What building it answered.**
+
+- An agent file can carry prototypes without promising them: the table is one key in the
+  file's top level, and everything under it is marked.
+- The extension kinds were enough to carry five of the nine. "What ships is a `Standard`"
+  held: a command built for another machine can take a prototype's kind out, or bring its
+  own under the same name.
+- H3's first item is a line of code. A loop an extension registers can be chosen.
+
+**What it found.**
+
+1. *There is no loop to choose.* `loop` takes the name of a loop an extension brought, and
+   no extension of the standard set brings one. The key works and has nothing to switch
+   to until a second loop ships.
+2. *A picture was dropped in silence.* The provider's library sends a picture only to a
+   model it knows can see, and replaces it with a line of text for any other. What the
+   agent file states a model takes was not passed on, so a model served on this machine
+   never saw one. That is mended (the adapter now tells the library what the file
+   states), and the lesson stands: a part the model is not sent should be said to the
+   person, and today it is said to the model.
+3. *Each store keeps a log of its own.* Turning `store` to `folder` begins an empty log
+   beside the file, and turning it back finds the old one. Nothing moves a log from one
+   store to another, and nothing says that a workspace has two.
+4. *A switch is not recorded.* The log says what a run did and not which prototypes the
+   agent had on. `corduroy report` prints it from the agent file as it is now, which may
+   not be as it was. `process/start` is where it would go.
+5. *The table mixes three kinds of thing,* and a person cannot tell which from the key: a
+   setting of the harness, a part of the standard set, an extension. That is fine for
+   trying and is the question H3 asks for good: which of these become keys of the file,
+   and which stay a part of the `Standard`.
+6. *`--attach` is for `run` alone.* In a conversation there is nowhere to say it, and the
+   page has no way to send a file.
+
+**Still to decide.** Everything H3 and G13 ask. Whether a table like this stays after 1.0
+as the place where the next prototypes are tried. The names: `[experimental]`,
+`corduroy experiments`, `--attach`, the `x-` kinds.
+
 ## What is missing
 
 What [X10](#x10-an-agent-built-from-the-core-and-the-loop-alone),
@@ -909,15 +1412,14 @@ what an embedder meets early, then what is only untidy.
 
 | | Missing | Held down by | Hangs off |
 | --- | --- | --- | --- |
-| 1 | **Nothing ends a tool that does not look for a stop.** A run's time is looked at only where the model is asked, and a tool call has no bound of the harness's. | `as_it_stands_nothing_ends_a_tool_that_does_not_look` (`tests/embedder.rs`) | [G15](open-questions.md#g15-does-the-harness-bound-a-tool-call) |
+| 1 | **Nothing ends a tool that does not look for a stop.** A run's time is looked at only where the model is asked, and a tool call has no bound of the harness's. | `as_it_stands_nothing_ends_a_tool_that_does_not_look` (`tests/embedder.rs`) | [G15](open-questions.md#g15-does-the-harness-bound-a-tool-call). *Tried:* a bound the host sets ([X13](#x13-a-bound-on-a-tool-call)), off unless asked for; with it the harness stops waiting, and still cannot end the tool |
 | 2 | **A read from memory loses what a store did not hand over, with no error.** Three reads answer from what the stream holds: a person's words in refusing a call and the hashes of what a model was shown (`src/session.rs`), and the page a browser is served (`corduroy-page`). | `as_it_stands_a_read_from_memory_loses_what_the_folder_did_not_hand_over` (`crates/corduroy-folder/tests/folder.rs`) | Decided, not built: the reads from memory that span the log go ([What the record promises](design.md#what-the-record-promises)) |
 | 3 | **Opening a workspace reads every session's file.** The harness and the add-on host ask by topic with no session, and a store cannot tell which files hold none of one. | `as_it_stands_opening_a_harness_reads_every_sessions_file` (same file) | [C21](open-questions.md#c21-what-does-the-stream-hold-once-a-store-keeps-part-of-the-log-back), which is now this |
-| 4 | **A working session cannot be told anything.** A message for a session with a run under way is refused, not kept for its next step (the queue). | `as_it_stands_a_working_session_cannot_be_told_anything` (`tests/embedder.rs`) | no open question yet |
+| 4 | **A working session cannot be told anything.** A message for a session with a run under way is refused, not kept for its next step (the queue). | `as_it_stands_a_working_session_cannot_be_told_anything` (`tests/embedder.rs`) | [G24](open-questions.md#g24-what-form-does-the-queue-take). *Tried:* the queue in the log, both ways ([X14](#x14-a-message-for-a-session-that-is-working)), off unless the host says |
 | 5 | **A session handed work is its parent again:** the same prompt, model and tools. A session started with its own is decided and not built. | `a_case_is_handed_to_a_session_of_its_own` | Decided, not built: [What an extension can reach](design.md#what-an-extension-can-reach), [What a session runs on](design.md#what-a-session-runs-on) |
 | 6 | **A loop cannot say something to the model as itself.** What it adds is recorded as the person's. Nor can it run a tool call of its own. | `a_loop_of_ones_own_sends_an_answer_back_before_the_run_ends` | Decided, not built: [Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks); [What waits on a decision](#what-waits-on-a-decision) |
-| 7 | **A tool's input is not held to its schema.** | `as_it_stands_a_tools_input_is_not_held_to_its_schema` | [B25](open-questions.md#b25-whose-job-is-a-tools-input) |
-| 8 | **A reply does not say which model wrote it,** so a fallback leaves the wrong model in the record. | `a_second_model_answers_when_the_first_cannot` | [G21](open-questions.md#g21-who-retries-and-who-falls-back) |
-| 9 | **A person's message is text.** A picture reaches the model only through the journal and `take_on`. | `as_it_stands_a_picture_reaches_the_model_only_by_the_journal` | [G13](open-questions.md#g13-can-a-person-send-more-than-text) |
+| 7 | **A tool's input is not held to its schema.** | `as_it_stands_a_tools_input_is_not_held_to_its_schema` | [B25](open-questions.md#b25-whose-job-is-a-tools-input). *Tried:* an extension that holds it ([X15](#x15-a-tools-input-held-to-its-schema)) |
+| 9 | **A person's message is text.** A picture reaches the model only through the journal and `take_on`. | `as_it_stands_a_picture_reaches_the_model_only_by_the_journal` | [G13](open-questions.md#g13-can-a-person-send-more-than-text). *Tried:* `Harness::run_message_in` and `corduroy run --attach` ([X19](#x19-prototypes-switched-on-from-the-agent-file)); the journal's route still works, so the test stands |
 | 10 | **The loop's model is not one an extension can ask.** A provider handed to `Harness::resume` is in `Providers` and not in `Models`. | `as_it_stands_the_loops_model_is_not_one_an_extension_can_ask` | no open question yet |
 | 11 | **A store has nowhere to refuse a session id** but in a commit, which closes the stream. | `a_sessions_file_is_named_so_that_any_id_is_a_safe_name` (`crates/corduroy-folder/tests/folder.rs`) | Decided, not built: an id has a grammar, held to where a session is named ([What the record promises](design.md#what-the-record-promises)); its length is left ([C13](open-questions.md#c13-what-may-a-session-id-contain)) |
 | 12 | **A store has to know two of the loop's topics, and check who wrote an event,** to keep the list of sessions and finish a removal. | `removing_a_session_deletes_its_file_and_keeps_one_started_again` | [C8](open-questions.md#c8-who-may-emit-which-topics), [C9](open-questions.md#c9-what-is-the-frozen-thing-the-log-file-or-the-event) |
@@ -925,8 +1427,13 @@ what an embedder meets early, then what is only untidy.
 | 14 | **"A batch whole or not at all" cannot be checked from outside a store,** and a provider and what a kernel starts have no check at all. | nothing: it is what the kit lacks | [A12](open-questions.md#a12-is-there-a-conformance-kit) |
 | 15 | **The types an embedder names are not all in the stable set,** and four shapes it depends on are JSON text no type describes. | the `use` lines of `tests/embedder.rs` | [G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set), [D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract), [E18](open-questions.md#e18-which-service-names-are-the-harnesss) |
 
-Two of these have no open question of their own (4 and 10) and are kept here until one is
-written or they are built. Not tried by any of the three, and so not on the list: a budget
+One of these has no open question of its own (10) and is kept here until one is written or
+it is built. A line keeps its number, so a gap is one that was built: 8, a reply that did
+not say which model wrote it, which it now may
+([X18](#x18-a-second-model-when-the-first-cannot-answer)). Where a line says *Tried*, a
+prototype of one answer can be [switched on](#switching-them-on); the gap is still there
+for an agent that does not, and the test that holds it down still passes. Not tried by any
+of the three, and so not on the list: a budget
 of cost, settings for one request ([G11](open-questions.md#g11-what-can-be-set-per-request)),
 and the other two proofs the freeze waits on, a confined kernel and another harness
 connected as a plugin.

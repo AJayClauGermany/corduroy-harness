@@ -124,6 +124,20 @@ whatever the environment holds. It carries most of the shipped add-ons, with `ap
 `.corduroy/` in the workspace, `{data}` in an agent file: where the log, the compiled-code
 cache and what the default agent's add-ons keep (skills, memories, the viewer's page) live.
 
+### switch
+
+A key of the agent file's `[experimental]` table: it turns one
+[prototype](../../GLOSSARY.md#how-settled-something-is) on for that agent, so that an
+answer still open is tried by use (`tool_seconds`, `queue`, `store`). Every switch has a
+value that turns it off, and with the table left out none is on. `corduroy experiments`
+lists them, and `corduroy check` says `trying` for each that is on. **Prototype**: the
+table and every key in it are promised to nobody, where every other key of the file is
+only ever added.
+
+- **Not** a `--option` of the command line, and not a session switched to with `/session`.
+- A switch is how a [trial](project.md#trial) from T9 on is tried: the two ways are the
+  key set and the key left out.
+
 ## Whose it is
 
 ### account level, project level

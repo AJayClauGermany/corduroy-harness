@@ -13,7 +13,7 @@ use corduroy_harness::core::{
     ToolSpec, Tools, Verdict, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
-use corduroy_harness::{Harness, MAIN, Status};
+use corduroy_harness::{Harness, MAIN, Queueing, Status};
 use corduroy_page::{Config, page};
 use serde_json::{Value, json};
 
@@ -345,6 +345,13 @@ async fn a_message_typed_on_the_page_begins_a_run_once_the_host_takes_them() {
     open.harness.takes_messages(true);
     let index = &handed(&open.file("index.js").unwrap().body, "corduroyIndex").unwrap()[0];
     assert_eq!(index["heard"], json!(true));
+    // A prototype: the page is told whether a message for a working session is kept, so
+    // that it knows whether to take one while the agent works.
+    assert_eq!(index["queue"], Value::Null);
+    open.harness.queues_messages(Queueing::NextRequest);
+    let index = &handed(&open.file("index.js").unwrap().body, "corduroyIndex").unwrap()[0];
+    assert_eq!(index["queue"], json!("steer"));
+    open.harness.queues_messages(Queueing::Refused);
     assert_eq!(post("say", None, &hello).unwrap().status, 403);
     assert_eq!(
         post("say", Some(&origin), &json!({"text": "hi"}))

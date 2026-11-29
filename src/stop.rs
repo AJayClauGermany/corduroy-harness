@@ -132,6 +132,52 @@ impl Stop {
     }
 }
 
+impl Stop {
+    /// Wait for `work`, a tool call, for at most `limit`: `None` once the time is up, and
+    /// `work` is then dropped where it stood. `ended` is what the call is told to stop by,
+    /// and it is set as soon as the run is asked to stop or the time is up, whichever
+    /// comes first, so a tool that looks ends early either way. Without a clock the work
+    /// is simply waited for.
+    ///
+    /// A prototype (G15 in `docs/open-questions.md`): see
+    /// [`Harness::with_tool_limit`](crate::Harness::with_tool_limit).
+    pub(crate) async fn call_within<T>(
+        &self,
+        limit: Duration,
+        ended: &AtomicBool,
+        work: impl Future<Output = T>,
+    ) -> Option<T> {
+        #[cfg(feature = "std")]
+        let alarm = Instant::now().checked_add(limit).and_then(Alarm::at);
+        #[cfg(feature = "std")]
+        let rang = alarm
+            .as_ref()
+            .map_or_else(Self::default, |alarm| alarm.rang.clone());
+        #[cfg(not(feature = "std"))]
+        let (rang, _): (Self, Duration) = (Self::default(), limit);
+        let mut rang = pin!(rang.asked_now());
+        let mut asked = pin!(self.asked_now());
+        let mut work = pin!(work);
+        let mut told = false;
+        poll_fn(|cx| {
+            if !told && asked.as_mut().poll(cx).is_ready() {
+                ended.store(true, Ordering::SeqCst);
+                told = true;
+            }
+            // Work that is done in time counts, even if the time is up as it is looked at.
+            if let Poll::Ready(done) = work.as_mut().poll(cx) {
+                return Poll::Ready(Some(done));
+            }
+            if rang.as_mut().poll(cx).is_ready() {
+                ended.store(true, Ordering::SeqCst);
+                return Poll::Ready(None);
+            }
+            Poll::Pending
+        })
+        .await
+    }
+}
+
 /// A thread that sleeps until a moment and then wakes whoever waits for it, on any
 /// executor. Dropped first, it wakes nobody.
 #[cfg(feature = "std")]
@@ -223,5 +269,46 @@ mod tests {
         let hour = Some(Duration::from_secs(3600));
         assert_eq!(stop.within(hour, async { 1 }).await, Some(1));
         assert_eq!(stop.within(None, async { 2 }).await, Some(2));
+    }
+
+    #[tokio::test]
+    async fn a_call_that_outlasts_its_bound_is_dropped_and_told_to_stop() {
+        let stop = Stop::default();
+        let ended = AtomicBool::new(false);
+        let limit = Duration::from_millis(20);
+
+        let never = stop
+            .call_within(limit, &ended, core::future::pending::<()>())
+            .await;
+
+        assert_eq!(never, None);
+        assert!(ended.load(Ordering::SeqCst));
+        // The run itself was not asked to stop: only the call was.
+        assert!(!stop.asked());
+        // A call done in time is waited for and told nothing.
+        let ended = AtomicBool::new(false);
+        let hour = Duration::from_secs(3600);
+        assert_eq!(stop.call_within(hour, &ended, async { 1 }).await, Some(1));
+        assert!(!ended.load(Ordering::SeqCst));
+    }
+
+    #[tokio::test]
+    async fn a_stop_of_the_run_reaches_a_bounded_call() {
+        let stop = Stop::default();
+        let ended = Arc::new(AtomicBool::new(false));
+        let (asker, flag) = (stop.clone(), Arc::clone(&ended));
+        // Work that ends only once its own flag is set, as a tool that looks does.
+        let work = poll_fn(move |cx| {
+            cx.waker().wake_by_ref();
+            let told = flag.load(Ordering::SeqCst);
+            told.then_some(7).map_or(Poll::Pending, Poll::Ready)
+        });
+        let hour = Duration::from_secs(3600);
+        let waiting = tokio::spawn(async move { stop.call_within(hour, &ended, work).await });
+        tokio::task::yield_now().await;
+
+        asker.ask();
+
+        assert_eq!(waiting.await.unwrap(), Some(7));
     }
 }

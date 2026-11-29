@@ -108,6 +108,10 @@ use crate::shape::Shaped;
 /// Topic of the events that make up the conversation.
 pub const MESSAGE: &str = "message";
 
+/// Topic of the event that keeps a message said to a session whose run is under way, until
+/// the run that message begins. A prototype: see [`Journal::queue`].
+pub const MESSAGE_WAITING: &str = "message/waiting";
+
 /// Topic of the event that ends a run.
 const TURN_END: &str = "turn/end";
 
@@ -1195,6 +1199,19 @@ struct State {
     restarts: u32,
     /// How the last run ended, if it recorded that.
     ended: Option<End>,
+    /// The messages said while a run was under way that have begun no run yet, oldest
+    /// first. A prototype: see [`Journal::queue`].
+    queued: Vec<Queued>,
+}
+
+/// A message that waits for the run under way to end. See [`Journal::queue`].
+#[derive(Clone)]
+struct Queued {
+    /// Its `message/waiting` event.
+    event: EventId,
+    message: Message,
+    /// The plugin it was given through, if it was not given to the host itself.
+    via: Option<String>,
 }
 
 /// A tool call that waited for a signal.
@@ -1305,6 +1322,7 @@ impl State {
             unfinished: false,
             restarts: 0,
             ended: None,
+            queued: Vec::new(),
         }
     }
 
@@ -1466,11 +1484,7 @@ impl State {
             return Ok(());
         }
         match event.topic.as_str() {
-            MESSAGE => {
-                let message = decode(&event.payload)
-                    .with_context(|| format!("event {} is not a message", event.id))?;
-                self.push(event.id, message);
-            }
+            MESSAGE | MESSAGE_WAITING => self.project_message(event)?,
             USAGE => self.used(&event.payload),
             COMPACTION => {
                 let payload: Value = serde_json::from_str(&event.payload)
@@ -1511,6 +1525,31 @@ impl State {
                 self.project_call(event)?;
             }
             _ => {}
+        }
+        Ok(())
+    }
+
+    /// Note a `message` event, which joins the conversation, or a `message/waiting`, which
+    /// is kept until the `message` it becomes names it as its cause.
+    fn project_message(&mut self, event: &Event) -> Result<()> {
+        let message = decode(&event.payload)
+            .with_context(|| format!("event {} is not a message", event.id))?;
+        if event.topic == MESSAGE {
+            // A message that waited is in the conversation from here on.
+            if let Some(waited) = event.cause {
+                self.queued.retain(|queued| queued.event != waited);
+            }
+            self.push(event.id, message);
+        } else if event.source == Source::User {
+            // Only a person's waits: nothing else is said to a session from outside yet.
+            let via = serde_json::from_str::<Value>(&event.payload)
+                .ok()
+                .and_then(|payload| payload.get("via")?.as_str().map(str::to_owned));
+            self.queued.push(Queued {
+                event: event.id,
+                message,
+                via,
+            });
         }
         Ok(())
     }
@@ -1661,17 +1700,69 @@ impl Journal {
     pub(crate) fn record_from(&self, message: &Message, via: Option<&str>) -> Result<EventId> {
         let mut batch = Batch::default();
         let position = self.draft_message(&mut batch, message);
-        if let (Some(via), Some(draft)) = (via, batch.drafts.get_mut(position)) {
-            let mut payload = encode(message);
-            if let Some(fields) = payload.as_object_mut() {
-                fields.insert("via".to_owned(), json!(via));
-            }
-            *draft = Draft::new(Source::User, MESSAGE).payload(payload.to_string());
+        if let (Some(_), Some(draft)) = (via, batch.drafts.get_mut(position)) {
+            *draft = Draft::new(Source::User, MESSAGE).payload(said(message, via).to_string());
         }
         let ids = self.commit(batch)?;
         ids.get(position)
             .copied()
             .context("the commit returned no id for the message")
+    }
+
+    /// Keep `message` for the run after the one under way: it is recorded at once, as a
+    /// `message/waiting` event, and joins the conversation when
+    /// [`begin_queued`](Self::begin_queued) says its run begins. `via` names the plugin it
+    /// was given through, if it was not given to the host itself.
+    ///
+    /// **A prototype** of the queue `docs/design.md` decides ("What an extension can
+    /// reach"): nothing of its form is promised, and `docs/prototypes.md` says what it
+    /// found.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the event cannot be stored.
+    pub fn queue(&self, message: &Message, via: Option<&str>) -> Result<EventId> {
+        let draft = Draft::new(Source::User, MESSAGE_WAITING)
+            .session(self.id.clone())
+            .payload(said(message, via).to_string());
+        let event = self.events.emit(draft)?;
+        self.state(|state| {
+            state.queued.push(Queued {
+                event,
+                message: message.clone(),
+                via: via.map(str::to_owned),
+            });
+        });
+        Ok(event)
+    }
+
+    /// How many messages wait for the run under way to end. See [`queue`](Self::queue).
+    #[must_use]
+    pub fn queued(&self) -> usize {
+        self.state(|state| state.queued.len())
+    }
+
+    /// Let the oldest message that waits be said now: it is recorded as a `message` caused
+    /// by the event that kept it, and begins a run (or, said between two steps of the run
+    /// under way, joins it). Returns whether one waited. See [`queue`](Self::queue).
+    ///
+    /// # Errors
+    ///
+    /// Fails if the commit cannot be stored.
+    pub fn begin_queued(&self) -> Result<bool> {
+        let Some(next) = self.state(|state| state.queued.first().cloned()) else {
+            return Ok(false);
+        };
+        let mut batch = Batch::default();
+        let position = self.draft_message(&mut batch, &next.message);
+        if let Some(draft) = batch.drafts.get_mut(position) {
+            *draft = Draft::new(Source::User, MESSAGE)
+                .payload(said(&next.message, next.via.as_deref()).to_string())
+                .cause(next.event);
+        }
+        self.commit(batch)?;
+        self.state(|state| state.queued.retain(|queued| queued.event != next.event));
+        Ok(true)
     }
 
     /// Store the effects of one step as one commit, then bring the projection up to date.
@@ -2226,6 +2317,8 @@ impl State {
     fn begin_branch(&mut self) {
         (self.unfinished, self.restarts, self.ended) = (false, 0, None);
         (self.written, self.used, self.overflowed) = (0, Used::NONE, false);
+        // What waited to be said to the other session was not said to this one.
+        self.queued.clear();
     }
 
     /// Why a branch cannot begin from the session as it stands, if it cannot: a call is
@@ -2284,6 +2377,16 @@ impl State {
             (self.replied, self.added, self.overflowed) = (asked.output, 0, false);
         }
     }
+}
+
+/// The payload of a person's `message`, naming under `via` the plugin it was given
+/// through, if it was not given to the host itself.
+fn said(message: &Message, via: Option<&str>) -> Value {
+    let mut payload = encode(message);
+    if let (Some(via), Some(fields)) = (via, payload.as_object_mut()) {
+        fields.insert("via".to_owned(), json!(via));
+    }
+    payload
 }
 
 /// What a compaction could summarise. See [`Journal::compactable`].

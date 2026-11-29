@@ -105,7 +105,9 @@ Working on corduroy itself:
 - [Extensions through C](c-extensions.md): what a prototype of a C interface for
   extensions found. A record for one open question (G23), promised to nobody.
 - [Trials](trials.md): the open questions that can be tried both ways today, with the
-  commands for each way and a line for what you found.
+  commands for each way and a line for what you found. Most are a prototype that a key of
+  the agent file's [`[experimental]`](reference/agent-file.md#experimental) table turns on
+  for one agent; `corduroy experiments` lists them.
 - [Prototypes](prototypes.md): open questions for which one form of an answer has been
   built to be tried: what was built, what it found, what was decided since and what is
   still to decide, with a list of what the prototypes found missing. Promised to nobody.

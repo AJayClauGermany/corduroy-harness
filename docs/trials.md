@@ -12,7 +12,10 @@ from this page: the answer is written where it belongs ([Design](design.md), the
 question it hangs off is updated or removed.
 
 Nothing here is a promise. The names and defaults on trial are the ones marked as not final
-in [How people meet it](design.md#how-people-meet-it). A trial keeps its number, so a gap is
+in [How people meet it](design.md#how-people-meet-it). From T9 on, a trial is a
+[prototype](prototypes.md#switching-them-on) that a key of the agent file's
+`[experimental]` table turns on: the two ways are the key set and the key left out (or set
+to the value that turns it off), and `corduroy experiments` says which an agent has. A trial keeps its number, so a gap is
 one that was answered: T1 (`init` puts keys in the keychain, and what it prints is enough),
 T2 (`secrets set` puts a value in; `login` is for what is signed in to), T3 (a sign-in is
 kept in the keychain unless its entry says `keep = "file"`), T6 (`doctor` is a command
@@ -41,6 +44,27 @@ corduroy doctor           # each key, each kernel, one short question to each mo
 ```
 
 Both are safe to paste into feedback: neither prints a secret.
+
+For the trials from T9 on, the thing to compare is what a run did with the key and without
+it. Three commands show that, and all three read the log, so they cost nothing:
+
+```bash
+corduroy experiments      # every switch, and which this agent has on
+```
+
+```bash
+corduroy report           # the last run: each request and tool call, how long, how many tokens
+```
+
+```bash
+corduroy log              # every event, with the numbers `sessions branch` takes
+```
+
+A model on this machine makes them cheap to repeat (`scripts/local-model.sh start`, then
+`--agent examples/small-model/corduroy.toml`, which has the switches for a small model
+on); `examples/haiku/corduroy.toml` is the same for a small hosted model. One run each way
+says little about a model that does not answer the same way twice: try a thing a few times
+before writing down what it does.
 
 **Where it has been run.** For real against the Secret Service (GNOME Keyring) on Linux
 and, by hand, against the macOS Keychain: `init`, `secrets set`, `doctor`, a run, and a
@@ -126,5 +150,217 @@ See [Add an MCP server](how-to/add-an-mcp-server.md) for the entry.
 *Look at:* the token is read once, when the server is connected to, so a missing one stops
 the server from starting (`corduroy check` says why) and does not fail a call later. Right
 that way round?
+
+> Found:
+
+---
+
+## T9. Should the harness give up on a tool call?
+
+*Answers:* [G15](open-questions.md#g15-does-the-harness-bound-a-tool-call), by
+[X13](prototypes.md#x13-a-bound-on-a-tool-call). Without the key a call is waited for until
+its tool returns, however long.
+
+```toml
+[experimental]
+tool_seconds = 5
+```
+
+```bash
+corduroy run "Run the shell command: sleep 30 && echo done. Then tell me what happened."
+```
+
+*Look at:* the call ends after five seconds with `timed out:`, and the next `bash` call
+works. Then what the model makes of it: does it say the command did not finish, try again
+with a longer `timeout` of its own, or report a success that never happened? And the other
+way round, with a real figure (300): does a build or a test run you would have waited for
+get cut short?
+
+> Seen when it was built (LFM3 1.7B, one run each): told only that the harness "stopped
+> waiting", the model reported that `done` had been printed after thirty seconds, having
+> run `echo done` itself to "confirm". Told "It did not finish", it reported the timeout
+> correctly. The wording of a failure is most of what a small model has to go on.
+
+> Found:
+
+## T10. Whose job is a tool's input?
+
+*Answers:* [B25](open-questions.md#b25-whose-job-is-a-tools-input), by
+[X15](prototypes.md#x15-a-tools-input-held-to-its-schema). Without the key each tool says
+what is wrong with its input in its own words; with it one step says it for every tool,
+before the gates are asked.
+
+```toml
+[experimental]
+tool_input = true
+```
+
+```bash
+corduroy run 'Call the read tool on notes.txt and pass the limit parameter as the text "two". If the call is refused, fix it and try again.'
+```
+
+*Look at:* the result of the refused call, each way: ``invalid input: `limit` must be
+integer, and is the text "two"`` against the tool's own `invalid input: invalid type:
+string "two", expected usize`. Which does the model recover from in fewer requests? With `approval` in
+`smart` mode: are you still asked about a call that could never have run?
+
+> Seen when it was built (LFM3 1.7B, one run each way): the model sent the number 2 both
+> times, whatever it was asked, so nothing was refused either way. A wrong input has to be
+> found before this can be tried: a hosted model, or an MCP server's tools, is where to
+> look.
+
+> Found:
+
+## T11. Are old tool results worth their room?
+
+*Answers:* [G19](open-questions.md#g19-who-decides-what-the-model-sees), by
+[X16](prototypes.md#x16-two-shapers-to-turn-on). With the key, a tool result older than the
+last few steps is sent as its first line and a note. The log keeps it whole either way.
+
+```toml
+[experimental]
+trim_results = 2
+```
+
+Give it something that takes many steps: read ten files one at a time and add up a number
+from each, or a change across several files.
+
+*Look at:* in `corduroy report`, the tokens each request read (`in`), which without the key
+grow with every step; whether the model asks for a file again after its result became a
+stub, and whether that costs more than it saved; whether a run that used to end in
+`context-overflow`, or in a compaction, now gets through. On a model served on this
+machine, the `cache read` figure: it should stay high between the steps where the line
+moves.
+
+> Seen when it was built (LFM3 1.7B, ten files of forty lines, one run each way): the
+> answer was right both ways and the model asked for nothing again. The last request read
+> 4799 tokens with the key and 6499 without, but only 1144 of them from the server's cache
+> against 5939: where the line moves, everything after it is read again. The model asked
+> for all ten files in one step, so "the last 2 steps" kept twenty results whole.
+
+> Found:
+
+## T12. How much does a model need to be told about a tool?
+
+*Answers:* [G19](open-questions.md#g19-who-decides-what-the-model-sees), by
+[X16](prototypes.md#x16-two-shapers-to-turn-on). With the key each tool is described by the
+first sentence of its description; its parameters are sent as they are.
+
+```toml
+[experimental]
+tool_descriptions = "short"
+```
+
+*Look at:* the `in` of a run's first request, each way; and then whether the model uses
+`edit` (whose second sentence says how its two forms of input differ) and `bash` as well as
+it did.
+
+> Seen when it was built (LFM3 1.7B): a first request of 1166 tokens became 996 with the
+> seven tools of the lean agent, and 1889 became 1603 with the seventeen of the whole one.
+> A sentence saves about a seventh: most of what a tool costs is its parameters, not its
+> description. Whether the model used a tool worse for it was not tried.
+
+> Found:
+
+## T13. Should a cut-off answer be asked to go on?
+
+*Answers:* [G10](open-questions.md#g10-why-did-the-model-stop-and-why-did-it-fail), by
+[X17](prototypes.md#x17-going-on-after-an-answer-that-was-cut-off). Without the key a run
+whose answer was cut off ends as `cut-off`, and the terminal says to say "go on".
+
+```toml
+[providers.main]
+max_tokens = 120        # small, to see it happen
+
+[experimental]
+go_on = 2
+```
+
+```bash
+corduroy run "Without using any tool, write a numbered list of twelve tips for writing good commit messages."
+```
+
+*Look at:* whether the pieces join up or the model starts over; that what `run` prints
+last, and the run's answer, is only the last piece; and with a model that thinks, whether
+it was cut off while thinking and has nothing to go on from.
+
+> Seen when it was built (LFM3 1.7B): held to 120 tokens, every reply was thinking alone;
+> asked to go on twice, it thought twice more and the run ended as cut off. Held to 330,
+> it wrote the twelve tips in four replies that joined up, and the run ended as finished.
+> Each cut-off reply still printed the line that tells you to say "go on".
+
+> Found:
+
+## T14. Who falls back to another model?
+
+*Answers:* [G21](open-questions.md#g21-who-retries-and-who-falls-back), by
+[X18](prototypes.md#x18-a-second-model-when-the-first-cannot-answer). Without the key a
+model that cannot answer ends the run as failed.
+
+```toml
+[providers.spare]
+kind = "anthropic"
+secret = "anthropic"
+
+[experimental]
+fallback = "spare/claude-haiku-5-5"
+```
+
+With a model on this machine as the loop's, stop its server (`scripts/local-model.sh stop`)
+and run a prompt.
+
+*Look at:* the run goes through; `corduroy log` has a `model/retry` whose `by` names the
+fallback, and a `usage` that names the model that answered. Then the other side: is it
+what you want when the first model's key is wrong, or its account is out of credit? Did
+you notice that another model answered?
+
+> Found:
+
+## T15. What becomes of a message for a working session?
+
+*Answers:* [G24](open-questions.md#g24-what-form-does-the-queue-take), by
+[X14](prototypes.md#x14-a-message-for-a-session-that-is-working). Without the key it is
+refused. `after` keeps it until the run has ended and begins the next run with it; `steer`
+says it before the model's next request, in the run under way.
+
+```toml
+[extensions.page]
+kind = "page"
+
+[experimental]
+queue = "after"         # or "steer"
+```
+
+Start `corduroy`, open the address it prints, give it something long at the terminal, and
+type "not that, do this" on the page while it works.
+
+*Look at:* the terminal says the message was kept, and then says it when its time comes.
+With `after`: is waiting for the run to end what you wanted, or did you want it to matter
+now? With `steer`: does the model take it in, or carry on? And either way, press the
+page's stop button after typing: the message waits until something else is said, which is
+probably not what you meant.
+
+> Seen when it was built (LFM3 1.7B, the page in a browser, one run each way): with
+> `after` the model finished its five reads, answered, and then answered the message in a
+> second run; with `steer` it answered both in one reply.
+
+> Found:
+
+## T16. The log as one file, or as a folder?
+
+*Answers:* [C21](open-questions.md#c21-what-does-the-stream-hold-once-a-store-keeps-part-of-the-log-back),
+by [X11](prototypes.md#x11-the-log-as-a-folder).
+
+```toml
+[experimental]
+store = "folder"
+```
+
+*Look at:* `.corduroy/log/`, with `workspace.jsonl` and a file for each session under
+`sessions/`. Each store keeps a log of its own: the sessions of `.corduroy/log.jsonl` are
+not in the folder, and are there again when the key is taken out. Then everything you
+usually do (`run`, `continue`, `sessions`, `sessions remove`, `log`, `report`), looking for
+what is slower or missing. One thing is known to be: after a restart, the words a person
+refused a call with are not told to the model (X11, finding 2).
 
 > Found:

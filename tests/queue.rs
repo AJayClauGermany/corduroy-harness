@@ -1,0 +1,248 @@
+//! A message for a session that is working: kept in the log until its time comes.
+//!
+//! **A prototype** (see X14 in `docs/prototypes.md`). That such a message waits in the log
+//! and starts the next run is decided in `docs/design.md` ("What an extension can reach");
+//! saying it before the model's next request is the other way, which the design names and
+//! does not promise. Native plugins only; no network or LLM.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use corduroy_harness::core::{
+    Context, EventStream, PluginError, Role, SessionId, TOOLS, ToolSpec, Tools, plugin_fn, tool_fn,
+};
+use corduroy_harness::scripted::{ScriptedProvider, call, say};
+use corduroy_harness::{Harness, HarnessError, MAIN, OUTSIDE, Outside, Queueing, Status};
+use serde_json::json;
+
+type Failure = Box<dyn std::error::Error>;
+
+/// What a test holds of an agent: the harness, the handle a front end is given, and what
+/// lets the tool `hold` return.
+struct Desk {
+    harness: Arc<Harness>,
+    outside: Arc<Outside>,
+    release: Arc<AtomicBool>,
+    model: Arc<ScriptedProvider>,
+}
+
+/// An extension with `hold`, a tool that works until `release` is set, handed `Outside` as
+/// a front end is.
+fn front(
+    release: Arc<AtomicBool>,
+    handed: Arc<Mutex<Option<Arc<Outside>>>>,
+) -> impl Fn(&mut Context<'_>) -> Result<(), PluginError> {
+    move |ctx| {
+        *handed.lock().unwrap_or_else(PoisonError::into_inner) =
+            Some(ctx.service::<Outside>(OUTSIDE)?);
+        let release = Arc::clone(&release);
+        let spec = ToolSpec::new("hold", "Wait on the line.", r#"{"type":"object"}"#);
+        let tool = tool_fn(spec, move |_| {
+            while !release.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            Ok("back")
+        });
+        ctx.service::<Tools>(TOOLS)?
+            .register(ctx, "hold", Arc::new(tool))?;
+        Ok(())
+    }
+}
+
+fn desk(events: Arc<EventStream>, model: ScriptedProvider) -> Result<Desk, Failure> {
+    let model = Arc::new(model);
+    let harness = Harness::resume(Arc::<ScriptedProvider>::clone(&model), events)?;
+    harness.takes_messages(true);
+    let release = Arc::new(AtomicBool::new(false));
+    let handed = Arc::default();
+    harness.plugin(plugin_fn(
+        "front",
+        &[TOOLS, OUTSIDE],
+        front(Arc::clone(&release), Arc::clone(&handed)),
+    ));
+    let outside = handed
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+        .ok_or("the extension was not handed `Outside`")?;
+    Ok(Desk {
+        harness: Arc::new(harness),
+        outside,
+        release,
+        model,
+    })
+}
+
+fn main_session() -> SessionId {
+    SessionId::new(MAIN)
+}
+
+fn topics(harness: &Harness) -> Vec<String> {
+    harness
+        .events()
+        .session(&main_session())
+        .into_iter()
+        .map(|event| event.topic)
+        .collect()
+}
+
+/// Wait until a tool call of the main session has begun.
+async fn until_a_tool_runs(harness: &Harness) -> Result<(), Failure> {
+    while !topics(harness).contains(&"tool/start".to_owned()) {
+        tokio::task::spawn_blocking(|| std::thread::sleep(Duration::from_millis(2))).await?;
+    }
+    Ok(())
+}
+
+/// What the person said in each request the model was sent, joined.
+fn heard(model: &ScriptedProvider) -> Vec<String> {
+    model
+        .requests()
+        .iter()
+        .map(|request| {
+            request
+                .conversation
+                .iter()
+                .filter(|message| message.role == Role::User)
+                .map(corduroy_harness::core::Message::text_content)
+                .collect::<Vec<_>>()
+                .join("|")
+        })
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_for_a_working_session_waits_and_begins_the_next_run() {
+    let script = [
+        call("c1", "hold", &json!({})),
+        say("Back."),
+        say("Cancelled."),
+    ];
+    let desk = desk(Arc::new(EventStream::new()), ScriptedProvider::new(script)).unwrap();
+    desk.harness.queues_messages(Queueing::AfterRun);
+
+    let running = Arc::clone(&desk.harness);
+    let run = tokio::spawn(async move { running.run("hold the line").await });
+    until_a_tool_runs(&desk.harness).await.unwrap();
+    // The session is working. What is said to it now is kept, not refused.
+    desk.outside
+        .say("front", &main_session(), "never mind, cancel that")
+        .unwrap();
+    assert_eq!(desk.harness.journal(&main_session()).unwrap().queued(), 1);
+    desk.release.store(true, Ordering::SeqCst);
+    let outcome = run.await.unwrap().unwrap();
+
+    // The run under way ended as it would have, and the message then began one of its own,
+    // which the same driver took to its end.
+    assert_eq!(
+        outcome.status,
+        Status::Finished {
+            answer: "Cancelled.".to_owned()
+        }
+    );
+    let topics = topics(&desk.harness);
+    let ends = topics.iter().filter(|topic| *topic == "turn/end").count();
+    assert_eq!(ends, 2, "{topics:?}");
+    assert_eq!(desk.harness.journal(&main_session()).unwrap().queued(), 0);
+    // The model read it only in the second run's request.
+    let heard = heard(&desk.model);
+    assert!(!heard[1].contains("never mind"), "{heard:?}");
+    assert!(heard[2].ends_with("never mind, cancel that"), "{heard:?}");
+    // The record says it waited: a `message/waiting`, and the `message` it became, caused
+    // by it and naming the plugin it was given through.
+    let events = desk.harness.events().session(&main_session());
+    let waited = events
+        .iter()
+        .find(|event| event.topic == "message/waiting")
+        .expect("no message waited");
+    let became = events
+        .iter()
+        .find(|event| event.topic == "message" && event.cause == Some(waited.id))
+        .expect("the message that waited was never said");
+    assert!(
+        became.payload.contains(r#""via":"front""#),
+        "{}",
+        became.payload
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_can_be_said_before_the_models_next_request() {
+    let script = [call("c1", "hold", &json!({})), say("Cancelled, then.")];
+    let desk = desk(Arc::new(EventStream::new()), ScriptedProvider::new(script)).unwrap();
+    desk.harness.queues_messages(Queueing::NextRequest);
+
+    let running = Arc::clone(&desk.harness);
+    let run = tokio::spawn(async move { running.run("hold the line").await });
+    until_a_tool_runs(&desk.harness).await.unwrap();
+    desk.outside
+        .say("front", &main_session(), "never mind, cancel that")
+        .unwrap();
+    desk.release.store(true, Ordering::SeqCst);
+    let outcome = run.await.unwrap().unwrap();
+
+    // One run: the model read the message with the result of the call it had asked for.
+    assert_eq!(
+        outcome.status,
+        Status::Finished {
+            answer: "Cancelled, then.".to_owned()
+        }
+    );
+    let topics = topics(&desk.harness);
+    let ends = topics.iter().filter(|topic| *topic == "turn/end").count();
+    assert_eq!(ends, 1, "{topics:?}");
+    let heard = heard(&desk.model);
+    assert_eq!(heard.len(), 2, "{heard:?}");
+    assert!(heard[1].ends_with("never mind, cancel that"), "{heard:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_that_waits_outlives_the_process_and_a_stop() {
+    let script = [call("c1", "hold", &json!({}))];
+    let desk = desk(Arc::new(EventStream::new()), ScriptedProvider::new(script)).unwrap();
+    desk.harness.queues_messages(Queueing::AfterRun);
+
+    let running = Arc::clone(&desk.harness);
+    let run = tokio::spawn(async move { running.run("hold the line").await });
+    until_a_tool_runs(&desk.harness).await.unwrap();
+    desk.outside
+        .say("front", &main_session(), "do this next")
+        .unwrap();
+    // A stop ends the run and begins nothing: whoever stopped it takes the session on.
+    desk.harness.stop(&main_session()).unwrap();
+    desk.release.store(true, Ordering::SeqCst);
+    let outcome = run.await.unwrap().unwrap();
+    assert_eq!(outcome.status, Status::Stopped);
+    assert_eq!(desk.harness.journal(&main_session()).unwrap().queued(), 1);
+
+    // Another process finds the message in the log, and taking the session on says it.
+    let events = Arc::new(EventStream::load(desk.harness.events().events()));
+    let later = self::desk(events, ScriptedProvider::new([say("Done next.")])).unwrap();
+    assert_eq!(later.harness.journal(&main_session()).unwrap().queued(), 1);
+    let outcome = later.harness.take_on(&main_session()).await.unwrap();
+
+    assert_eq!(
+        outcome.status,
+        Status::Finished {
+            answer: "Done next.".to_owned()
+        }
+    );
+    assert!(heard(&later.model)[0].ends_with("do this next"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn unless_the_host_says_so_such_a_message_is_refused_as_before() {
+    let script = [call("c1", "hold", &json!({})), say("Back.")];
+    let desk = desk(Arc::new(EventStream::new()), ScriptedProvider::new(script)).unwrap();
+
+    let running = Arc::clone(&desk.harness);
+    let run = tokio::spawn(async move { running.run("hold the line").await });
+    until_a_tool_runs(&desk.harness).await.unwrap();
+    let told = desk.outside.say("front", &main_session(), "never mind");
+    assert!(matches!(told, Err(HarnessError::Unfinished(_))), "{told:?}");
+    desk.release.store(true, Ordering::SeqCst);
+    run.await.unwrap().unwrap();
+
+    assert!(!topics(&desk.harness).contains(&"message/waiting".to_owned()));
+}

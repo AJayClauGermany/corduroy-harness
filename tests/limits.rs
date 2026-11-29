@@ -278,3 +278,106 @@ async fn the_end_of_a_run_says_what_its_requests_used_in_all() {
     picked_up.continue_run(&MAIN.into()).await.unwrap();
     assert_eq!(total(&ends(&picked_up)[0]), total(&ended[0]));
 }
+
+/// A plugin with `deaf`, a tool that works for `millis` without looking for a stop, and
+/// `looking`, one that works until it is told to stop and says that it was.
+fn slow(millis: u64) -> impl Fn(&mut Context<'_>) -> Result<(), PluginError> {
+    move |ctx| {
+        let tools = ctx.service::<Tools>(TOOLS)?;
+        let schema = json!({"type": "object"}).to_string();
+        let deaf = tool_fn(
+            ToolSpec::new("deaf", "Work without looking up.", schema.clone()),
+            move |_input| {
+                std::thread::sleep(Duration::from_millis(millis));
+                Ok(String::from("finished anyway"))
+            },
+        );
+        tools.register(ctx, "deaf", Arc::new(deaf))?;
+        let looking = tool_fn(
+            ToolSpec::new("looking", "Work until told to stop.", schema),
+            |_input| {
+                while !corduroy_harness::core::call::stopping() {
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+                Ok(String::from("told to stop"))
+            },
+        );
+        tools.register(ctx, "looking", Arc::new(looking))?;
+        Ok(())
+    }
+}
+
+/// A reply calling `tool`.
+fn calling(id: &str, tool: &str) -> ModelReply {
+    let message = Message::assistant().call(ToolCall::new(id, tool, "{}"));
+    ModelReply::new(message, Usage::new(Some(10), Some(5)))
+}
+
+// A prototype (G15): the harness stops waiting for a tool call that outlasts its bound.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tool_call_that_outlasts_its_bound_is_answered_as_timed_out_and_the_run_goes_on() {
+    let model = Counted::new([calling("c1", "deaf"), saying("moving on", 5)]);
+    let harness = Harness::new(Arc::<Counted>::clone(&model))
+        .unwrap()
+        .with_tool_limit(Duration::from_millis(30));
+    harness.plugin(plugin_fn("slow", &[TOOLS], slow(1500)));
+
+    let began = Instant::now();
+    let outcome = harness.run("work").await.unwrap();
+
+    // The run did not wait for the tool: the model was told, and answered.
+    assert!(began.elapsed() < Duration::from_millis(1000));
+    assert_eq!(
+        outcome.status,
+        Status::Finished {
+            answer: "moving on".to_owned()
+        }
+    );
+    assert_eq!(model.asked(), 2);
+    // The call has its whole trail, and its result says what happened to it.
+    let results = harness.events().matching(&Pattern::new("tool/result"));
+    let [result] = results.as_slice() else {
+        panic!("expected one result, found {results:?}");
+    };
+    assert!(
+        result.payload.contains(r#""ok":false"#),
+        "{}",
+        result.payload
+    );
+    assert!(result.payload.contains("timed out"), "{}", result.payload);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bounded_tool_that_looks_is_told_to_stop_when_its_time_is_up() {
+    let model = Counted::new([calling("c1", "looking"), saying("done", 5)]);
+    let harness = Harness::new(Arc::<Counted>::clone(&model))
+        .unwrap()
+        .with_tool_limit(Duration::from_millis(30));
+    harness.plugin(plugin_fn("slow", &[TOOLS], slow(0)));
+
+    let outcome = harness.run("work").await.unwrap();
+
+    // Nothing but the bound ends this tool: without it the test would never return.
+    assert!(matches!(outcome.status, Status::Finished { .. }));
+    // The run itself was never asked to stop.
+    let stops = harness.events().matching(&Pattern::new("run/stop"));
+    assert_eq!(stops, Vec::new());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tool_call_within_its_bound_returns_as_it_always_did() {
+    let model = Counted::new([working("c1", 5), saying("done", 5)]);
+    let harness = harness(Arc::<Counted>::clone(&model))
+        .unwrap()
+        .with_tool_limit(Duration::from_secs(60));
+
+    let outcome = harness.run("work").await.unwrap();
+
+    assert!(matches!(outcome.status, Status::Finished { .. }));
+    let results = harness.events().matching(&Pattern::new("tool/result"));
+    assert!(
+        results
+            .iter()
+            .all(|result| result.payload.contains(r#""ok":true"#))
+    );
+}

@@ -8,7 +8,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use corduroy_harness::core::{Event, EventId, EventStream, SessionId};
-use corduroy_harness::{Answer, HarnessError, Outside};
+use corduroy_harness::{Answer, HarnessError, Outside, Queueing};
 use serde_json::{Value, json};
 
 use super::http::{POLICY, Request, Response};
@@ -191,6 +191,12 @@ impl Served {
             "behind": false,
             // Whether a message typed on the page would be run.
             "heard": self.outside.is_heard(),
+            // A prototype: whether one typed while a session works is kept, and until when.
+            "queue": match self.outside.queueing() {
+                Queueing::AfterRun => Some("after"),
+                Queueing::NextRequest => Some("steer"),
+                _ => None,
+            },
         });
         Response::new(200, "text/javascript", format!("corduroyIndex({index});\n"))
     }

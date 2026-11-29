@@ -38,6 +38,7 @@
     reason = "the wasmtime and oi-kit dependency trees each pull several versions of shared crates"
 )]
 
+pub mod experimental;
 pub mod extension;
 pub mod nudges;
 pub mod places;

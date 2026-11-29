@@ -16,7 +16,10 @@ listed here.
 
 Where one form of an answer has been built to be tried, the entry says so in a paragraph
 marked *Prototype*, and [Prototypes](prototypes.md) says what was built and what it found.
-A prototype decides nothing: the question stays here until it is answered.
+A prototype decides nothing: the question stays here until it is answered. Most of them can
+be turned on for one agent, a key each in the `[experimental]` table of its agent file, so
+that an answer is tried by use before it is chosen:
+[Switching them on](prototypes.md#switching-them-on).
 
 | Section | What it settles |
 | --- | --- |
@@ -479,6 +482,11 @@ context.
 *Direction.* Say it is the tool's, or have the loop refuse an input that does not fit the
 schema before the gates are asked.
 
+*Prototype.* [X15](prototypes.md#x15-a-tools-input-held-to-its-schema): the second, as an
+extension that registers a step ahead of the gates, switched on with `tool_input`. It
+found that each tool already says what is wrong in its own words, that a schema says less
+than its tool then asks for, and that refusing an input is not the same as mending one.
+
 ### B26. How are tool names kept apart?
 
 There is one flat set of names. An MCP server's tools are `<server>__<tool>`; an add-on's
@@ -606,7 +614,8 @@ came from has been removed.
 the store in memory and the JSON Lines file, not the folder store. The log did not change:
 a branch is one `session/start` with `parent` and `from`. It found that a branch can begin
 only where the conversation is whole, that `parent` then means two things, and that
-removing a session has to remove its branches, since they begin with its events.
+removing a session has to remove its branches, since they begin with its events. It has a
+command to try it by, `corduroy sessions branch`, as little promised as the rest.
 
 ### C15. Can a person answer an ask at `plugin/load`?
 
@@ -663,7 +672,8 @@ reached the store, since it is slower and can fail.
 the workspace file alone. `Log` was enough and the whole command runs over it. It found
 that opening still reads every session's file, which is what is left above, and that a
 read from memory then loses what was not handed over without an error (a person's words in
-refusing a call, after a restart), which is why the four reads go.
+refusing a call, after a restart), which is why the four reads go. An agent file can
+turn it on for itself, as a prototype: `store = "folder"` in its `[experimental]` table.
 
 ## D. Core: gates, capabilities and scopes
 
@@ -1008,6 +1018,12 @@ context from a rate limit or a bad key.
 
 *Direction.* What is left is whether those four are the reasons, and a kind on the error.
 
+*Prototype.* [X17](prototypes.md#x17-going-on-after-an-answer-that-was-cut-off): the
+policy the text above leaves to an extension, written as one: a cut-off answer is asked to
+go on, a few times at most (`go_on`). It found that the run's answer is then its last
+piece, and that the request to go on is recorded as the person's and begins the turn's
+counts again.
+
 ### G11. What can be set per request?
 
 `ModelRequest` carries messages, tools and a system prompt. The token limit, temperature,
@@ -1030,6 +1046,12 @@ carry images both ways; nothing puts one into a user's message.
 
 *Direction.* A way to run a `Message`, and a decision on how the command accepts a file.
 
+*Prototype.* [X19](prototypes.md#x19-prototypes-switched-on-from-the-agent-file):
+`Harness::run_message_in`, and `corduroy run --attach <picture>`. It found that a picture
+was dropped without a word for any model the provider's library does not know to see,
+whatever the agent file stated; that is mended, and what is left is that a part the model
+is not sent is said to the model and not to the person.
+
 ### G15. Does the harness bound a tool call?
 
 It awaits a tool with no limit of its own (`src/tools.rs:67`); each tool is trusted to
@@ -1039,6 +1061,11 @@ watch for a stop.
 
 *Prototype.* [X10](prototypes.md#x10-an-agent-built-from-the-core-and-the-loop-alone)
 holds down how it stands: a run given 20 ms ends when its tool returns, 200 ms later.
+[X13](prototypes.md#x13-a-bound-on-a-tool-call) is the other answer, switched on with
+`tool_seconds`: the harness stops waiting, tells the tool to stop and the model that the
+call timed out. It found that the harness can stop waiting and cannot stop the tool, that
+the bound cannot be kept where a tool runs on the loop's own thread, and that one bound
+for every tool is too coarse.
 
 ### G17. Where is usage added up?
 
@@ -1097,6 +1124,11 @@ standard loop, free to change the messages, the system prompt and the tools and 
 model, with `shaped` and `messages_hash` on the `model/request` of a request something
 changed. An add-on cannot be one. It found that the record says a request was shaped and
 not how, and that a loop which does not ask for shaping gets none.
+[X16](prototypes.md#x16-two-shapers-to-turn-on) is the registry's first real use: old
+tool results sent as stubs (`trim_results`) and tools described in a sentence
+(`tool_descriptions`). It found that a shaper which changes its mind at every request
+undoes a provider's cache, and that a shaper is handed a result without the tool that
+made it.
 
 ### G21. Who retries, and who falls back?
 
@@ -1109,6 +1141,14 @@ ends the run as failed; there is no falling back to another model or provider.
 now has the error kinds to go by and would say `by` its own name. The client beneath the
 provider is heard, not told: ask oi-kit for a way to switch its retries off, so that
 hearing a log line is not what one layer of retries rests on.
+
+One part is built: a reply may name the model that wrote it (`ModelReply::answered_by`),
+and the `usage` event then names that model and not the one asked.
+
+*Prototype.* [X18](prototypes.md#x18-a-second-model-when-the-first-cannot-answer): falling
+back as a provider made of two, switched on with `fallback`. It found that it breaks "a
+request is made again by one layer" unless that rule gains a clause, and that the
+session's limits are still the first model's.
 
 ### G22. Is the event stream the only way to observe a run?
 
@@ -1208,6 +1248,27 @@ to nothing on loading or on freezing. Whichever way it goes, three things hold: 
 does not change for it, `unsafe` stays in the one crate, and foreign code reaches the
 harness only through a `Context`.
 
+### G24. What form does the queue take?
+
+A message for a session that is working or waiting is refused today (`Outside::say`). That
+it is to be recorded at once and start the next run when this one ends is decided
+([What an extension can reach](design.md#what-an-extension-can-reach)), with steering,
+slipping it in before the model's next request, named as something an extension can build
+and the harness does not promise. A person who sees the agent going the wrong way can stop
+it and cannot say "not that": of what a harness is expected to give, this is the one most
+missed in use.
+
+*Direction.* Build the decided form: a topic for a message that waits, and the `message`
+it becomes naming it. Then say what a stop does to what waits (begin it, keep it, or drop
+it), whether `Harness::run_in` on a busy session queues in place of failing, and what a
+step needs to be handed for steering to be an extension's to build.
+
+*Prototype.* [X14](prototypes.md#x14-a-message-for-a-session-that-is-working): both ways,
+switched on with `queue` (`after` or `steer`). The decided form needed one topic,
+`message/waiting`, and nothing else. It found that steering cannot be built from what an
+`Operation` is handed, that a steered message begins the turn's counts again, and that a
+stop and a queue pull opposite ways.
+
 ## H. The standard set, the command and the agent file
 
 ### H3. What of the harness can the agent file set?
@@ -1224,6 +1285,13 @@ by side is a setting with nowhere to be written yet.
 *Direction.* Add the loop and the number of sessions run at once. Decide which of the rest
 become keys and which are a `Standard` part, and which of them the command line may also
 say for a new session.
+
+*Prototype.* [X19](prototypes.md#x19-prototypes-switched-on-from-the-agent-file): an
+`[experimental]` table in the agent file, a key to a prototype, with the loop (`loop`),
+the bound on a tool call (`tool_seconds`) and the store (`store`) among its keys. It found
+that there is no second loop to choose yet, and that the table mixes settings of the
+harness, parts of the `Standard` and extensions, which is the sorting this question asks
+for.
 
 ### H5. Can the `Standard`'s own types grow?
 

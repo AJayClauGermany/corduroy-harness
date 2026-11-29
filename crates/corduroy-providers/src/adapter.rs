@@ -92,6 +92,16 @@ impl Settings {
             )
             .with_default_max_tokens(Some(self.default_max_tokens(model)))
             .with_temperature(self.temperature);
+        // What the host states the model takes decides whether it is sent a picture: the
+        // catalog knows nothing of a model served on this machine, and a picture for a
+        // model taken not to see is replaced by a line saying it was left out.
+        if let Some(sees) = self
+            .stated
+            .get(model)
+            .and_then(|stated| stated.takes(IMAGE))
+        {
+            config = config.with_vision_support(sees);
+        }
         if let Some(thinking) = self.thinking {
             let effort = match thinking {
                 Thinking::Off => ThinkingEffort::Off,
@@ -710,6 +720,23 @@ mod tests {
         let limit = catalog_max_tokens("anthropic", "claude-sonnet-4-5").unwrap();
         assert!(limit > 4096, "{limit}");
         assert_eq!(known.max_tokens, Some(limit));
+    }
+
+    #[test]
+    fn a_model_is_sent_pictures_where_the_host_states_it_takes_them() {
+        let stating = |takes: &[&str]| Settings {
+            stated: BTreeMap::from([(
+                "local".to_owned(),
+                ModelInfo::unknown().taking(takes.iter().copied()),
+            )]),
+            ..settings("openai_compatible")
+        };
+        let sees = |settings: &Settings| settings.model_config("local").supports_vision;
+
+        // Nothing stated leaves it to what the library knows of the model.
+        assert_eq!(sees(&settings("openai_compatible")), None);
+        assert_eq!(sees(&stating(&["text", "image"])), Some(true));
+        assert_eq!(sees(&stating(&["text"])), Some(false));
     }
 
     #[test]

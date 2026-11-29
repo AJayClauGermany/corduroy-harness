@@ -67,3 +67,7 @@ path = "compact.wasm"
 wait_seconds = 300   # an add-on's request waits two minutes unless its entry says
 config = { model = "local/local" }
 grants = { llm = "local/local" }
+
+# The prototypes a person can switch on are tried in `examples/small-model/corduroy.toml`,
+# which is this agent's lean form with an `[experimental]` table: this file has none, so
+# that what is measured against it stays what it was.

@@ -19,8 +19,9 @@ use corduroy_core::call::Serve;
 use corduroy_core::sync::Lock;
 use corduroy_core::{
     App, Asks, ContextError, EventId, EventStream, FiberId, GATES, Gates, HTTP, HttpClients,
-    LogError, MODELS, Message, ModelInfo, ModelRequest, Models, PROMPTS, Plugin, Prompts, Registry,
-    Role, SECRETS, SERVICES, Secrets, Services, SessionId, TOOLS, ToolCall, ToolResult, Tools,
+    LogError, MODELS, Message, ModelInfo, ModelRequest, Models, PROMPTS, Part, Plugin, Prompts,
+    Registry, Role, SECRETS, SERVICES, Secrets, Services, SessionId, TOOLS, ToolCall, ToolResult,
+    Tools,
 };
 #[cfg(feature = "std")]
 use corduroy_core::{KERNELS, Kernels};
@@ -34,7 +35,7 @@ use crate::hearing::{Checkpoints, Heard, Unanswered};
 use crate::live::Watch;
 use crate::loops::{DEFAULT_LOOP, LOOPS, Loops, Run, StandardLoop, Step};
 use crate::operation::{Next, Operation};
-use crate::outside::{FRONTS, Fronts, OUTSIDE, Outside};
+use crate::outside::{FRONTS, Fronts, OUTSIDE, Outside, Queueing};
 use crate::provider::{DEFAULT_PROVIDER, PROVIDERS, Provider, Providers};
 use crate::session::{
     Answer, Ask, Effect, End, Journal, MAIN, Progress, Session, SessionInfo, Sessions, Wait, ended,
@@ -311,6 +312,9 @@ struct Budget {
     time: Option<Duration>,
     /// How many tokens the model may write in it.
     output: Option<u64>,
+    /// For how long one tool call is waited for. A prototype: see
+    /// [`Harness::with_tool_limit`].
+    tool: Option<Duration>,
 }
 
 impl Budget {
@@ -319,6 +323,7 @@ impl Budget {
             turns: 25,
             time: None,
             output: None,
+            tool: None,
         }
     }
 }
@@ -593,6 +598,32 @@ impl Harness {
         self
     }
 
+    /// Stop waiting for a tool call once it has run for this long: the call is answered as
+    /// failed, saying it timed out, and the run goes on with the model told so. The tool
+    /// is told to stop through its call scope ([`corduroy_core::call::stopping`]), as it is
+    /// when a person stops the run; one that does not look goes on where it runs, and
+    /// what it returns then is dropped. A call that waits for a signal has returned, and
+    /// is not held to this.
+    ///
+    /// **A prototype** of one answer to G15 in `docs/open-questions.md` (whether a bound on
+    /// a tool call is the harness's or each tool's): nothing here is promised, and
+    /// `docs/prototypes.md` says what it found. Without it a call is waited for until its
+    /// tool returns. Without the `std` feature there is no clock, and the bound is not
+    /// kept; where the loop runs on no tokio runtime a tool runs where the loop does, and
+    /// cannot be given up on.
+    #[must_use]
+    pub const fn with_tool_limit(mut self, limit: Duration) -> Self {
+        self.budget.tool = Some(limit);
+        self
+    }
+
+    /// For how long a tool call is waited for, if that is limited. A prototype: see
+    /// [`with_tool_limit`](Self::with_tool_limit).
+    #[must_use]
+    pub const fn tool_limit(&self) -> Option<Duration> {
+        self.budget.tool
+    }
+
     /// Give up on an unfinished run once it has been picked up this many times without
     /// reaching its end, so a step that crashes the process every time does not do so
     /// forever. See [`continue_run`](Self::continue_run).
@@ -703,6 +734,20 @@ impl Harness {
     /// recorded and run by nobody.
     pub fn takes_messages(&self, takes: bool) {
         self.outside.hears(takes);
+    }
+
+    /// Say what becomes of a message recorded from outside a run ([`Outside::say`]) for a
+    /// session that is working or waiting: it is refused, unless this says it is kept.
+    /// Kept, it waits in the log (`message/waiting`), and the driver that has the run lets
+    /// it be said: when the run has ended, as the first message of the next
+    /// ([`Queueing::AfterRun`]), or between two steps of the run under way, before the
+    /// model is next asked ([`Queueing::NextRequest`]). A run that was stopped begins
+    /// nothing by itself: a message that waited then is said when the session is next taken
+    /// on ([`take_on`](Self::take_on)).
+    ///
+    /// **A prototype**: see [`Queueing`].
+    pub fn queues_messages(&self, queueing: Queueing) {
+        self.outside.queue(queueing);
     }
 
     /// Say that this host shows a person what a gate asks at `plugin/load` and
@@ -843,6 +888,37 @@ impl Harness {
     /// [`HarnessError::Run`] if a step fails outright, or [`HarnessError::Log`] if the event
     /// log could not store a step.
     pub async fn run_in(&self, session: &SessionId, prompt: &str) -> Result<Outcome, HarnessError> {
+        self.run_message_in(session, Message::user().text(prompt))
+            .await
+    }
+
+    /// As [`run_in`](Self::run_in), for what a person says that is more than text: a
+    /// message with a picture in it, say. `message` is the person's, so it holds text and
+    /// images and no tool call or result.
+    ///
+    /// **A prototype** of the direction of G13 in `docs/open-questions.md` ("a way to run a
+    /// `Message`"): its name and what it refuses are not promised.
+    ///
+    /// # Errors
+    ///
+    /// As [`run_in`](Self::run_in), and [`HarnessError::Run`] if `message` is not a
+    /// person's: it is the model's, or holds a tool call or a tool's result.
+    pub async fn run_message_in(
+        &self,
+        session: &SessionId,
+        message: Message,
+    ) -> Result<Outcome, HarnessError> {
+        let said = message.role == Role::User
+            && message
+                .parts
+                .iter()
+                .all(|part| matches!(part, Part::Text(_) | Part::Image { .. }));
+        if !said || message.is_empty() {
+            return Err(HarnessError::Run(
+                "a run begins with what a person says: text and images, and at least one"
+                    .to_owned(),
+            ));
+        }
         let journal = self.journal(session)?;
         if !journal.waiting().is_empty() || !journal.awaiting().is_empty() {
             return Err(HarnessError::Waiting(session.clone()));
@@ -850,7 +926,7 @@ impl Harness {
         if journal.unfinished() {
             return Err(HarnessError::Unfinished(session.clone()));
         }
-        journal.record(&Message::user().text(prompt))?;
+        journal.record(&message)?;
         self.drive(&journal, &Stop::default()).await
     }
 
@@ -1037,7 +1113,11 @@ impl Harness {
         // What woke the caller may still be midway through being recorded.
         self.outside.recorded();
         let journal = self.journal(session)?;
-        if !journal.waiting().is_empty() || !journal.unfinished() {
+        if !journal.waiting().is_empty() {
+            return Ok(self.outcome_of(&journal));
+        }
+        // A session with no run under way takes on a message that waited for one to end.
+        if !journal.unfinished() && !journal.begin_queued()? {
             return Ok(self.outcome_of(&journal));
         }
         let stop = Stop::default();
@@ -1126,8 +1206,9 @@ impl Harness {
         loop {
             match self.step_once(journal, stop).await? {
                 Step::Applied(_) => continue,
-                Step::Wait => {}
-                Step::End(end) => journal.end_turn(&end)?,
+                // A message that waited for this run to end begins the next.
+                Step::End(end) if Self::ended(journal, &end, stop)? => continue,
+                Step::Wait | Step::End(_) => {}
             }
             let awaiting = journal.awaiting();
             if awaiting.is_empty() || !self.run_children(journal, &awaiting, stop).await? {
@@ -1135,6 +1216,15 @@ impl Harness {
                 return Ok(self.outcome_of(journal));
             }
         }
+    }
+
+    /// Record that the run of `journal`'s session is over, as `end` says, and let the oldest
+    /// message that waited for that be said. Returns whether one was, and so a run has
+    /// begun. A run that was stopped begins nothing: whoever stopped it takes the session
+    /// on again.
+    fn ended(journal: &Journal, end: &End, stop: &Stop) -> Result<bool, HarnessError> {
+        journal.end_turn(end)?;
+        Ok(!stop.asked() && journal.begin_queued()?)
     }
 
     /// One step of the loop over `journal`'s session.
@@ -1148,11 +1238,31 @@ impl Harness {
         if stop.asked() {
             return self.stopped(journal);
         }
+        if self.steered(journal)? {
+            return Ok(Step::Applied("queue".to_owned()));
+        }
         let Some(chosen) = self.loops.get(&self.looping) else {
             let reason = format!("no loop is registered as `{}`", self.looping);
             return Ok(Step::End(End::Failed(reason)));
         };
         chosen.step(&Run::new(self, journal, stop)).await
+    }
+
+    /// Where messages for a working session are said before the model's next request
+    /// ([`Queueing::NextRequest`]): say the oldest that waits, if the model is about to be
+    /// asked. Returns whether one was said.
+    fn steered(&self, journal: &Journal) -> Result<bool, HarnessError> {
+        if self.outside.queueing() != Queueing::NextRequest || journal.queued() == 0 {
+            return Ok(false);
+        }
+        let session = journal.session();
+        let about_to_ask = session.pending_calls().is_empty()
+            && journal.awaiting().is_empty()
+            && session
+                .conversation()
+                .last()
+                .is_some_and(|last| last.role == Role::User);
+        Ok(about_to_ask && journal.begin_queued()?)
     }
 
     /// The operations of the standard order: the host's, then those plugins registered, then
@@ -1209,7 +1319,9 @@ impl Harness {
         stop: &Stop,
     ) -> Result<Step, HarnessError> {
         let bounds = Bounds::for_model(&self.model_info());
-        let tools = PluginTools::new(Arc::clone(&self.tools)).bounded(bounds);
+        let tools = PluginTools::new(Arc::clone(&self.tools))
+            .bounded(bounds)
+            .within(self.budget.tool);
         let results = tools.run(journal, calls, stop).await?;
         journal.apply(vec![Effect::from(results)])?;
         Ok(Step::Applied("tools".to_owned()))
@@ -1306,8 +1418,9 @@ impl Harness {
             Ok(reply) => {
                 let mut message = reply.message;
                 message.role = Role::Assistant;
+                // The model that answered is the one asked, unless the reply names another.
                 let usage = Effect::Usage {
-                    model: request.model.clone(),
+                    model: reply.model.unwrap_or_else(|| request.model.clone()),
                     usage: reply.usage,
                     stop: reply.stop,
                 };

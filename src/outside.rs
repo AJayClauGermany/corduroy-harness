@@ -110,6 +110,25 @@ pub const OUTSIDE: &str = "outside";
 /// Name under which the harness provides the [`Fronts`] registry to native plugins.
 pub const FRONTS: &str = "fronts";
 
+/// What becomes of a message said to a session that is working or waiting.
+///
+/// **A prototype.** That such a message is kept in the log and starts the next run is
+/// decided (`docs/design.md`, "What an extension can reach"), and slipping one in before
+/// the model's next request is named there as something that is not promised. Both are
+/// here to be tried, and `docs/prototypes.md` says what each found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub enum Queueing {
+    /// It is refused: a session takes a message only while it is doing nothing.
+    #[default]
+    Refused,
+    /// It waits in the log and begins a run when the one under way has ended.
+    AfterRun,
+    /// It waits in the log and is said before the model is next asked, in the run under
+    /// way: the model reads it with the results of the calls it had asked for.
+    NextRequest,
+}
+
 /// What an extension may do to runs from outside them. See the [module](self).
 pub struct Outside {
     sessions: Arc<Sessions>,
@@ -119,6 +138,8 @@ pub struct Outside {
     pub(crate) live: Live,
     /// Whether the host takes on a message recorded here.
     heard: AtomicBool,
+    /// What becomes of a message for a session that is working or waiting.
+    queueing: Lock<Queueing>,
     /// Held while something is being recorded here. An event is stored, and heard by
     /// whoever listens, before the session's own account of itself has caught up with it;
     /// a host woken by the event waits on this, and so finds the whole of it recorded.
@@ -138,6 +159,7 @@ impl Outside {
             live: Live::default(),
             sessions,
             heard: AtomicBool::new(false),
+            queueing: Lock::new(Queueing::Refused),
             recording: Lock::new(()),
         }
     }
@@ -151,6 +173,18 @@ impl Outside {
     /// Note whether the host takes on a message recorded through [`say`](Self::say).
     pub(crate) fn hears(&self, takes: bool) {
         self.heard.store(takes, Ordering::SeqCst);
+    }
+
+    /// Say what becomes of a message for a session that is working or waiting.
+    pub(crate) fn queue(&self, queueing: Queueing) {
+        self.queueing.with(|how| *how = queueing);
+    }
+
+    /// What becomes of a message for a session that is working or waiting. A prototype:
+    /// see [`Queueing`].
+    #[must_use]
+    pub fn queueing(&self) -> Queueing {
+        self.queueing.with(|how| *how)
     }
 
     /// Whether a message said to a session now would be run: whether the host said it takes
@@ -221,15 +255,19 @@ impl Outside {
     ///
     /// The message is recorded and nothing more: the host's driver takes the run on
     /// ([`Harness::take_on`](crate::Harness::take_on)). So it is taken only from a host that
-    /// said it does that, and only for a session that is doing nothing: what the design
-    /// calls the queue, a message kept for a session that is working, is not built.
+    /// said it does that, and for a session that is doing nothing. For one that is working
+    /// or waiting it is refused, unless the host said such a message is kept
+    /// ([`Harness::queues_messages`](crate::Harness::queues_messages), a prototype): then
+    /// it waits in the log, and the driver that has the run lets it be said when its time
+    /// comes ([`Queueing`]).
     ///
     /// # Errors
     ///
     /// Returns [`HarnessError::Run`] if the host takes no messages from outside or `text`
     /// is empty, [`HarnessError::UnknownSession`] if there is no such session,
     /// [`HarnessError::Waiting`] or [`HarnessError::Unfinished`] if a run of it is under
-    /// way, or [`HarnessError::Log`] if the message could not be recorded.
+    /// way and such a message is not kept, or [`HarnessError::Log`] if the message could
+    /// not be recorded.
     pub fn say(&self, via: &str, session: &SessionId, text: &str) -> Result<(), HarnessError> {
         if !self.is_heard() {
             return Err(HarnessError::Run(
@@ -243,21 +281,29 @@ impl Outside {
         self.recording.with(|()| self.begin(&journal, text, via))
     }
 
-    /// Record `text` as said to the session of `journal` through `via`, if it is doing
-    /// nothing.
+    /// Record `text` as said to the session of `journal` through `via`: as what begins a
+    /// run, if it is doing nothing, and as a message that waits, if it is not and such
+    /// messages are kept.
     fn begin(&self, journal: &Journal, text: &str, via: &str) -> Result<(), HarnessError> {
         let session = journal.id();
-        if !journal.waiting().is_empty() || !journal.awaiting().is_empty() {
-            return Err(HarnessError::Waiting(session.clone()));
-        }
+        let message = Message::user().text(text);
+        let waiting = !journal.waiting().is_empty() || !journal.awaiting().is_empty();
         let running = self
             .runs
             .running
             .with(|running| running.contains_key(session));
-        if running || journal.unfinished() {
-            return Err(HarnessError::Unfinished(session.clone()));
+        if !(waiting || running || journal.unfinished()) {
+            journal.record_from(&message, Some(via))?;
+            return Ok(());
         }
-        journal.record_from(&Message::user().text(text), Some(via))?;
+        if self.queueing() == Queueing::Refused {
+            return Err(if waiting {
+                HarnessError::Waiting(session.clone())
+            } else {
+                HarnessError::Unfinished(session.clone())
+            });
+        }
+        journal.queue(&message, Some(via))?;
         Ok(())
     }
 

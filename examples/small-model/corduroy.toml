@@ -1,0 +1,82 @@
+# The lean local-model agent with the prototypes meant for a small model switched on.
+#
+#   scripts/local-model.sh start
+#   cargo corduroy -- --agent examples/small-model/corduroy.toml --workspace DIR run "..."
+#
+# It is `examples/local-model-lean/corduroy.toml` and the `[experimental]` table at the end
+# of this file. Every key there is a prototype of an answer that is still open
+# (docs/prototypes.md), promised to nobody: `corduroy experiments` lists them, and each has
+# a value that turns it off, so a line can be tried both ways and `corduroy report`
+# compared. docs/trials.md says how to try each and what to look at.
+
+system = """
+You are a careful coding agent. The project is the working directory: name its files by \
+relative path (`notes.txt`, `src/main.rs`), never by an absolute one. Use the tools to do the \
+task: read before you change anything, keep changes small, check your work, then say briefly \
+what you did."""
+provider = "local"
+model = "local"     # the server answers to any name; the script calls it `local`
+max_turns = 50      # a small model checks one thing a request, so a real task takes many
+
+[providers.local]
+kind = "openai-compatible"
+base_url = "http://127.0.0.1:8080/v1/chat/completions"
+timeout_seconds = 300   # a long answer from a small model on a CPU takes a while
+
+# A model served on this machine reports nothing about itself, so what it holds is stated
+# here: the script's server has a 16k-token context.
+[providers.local.models.local]
+context_tokens = 16384
+
+[kernels.shell]
+kind = "shell"
+
+# A reply that says nothing is asked for once more, and a tool call made three times in a
+# row with the same result is not run a fourth time.
+[extensions.nudges]
+kind = "nudges"
+
+[[plugins]]
+name = "pi-tools"
+path = "pi_tools.wasm"
+config = { kernel = "shell" }
+[plugins.grants]
+fs-read = ["{workspace}", "{workspace}/*"]
+fs-write = { allow = ["{workspace}", "{workspace}/*"], deny = ["{workspace}/.git/*"] }
+kernel = "shell"
+
+[[plugins]]
+name = "search"
+path = "search.wasm"
+grants = { fs-read = ["{workspace}", "{workspace}/*"] }
+
+# `auto` lets every tool through, so a run needs nobody at the terminal; the workspace grants
+# above still bound what the tools can touch. Use `smart` to be asked before changes.
+[[plugins]]
+name = "approval"
+path = "approval.wasm"
+config = { mode = "auto" }
+
+# Compacts once a request passes three quarters of the context stated above.
+[[plugins]]
+name = "compact"
+path = "compact.wasm"
+wait_seconds = 300   # an add-on's request waits two minutes unless its entry says
+config = { model = "local/local" }
+grants = { llm = "local/local" }
+
+# Prototypes, a key each. Nothing here is promised; see the top of this file.
+[experimental]
+tool_seconds = 300            # a tool call is given up on after five minutes (0: never)
+tool_input = true             # a call whose input does not fit its schema is refused, saying why
+trim_results = 4              # results older than the last 4 to 7 steps are sent as stubs (0: whole)
+tool_descriptions = "short"   # each tool described in a sentence ("full": as its add-on wrote it)
+go_on = 2                     # a cut-off answer is asked to go on, twice at most (0: the run ends)
+# queue = "after"             # a message for a working session waits: needs the page, below
+# store = "folder"            # the log as a folder, a file for each session
+# fallback = "other/model"    # another [providers.*] entry's model answers when this one cannot
+
+# The agent's page in a browser. With queue = "after" (or "steer") above, what is typed
+# there while a run is under way is kept, not refused.
+# [extensions.page]
+# kind = "page"

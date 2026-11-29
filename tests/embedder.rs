@@ -721,7 +721,9 @@ impl Provider for Fallback {
         reports.retry(&Retry::new(1, error, Duration::ZERO).by("fallback"));
         let mut request = request.clone();
         request.model.clone_from(&self.second_model);
-        self.second.complete_reporting(&request, reports).await
+        // The reply says which model wrote it, so the record does not name the one asked.
+        let reply = self.second.complete_reporting(&request, reports).await?;
+        Ok(reply.answered_by(self.second_model.clone()))
     }
 }
 
@@ -757,14 +759,14 @@ async fn a_second_model_answers_when_the_first_cannot() {
         "{}",
         retry.payload
     );
-    // As it stands: the record names the model that was asked for as the one that
-    // answered, since a reply does not say which model wrote it (G21).
+    // The record names the model that answered, because the reply said which it was
+    // (`ModelReply::answered_by`): the request went out for `desk-1`.
     let usage = events
         .iter()
         .find(|event| event.topic == "usage")
         .expect("no usage was recorded");
     assert!(
-        usage.payload.contains(r#""model":"desk-1""#),
+        usage.payload.contains(r#""model":"desk-small""#),
         "{}",
         usage.payload
     );

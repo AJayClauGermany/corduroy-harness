@@ -9,6 +9,9 @@
 //! corduroy [options] sessions        list the sessions in the log
 //! corduroy [options] sessions remove <name>
 //!                                    take a session, and those it started, out of the log
+//! corduroy [options] sessions branch <name> [event]
+//!                                    start a session that begins as --session stood (a prototype)
+//! corduroy [options] experiments     list the [experimental] switches and which are on
 //! corduroy [options] log             print the event log, or with --session one session's part
 //! corduroy [options] report [N]      what the session's last run (or last N) did, with timings
 //! corduroy [options] doctor          try the agent for real: its secrets, kernels and models
@@ -24,7 +27,7 @@
 //! corduroy codes [N]                 what each exit code of this command means, or what N does
 //!
 //! options: --agent <file>  --workspace <dir>  --session <name>  --model <name>  --provider <name>
-//!          --progress stdout|stderr
+//!          --progress stdout|stderr  --attach <image> (with run; a prototype)
 //! ```
 //!
 //! While runs are driven (`run`, `continue`, and the conversation), what the agent answers
@@ -51,7 +54,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 
-use corduroy_harness::core::{Event, Query, SessionId};
+use corduroy_harness::core::{Event, EventId, Message, Part, Query, SessionId};
 use corduroy_harness::{Harness, MAIN, Status};
 
 use corduroy_std::{SignIn, Standard};
@@ -62,8 +65,8 @@ use crate::report::{below, report, stamp};
 use crate::terminal::{self, Lines, Out, say};
 
 const USAGE: &str = "usage: corduroy [--agent FILE] [--workspace DIR] [--session NAME] \
-                     [--model NAME] [--provider NAME] [--progress stdout|stderr] [--version] [run PROMPT | continue | stop | check | sessions | \
-                     sessions remove NAME | log | report [N] | doctor | \
+                     [--model NAME] [--provider NAME] [--progress stdout|stderr] [--attach IMAGE] [--version] [run PROMPT | continue | stop | check | sessions | \
+                     sessions remove NAME | sessions branch NAME [EVENT] | experiments | log | report [N] | doctor | \
                      init [anthropic|openai|chatgpt|ollama] [--secrets keychain|env] | \
                      secrets | secrets set [SECRET] [--hosts HOSTS] | secrets remove [SECRET] | \
                      login [SECRET] | logout [SECRET] | codes [CODE]]";
@@ -88,6 +91,8 @@ struct Options {
     provider: Option<String>,
     /// Where progress is written, if the command line says: `true` for standard error.
     progress_apart: Option<bool>,
+    /// Pictures to send with the prompt of `run`. A prototype (G13).
+    attach: Vec<PathBuf>,
     version: bool,
     command: Vec<String>,
 }
@@ -102,6 +107,7 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options, String> {
             "--session" => options.session = Some(value("--session")?),
             "--model" => options.model = Some(value("--model")?),
             "--provider" => options.provider = Some(value("--provider")?),
+            "--attach" => options.attach.push(value("--attach")?.into()),
             "--progress" => {
                 options.progress_apart = Some(match value("--progress")?.as_str() {
                     "stdout" => false,
@@ -348,7 +354,15 @@ fn between_runs(
         }
         ["sessions", "remove", name] => Some(described().and_then(|Described { file, places }| {
             let log = file.log_path(&places);
+            // The log is kept as the file's switches say, if they say.
+            let standard = &file.experimental.standard(standard);
             remove(&log, &SessionId::new(*name), standard, &out)
+        })),
+        ["experiments"] => Some(described().map(|Described { file, .. }| {
+            for line in file.experimental.listed() {
+                say(&out, &line);
+            }
+            ExitCode::SUCCESS
         })),
         _ => None,
     }
@@ -412,8 +426,8 @@ async fn run(
         [] => chat(harness, session, input, &shown).await,
         ["run", words @ ..] if !words.is_empty() => {
             let _shown = terminal::watch(harness, &session, answers, out, shown.live);
-            let prompt = words.join(" ");
-            let outcome = terminal::prompt(harness, &session, &prompt, input, out).await?;
+            let said = attached(&words.join(" "), &options.attach)?;
+            let outcome = terminal::prompt_with(harness, &session, said, input, out).await?;
             Ok(finish(&outcome.status, &shown))
         }
         ["continue"] => {
@@ -425,6 +439,8 @@ async fn run(
         ["check"] => Ok(check(&agent, out)),
         ["doctor"] => Ok(doctor::doctor(&agent, &places, standard, out)),
         ["sessions"] => Ok(list_sessions(harness, out)),
+        ["sessions", "branch", name] => branch(harness, &session, name, None, out),
+        ["sessions", "branch", name, event] => branch(harness, &session, name, Some(event), out),
         // Everything, unless a session was named: then that session and those it started.
         ["log"] => print_log(harness, options.session.as_ref().map(|_| &session), out),
         ["report"] => print_report(&agent, &session, "1", out),
@@ -441,6 +457,65 @@ fn stop(harness: &Harness, session: &SessionId, out: &Out) -> Done {
         format!("`{session}` has no run to stop")
     };
     say(out, &said);
+    Ok(ExitCode::SUCCESS)
+}
+
+/// What a person says with `prompt` and the pictures at `paths`: the text, then each
+/// picture. A prototype of how the command takes a file (G13 in `docs/open-questions.md`).
+fn attached(prompt: &str, paths: &[PathBuf]) -> Result<Message, Box<dyn Error>> {
+    let mut said = Message::user().text(prompt);
+    for path in paths {
+        let kind = path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .map(str::to_ascii_lowercase);
+        let mime_type = match kind.as_deref() {
+            Some("png") => "image/png",
+            Some("jpg" | "jpeg") => "image/jpeg",
+            Some("gif") => "image/gif",
+            Some("webp") => "image/webp",
+            _ => {
+                return Err(format!(
+                    "--attach {}: a picture is a .png, .jpg, .gif or .webp file",
+                    path.display()
+                )
+                .into());
+            }
+        };
+        let data =
+            std::fs::read(path).map_err(|error| format!("--attach {}: {error}", path.display()))?;
+        said = said.with(Part::Image {
+            mime_type: mime_type.to_owned(),
+            data,
+        });
+    }
+    Ok(said)
+}
+
+/// Start the session `name` as a branch of `from`: it begins with the conversation `from`
+/// held once its event `at` was stored, or as it stands now where no event is named. A
+/// prototype (C14 in `docs/open-questions.md`).
+fn branch(harness: &Harness, from: &SessionId, name: &str, at: Option<&str>, out: &Out) -> Done {
+    let at = match at {
+        Some(at) => at
+            .trim_start_matches('#')
+            .parse()
+            .map(EventId::new)
+            .map_err(|_| format!("`{at}` is not an event's number: `corduroy log` shows them"))?,
+        None => harness
+            .events()
+            .session(from)
+            .last()
+            .map(|last| last.id)
+            .ok_or_else(|| format!("session `{from}` has no events to branch after"))?,
+    };
+    let started = harness.branch_session(SessionId::new(name), from, at)?;
+    say(
+        out,
+        &format!(
+            "started `{started}` as a branch of `{from}` after event {at}:              `corduroy --session {started}` goes on from there"
+        ),
+    );
     Ok(ExitCode::SUCCESS)
 }
 
@@ -635,6 +710,16 @@ fn described(agent: &Agent) -> Vec<String> {
     let steps = harness.operations().names();
     if !steps.is_empty() {
         lines.push(format!("steps     {}", steps.join(", ")));
+    }
+    // What changes a request before it is sent, if anything does (a prototype).
+    let shapers = harness.shapers().names();
+    if !shapers.is_empty() {
+        lines.push(format!("shapers   {}", shapers.join(", ")));
+    }
+    // The prototypes this agent has switched on, which make it another agent than the
+    // one its other lines describe.
+    for (key, value) in file.experimental.on() {
+        lines.push(format!("trying    {key} = {value}"));
     }
     for spec in harness.tools().specs() {
         let flags = if spec.read_only { " (read-only)" } else { "" };
