@@ -1,0 +1,127 @@
+# Glossary: runs
+
+Part of the [glossary](../../GLOSSARY.md). The words for a run's life: how it stands, how it
+ends, how it waits, and how it is carried on. *Run*, *turn*, *step* and *signal* are in the
+[top-level file](../../GLOSSARY.md#sessions-and-runs). What a step does is under [the
+loop](loop.md).
+
+## How a run stands and ends
+
+### unfinished
+
+A run is unfinished from its first `message` until its `turn/end`. A session with an
+unfinished run refuses a new prompt.
+
+### interrupted
+
+Two things.
+
+1. An unfinished run that is not [waiting](#waiting): its events stop short of a
+   `turn/end` because the process died. `continue_run` picks it up, and each time counts as
+   a [restart](#restart-of-a-run). The docs also say *cut short*.
+2. `interrupted`: the error result a tool call is given when the log shows it had started
+   and not finished at the crash, and its tool is not [replay-safe](tools.md#replay-safe).
+
+### waiting
+
+An unfinished run with no `turn/end` because a gate asked about a tool call and nobody has
+answered, or because a tool call waits for a signal. The wait is in the log and not in the
+process, so it survives any number of restarts and costs nothing. It is not an
+[ending](#ending): `continue` asks the question again and counts no restart. The command
+exits with 7.
+
+- **Not** `nested_wait` or `outbound_wait`, which are bounded waits inside one host call:
+  see [limits](add-ons.md#limits-of-the-webassembly-host).
+- **Not** a [pending](plugins.md#pending-active-failed) fiber.
+
+### ending
+
+How a run ended: the `status` of its `turn/end` (`End` in the loop, `Status` in an
+`Outcome`).
+
+| Ending | The run ended because |
+| --- | --- |
+| `finished` | the model answered without asking for anything further |
+| `cut-off` | the model answered, and the answer stopped at the most one answer may take |
+| `turn-limit` | the model was still working at `max_turns` |
+| `time-limit` | the model was still working at `max_seconds` |
+| `output-limit` | the model was still working when it had written `max_output_tokens` |
+| `failed` | the model could not be asked or gave no answer, or the run was restarted too often |
+| `stopped` | a person stopped it |
+| `yielded` | the loop had nothing left to do and there was no answer |
+
+The three limits are not failures: what the run did is done, and the next message goes on in
+the same conversation. The command's [exit code](command.md#exit-code) says which ending it
+was.
+
+### failure kind
+
+Why the model gave no answer, as the `kind` of a failed `turn/end` and of a `model/retry`:
+`context-overflow`, `rate-limit`, `auth`, `timeout`, `unreachable` or `other`.
+
+### limits of a run
+
+What bounds one run, each with an ending of its own.
+
+| Agent-file key | Bounds | Default |
+| --- | --- | --- |
+| `max_turns` | how many times the model may answer without finishing | 25 (the default agent sets 50) |
+| `max_seconds` | how long the run is driven for; waiting for a person is not counted | none |
+| `max_output_tokens` | the tokens the model writes in the run, thinking included | none |
+
+The docs also call these a run's *budgets*.
+
+- **Not** a provider's `max_tokens`, the most *one answer* may take. Reaching that gives
+  the ending `cut-off`.
+- **Not** the WebAssembly host's [limits](add-ons.md#limits-of-the-webassembly-host), the
+  [restart limit](#restart-of-a-run), or the [stop reason](models.md#stop-reason) `limit`.
+- **Planned:** cost as a fourth, limits a session is started with, and a child's nested in
+  its starter's.
+
+## Waits
+
+### wait
+
+A tool call *waits* when whatever served it says its result will come with a signal
+(`call::wait_for`). The call gets a placeholder and a `tool/wait`, and the run stops before
+the model is asked again. The wait is in the log, so it outlives the process. A run also
+waits when a gate asks and a person has not answered: see
+[waiting](#waiting).
+
+### placeholder (of a waiting call)
+
+What a waiting call's result is until its signal comes. The model never sees it: the
+signal's payload takes its place.
+
+- **Not** a `{workspace}` [placeholder](command.md#placeholder) in an agent file, or the
+  placeholder a [masked](secrets.md#absent-masked-passed-through) secret is set to.
+
+## Stopping and carrying on
+
+### stop
+
+A person's request that a run end now: Ctrl-C, `corduroy stop`, the page, `Harness::stop`.
+It is recorded as `run/stop`, the running tool is told through its call scope, calls not
+yet begun are answered as not run, and the run ends as `stopped`.
+
+- **Not** a [stop reason](models.md#stop-reason), which is why a model stopped
+  writing.
+- **Not** an add-on that was *stopped* after trapping too often, and not `Next::Stop`, by
+  which an operation ends a run without the ending `stopped`.
+
+### resume
+
+To carry on from the log after the process ended. In prose it means continuing an
+unfinished run, with the guarantee that no tool is run twice unless it said that is safe.
+In code it is two steps: `Harness::resume` rebuilds the sessions from a loaded stream, and
+`Harness::continue_run` (`corduroy continue`) picks the unfinished run up.
+
+- It re-executes nothing: see [replay](log.md#replay).
+
+### restart (of a run)
+
+A `continue_run` of an interrupted run, recorded as `run/restart`. Past the *restart limit*
+(5 by default) the run ends as failed, which turns a crash loop into an error. A waiting
+run that is taken on again is not a restart.
+
+- **Not** a [restart of an add-on](add-ons.md#restart-of-an-add-on) after a trap.

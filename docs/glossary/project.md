@@ -1,0 +1,248 @@
+# Glossary: the project's own words
+
+Part of the [glossary](../../GLOSSARY.md). The words the design record, the open questions
+and the code's own comments use for how settled something is, what the project measures
+itself by, and what it borrowed. *Built*, *planned*, *prototype*, *frozen* and *stable* are
+in the [top-level file](../../GLOSSARY.md#how-settled-something-is).
+
+## How settled something is
+
+### 1.0
+
+The release at which the contracts take their levels: frozen or stable. Before it nothing
+is frozen and everything may still change. It is measured against [two uses](#two-uses),
+and wide adoption is not one of its goals.
+
+### freeze
+
+The moment the core is closed: after it, a frozen contract gains no new concept. It *waits
+on* four [proofs](#proof). "Before the freeze" marks something that has to be in the core
+by then, because it cannot be added after.
+
+- **Not** JavaScript's `Object.freeze`, which the script host's reference means by "frozen".
+
+### contract
+
+Something others write against, which is therefore held still. `CLAUDE.md` names four
+*stable contracts* that change only by adding: the plugin world, the core's traits, the log,
+and the agent file. *Stable* there is the plain word, for contracts that hold. By the two
+levels of [frozen and stable](../../GLOSSARY.md#how-settled-something-is), the core's traits
+and the world's exports are frozen, which is stricter, and the rest are stable. An exit code
+and a capability's meaning are contracts too.
+
+### marked for growth
+
+A place where a frozen contract may still grow, chosen before 1.0: a `#[non_exhaustive]`
+type that may gain a field, a trait that may gain a method with a default, a message that
+may gain a kind of part, a record of the world that ends in a list of named values. What is
+not marked is closed for good.
+
+### promise
+
+What a release commits to keep. "Promised by 1.0" is a commitment. "Not promised" is not a
+refusal: the thing may exist and may change. "Promised to nobody" is said of a prototype
+and of what the page extension speaks.
+
+### direction
+
+A recommendation to argue with, attached to an open question. It is not a decision. *A
+working answer* is a direction the design is built on for now, which a proof is to confirm
+or show wrong.
+
+### changed from the plan
+
+A marker in the design record where what was built differs from what an earlier version of
+the record said, with the reason.
+
+### decided against
+
+Considered and turned down, with the reason kept so that it is not proposed again unawares.
+"For now" after it means the decision may be revisited. *Left out* is said of a part of a
+borrowed mechanism that was not taken.
+
+## Where a question lives
+
+### open question
+
+A decision that has to be made before 1.0, kept in `docs/open-questions.md` as a question
+with a direction and no answer. Each has an id: a section letter and a number. A decided
+entry is deleted there and its answer written where it belongs, so numbers have gaps and
+older text may cite an id that is gone ("G20, decided since").
+
+| Letter | Section |
+| --- | --- |
+| P | purpose and place |
+| A | what the freeze is |
+| B | the core's types and traits |
+| C | the event stream and the log |
+| D | gates, capabilities and scopes |
+| E | the plugin world |
+| F | the WebAssembly host |
+| G | the loop and the extension tier |
+| H | the standard set, the command and the agent file |
+| I | add-ons and the guest SDKs |
+| X | a prototype (`docs/prototypes.md`) |
+| T | a trial (`docs/trials.md`) |
+
+### decided since
+
+A paragraph in a prototype's entry saying its question has been decided while the code has
+not yet been made to match. The entry stays until it does.
+
+### what is missing
+
+The list in `docs/prototypes.md` of what the prototypes found the core and the loop do not
+give yet, kept to be worked from.
+
+### as it stands
+
+Said of the surface today. A test named `as_it_stands_…` *holds down* something the surface
+does not give: it fails on the day the surface gives it, and is changed with the entry that
+describes the gap.
+
+### trial
+
+Two things.
+
+1. An entry of `docs/trials.md` (T-numbered): an open question the code offers both answers
+   to, with the commands for each way and a line for what was found. When it is answered,
+   the way that lost is removed.
+2. In the model bench, one attempt at a task. A task is tried several times, and *passed*
+   counts trials.
+
+### spike
+
+A small experiment made to find one thing out before something is built or fixed: the
+guest-language spike, the branching spike. A
+[prototype](../../GLOSSARY.md#how-settled-something-is) is more: one form of an answer,
+built to be used and argued with.
+
+### proof
+
+One of the four things built before the freeze to show that the surface is enough, each
+without changing the core: a confined kernel, another harness connected as a plugin, a
+second store for the log, and the test-driven pair end to end. What one of them cannot do
+becomes a change to the core, made before 1.0, or an open question. None has passed yet: the
+second store exists as a prototype (X11), and the other three are not built.
+
+### demonstration
+
+The thing that is to show the thesis, that what the agent builds takes the place of model
+calls it used to make: this repository keeping its own account of what is open, prototyped,
+decided and built. Decided, not begun. It is run before the freeze and is not a proof.
+
+## What the project measures itself by
+
+### two uses
+
+What 1.0 is measured against, and every other answer judged by: an agent at a terminal that
+extends itself, and one agent growing into several that cooperate.
+
+### property that leads
+
+Of the three properties the design holds together, the one the others serve: *an add-on can
+do only what it was granted*. The other two are that a plugin leaves nothing behind when
+unloaded, and that the run is durable.
+
+### six guarantees
+
+What the promise about safety is kept by, each to have a test that fails if it stops being
+true: an add-on does only what its grants allow; the shell reaches only what is listed for
+it; what enforces is out of the agent's reach; whatever the agent builds or loads holds at
+most what its loader holds; a workspace changes nothing until the person accepts its file;
+no credential's value reaches an add-on. Most are built in part:
+[What is safe by default](../design.md#what-is-safe-by-default) says which.
+
+### trusted base
+
+The code that enforces the rules whatever the plugins become: the core tier
+([core](../../GLOSSARY.md#the-whole), second sense). Its size is to be kept to a *budget* of
+lines and dependencies, which `scripts/trusted-base.sh` measures (a prototype, X4).
+
+### tier
+
+One of the three levels the harness is made of: the core, extensions, add-ons. They are
+told apart by how a thing gets in and what it is trusted with.
+
+- In the model bench a *tier* is a level of task difficulty.
+
+### Goose baseline
+
+The measure for the shipped plugins: what a person gets from Goose out of the box should be
+reachable here with shipped plugins alone. It is a yardstick for whether the plugin system
+can express enough, and not a goal.
+
+### test-driven pair
+
+The case the design is held to for the second use: two agents doing test-driven
+development, one writing tests without seeing the code and the other writing code without
+seeing the tests, each with its own loop, tools and view. One of the four proofs.
+
+## Borrowed things
+
+### six inspirations
+
+The six harnesses one mechanism was taken from each: Cordis (effects that revert), Prime
+Intellect (long-lived kernels), Hermes (skills the agent writes), Pi (a minimal toolset),
+OpenHands (the event stream as the record) and Goose (a loop of steps). A crate's doc that
+says "after Goose" or "after Pi" marks a borrowed design.
+
+### connected harness
+
+Another harness reached as a plugin, behind the same boundary as any plugin. One of the
+four proofs, to be built as a client of the *Agent Client Protocol* (ACP). Decided, not
+built.
+
+### code mode
+
+The model writing code that calls the agent's tools from inside a kernel, where today it
+asks for each tool call in turn. Not built, and not among the promises of 1.0.
+
+## Working on it
+
+### shipped
+
+Distributed with the `corduroy` command: the shipped add-ons, the shipped kinds, the
+shipped command. What ships is a [`Standard`](plugins.md#standard), so "shipped" is a
+default and not a limit.
+
+### embed
+
+To use the harness as a library in a program of one's own, which is then the
+[host](../../GLOSSARY.md#the-whole). Such a program is an *embedder*. `tests/embedder.rs` is a
+prototype of one (X10).
+
+### eval
+
+A test in which the real command does a small real task against a real small model, checked
+by outcome (`cargo eval`). Evals are ignored by default: `cargo t` and CI never run them.
+The *model bench* (`scripts/model-bench`) is the long list of such tasks, each tried
+several times.
+
+### outcome
+
+Two things. `Outcome` is the result of a completed run: its status and its session. And an
+eval or a test of the loop checks *outcomes* (files, exit codes, tool results), never the
+model's wording.
+
+### local model
+
+A small model served on this machine behind an OpenAI-compatible endpoint
+(`scripts/local-model.sh`, which runs llama.cpp's server on `127.0.0.1:8080`). The agent in
+`examples/local-model/` asks it, and the evals run against it. *Lean* names three things
+made for one: the `lean-shell` add-on, the agent in `examples/local-model-lean/` with the
+fewest tools, and the bench's `--lean`.
+
+- **Not** what the [default agent](command.md#default-agent) asks when there is no agent
+  file. That is also a model on this machine, but one served by Ollama.
+
+### conformance
+
+**Prototype (X12).** Checks of someone else's log store, HTTP client or kernel against the
+rules of the trait it implements, each returning the rules found broken
+(`corduroy-conformance`).
+
+### definition of done
+
+`scripts/check.sh` passes: formatting, the strictest clippy, the plugins built, the tests,
+the doctests and the docs, for the host and the plugins. It is exactly what CI runs.

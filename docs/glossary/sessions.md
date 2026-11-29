@@ -1,0 +1,114 @@
+# Glossary: sessions and the conversation
+
+Part of the [glossary](../../GLOSSARY.md). The words for one conversation in the log, for
+the sessions it starts, and for what it is made of. *Session* is in the [top-level
+file](../../GLOSSARY.md#sessions-and-runs).
+
+## A session
+
+### session id
+
+A session's name in the log (`SessionId`). The session a harness starts with is `main`. A
+child is named under its starter: `main/2`.
+
+- **Decided, not built:** a grammar of lowercase letters, digits and `-`, in segments
+  joined by `/`.
+
+### parent
+
+The session that started this one, recorded in its `session/start`. For a
+[branched](#branch) session (a prototype) it is the session it branched from, so the
+word means two things there.
+
+### unit of concurrency
+
+The session. Inside one, one thing happens at a time: one run, one step, one tool call.
+Sessions may run side by side, so nothing may depend on two of them overlapping, or on
+their not doing so.
+
+## Child sessions
+
+### child session
+
+A session started from another for a task, through the `sessions` service while a tool call
+is being served. The starting call waits, in the log, for the signal of the child's end
+(`session/<id>/end`), and the child's answer becomes that call's result. The child is a run
+of its own, with the same model, tools and gates and an empty conversation but for the task.
+The harness runs the child while its starter waits for it, so whoever drives the starter's
+run drives the child's. It is named under its starter (`main/2`), and sessions nest at most
+`MAX_DEPTH` (3) deep.
+
+- **Not** a [child plugin](plugins.md#child-plugin).
+- **Planned:** a child started with a model, a loop, grants and limits of its own, none
+  wider than its starter's. Today a child can only be given instructions, which are put
+  before its task.
+
+### sub-agent
+
+A child session, as the model and the person meet it: the `subagents` add-on offers it as
+the tool `delegate`. It is the same agent in another session, not a second harness and not
+a kernel.
+
+### starter
+
+Whoever starts a session. In prose it is usually the session that started a child. In the
+request the gates are asked at `session/start` (a prototype, X5, whose fields may change),
+`parent` is that session and `starter` is who asked, written as a source is
+(`plugin:subagents`).
+
+### sessions service
+
+The service named `sessions`, which the harness provides: `start` starts a child session
+for a task and makes the calling tool call wait for its end. An add-on reaches it through
+the `service` capability.
+
+- **Not** the `session` capability, which only answers questions about the call being
+  served (which session, which tool call, whether the run is stopping).
+- **Planned:** raising a signal, starting a session and sending a session a message, from
+  outside any tool call.
+
+### branch
+
+**Prototype (X8).** A session that begins with the conversation another held at one of its
+events, and goes its own way from there. Its `session/start` names that event as `from`.
+
+## The conversation
+
+### conversation
+
+The messages of one session, in order, rebuilt from its `message` events. It is a
+[projection](#projection) of the log and is kept nowhere else. What
+the *model is sent* is the conversation with a summary in place of whatever a
+[compaction](loop.md#compaction) hid.
+
+### message
+
+One thing said in a conversation (the core's `Message`): said by one of two
+[roles](#role) and made of
+[parts](#part-of-a-message). It is recorded as a `message` event.
+
+### projection
+
+Something computed from the events and kept nowhere else. A session's conversation is a
+projection of its `message` and `compaction` events. Which sessions exist, and whether a
+run is unfinished, are projections too.
+
+### role
+
+Who said a message: `user` or `assistant` (`Role`). There are two and the set is closed.
+The system prompt is not a role: it is a field of the request. Who really spoke is the
+event's [source](log.md#source).
+
+### part (of a message)
+
+One piece of a message (`Part`): text, an image, the model's thinking, a tool call the
+model asks for, or a tool's result. The set of kinds can grow.
+
+- **Not** a [prompt part](plugins.md#prompt-part), a part of the
+  [standard](plugins.md#standard), or a part of [`Run`](loop.md#parts-of-a-run).
+
+### thinking
+
+A model's reasoning before it answers, kept as a part of its message. Some providers sign
+it and need it back unchanged. The agent file's `thinking` key says how hard a model
+thinks.
