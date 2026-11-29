@@ -72,7 +72,7 @@ scripts/model-bench/local.sh models       # tasks, check (macOS: the sandbox alo
 `local.sh` is the bench for local models with nothing to steer it but its arguments, each
 checked before anything runs: models `scripts/local-model.sh` knows, a name for the run
 (results in `.bench-runs/<name>`, nowhere else), and `trials=`, `tier=`, `only=`, `climb=`,
-`fresh` and `lean`. It passes on no other option (`--binary`, `--out`, `--provider`), drops every
+`fresh`, `lean` (the same as `agent=lean`), `agent=default|lean|small` and `skip-coding`. It passes on no other option (`--binary`, `--out`, `--provider`), drops every
 `CORDUROY_*` variable and any `PATH` entry inside this checkout, and uses `--srt` on macOS.
 It is for an agent whose own sandbox lets this one command out: allow
 `scripts/model-bench/local.sh` there, and not `run.sh`.
@@ -143,7 +143,9 @@ sudo python3 scripts/model-bench/bench.py --trials 3
 | `--only a,b`, `--tier 1,2` | some of them |
 | `--trials N` | how often each is tried (3). One pass or one failure says little |
 | `--fresh` | forget earlier results instead of going on from them |
-| `--lean` | start from [`examples/local-model-lean/`](../../examples/local-model-lean/corduroy.toml), the agent with the file tools and search alone and the `nudges` extension on, in place of the default agent; records say `"agent": "lean"`. A task that needs another add-on (skills, memory, sub-agents) fails, so name the tasks with `--only` or `--tier`, and give the run a name of its own |
+| `--agent NAME` | the agent every task starts from: `default` ([`examples/local-model/`](../../examples/local-model/corduroy.toml)), `lean` ([`examples/local-model-lean/`](../../examples/local-model-lean/corduroy.toml): the file tools and search alone, and the `nudges` extension on) or `small` ([`examples/small-model/`](../../examples/small-model/corduroy.toml): the lean agent with the `[experimental]` switches meant for a small model on). Records say which. A task that needs a tool the agent does not offer (`--list` says which) is not run, and the comparison names it. Give each agent's run a name of its own |
+| `--lean` | the same as `--agent lean` |
+| `--skip-coding` | leave out the coding tasks (see below), which are also the slowest |
 | `--compare DIR` | print the models under a directory side by side, and write `summary.md` and `collected.jsonl` there |
 | `--summary FILE` | print the table for one results file again |
 | `--label NAME` | what a model served by hand is called in its records |
@@ -180,8 +182,52 @@ hide what the harness leaves a model to work out for itself
 ## The ladder
 
 Tiers 1, 4, 5 and 6 are the ladder: each asks more of the model than the one before, and
-how far up a model gets is what models are compared by (the comparison's last row but one).
+how far up a model gets is what models are compared by (the comparison's row in bold).
 Tiers 0, 2 and 3 ask about the harness and should hold whatever the model is.
+
+The ladder is built from the abilities of tier 1. A task above it says which of them it
+puts together (`builds_on`), and where one fails and an ability it builds on failed at tier
+1 too, the comparison lists them together: the lowest ability that broke is the first place
+to look. Tier 1 also has a budget of 15 turns a run (`TURNS` in `tasks.py`): a task that asks
+for one thing and has not got there in 15 has not been helped to it, and going on to the
+agent's own 50 costs minutes and says nothing more.
+
+## What it measures of the harness
+
+The bench is for the harness, not for a league of models: the models are a means of seeing
+what the harness leaves a model to work out for itself, and several of them so that what
+one model happens to know does not pass for what the harness gives. The comparison has,
+besides the tiers:
+
+| Row | What it says of the harness |
+| --- | --- |
+| Trials passed: coding tasks apart | A *coding task* (`--list` marks it) rests mostly on the code the model writes, an algorithm from a description, and little on what the harness gives it. Counted apart, so that a model's skill at writing a parser does not hide what the harness did or did not do on the rest |
+| Tool errors whose next call worked | A failed call is the harness's to answer (a refused path, an edit that did not match, a call not run again). This is how often what it said put the model straight onto a call that worked |
+| Calls not run again as repeats | How often `nudges` stopped a call going round, alone or in a short cycle with others |
+| Runs that reached their turn limit | Runs in which nothing turned the model round |
+| Not run: the agent offers no tool they need | The tasks this agent could not have done, left out rather than failed |
+
+To see what a change to the harness does, run the same model before and after it, or the
+same model with two agents (`--agent lean` and `--agent small`), and compare those rows; a
+model alone does not say it.
+
+## Every day, and every night
+
+Every task three times through seven models took most of a day on a Mac (tiers 1 and 4,
+seven and a half hours). One model is enough to see a change to the harness, and the others
+can run while nobody is waiting:
+
+```bash
+scripts/model-bench/local.sh run lfm3-1.7b daily tier=1,4 trials=3 lean skip-coding
+```
+
+```bash
+scripts/model-bench/local.sh run all nightly tier=1,4 trials=3 lean climb=0.25
+```
+
+LFM3 1.7B is the one to watch: it reached tier 4 with the fewest hours. `climb` stops a
+model going up the ladder after a tier it mostly fails, which is where the small ones spend
+their time for nothing.
 
 The ladder is meant to end where a small hosted model (Claude Haiku) starts to fail: past
 that, the question is no longer about models that run on one's own machine. Where that is
@@ -254,14 +300,20 @@ It is not one of `--models`: its runtime is fetched by its own package, not pinn
 | `run.sh` | everything from a fresh checkout, with nobody watching |
 | `needle_server.py` | a model that only calls tools, behind the same endpoint (an experiment) |
 
-Each record in the results file has, besides pass or fail and why: the model and the platform, seconds, model requests,
-tokens in and out and the largest request, every tool with how often it was called, every
-tool error, every gate verdict that was not `allow`, every `capability/denied`, plugin
-trouble, how each run ended, and what each command printed.
+Each record in the results file has, besides pass or fail and why: the model, the agent and
+the platform, seconds, model requests, tokens in and out and the largest request, every tool
+with how often it was called, every tool error and how many of them the next call got past
+(`recovered`), the calls `nudges` did not run again (`repeats_refused`), every gate verdict
+that was not `allow`, every `capability/denied`, plugin trouble, how each run ended, the
+turns a run was allowed where the tier has a budget (`max_turns`), the task's `builds_on`
+and `coding`, and what each command printed. `<out>/<model>/private/skipped.json` names
+the tasks the agent could not have done.
 
 ## Adding a task
 
-A function in `tasks.py` under `@task(tier, "what it shows")`, taking a `Trial`:
+The tiers are extended, not rewritten: a new task goes into the tier whose question it asks,
+after the ones there, so that what was measured before is still measured. A function in
+`tasks.py` under `@task(tier, "what it shows")`, taking a `Trial`:
 
 ```python
 @task(1, "`read`: a value only the file holds")
@@ -274,6 +326,14 @@ def read(t):
 
 `t.expect` records a failure and goes on; `t.note` records something worth knowing that
 decides nothing. Never write into the workspace anything that gives the check away.
+
+`@task` also takes `needs` (tools the agent has to offer, or the task is not run),
+`builds_on` (the tier-1 tasks whose abilities it puts together), `coding=True` (its
+outcome rests mostly on the code the model writes) and `turns` (the most turns a run may
+take, where the tier's budget is not right). Prefer a task the harness can make or break:
+one where what a tool says, what the prompt holds or what a refusal tells the model decides
+the outcome, given a model that could do the work. A task that only a stronger model passes,
+whatever the harness does, is a coding task, and says so.
 
 ## In pieces
 

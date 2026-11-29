@@ -14,9 +14,9 @@ from Goose.
 
 | Tool | Input | Read-only |
 | --- | --- | --- |
-| `read` | `path`, `offset` (first line, from 1), `limit` | yes |
+| `read` | `path`, `offset` (first line, from 1), `limit`; a directory is answered with the names in it (30 at most) and a pointer to `tree` | yes |
 | `write` | `path`, `content`: create or replace a file; refused if the file changed since these tools last read or wrote it | |
-| `edit` | `path`, `edits`: a list of `oldText`/`newText` pairs, each unique in the file, all matched against the original (one pair may be given flat, as `oldText` and `newText` beside `path`, in place of the list); refused if the file changed since these tools last read or wrote it | |
+| `edit` | `path`, `edits`: a list of `oldText`/`newText` pairs, each unique in the file, all matched against the original (one pair may be given flat, as `oldText` and `newText` beside `path`, in place of the list); refused if the file changed since these tools last read or wrote it. An `oldText` that is not in the file is answered with the line most like its first one (other spacing, or a line remembered wrong), or, where its `newText` is in the file already, with that: the change may have been made | |
 | `bash` | `command`, `timeout` (seconds; 120 when left out or 0): run in the kernel, whose working directory and variables persist. While the shell is in another directory than the one it started in, the result ends with a line saying which (`[the shell is now in `sub`, not the directory it started in]`): `read`, `write` and `edit` still take relative paths from the workspace | |
 | `tree` | `path` (`.`), `depth`: a directory's layout through `fs-read` alone; skips `.git`, `node_modules`, `target`, `.corduroy`, `.venv` | yes |
 
@@ -76,7 +76,9 @@ command it asks about.
 | `grep` | `pattern` (a regular expression, matched against each line), `path` (a directory, searched all the way down, or one file; `.`), `glob` (only files matching it), `ignore_case`, `context` (lines around each match), `limit` (most matching lines, 100), `files_only` | yes |
 | `find` | `pattern` (on the path: `*.rs` is that name at any depth, `src/**/*.toml`, `*.{ts,tsx}`; `*` stays within one name, `**` crosses directories, `?` is one character; a set of characters such as `[0-9]` is not supported and is refused, saying so), `path` (`.`), `limit` (200) | yes |
 
-`grep` answers as `path:line:text`, with `--` between runs of context. Both pass over `.git`,
+A `path` that is not there and holds `*`, `?` or `[` is answered with where a pattern goes
+(`pattern`, or `glob` for `grep`), not with the plain failure. `grep` answers as
+`path:line:text`, with `--` between runs of context. Both pass over `.git`,
 `node_modules`, `target`, `.corduroy` and `.venv`; `grep` also passes over files that are
 not text or that the grant does not reach, and the agent file in the working directory. A
 result is capped at 50 KB and 20 000 files, and at less for a model that holds little, as

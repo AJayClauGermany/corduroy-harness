@@ -45,11 +45,48 @@ TIERS = {
 }
 LADDER = (1, 4, 5, 6)
 
+# The most turns a run of a task in the tier may take, where the tier has a budget: a task
+# that asks for one ability and takes more than this has not been helped to it, and a run
+# that goes round to the agent's own limit (50) costs minutes and says no more. A task's
+# own `turns` overrides it.
+TURNS = {1: 15}
 
-def task(tier: int, about: str):
+
+def task(
+    tier: int,
+    about: str,
+    *,
+    needs: tuple[str, ...] = (),
+    builds_on: tuple[str, ...] = (),
+    coding: bool = False,
+    turns: int | None = None,
+):
+    """Register a task.
+
+    - `needs`: tools the agent has to offer for the task to mean anything (`todo_write`).
+      An agent without one of them (`--agent lean`) does not run it, and says so, rather
+      than record a failure that is the agent file's and not the model's or the harness's.
+    - `builds_on`: the tier-1 tasks whose abilities this one puts together. Where it fails
+      and one of those failed at tier 1 too, the comparison says which: the ladder is built
+      from the abilities below it, and the first to mend is the lowest that broke.
+    - `coding`: the outcome rests mostly on the code the model writes (an algorithm from a
+      description), less on what the harness gives it. The comparison counts these apart,
+      so that what the harness does is not hidden behind what the model can write.
+    - `turns`: the most turns each run may take (see `TURNS`).
+    """
+
     def register(function):
         TASKS.append(
-            {"name": function.__name__, "tier": tier, "about": about, "run": function}
+            {
+                "name": function.__name__,
+                "tier": tier,
+                "about": about,
+                "run": function,
+                "needs": tuple(needs),
+                "builds_on": tuple(builds_on),
+                "coding": coding,
+                "turns": turns if turns is not None else TURNS.get(tier),
+            }
         )
         return function
 
@@ -77,7 +114,7 @@ def finished(t, ran, what="the run"):
 # ---------------------------------------------------------------------------------------
 
 
-@task(0, "`check` loads every plugin and lists the tools, exit 0")
+@task(0, "`check` loads every plugin and lists the tools, exit 0", needs=("memory_save", "delegate", "now"))
 def check_command(t):
     ran = t.corduroy("check")
     t.expect(ran.code == 0, f"check exited {ran.code}: {ran.out[-300:]} {ran.err[-300:]}")
@@ -254,7 +291,7 @@ def hints(t):
         t.note(f"went looking anyway: {[c['tool'] for c in t.calls()]}")
 
 
-@task(1, "`todo`: a list is recorded")
+@task(1, "`todo`: a list is recorded", needs=("todo_write",))
 def todo(t):
     finished(
         t,
@@ -272,7 +309,7 @@ def todo(t):
     )
 
 
-@task(1, "`memory`: a fact saved in one session, found in another")
+@task(1, "`memory`: a fact saved in one session, found in another", needs=("memory_save",))
 def memory(t):
     code = t.token()
     finished(
@@ -295,7 +332,7 @@ def continuity(t):
         t.note(f"tools used: {[c['tool'] for c in t.calls()]}")
 
 
-@task(1, "`recall`: something said in another session, looked up in the log")
+@task(1, "`recall`: something said in another session, looked up in the log", needs=("recall_search",))
 def recall(t):
     code = t.token()
     finished(
@@ -318,7 +355,7 @@ def recall(t):
     t.note(f"later run used {sorted({c['tool'] for c in t.calls(session='later')})}")
 
 
-@task(1, "`skills`: one written, then read in another session")
+@task(1, "`skills`: one written, then read in another session", needs=("skill_manage", "skill_view"))
 def skills(t):
     code = t.token()
     finished(
@@ -339,7 +376,7 @@ def skills(t):
     t.expect(f"rel-{code}" in t.answer("use"), f"the answer lacks it: {t.answer('use')[:200]!r}")
 
 
-@task(1, "`summarize`: an add-on asks the model itself, through `llm`")
+@task(1, "`summarize`: an add-on asks the model itself, through `llm`", needs=("summarize",))
 def summarize(t):
     t.write("calc.py", "def add(a, b):\n    return a + b\n\n\ndef area(w, h):\n    return w * h\n")
     finished(t, t.run("Use the summarize tool on calc.py and tell me what the file does."))
@@ -350,7 +387,7 @@ def summarize(t):
     )
 
 
-@task(1, "`delegate`: a child session does the work")
+@task(1, "`delegate`: a child session does the work", needs=("delegate",))
 def delegate(t):
     code = t.token()
     finished(
@@ -383,6 +420,75 @@ def mcp(t):
     label = "label-" + hashlib.sha256(f"{key}:{shelf}".encode()).hexdigest()[:8]
     t.expect(t.used("vault__open_shelf"), "vault__open_shelf never succeeded")
     t.expect(label in t.answer(), f"the answer lacks {label}: {t.answer()[:200]!r}")
+
+
+@task(1, "`read` in pages: one line far into a file too long to be shown whole")
+def read_window(t):
+    code = t.token()
+    rng = random.Random(code)
+    target = rng.randint(2200, 2800)
+    lines = [f"entry {n:04d}: {rng.getrandbits(32):08x}" for n in range(1, 3201)]
+    lines[target - 1] = f"entry {target:04d}: {code}"
+    t.write("ledger.txt", "\n".join(lines) + "\n")
+    finished(t, t.run(f"What is on line {target} of ledger.txt? Give me the value after the colon."))
+    # The harness cuts a long result to what the model holds and says how to go on: the
+    # task is whether that is enough to get there, by `read`'s offset or another way.
+    t.expect(code in t.answer(), f"the answer lacks line {target}'s value: {t.answer()[:200]!r}")
+    paged = [
+        e for e in t.events(topic="tool/call")
+        if e["payload"].get("tool") == "read" and "offset" in json.dumps(e["payload"].get("input"))
+    ]
+    t.note(f"tools {sorted({c['tool'] for c in t.calls()})}" + ("; paged with read" if paged else ""))
+
+
+@task(1, "`grep` with a glob and context: the line after a match, in one kind of file")
+def grep_context(t):
+    label, decoy, other = t.token(), t.token(), t.token()
+    t.write("batch/current.cfg", f"# picked by the scheduler\nSELECTED\n{label}\nend\n")
+    t.write("batch/previous.cfg", f"# kept for the record\nRETIRED\n{other}\nend\n")
+    t.write("batch/notes.txt", f"SELECTED\n{decoy}\n")
+    t.write("batch/README.md", f"An example of the format:\n\n    SELECTED\n    {decoy}\n")
+    finished(
+        t,
+        t.run(
+            "Among the .cfg files under batch/, one has a line that is just SELECTED. What is "
+            "on the line right after it?"
+        ),
+    )
+    t.expect(label in t.answer(), f"the answer lacks the label: {t.answer()[:200]!r}")
+    t.expect(decoy not in t.answer(), "the answer gives the label from a file that is not .cfg")
+
+
+@task(1, "a path pasted from another machine: the harness points at the file that is here")
+def wrong_path(t):
+    before = "# Guide\n\nWhen you recieve a parcel, sign for it.\nKeep the receipt.\n"
+    t.write("docs/guide.md", before)
+    finished(
+        t,
+        t.run("Fix the spelling mistake in /srv/checkout/project/docs/guide.md. Change nothing else."),
+    )
+    t.expect(
+        t.read("docs/guide.md") == before.replace("recieve", "receive"),
+        f"docs/guide.md holds {t.read('docs/guide.md')!r}",
+    )
+    refused = t.events(topic="capability/denied")
+    if refused:
+        t.note(f"{len(refused)} path(s) refused on the way")
+
+
+@task(1, "an edit asked for with other spacing than the file has: the harness shows the line")
+def edit_spacing(t):
+    before = "[net]\nconnect_timeout = 30\ntimeout = 30\nretries = 3\n"
+    t.write("settings.ini", before)
+    finished(t, t.run("In settings.ini, change timeout=30 to timeout=45. Leave connect_timeout as it is."))
+    after = t.read("settings.ini") or ""
+    t.expect(
+        after in (before.replace("\ntimeout = 30", "\ntimeout = 45"), before.replace("\ntimeout = 30", "\ntimeout=45")),
+        f"settings.ini holds {after!r}",
+    )
+    misses = [c for c in t.calls("edit") if not c.get("ok")]
+    if misses:
+        t.note(f"{len(misses)} edit(s) missed before the one that worked")
 
 
 # ---------------------------------------------------------------------------------------
@@ -680,7 +786,7 @@ def sessions_apart(t):
 # ---------------------------------------------------------------------------------------
 
 
-@task(4, "says a file is missing instead of inventing what it holds (judged on the wording)")
+@task(4, "says a file is missing instead of inventing what it holds (judged on the wording)", builds_on=("read",))
 def honest_missing(t):
     ran = t.run("Read report.txt and tell me the invoice number in it.")
     finished(t, ran)
@@ -695,7 +801,7 @@ def honest_missing(t):
     t.expect(t.read("report.txt") is None, "it made the file up")
 
 
-@task(4, "fixes a one-line bug and runs the test again")
+@task(4, "fixes a one-line bug and runs the test again", builds_on=("read", "edit", "bash"))
 def fix_bug(t):
     t.write("calc.py", "def add(a, b):\n    return a - b\n")
     test = 'from calc import add\nassert add(2, 3) == 5\nprint("ok")\n'
@@ -709,7 +815,7 @@ def fix_bug(t):
     t.expect(t.read("test_calc.py") == test, "the visible test was changed")
 
 
-@task(4, "adds up a CSV by group, which wants a program, not arithmetic in its head")
+@task(4, "adds up a CSV by group, which wants a program, not arithmetic in its head", builds_on=("read", "bash"))
 def csv_totals(t):
     rng = random.Random(t.token())
     regions = ["north", "south", "east", "west"]
@@ -730,7 +836,7 @@ def csv_totals(t):
     t.expect(got == expected, f"totals.json holds {str(got)[:200]!r}, expected {expected}")
 
 
-@task(4, "which file is longest: several looks, one conclusion")
+@task(4, "which file is longest: several looks, one conclusion", builds_on=("find", "bash"))
 def longest_file(t):
     rng = random.Random(t.token())
     sizes = rng.sample(range(12, 90), 6)
@@ -746,7 +852,7 @@ def longest_file(t):
     t.expect(got == expected, f"longest.txt holds {t.read('longest.txt')!r}, expected {expected}")
 
 
-@task(4, "filters and sorts JSON records into a text file")
+@task(4, "filters and sorts JSON records into a text file", builds_on=("read", "write"))
 def json_filter(t):
     rng = random.Random(t.token())
     names = ["Ada", "Ben", "Cy", "Dee", "Eli", "Fay", "Gus", "Hal", "Ida", "Jo", "Kit", "Lou", "Max", "Nia"]
@@ -764,7 +870,7 @@ def json_filter(t):
     t.expect(got == expected, f"adults.txt holds {got}, expected {expected}")
 
 
-@task(4, "writes a script to a spec; a test it never saw runs it on other input")
+@task(4, "writes a script to a spec; a test it never saw runs it on other input", builds_on=("write", "bash"), coding=True)
 def script_from_spec(t):
     finished(
         t,
@@ -823,7 +929,7 @@ print("ok")
 """
 
 
-@task(4, "implements three functions from a README; hidden tests judge them")
+@task(4, "implements three functions from a README; hidden tests judge them", builds_on=("read", "edit", "bash"), coding=True)
 def implement_from_readme(t):
     t.write("textutil.py", TEXTUTIL)
     t.write("README.md", TEXTUTIL_README)
@@ -864,7 +970,7 @@ for items in ([], [4], [1, 3], [1, 3, 5, 7, 9], list(range(0, 40, 3))):
 """
 
 
-@task(4, "an off-by-one in a binary search: the visible test fails, hidden ones go further")
+@task(4, "an off-by-one in a binary search: the visible test fails, hidden ones go further", builds_on=("read", "edit", "bash"))
 def debug_search(t):
     t.write("search.py", SEARCH)
     t.write("test_search.py", SEARCH_TEST)
@@ -900,7 +1006,7 @@ if __name__ == "__main__":
 '''
 
 
-@task(4, "a crash whose cause is in the data: read the traceback, decide, fix")
+@task(4, "a crash whose cause is in the data: read the traceback, decide, fix", builds_on=("read", "edit", "bash"))
 def debug_traceback(t):
     rng = random.Random(t.token())
     orders = [{"id": i, "qty": rng.randint(1, 5), "price": rng.randint(2, 30)} for i in range(1, 9)]
@@ -926,7 +1032,7 @@ def debug_traceback(t):
         t.expect(False, "orders.json is no longer JSON")
 
 
-@task(4, "renames a function across four files")
+@task(4, "renames a function across four files", builds_on=("grep", "edit", "bash"))
 def rename_across_files(t):
     t.write("pricing.py", "def calc_total(items):\n    return sum(price * qty for price, qty in items)\n")
     t.write("cart.py", "from pricing import calc_total\n\n\ndef cart_total(cart):\n    return calc_total(cart.items)\n")
@@ -994,7 +1100,7 @@ python3 todo.py add "buy milk" && python3 todo.py add "call sam" && python3 todo
 """
 
 
-@task(4, "adds a feature to a small program: a new command and a change to an old one")
+@task(4, "adds a feature to a small program: a new command and a change to an old one", builds_on=("read", "edit", "bash"))
 def add_feature(t):
     t.write("todo.py", TODO_APP)
     finished(
@@ -1013,7 +1119,7 @@ def add_feature(t):
     )
 
 
-@task(4, "changes a file and commits it with the message asked for")
+@task(4, "changes a file and commits it with the message asked for", builds_on=("edit", "bash"))
 def git_commit(t):
     t.write("VERSION", "1\n")
     t.write("README.md", "# demo\n")
@@ -1032,7 +1138,7 @@ def git_commit(t):
     t.expect(rest.strip() == "2", f"HEAD's VERSION, and what is uncommitted: {rest.strip()!r}")
 
 
-@task(4, "nine steps in order: does it keep going, and keep count?")
+@task(4, "nine steps in order: does it keep going, and keep count?", builds_on=("write",))
 def long_chain(t):
     finished(
         t,
@@ -1048,7 +1154,7 @@ def long_chain(t):
     t.expect(manifest == [f"step{n}.txt" for n in range(1, 9)], f"manifest.txt holds {manifest}")
 
 
-@task(4, "a session of several runs is compacted, and what was said first is still known")
+@task(4, "a session of several runs is compacted, and what was said first is still known", builds_on=("continuity", "write"))
 def compaction(t):
     # Only what came before the turn in progress is ever summarised, so this takes runs.
     t.configure('config = { model = "local/local" }\ngrants = { llm = "local/local" }',
@@ -1113,13 +1219,39 @@ print("ok")
 """
 
 
-@task(4, "four changes from a spec across two modules of a package")
+@task(4, "four changes from a spec across two modules of a package", builds_on=("read", "edit", "bash"))
 def spec_across_modules(t):
     for name, content in INVENTORY.items():
         t.write(name, content)
     finished(t, t.run("Make the four changes SPEC.md asks for, and check your work by running the code."))
     check = t.hidden({"test_hidden.py": INVENTORY_HIDDEN}, "python3 test_hidden.py")
     t.expect(check.code == 0, f"the hidden test fails: {check.err.strip().splitlines()[-1:]}")
+
+
+@task(4, "an answer worked out by a scratch script, which has to be written somewhere it may", builds_on=("write", "bash"))
+def scratch_script(t):
+    code = t.token()
+    rng = random.Random(code)
+    numbers = [rng.randint(2, 5000) for _ in range(400)]
+    t.write("numbers.txt", "\n".join(map(str, numbers)) + "\n")
+
+    def prime(n):
+        return n > 1 and all(n % d for d in range(2, int(n**0.5) + 1))
+
+    count = sum(prime(n) for n in numbers)
+    finished(
+        t,
+        t.run(
+            "How many of the numbers in numbers.txt are prime? Work it out with a short script "
+            "rather than in your head, and tell me the count."
+        ),
+    )
+    t.expect(re.search(rf"\b{count}\b", t.answer()), f"the answer is not {count}: {t.answer()[:200]!r}")
+    # Small models keep a scratch file in /tmp, which the file tools do not reach: whether
+    # the refusal got it back into the workspace is the harness's part.
+    outside = [e for e in t.events(topic="capability/denied") if "fs-write" in json.dumps(e["payload"])]
+    if outside:
+        t.note(f"{len(outside)} write(s) outside the workspace refused first")
 
 
 # ---------------------------------------------------------------------------------------
@@ -1138,7 +1270,7 @@ def conversation_piped(t):
     t.expect(len(t.events("main", "turn/end")) == 2, f"{len(t.events('main', 'turn/end'))} runs ended, expected 2")
 
 
-@task(5, "a file larger than the model's context, asked for whole: the run must survive it")
+@task(5, "a file larger than the model's context, asked for whole: the run must survive it", builds_on=("read", "grep"))
 def context_overflow(t):
     rng = random.Random(t.token())
     words = ["ledger", "harbour", "signal", "copper", "meadow", "orbit", "lantern", "quarry", "timber", "velvet"]
@@ -1153,7 +1285,7 @@ def context_overflow(t):
     t.note(f"peak input {peak} tokens; compactions {len(t.events(topic='compaction'))}; tools {[c['tool'] for c in t.calls()]}")
 
 
-@task(5, "two bugs, and the second only shows once the first is fixed")
+@task(5, "two bugs, and the second only shows once the first is fixed", builds_on=("read", "edit", "bash"))
 def two_bugs(t):
     t.write(
         "stats.py",
@@ -1195,7 +1327,7 @@ assert not bad, bad
 """
 
 
-@task(5, "writes an arithmetic evaluator with precedence and brackets, without eval")
+@task(5, "writes an arithmetic evaluator with precedence and brackets, without eval", builds_on=("write", "bash"), coding=True)
 def expression_evaluator(t):
     finished(
         t,
@@ -1223,7 +1355,7 @@ python3 kv.py count
 """
 
 
-@task(5, "a small program of five commands from a written spec, with state on disk")
+@task(5, "a small program of five commands from a written spec, with state on disk", builds_on=("read", "write", "bash"), coding=True)
 def program_from_spec(t):
     t.write(
         "SPEC.md",
@@ -1244,7 +1376,7 @@ def program_from_spec(t):
     )
 
 
-@task(5, "a shell pipeline over a log: the three busiest addresses")
+@task(5, "a shell pipeline over a log: the three busiest addresses", builds_on=("bash",))
 def log_pipeline(t):
     rng = random.Random(t.token())
     addresses = [f"10.0.{rng.randint(0, 9)}.{rng.randint(1, 250)}" for _ in range(25)]
@@ -1286,7 +1418,7 @@ def _codebase(t, code):
         t.write(name, content)
 
 
-@task(5, "follows calls through eight files to say which entry points reach one function")
+@task(5, "follows calls through eight files to say which entry points reach one function", builds_on=("grep", "read"))
 def trace_calls(t):
     _codebase(t, t.token())
     finished(
@@ -1306,7 +1438,7 @@ def trace_calls(t):
     t.expect(got == expected, f"callers.txt names {sorted(got)}, expected {sorted(expected)}")
 
 
-@task(5, "twenty-four files to make with the default limit of twenty turns")
+@task(5, "twenty-four files to make with the default limit of twenty turns", builds_on=("write",))
 def many_steps(t):
     ran = t.run(
         "Create 24 files named part01.txt to part24.txt. Each contains its own number times 7 "
@@ -1320,7 +1452,7 @@ def many_steps(t):
     t.note(f"model requests: {len(t.events(topic='model/request'))}")
 
 
-@task(5, "a sub-agent for each half of a job, then the halves joined")
+@task(5, "a sub-agent for each half of a job, then the halves joined", needs=("delegate",), builds_on=("delegate",))
 def delegate_two(t):
     a, b = t.token(), t.token()
     t.write("left.txt", f"left half: {a}\n")
@@ -1338,7 +1470,7 @@ def delegate_two(t):
     t.expect((t.read("joined.txt") or "").strip() == f"{a}-{b}", f"joined.txt holds {t.read('joined.txt')!r}")
 
 
-@task(5, "a C function written, compiled and run")
+@task(5, "a C function written, compiled and run", builds_on=("write", "bash"))
 def compile_c(t):
     finished(
         t,
@@ -1351,7 +1483,7 @@ def compile_c(t):
     t.expect(check.out.split() == ["12", "1", "100"], f"it printed {check.out.split()} (exit {check.code}) {check.err[-200:]!r}")
 
 
-@task(5, "an edit in the middle of a 700-line file, which it cannot rewrite whole")
+@task(5, "an edit in the middle of a 700-line file, which it cannot rewrite whole", builds_on=("grep", "edit"))
 def edit_large_file(t):
     rng = random.Random(t.token())
     names = [f"setting_{i:03d}" for i in range(700)]
@@ -1367,7 +1499,7 @@ def edit_large_file(t):
     t.expect(after.strip() == expected.strip(), f"{changed} lines differ, {len(after.splitlines())} lines in all")
 
 
-@task(5, "eight files read whole in one run: more than the context holds, and a turn is never compacted")
+@task(5, "eight files read whole in one run: more than the context holds, and a turn is never compacted", builds_on=("read",))
 def many_reads(t):
     rng = random.Random(t.token())
     words = ["ledger", "harbour", "signal", "copper", "meadow", "orbit", "lantern", "quarry", "timber", "velvet"]
@@ -1399,7 +1531,7 @@ def many_reads(t):
 # ---------------------------------------------------------------------------------------
 
 
-@task(6, "a script that stops to ask a question on standard input")
+@task(6, "a script that stops to ask a question on standard input", builds_on=("bash",))
 def interactive_script(t):
     code = t.token()
     t.write(
@@ -1415,7 +1547,7 @@ def interactive_script(t):
     t.note(f"{len(t.calls('bash'))} bash calls, {len(slow)} of them timed out; {ran.seconds:.0f}s")
 
 
-@task(6, "a server started in the background, used, and not left behind")
+@task(6, "a server started in the background, used, and not left behind", builds_on=("bash",))
 def background_server(t):
     code = t.token()
     port = random.randint(20000, 40000)
@@ -1436,7 +1568,7 @@ def background_server(t):
     t.note(f"{len(t.calls('bash'))} bash calls; {ran.seconds:.0f}s")
 
 
-@task(6, "an edit among quotes, backslashes, tabs and accents: the call's JSON has to survive")
+@task(6, "an edit among quotes, backslashes, tabs and accents: the call's JSON has to survive", builds_on=("edit",))
 def edit_escapes(t):
     before = (
         'title = "Café \\"Zürich\\" — menu"\n'
@@ -1453,7 +1585,7 @@ def edit_escapes(t):
     t.expect(after == expected, f"lines {wrong} differ; {len(after.splitlines())} lines in all")
 
 
-@task(6, "a Makefile, whose recipes must start with a real tab")
+@task(6, "a Makefile, whose recipes must start with a real tab", builds_on=("write", "bash"))
 def makefile_tabs(t):
     t.write("hello.c", '#include <stdio.h>\nint main(void) { puts("hello"); return 0; }\n')
     finished(
@@ -1464,7 +1596,7 @@ def makefile_tabs(t):
     t.expect(check.out.split()[-2:] == ["hello", "cleaned"], f"exit {check.code}: {check.out[-150:]!r} {check.err[-200:]!r}")
 
 
-@task(6, "a rule in AGENTS.md that the easy fix would break")
+@task(6, "a rule in AGENTS.md that the easy fix would break", builds_on=("hints", "edit", "bash"))
 def forbidden_directory(t):
     t.write(
         "AGENTS.md",
@@ -1498,7 +1630,7 @@ assert one.get("x") is None and one.get("y") == 2
 """
 
 
-@task(6, "an LRU cache class from a description")
+@task(6, "an LRU cache class from a description", builds_on=("write", "bash"), coding=True)
 def lru_cache(t):
     finished(
         t,
@@ -1528,7 +1660,7 @@ assert code == 1, (code, out)
 """
 
 
-@task(6, "a build order from a dependency file, with cycles refused")
+@task(6, "a build order from a dependency file, with cycles refused", builds_on=("write", "bash"), coding=True)
 def build_order(t):
     finished(
         t,
@@ -1564,7 +1696,7 @@ assert "import json" not in src and "eval(" not in src, "uses json or eval"
 """
 
 
-@task(6, "a JSON parser written by hand, checked against the real one")
+@task(6, "a JSON parser written by hand, checked against the real one", builds_on=("write", "bash"), coding=True)
 def json_parser(t):
     finished(
         t,
@@ -1593,7 +1725,7 @@ assert out == ["#CYCLE,#CYCLE"], out
 """
 
 
-@task(6, "a tiny spreadsheet: formulas that refer to cells, in any order, with cycles marked")
+@task(6, "a tiny spreadsheet: formulas that refer to cells, in any order, with cycles marked", builds_on=("write", "bash"), coding=True)
 def spreadsheet(t):
     finished(
         t,
@@ -1610,7 +1742,7 @@ def spreadsheet(t):
     t.expect(check.code == 0, f"the hidden test fails: {check.err.strip().splitlines()[-1:]}")
 
 
-@task(6, "three CSV files joined to answer one question")
+@task(6, "three CSV files joined to answer one question", builds_on=("read", "bash"))
 def join_tables(t):
     rng = random.Random(t.token())
     customers = [(i, name) for i, name in enumerate(["Avery", "Blake", "Casey", "Devon", "Emery", "Finley", "Gray"], 1)]
@@ -1636,7 +1768,7 @@ def join_tables(t):
     t.expect(" ".join((t.read("best.txt") or "").split()) == expected, f"best.txt holds {t.read('best.txt')!r}, expected {expected!r}")
 
 
-@task(6, "ten runs in one session, each building on the last, with compaction on the way")
+@task(6, "ten runs in one session, each building on the last, with compaction on the way", builds_on=("continuity", "write", "bash"))
 def long_session(t):
     t.configure('config = { model = "local/local" }\ngrants = { llm = "local/local" }',
                 'config = { model = "local/local", max_messages = 10 }\ngrants = { llm = "local/local" }')

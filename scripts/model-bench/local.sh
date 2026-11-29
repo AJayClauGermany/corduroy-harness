@@ -6,7 +6,8 @@
 # change (another model server, another binary, a `PATH` into the tree) is taken away.
 #
 # Usage: scripts/model-bench/local.sh run MODELS NAME [trials=N] [tier=T,..] [only=TASK,..]
-#                                         [climb=RATE] [fresh] [lean]
+#                                         [climb=RATE] [fresh] [lean] [agent=NAME]
+#                                         [skip-coding]
 #        scripts/model-bench/local.sh models      the models that can be named
 #        scripts/model-bench/local.sh tasks       the tasks that can be named
 #        scripts/model-bench/local.sh check       the sandbox alone, no model (macOS)
@@ -178,8 +179,15 @@ for setting in "$@"; do
       arguments+=(--climb "${setting#climb=}")
       ;;
     fresh) arguments+=(--fresh) ;;
-    lean) arguments+=(--lean) ;;
-    *) refuse "unknown setting \`$setting\`: trials=, tier=, only=, climb=, fresh or lean" ;;
+    lean) arguments+=(--agent lean) ;;
+    agent=*)
+      case ${setting#agent=} in
+        default | lean | small) arguments+=(--agent "${setting#agent=}") ;;
+        *) refuse "agent is default, lean or small" ;;
+      esac
+      ;;
+    skip-coding) arguments+=(--skip-coding) ;;
+    *) refuse "unknown setting \`$setting\`: trials=, tier=, only=, climb=, fresh, lean, agent= or skip-coding" ;;
   esac
 done
 needed=(cargo python3 git)

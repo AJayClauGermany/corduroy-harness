@@ -48,6 +48,50 @@ bench again, so nothing below says a rate has changed.
 | Smaller things: a denial printed twice, `find` and `[1-8]` | Said once; `find` refuses a pattern it does not support | [Shipped add-ons](reference/shipped-add-ons.md#search) |
 | Any model but this one | Four more can be served by name, and the bench runs them in turn unattended; none has been through the list | [model-bench](../scripts/model-bench/README.md#the-models) |
 
+## Seven models through the lean agent (28 November 2026)
+
+A later pilot, of the tree at `bf533c3`: tiers 1 and 4, three trials, all seven models
+`scripts/local-model.sh` knows, with the lean agent (`--lean`), on a Mac behind the sandbox
+runtime. 695 trials, seven and a half hours.
+
+| | lfm3-1.7b | minicpm5-1b | minicpm5-2b | qwen3-0.6b | qwen3-1.7b | qwen3.5-0.8b | qwen3.5-2b |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Tier 1, trials | 36/56 | 16/54 | 36/54 | 22/54 | 31/54 | 23/54 | 34/54 |
+| Tier 4, trials | 39/45 | 2/45 | 34/45 | 6/45 | 6/45 | 2/45 | 17/45 |
+| Hours | 1.1 | 0.4 | 1.0 | 0.4 | 1.5 | 1.4 | 1.8 |
+
+What it showed of the harness and the bench, with what was done:
+
+- **Six tasks of tier 1 could not pass.** `todo`, `memory`, `recall`, `skills`, `summarize`
+  and `delegate` need add-ons the lean agent leaves out: 0 of 126 trials, an hour of the
+  seven and a half, and every tier-1 score held down by a third. (The models did right: told
+  to delegate with no `delegate`, they said so and did the work themselves.) *Done:* a task
+  says the tools it needs, and an agent without them does not run it.
+- **A new file at a made-up path.** 183 writes were refused for an absolute path, many of
+  them a file that did not exist yet (`/private/tmp/compute.py`, `/src/x.py`,
+  `/workspace/…`), for which the refusal named no path that would work: about three
+  refusals in each trial that had one. *Done:* a refused `fs-write` names the path under the
+  working directory the file would go to.
+- **`edit` that does not match.** "oldText was not found" was the commonest edit failure
+  (75), and said nothing more; often the text differed only in spacing, or the edit had been
+  made already. *Done:* the answer names the line most like it, or says that `newText` is
+  there already; two matches are answered with their line numbers.
+- **Going round two calls.** In 36 trials a model made the same call three times or more
+  within eight, with others between, which `nudges`, looking for one call in a row, does not
+  catch. One went 50 turns on `49 + 40`, writing the answer to a file and failing to write it
+  to `/tmp` by turns. *Done:* a cycle of two or three calls
+  that has come round three times, the same each time, is stopped the same way.
+- **Turn limits cost a quarter of the time.** 46 runs reached 50 turns, 1.8 hours. Passing
+  tier-1 runs needed 5 requests or fewer nine times in ten. *Done:* tier 1 has a budget of
+  15 turns a run.
+- **Smaller.** A directory read as a file (`read` of `.`, `src`) and a pattern given as
+  `find`'s `path` (`.**`) were answered with the bare system error. *Done:* the first is
+  answered with what the directory holds, the second with where a pattern goes.
+
+None of it has been through the bench again yet. The tasks that measure these directly are
+new in tier 1 (`read_window`, `grep_context`, `wrong_path`, `edit_spacing`) and tier 4
+(`scratch_script`), and the comparison now counts the tool errors whose next call worked.
+
 ## In short
 
 - **Every part of the agent is reachable, every time.** Each shipped tool, an MCP server, a

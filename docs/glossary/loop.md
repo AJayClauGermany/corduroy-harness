@@ -87,5 +87,6 @@ Its form is not.
 
 Something said to the model to put it back on course. The `nudges` extension has two, as
 steps of the loop: an empty answer is asked for once more, and a call repeated with the
-same input and the same result is no longer run. The `skills` add-on's reminder to save a
+same input and the same result (alone, or in a short cycle with others) is no longer
+run. The `skills` add-on's reminder to save a
 skill is also called a nudge.

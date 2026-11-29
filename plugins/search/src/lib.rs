@@ -163,11 +163,24 @@ fn start(path: Option<&str>) -> &str {
         .unwrap_or(".")
 }
 
+/// What a search under `path`, which could not be listed, is answered with where `path`
+/// is a pattern: `path` takes a directory, and the pattern goes elsewhere.
+fn misplaced(path: &str) -> Option<ToolError> {
+    path.contains(['*', '?', '[']).then(|| {
+        ToolError::InvalidInput(format!(
+            "`path` is a directory to search under, and `{path}` is a pattern: put it in \
+             `pattern` (where `**` matches any depth), or leave `path` out to search the \
+             whole working directory"
+        ))
+    })
+}
+
 fn find(input: &Find) -> Result<String, ToolError> {
     let pattern = Glob::new(&input.pattern).map_err(ToolError::InvalidInput)?;
     let root = start(input.path.as_deref());
-    // A directory that cannot be listed is the model's mistake to hear about.
-    fs_read::list(root)?;
+    // A directory that cannot be listed is the model's mistake to hear about, and a pattern
+    // in its place the usual one.
+    fs_read::list(root).map_err(|error| misplaced(root).unwrap_or_else(|| error.into()))?;
     let limit = input.limit.unwrap_or(200).clamp(1, 2000);
     let mut found = Vec::new();
     let mut more = false;
@@ -371,7 +384,7 @@ fn grep(input: &Grep) -> Result<String, ToolError> {
         Err(denied @ HostError::Denied(_)) => return Err(denied.into()),
         Err(HostError::Failed(_)) => {
             // Not a directory: one file, and what is wrong with it is the model's to hear.
-            fs_read::read(root)?;
+            fs_read::read(root).map_err(|error| misplaced(root).unwrap_or_else(|| error.into()))?;
             let _stopped = search.file(root);
         }
     }

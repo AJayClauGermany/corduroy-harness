@@ -14,7 +14,11 @@ through these imports.
    links followed) and checks it against the scope. A refusal comes back to the add-on as
    `denied` and is recorded as `capability/denied`. A refused path says where paths are
    relative to (the add-on's working directory) and nothing of what the grant covers: a
-   model that made up an absolute path is told where to start from. Calls that list (`tools.list`,
+   model that made up an absolute path is told where to start from, and the relative path
+   it most likely meant where there is one it may reach: a file there whose path ends as
+   the refused one does, or, refused `fs-write`, the place under the working directory the
+   new file would go (`compute.py` for `/tmp/compute.py`, `src/new.py` for
+   `/workspace/src/new.py` where `src` is there). Calls that list (`tools.list`,
    `state.keys`, `log-read.read`) leave out what the scope does not reach rather than refuse.
 
 A scope is a set of allow patterns and deny patterns; deny wins. `*` matches any run of

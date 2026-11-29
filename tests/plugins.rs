@@ -192,6 +192,99 @@ async fn a_made_up_path_is_answered_with_the_one_that_exists() {
 }
 
 #[tokio::test]
+async fn a_new_file_written_to_a_made_up_place_is_answered_with_one_that_works() {
+    let work = scratch("fresh");
+    fs::create_dir_all(work.join("src")).unwrap();
+    let agent = agent(
+        &work,
+        [
+            // A scratch file where a small model keeps one, and a file in a directory it
+            // put a made-up one in front of.
+            call(
+                "1",
+                "write",
+                &json!({"path": "/tmp/compute.py", "content": "print(1)\n"}),
+            ),
+            call(
+                "2",
+                "write",
+                &json!({"path": "/workspace/src/new.py", "content": "x = 1\n"}),
+            ),
+            call(
+                "3",
+                "write",
+                &json!({"path": "src/new.py", "content": "x = 1\n"}),
+            ),
+            say("done"),
+        ],
+    )
+    .unwrap();
+
+    agent.harness.run("write the files").await.unwrap();
+
+    let outputs = outputs(&agent.harness);
+    // `/tmp` is a link on some systems, so the path refused is the one it leads to.
+    assert!(
+        outputs[0].starts_with("permission denied: capability `fs-write` does not cover `/"),
+        "{}",
+        outputs[0]
+    );
+    assert!(
+        outputs[0].ends_with(
+            "tmp/compute.py`: paths are relative to the working directory, and `compute.py` \
+             would make the file there; use that path"
+        ),
+        "{}",
+        outputs[0]
+    );
+    assert!(
+        outputs[1].ends_with("and `src/new.py` would make the file there; use that path"),
+        "{}",
+        outputs[1]
+    );
+    assert!(!work.join("compute.py").exists());
+    assert_eq!(
+        fs::read_to_string(work.join("src/new.py")).unwrap(),
+        "x = 1\n"
+    );
+}
+
+#[tokio::test]
+async fn a_directory_read_as_a_file_is_answered_with_what_it_holds() {
+    let work = scratch("directory");
+    fs::create_dir_all(work.join("src")).unwrap();
+    fs::write(work.join("src/main.py"), "print(1)\n").unwrap();
+    fs::write(work.join("src/util.py"), "").unwrap();
+    fs::create_dir_all(work.join("empty")).unwrap();
+    let agent = agent(
+        &work,
+        [
+            call("1", "read", &json!({"path": "src"})),
+            call("2", "read", &json!({"path": "empty"})),
+            say("two files"),
+        ],
+    )
+    .unwrap();
+
+    agent.harness.run("what is in src?").await.unwrap();
+
+    let outputs = outputs(&agent.harness);
+    assert!(
+        outputs[0].contains(
+            "`src` is a directory, not a file. It holds main.py, util.py. Read one of those, or \
+             use `tree` to see further down."
+        ),
+        "{}",
+        outputs[0]
+    );
+    assert!(
+        outputs[1].contains("`empty` is a directory, not a file, and it is empty."),
+        "{}",
+        outputs[1]
+    );
+}
+
+#[tokio::test]
 async fn denials_and_plugin_events_are_on_the_stream() {
     let work = scratch("stream");
     let agent = agent(

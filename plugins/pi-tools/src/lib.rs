@@ -169,8 +169,11 @@ impl Plugin for PiTools {
 
 corduroy_guest::export!(PiTools);
 
+/// Names of a directory's entries a `read` of it shows at most.
+const LISTED: usize = 30;
+
 fn read(args: &Read) -> Result<String, ToolError> {
-    let contents = fs_read::read(&args.path)?;
+    let contents = fs_read::read(&args.path).map_err(|error| directory(&args.path, error))?;
     seen().note(&args.path, &contents);
     if let Some(binary) = shell_tool::binary(&contents) {
         return Ok(format!(
@@ -199,6 +202,30 @@ fn read(args: &Read) -> Result<String, ToolError> {
         );
     }
     Ok(output)
+}
+
+/// What a `read` of `path` that failed with `error` is answered with: for a directory,
+/// what is in it, which is what the model was looking for, and the tools for it.
+fn directory(path: &str, error: impl Into<ToolError>) -> ToolError {
+    let Ok(entries) = fs_read::list(path) else {
+        return error.into();
+    };
+    let shown: Vec<&str> = entries.iter().take(LISTED).map(String::as_str).collect();
+    let more = entries.len().saturating_sub(shown.len());
+    let rest = if more > 0 {
+        format!(" and {more} more")
+    } else {
+        String::new()
+    };
+    ToolError::Failed(if shown.is_empty() {
+        format!("`{path}` is a directory, not a file, and it is empty.")
+    } else {
+        format!(
+            "`{path}` is a directory, not a file. It holds {}{rest}. Read one of those, or use \
+             `tree` to see further down.",
+            shown.join(", ")
+        )
+    })
 }
 
 fn write(args: &Write) -> Result<String, ToolError> {

@@ -177,23 +177,28 @@ impl HostState {
         // A refusal says where paths start from, as a person refusing would: the usual
         // cause is an absolute path a model made up, and the plain message gives it
         // nowhere to go but another tool. It says nothing of what the grant covers, but
-        // for a file the plugin may reach anyway: one whose path ends as this one does.
+        // for a file the plugin may reach anyway: one whose path ends as this one does,
+        // or, for a file to be written, the place under the root such a file would go.
         self.check(capability, &key).map_err(|error| match error {
-            HostError::Denied(why) => HostError::Denied(self.meant(capability, path).map_or_else(
-                || {
+            HostError::Denied(why) => {
+                HostError::Denied(if let Some(meant) = self.meant(capability, path) {
+                    format!(
+                        "{why}: paths are relative to the working directory, where `{meant}` \
+                         exists; use that path"
+                    )
+                } else if let Some(fresh) = self.fresh(capability, path) {
+                    format!(
+                        "{why}: paths are relative to the working directory, and `{fresh}` \
+                         would make the file there; use that path"
+                    )
+                } else {
                     format!(
                         "{why}: paths are relative to `{}`, and a relative path is the usual \
                          case",
                         paths::scope_key(&self.root)
                     )
-                },
-                |meant| {
-                    format!(
-                        "{why}: paths are relative to the working directory, where `{meant}` \
-                         exists; use that path"
-                    )
-                },
-            )),
+                })
+            }
             failed @ HostError::Failed(_) => failed,
         })?;
         Ok(resolved)
@@ -204,17 +209,30 @@ impl HostState {
     /// `path` does, and which `capability` covers. A model that invents a directory in
     /// front of a real name (`/workspace/notes.txt`) is told the name that works.
     fn meant(&self, capability: &str, path: &str) -> Option<String> {
-        let meant = paths::nearby(&self.root, path)?;
-        let resolved = paths::resolve(&self.root, &meant);
-        let reachable = !self
+        paths::nearby(&self.root, path).filter(|meant| self.reachable(capability, meant))
+    }
+
+    /// Where a file the plugin tried to write at the absolute `path` would go under the
+    /// root, for `fs-write` alone and where `capability` covers it (see [`paths::fresh`]).
+    fn fresh(&self, capability: &str, path: &str) -> Option<String> {
+        (capability == "fs-write")
+            .then(|| paths::fresh(&self.root, path))
+            .flatten()
+            .filter(|fresh| self.reachable(capability, fresh))
+    }
+
+    /// Whether the relative path `relative` is covered by `capability` and out of the
+    /// protected paths.
+    fn reachable(&self, capability: &str, relative: &str) -> bool {
+        let resolved = paths::resolve(&self.root, relative);
+        !self
             .protected
             .iter()
             .any(|protected| resolved.starts_with(protected))
             && self
                 .grants
                 .check(capability, &paths::scope_key(&resolved))
-                .is_ok();
-        reachable.then_some(meant)
+                .is_ok()
     }
 
     /// What to tell the plugin when the system refused `path`, which `capability` let it

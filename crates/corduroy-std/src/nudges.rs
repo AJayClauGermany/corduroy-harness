@@ -10,7 +10,10 @@
 //!   would have.
 //! - **A repeated call.** A call made `repeats` times in a row with the same input and the
 //!   same result is not run again: it is answered with why ([`REPEATED`]), until the model
-//!   makes another call.
+//!   makes another call. So is a call that comes round again in a short cycle of calls
+//!   (two or three, [`CYCLE`] at most) made `repeats` times over, every call of it with the
+//!   same input and the same result each time: a model that alternates between two calls
+//!   that change nothing is as lost as one that repeats one.
 //!
 //! It is opt-in (`[extensions.<name>] kind = "nudges"`), and an [`Operation`] like any
 //! other: it reads the session and says what to record.
@@ -31,6 +34,9 @@ pub const REPEATED: &str = "not run: this exact call was made";
 
 /// How many times in a row a call may be made with the same result, unless the entry says.
 pub const REPEATS: usize = 3;
+
+/// The most calls a cycle that is caught as a repetition may have.
+pub const CYCLE: usize = 3;
 
 /// What the extension does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -146,9 +152,9 @@ impl Operation for Repeats {
         let refused = session
             .pending_calls()
             .into_iter()
-            .filter(|call| repeated(&made, call, self.limit))
-            .fold(Message::user(), |message, call| {
-                message.result(ToolResult::failed(call.id, refusal(self.limit)))
+            .filter_map(|call| Some((repeated(&made, &call, self.limit)?, call)))
+            .fold(Message::user(), |message, (cycle, call)| {
+                message.result(ToolResult::failed(call.id, refusal(self.limit, cycle)))
             });
         Ok(if refused.is_empty() {
             Next::Pass
@@ -158,12 +164,24 @@ impl Operation for Repeats {
     }
 }
 
-/// What a call that is not run again is answered with.
-fn refusal(limit: usize) -> String {
-    format!(
-        "{REPEATED} {limit} times in a row and returned the same result each time, so it \
-         was not run again. Do something different, or say what is stopping you."
-    )
+/// What a call that is not run again is answered with, when it was repeated in a cycle of
+/// `cycle` calls.
+fn refusal(limit: usize, cycle: usize) -> String {
+    let others = cycle.saturating_sub(1);
+    if others == 0 {
+        format!(
+            "{REPEATED} {limit} times in a row and returned the same result each time, so it \
+             was not run again. Do something different, or say what is stopping you."
+        )
+    } else {
+        let calls = if others == 1 { "call" } else { "calls" };
+        format!(
+            "{REPEATED} {limit} times, each time with the same {others} other {calls} in \
+             between, and each of them returned the same result every time, so it was not run \
+             again: going round them once more would change nothing. Do something different, \
+             or say what is stopping you."
+        )
+    }
 }
 
 /// One call of the current turn that has its result: the tool, its input and what came
@@ -206,24 +224,42 @@ fn input(text: &str) -> Value {
     serde_json::from_str(text).unwrap_or_else(|_| Value::String(text.to_owned()))
 }
 
-/// Whether the last `limit` calls of `made` were all `call`, each with the same result.
-fn repeated(made: &[Made], call: &ToolCall, limit: usize) -> bool {
-    let Some(last) = made
-        .len()
-        .checked_sub(limit)
-        .and_then(|from| made.get(from..))
-    else {
-        return false;
-    };
+/// The length of the cycle `call` would repeat for the `limit`th time and more: 1 where the
+/// last `limit` calls of `made` were all `call`, each with the same result; 2 or 3 where the
+/// last `limit` rounds of that many calls were each the same calls with the same results,
+/// the first of them `call`. `None` where `call` repeats nothing.
+fn repeated(made: &[Made], call: &ToolCall, limit: usize) -> Option<usize> {
     let asked = input(&call.input);
-    last.first().is_some_and(|first| {
-        last.iter().all(|earlier| {
-            earlier.name == call.name
-                && earlier.input == asked
-                && earlier.ok == first.ok
-                && earlier.output == first.output
+    (1..=CYCLE).find(|&cycle| {
+        let Some(last) = cycle
+            .checked_mul(limit)
+            .and_then(|span| made.len().checked_sub(span))
+            .and_then(|from| made.get(from..))
+        else {
+            return false;
+        };
+        let mut rounds = last.chunks(cycle);
+        let Some(first) = rounds.next() else {
+            return false;
+        };
+        first.first().is_some_and(|start| {
+            start.name == call.name
+                && start.input == asked
+                && rounds.all(|round| round.iter().zip(first).all(|(made, was)| made.same(was)))
+                // A round that is one call over and over is the cycle of one, said as such.
+                && (cycle == 1 || first.iter().any(|made| !made.same(start)))
         })
     })
+}
+
+impl Made {
+    /// Whether `other` was the same call, with the same result.
+    fn same(&self, other: &Self) -> bool {
+        self.name == other.name
+            && self.input == other.input
+            && self.ok == other.ok
+            && self.output == other.output
+    }
 }
 
 #[cfg(test)]
@@ -245,14 +281,78 @@ mod tests {
         // Spacing and the order of keys aside, the same input.
         let same = || once("bash", r#"{ "timeout": 5, "command": "ls" }"#, "a.txt");
 
-        assert!(!repeated(&[same(), same()], &call, 3));
-        assert!(repeated(&[same(), same(), same()], &call, 3));
+        assert_eq!(repeated(&[same(), same()], &call, 3), None);
+        assert_eq!(repeated(&[same(), same(), same()], &call, 3), Some(1));
         // Another result, another input or another call in between breaks the run.
         let changed = once("bash", r#"{"command":"ls","timeout":5}"#, "a.txt b.txt");
-        assert!(!repeated(&[same(), changed, same()], &call, 3));
+        assert_eq!(repeated(&[same(), changed, same()], &call, 3), None);
         let other = once("bash", r#"{"command":"pwd"}"#, "a.txt");
-        assert!(!repeated(&[same(), same(), other], &call, 3));
-        assert!(repeated(&[other_first(), same(), same(), same()], &call, 3));
+        assert_eq!(repeated(&[same(), same(), other], &call, 3), None);
+        assert_eq!(
+            repeated(&[other_first(), same(), same(), same()], &call, 3),
+            Some(1)
+        );
+    }
+
+    #[test]
+    fn a_call_is_repeated_once_a_short_cycle_has_come_round_the_same_each_time() {
+        let call = ToolCall::new("c", "write", r#"{"path":"result.txt","content":"89"}"#);
+        let write = || {
+            once(
+                "write",
+                r#"{"path":"result.txt","content":"89"}"#,
+                "Wrote 2 bytes",
+            )
+        };
+        let bash = || {
+            once(
+                "bash",
+                r#"{"command":"echo 89 > /tmp/final"}"#,
+                "not permitted",
+            )
+        };
+        let read = || once("read", r#"{"path":"result.txt"}"#, "89");
+
+        // Write, run, write, run, write, run: the next write would be the fourth round.
+        let two = [write(), bash(), write(), bash(), write(), bash()];
+        assert_eq!(repeated(&two, &call, 3), Some(2));
+        // Two rounds are not yet three.
+        assert_eq!(repeated(two.get(2..).unwrap(), &call, 3), None);
+        // The call asked for has to be the one the cycle begins with.
+        let run = ToolCall::new("d", "bash", r#"{"command":"echo 89 > /tmp/final"}"#);
+        assert_eq!(repeated(&two, &run, 3), None);
+        // A cycle of three.
+        let three = [
+            write(),
+            bash(),
+            read(),
+            write(),
+            bash(),
+            read(),
+            write(),
+            bash(),
+            read(),
+        ];
+        assert_eq!(repeated(&three, &call, 3), Some(3));
+        // One result that differs, as after an edit that changed something, breaks it.
+        let changed = [
+            write(),
+            bash(),
+            write(),
+            once("bash", r#"{"command":"echo 89 > /tmp/final"}"#, "done"),
+            write(),
+            bash(),
+        ];
+        assert_eq!(repeated(&changed, &call, 3), None);
+    }
+
+    #[test]
+    fn a_refusal_says_whether_other_calls_were_in_between() {
+        assert!(refusal(3, 1).starts_with(REPEATED));
+        assert!(refusal(3, 1).contains("in a row"));
+        assert!(refusal(3, 2).starts_with(REPEATED));
+        assert!(refusal(3, 2).contains("the same 1 other call in between"));
+        assert!(refusal(3, 3).contains("the same 2 other calls in between"));
     }
 
     fn other_first() -> Made {

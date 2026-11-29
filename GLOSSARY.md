@@ -122,7 +122,7 @@ work on a topic reads and changes one file.
 | [The loop](docs/glossary/loop.md) | standard loop, operation, parts of a run, step result, effect (of a step), journal, compaction, shaping, nudge |
 | [The command and the agent file](docs/glossary/command.md) | command, `check` and `doctor`, `continue` and `stop`, `log` and `report`, `init`, chat command, answer and progress, exit code, entry, kind, key, placeholder, default agent, data directory, switch, account level, project level, request (of a workspace) |
 | [Front ends](docs/glossary/front-ends.md) | front end, terminal, page, token, outside, drive, take on |
-| [The project's own words](docs/glossary/project.md) | 1.0, freeze, contract, marked for growth, promise, direction, changed from the plan, decided against, open question, decided since, what is missing, as it stands, trial, spike, proof, demonstration, two uses, property that leads, six guarantees, trusted base, tier, Goose baseline, test-driven pair, six inspirations, connected harness, code mode, shipped, embed, eval, outcome, local model, conformance, definition of done |
+| [The project's own words](docs/glossary/project.md) | 1.0, freeze, contract, marked for growth, promise, direction, changed from the plan, decided against, open question, decided since, what is missing, as it stands, trial, spike, proof, demonstration, two uses, property that leads, six guarantees, trusted base, tier, coding task, Goose baseline, test-driven pair, six inspirations, connected harness, code mode, shipped, embed, eval, outcome, local model, conformance, definition of done |
 
 ## Words that are not what they seem
 

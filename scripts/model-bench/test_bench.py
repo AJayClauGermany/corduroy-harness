@@ -207,5 +207,97 @@ class Credentials(unittest.TestCase):
             self.assertEqual(error.exception.code, 2)
 
 
+class Harness(unittest.TestCase):
+    """What the bench says of the harness: which tasks an agent can do, the turns a tier
+    allows, and the measures of what the harness did for the model."""
+
+    def config(self, **overrides):
+        return Credentials.config(self, provider=None, model_id=None, **overrides)
+
+    def test_an_agent_is_chosen_by_name_and_lean_is_one(self):
+        self.assertEqual(self.config().agent, bench.AGENT)
+        self.assertEqual(self.config(lean=True).agent_name, "lean")
+        for name, path in bench.AGENTS.items():
+            with self.subTest(name=name):
+                config = self.config(agent=name)
+                self.assertEqual(config.agent, path)
+                self.assertTrue((bench.ROOT / path).is_file())
+                with tempfile.TemporaryDirectory() as directory, mock.patch.object(bench.Trial, "_own"):
+                    config.out = Path(directory)
+                    names = [plugin["name"] for plugin in tomllib.loads(bench.Trial(config, "read", 1).agent_text)["plugins"]]
+                self.assertEqual(len(names), len(set(names)))
+
+    def test_turns_replace_the_agent_s_limit_or_come_first(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = self.config()
+            config.out = Path(directory)
+            trial = bench.Trial(config, "read", 1)
+            trial.turns(15)
+            self.assertEqual(tomllib.loads(trial.agent_text)["max_turns"], 15)
+            trial.agent_text = trial.agent_text.replace("max_turns = 15", "")
+            trial.turns(7)
+            self.assertEqual(tomllib.loads(trial.agent_text)["max_turns"], 7)
+
+    def test_every_task_says_what_it_needs_and_builds_on_tasks_of_tier_one(self):
+        sys.path.insert(0, str(bench.HERE))
+        import tasks
+
+        first = {task["name"] for task in tasks.TASKS if task["tier"] == 1}
+        self.assertEqual(len({task["name"] for task in tasks.TASKS}), len(tasks.TASKS))
+        for task in tasks.TASKS:
+            with self.subTest(task=task["name"]):
+                self.assertLessEqual(set(task["builds_on"]), first)
+                self.assertEqual(task["turns"], tasks.TURNS.get(task["tier"], task["turns"]))
+        # The lean agent's tools: what tier 1 asks of the add-ons it leaves out is not run.
+        lean = {"bash", "edit", "find", "grep", "read", "tree", "write", "now"}
+        needing = sorted(task["name"] for task in tasks.TASKS if task["tier"] == 1 and set(task["needs"]) - lean)
+        self.assertEqual(needing, ["delegate", "memory", "recall", "skills", "summarize", "todo"])
+
+    def test_a_failed_call_counts_as_got_past_when_the_next_call_works(self):
+        def result(ok, session="main"):
+            return {"topic": "tool/result", "session": session, "payload": {"ok": ok}}
+
+        self.assertEqual(bench.recovered([result(False), result(True)]), 1)
+        # Two failures in a row: only the second led straight to a call that worked.
+        self.assertEqual(bench.recovered([result(False), result(False), result(True)]), 1)
+        self.assertEqual(bench.recovered([result(True), result(False)]), 0)
+        # Another session's call is not this one's next step.
+        self.assertEqual(bench.recovered([result(False, "a"), result(True, "b")]), 0)
+
+    def test_the_comparison_says_what_the_harness_did_and_which_ability_held_back(self):
+        def record(task, tier, passed, **extra):
+            return {
+                "task": task, "tier": tier, "trial": 1, "passed": passed, "seconds": 60.0,
+                "platform": "Linux x86_64", "isolated": True, "tool_errors": [{"tool": "edit"}] * 2,
+                "recovered": 1, "repeats_refused": 2, "statuses": ["finished"], **extra,
+            }
+
+        catalogue = [
+            {"name": "edit", "tier": 1, "builds_on": (), "coding": False},
+            {"name": "fix_bug", "tier": 4, "builds_on": ("edit",), "coding": False},
+            {"name": "lru_cache", "tier": 6, "builds_on": (), "coding": True},
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            private = out / "small" / "private"
+            private.mkdir(parents=True)
+            rows = [record("edit", 1, False), record("fix_bug", 4, False), record("lru_cache", 6, True)]
+            (private / "results.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+            (private / "skipped.json").write_text(json.dumps({"agent": "lean", "tasks": {"todo": ["todo_write"]}}))
+            table = bench.compare(out, {1: "one", 4: "four", 6: "six"}, (1, 4, 6), catalogue)
+        self.assertIn("| Trials passed: coding tasks apart | 0/2 (0%) other, 1/1 (100%) coding |", table)
+        self.assertIn("| Tool errors whose next call worked | 3/6 (50%) |", table)
+        self.assertIn("| Calls not run again as repeats | 6 |", table)
+        self.assertIn("| Not run: the agent offers no tool they need | `todo` |", table)
+        self.assertIn("- small: `edit` (0/1 at tier 1) is in `fix_bug`", table)
+
+    def test_skip_coding_leaves_the_coding_tasks_out(self):
+        result, run_model = Credentials.main(self, "--skip-coding", "--tier", "6", "--label", "m")
+        self.assertEqual(result, 0)
+        chosen = run_model.call_args.args[1]
+        self.assertTrue(chosen)
+        self.assertFalse([task["name"] for task in chosen if task["coding"]])
+
+
 if __name__ == "__main__":
     unittest.main()
