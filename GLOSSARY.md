@@ -26,7 +26,7 @@ what is wrong.
 | Word | Means here |
 | --- | --- |
 | **plugin** | Anything plugged into the core through `corduroy_core::Plugin` and unplugged again, leaving nothing behind. Extensions and add-ons are the two sorts, told apart by how they get in and not by what they contribute. Older identifiers (`[[plugins]]`, `plugin/load`) say *plugin* and reach add-ons only. |
-| **extension** | A native plugin: Rust compiled into the command, trusted with the host's authority. It gets in by rebuilding the command, and the agent file then turns it on by kind. |
+| **extension** | A native plugin: Rust compiled into the command, trusted with the host's authority. It gets in by rebuilding the command, and the agent file then turns it on by its *kind*, the name it was built in under (`shell-kernel`, `mcp`). |
 | **add-on** | A WebAssembly plugin: a component plugged in as a `.wasm` file, at start or while the agent runs, with nothing rebuilt. It holds no authority beyond its grants. Anything a third party or the agent itself wrote is one. |
 | **effect** | Something a plugin set up through its `Context`, recorded with the function that undoes it: a tool registered, a service provided, a listener. Unloading a plugin runs its effects backwards. The loop's `Effect` is unrelated: see [effect (of a step)](docs/glossary/loop.md#effect-of-a-step). |
 | **service** | (1) A value a plugin or the host provides under a name, which others list in `inject` and use: typed, and native only. The registries are of this sort. (2) A `Service` in the `Services` registry: called by name with a method and a JSON payload, and told its caller's name. It is what crosses the WebAssembly boundary. `sessions` and `compaction` are of this sort, and a `service` grant means this. The two are separate mechanisms. |
@@ -128,7 +128,7 @@ work on a topic reads and changes one file.
 
 Each of these means more than one thing in this repository, or something else outside it.
 Its entry says which meanings there are. Find the word in the tables above or in the Topics
-table; where the entry goes by another name, that name is in brackets.
+table; where the entry goes by another name, that name is in parentheses.
 
 agent, answer, ask, budget (result budget), call (tool call), check, commit, compaction,
 context, core, cut, effect, entry, environment (source), harness, host, instance,
