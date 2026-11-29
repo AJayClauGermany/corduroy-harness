@@ -32,6 +32,26 @@ and run `corduroy` from the unpacked folder, or put that folder on your `PATH`. 
 file downloaded in a browser is quarantined; clear it with
 `xattr -dr com.apple.quarantine <folder>` before the first run.
 
+## Nix or NixOS
+
+The repository is a flake. Nix builds the command and its add-ons from source, and you
+don't need the install script or a release:
+
+```bash
+nix run github:AJayClauGermany/corduroy-harness -- --version
+```
+
+```bash
+nix profile install github:AJayClauGermany/corduroy-harness
+```
+
+In a NixOS or home-manager configuration, add the flake as an input and put
+`inputs.corduroy.packages.${pkgs.system}.default` in `environment.systemPackages` or
+`home.packages`. The package is laid out like a build:
+`libexec/corduroy/` holds the command and its `plugins/`, and `bin/corduroy` is a link to
+the command. `nix flake check` runs `init` and `check` on the built command, and
+`nix develop` gives the toolchain [`scripts/check.sh`](develop-corduroy.md) needs.
+
 ## What is in a build
 
 ```text
