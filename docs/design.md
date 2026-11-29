@@ -331,7 +331,10 @@ else.
 
 **The baseline.** Goose is also the measure for the plugins shipped with the harness: what a
 user gets from Goose out of the box should be reachable here with shipped plugins alone. See
-[Shipped plugins](#shipped-plugins-the-goose-baseline).
+[Shipped plugins](#shipped-plugins-the-goose-baseline). That is a test that the plugin
+system can express enough, and not a goal: a list someone else writes is not what 1.0 is
+judged by. What it is judged by is what a person gets here and not there, which the
+[demonstration](#what-it-is-for) is to show.
 
 ## Capabilities
 
@@ -568,10 +571,10 @@ differ in their model.
 - *Cost is reported for each call, not described.* It comes with the usage, as far as the
   provider says, and goes into the log: the tokens read, the tokens written, those spent on
   reasoning (built, for the loop's calls and a plugin's), and what the call cost if the
-  provider states it (planned: the unit it is written in is still open, G17). A figure that is absent means
-  the provider did not say; zero means it said the call was free, as a model on this
-  machine may. A change of price needs nothing: each call records what it cost when it was
-  made.
+  provider states it, or else by the price the agent file gives the model (planned; the
+  unit is in [What a session runs on](#what-a-session-runs-on)). A figure that is absent
+  means neither said; zero means the call was free, as a model on this machine may be. A
+  change of price needs nothing: each call records what it cost when it was made.
 
 **Call and wait is the core's contract, for good.** Everything a plugin contributes (a
 tool, a service, a gate, a model, an HTTP client, a kernel) is called, and its caller waits
@@ -1311,9 +1314,9 @@ the agent may do.
 - *Removing or replacing one is asked of the person,* by the host, and of no gate. A gate
   asked about its own removal could refuse for good, and one that is broken denies
   everything, its own removal included. So no gate has a say, and the person can always
-  take a guard out with a command. This is about a guard that was loaded as a package. One
-  that an agent file lists is still taken out only by an agent file of the person's own
-  ([What is safe by default](#what-is-safe-by-default)).
+  take a guard out with a command. The command takes out any guard, one that an agent file
+  lists included, and what it did is kept with the person's other answers. The agent can
+  ask only about a guard it loaded, since it can unload nothing else.
 - *A guard's code is its policy.* For every other package the person's yes is for the
   grants and not the code ([How people meet it](#how-people-meet-it)). A package that
   guards a point is the exception: when its code changes the person is asked again, since a
@@ -1482,8 +1485,15 @@ without holding its starter until it ends, which is
   add-ons made for it. The total over everything a run started is a reader's sum
   (`corduroy report`), since a child may outlive the run that started it.
 - *Cost is in 1.0.* A hosted model is paid for, a small one included, so a budget of cost
-  stands beside time and tokens and nests as they do. The unit it is written in, and where
-  a price comes from when a provider states none, are still open (G17).
+  stands beside time and tokens and nests as they do.
+- *A cost is a whole number of millionths of a currency, with the currency's code beside
+  it.* Nothing is rounded, and a price for a million tokens is then a number for one.
+- *A price comes from the agent file where the provider states none,* which is the usual
+  case: a reply counts tokens and seldom says what they cost. The model's description in
+  the file gives its price.
+- *A budget of cost needs a price.* A session started with one, on a model that has no
+  price, is refused and says so. A model served on this machine says zero in its entry if
+  it is to run under one.
 
 ## What is stable
 
@@ -2563,8 +2573,10 @@ one project can then differ, one with the `memory` add-on and one without. A com
 the answers and, when the person wants, writes them into a file.
 
 The exception is an add-on that guards a decision point (`approval`, `inspect`). Taking a
-guard away widens what the agent may do, so it is not switched off by an answer: that takes
-an agent file of the person's own.
+guard away widens what the agent may do, so it is not switched off in passing, by an answer
+to a question about something else. It takes the person's own command, or an agent file of
+their own, and never a gate's leave
+([Who asks, who answers and who speaks](#who-asks-who-answers-and-who-speaks)).
 
 **Six guarantees, each with a test.** The promise is kept by these, and none is claimed
 without a test that would fail if it stopped being true. The [security
@@ -3130,7 +3142,8 @@ the step it waits on is done.
     starter; `Kernel` taking `&self` and told when a session is over, with `Cell` and
     `Spawn` able to grow and a spawned process given a narrower reach; the host's bound on
     a cell's time; budgets that nest, with depth among them; a run's end counting the
-    model calls add-ons made for its session; cost, once its unit is chosen. To spike:
+    model calls add-ons made for its session; cost, in millionths of a currency, priced
+    from the agent file where a provider states none. To spike:
     code in a kernel calling the agent's tools through the kernel.
 20. The rest of this round. *Decided, not built:* in
     [what the record promises](#what-the-record-promises), one read from memory for one

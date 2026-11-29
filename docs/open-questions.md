@@ -115,19 +115,17 @@ Each idea was taken because it "solves a problem the others leave open". That ex
 part and not the whole. Without a problem that needs all six solved together, the result is
 a well-made collection.
 
-*Direction.* Write the thesis without naming any of the six projects, then check each
-borrowed idea against it. One that the thesis does not need (kernels, skills, running
-without the standard library and the Goose baseline are the ones to test) is a candidate to
-demote from the core's story to "also possible".
+The thesis is written without naming any of the six
+([What it is for](design.md#what-it-is-for)), and three of the four ideas to test against
+it have their answer. Running without the standard library is "also possible": a direction
+and no promise. The Goose baseline is a test that the plugin system can express enough, and
+not a goal ([The six inspirations](design.md#goose-a-loop-of-steps-over-the-persisted-conversation)).
+Kernels stay in the story: a kernel is where a session's working state lives from one cell
+to the next, which code mode needs
+([What a session runs on](design.md#what-a-session-runs-on)).
 
-### P7. Is another harness's feature list the right measure?
-
-"What a user gets from Goose out of the box should be reachable here with shipped plugins
-alone." As a test that the plugin system is expressive enough, that is a good one. As a goal
-it makes this a follower: always matching, a release behind, a list someone else writes.
-
-*Direction.* Keep parity as the test of expressiveness. State separately what a person gets
-here that the baseline does not give them, and let 1.0 be judged on that.
+*Direction.* What is left is skills: whether text the agent writes for itself is part of
+the core's story, or something an add-on also happens to offer.
 
 ### P10. Who writes add-ons: people or the agent?
 
@@ -1047,23 +1045,20 @@ holds down how it stands: a run given 20 ms ends when its tool returns, 200 ms l
 Per request, as `usage` events, and for a plugin's `llm` call on its `llm/response`.
 `Outcome` has no total.
 
-Who adds up is decided ([What a session runs on](design.md#what-a-session-runs-on)): a
+Who adds up, and what a cost is, are decided ([What a session runs on](design.md#what-a-session-runs-on)): a
 run's end says what was spent in its session, its own requests and the model calls add-ons
 made for it, and the total over everything a run started is a reader's sum. Cost is in
-1.0, and a budget of it nests as time and tokens do.
+1.0. It is written as a whole number of millionths of a currency with the currency's code,
+priced from the model's description in the agent file where the provider states none, and
+a session with a budget of cost on a model that has no price is refused.
 
-*Direction.* What is left is the cost itself, since it is in the log. The unit: a whole
-number of millionths of a currency, with the currency's code beside it, is the form to
-argue with (there is no fraction to round, and a price for a million tokens is then a
-number for one). Where a price comes from when the provider's reply states none, which is
-the usual case: a model's description in the agent file is the place there is. And what a
-budget of cost means for a model with no price: the session refused when it starts, or the
-model counted as free only where the file says zero. Then whether `Outcome` carries the
-total.
+*Direction.* What is left is small: the key by which an agent file gives a model its
+price; what is done with a cost a provider states in another currency than the budget's;
+and whether `Outcome` carries the total.
 
 *Prototype.* [X7](prototypes.md#x7-what-a-run-used-on-its-end): a `turn/end` holds `used`,
 the run's own requests added up. It does not yet count an add-on's model calls, which the
-decision asks for.
+decision asks for, and holds no cost.
 
 ### G19. Who decides what the model sees?
 

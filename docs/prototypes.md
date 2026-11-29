@@ -419,7 +419,7 @@ at.
 end holds what was spent in its session, the model calls add-ons made for it included, and
 the total over everything a run started is the report's
 ([What a session runs on](design.md#what-a-session-runs-on)). The code here does not yet
-count an add-on's calls. Cost is in 1.0, and its unit is what is left of G17.
+count an add-on's calls. Cost is in 1.0, in millionths of a currency, and is not here yet.
 
 **The form tried.** A `turn/end` gains `used`: `{"requests"}` and each count a `usage`
 event gives (`input_tokens`, `output_tokens` and the rest), added up over the model
