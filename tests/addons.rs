@@ -214,6 +214,40 @@ async fn find_lists_files_by_a_pattern_on_their_path() {
     assert!(said[7].contains("unsupported pattern"), "{}", said[7]);
 }
 
+#[tokio::test]
+async fn a_pattern_given_as_the_path_is_said_to_belong_in_pattern() {
+    let work = scratch("addons-misplaced");
+    project(&work).unwrap();
+    let Agent {
+        harness,
+        model: _model,
+    } = agent([
+        // As a small model writes them: the pattern in `path`.
+        call("1", "find", &json!({"pattern": "*.rs", "path": ".**"})),
+        call("2", "grep", &json!({"pattern": "TODO", "path": "src/*.rs"})),
+        // A directory that is not there, and no pattern: the plain failure.
+        call("3", "find", &json!({"pattern": "*.rs", "path": "lib"})),
+        say("found"),
+    ])
+    .unwrap();
+    harness.plugin(load(&work, "search", &[("fs-read", within(&work))]).unwrap());
+
+    harness.run("what is here?").await.unwrap();
+
+    let said = outputs(&harness);
+    for (index, path) in [(0, ".**"), (1, "src/*.rs")] {
+        assert!(
+            said[index].contains(&format!(
+                "`path` is a directory to search under, and `{path}` is a pattern: put it in \
+                 `pattern`"
+            )),
+            "{}",
+            said[index]
+        );
+    }
+    assert!(!said[2].contains("is a pattern"), "{}", said[2]);
+}
+
 /// What the fake web answers for `url`: a status, a content type or a place to go, a body.
 fn page(url: &str) -> (u16, &'static str, String) {
     let html = "<html><head><title>Guide</title><script>track()</script></head><body>\

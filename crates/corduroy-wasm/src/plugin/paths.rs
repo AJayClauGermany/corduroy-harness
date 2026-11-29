@@ -67,6 +67,36 @@ pub(super) fn nearby(root: &Path, path: &str) -> Option<String> {
     })
 }
 
+/// Where under `root` a file the plugin tried to make at the absolute `path` most likely
+/// belongs: the longest ending of `path` whose first name is a directory under `root`
+/// (`src/new.rs` for `/workspace/src/new.rs`, where `src` is there), or else the file's
+/// name alone (`compute.py` for `/tmp/compute.py`). A model that makes up a place to write
+/// a new file is told one that works, which [`nearby`] cannot do: nothing is there yet.
+/// `None` for a relative path, which was taken from `root` already, and for one with no
+/// name in it.
+pub(super) fn fresh(root: &Path, path: &str) -> Option<String> {
+    let written = Path::new(path);
+    if written.is_relative() {
+        return None;
+    }
+    let names: Vec<_> = written
+        .components()
+        .filter_map(|component| match component {
+            Component::Normal(name) => Some(name),
+            _ => None,
+        })
+        .collect();
+    let last = names.len().checked_sub(1)?;
+    let ending = |skipped: usize| scope_key(&names.iter().skip(skipped).collect::<PathBuf>());
+    (0..last)
+        .find(|&skipped| {
+            names
+                .get(skipped)
+                .is_some_and(|first| root.join(first).is_dir())
+        })
+        .map_or_else(|| Some(ending(last)), |skipped| Some(ending(skipped)))
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -121,6 +151,29 @@ mod tests {
         assert_eq!(nearby(&root, "missing.txt"), None);
         assert_eq!(nearby(&root, "/workspace/missing.txt"), None);
         assert_eq!(nearby(&root, "/"), None);
+    }
+
+    #[test]
+    fn a_new_file_belongs_under_the_longest_ending_that_starts_in_the_root() {
+        let root = scratch("fresh");
+        fs::create_dir_all(root.join("src")).unwrap();
+
+        assert_eq!(
+            fresh(&root, "/workspace/src/new.rs").as_deref(),
+            Some("src/new.rs")
+        );
+        // A directory below one that is there is made with the file.
+        assert_eq!(
+            fresh(&root, "/src/parser/mod.rs").as_deref(),
+            Some("src/parser/mod.rs")
+        );
+        assert_eq!(
+            fresh(&root, "/private/tmp/compute.py").as_deref(),
+            Some("compute.py")
+        );
+        // A relative path, or one that names nothing, has no other place to be.
+        assert_eq!(fresh(&root, "src/new.rs"), None);
+        assert_eq!(fresh(&root, "/"), None);
     }
 
     #[cfg(unix)]

@@ -28,7 +28,7 @@ use std::fmt::Write as _;
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 use corduroy_guest::host::{fs_read, fs_write};
-use corduroy_guest::{Keep, Plugin, PluginInfo, ToolError, ToolSpec, parse};
+use corduroy_guest::{HostError, Keep, Plugin, PluginInfo, ToolError, ToolSpec, parse};
 use serde::Deserialize;
 
 /// Lines returned by `read` and kept from `bash` output unless the call asks otherwise.
@@ -169,8 +169,11 @@ impl Plugin for PiTools {
 
 corduroy_guest::export!(PiTools);
 
+/// Names of a directory's entries a `read` of it shows at most.
+const LISTED: usize = 30;
+
 fn read(args: &Read) -> Result<String, ToolError> {
-    let contents = fs_read::read(&args.path)?;
+    let contents = fs_read::read(&args.path).map_err(|error| directory(&args.path, error))?;
     seen().note(&args.path, &contents);
     if let Some(binary) = shell_tool::binary(&contents) {
         return Ok(format!(
@@ -199,6 +202,35 @@ fn read(args: &Read) -> Result<String, ToolError> {
         );
     }
     Ok(output)
+}
+
+/// What a `read` of `path` that failed with `error` is answered with: for a directory,
+/// what is in it, which is what the model was looking for, and the tools for it. A path
+/// the grant does not reach is not listed: asking again would be refused, and recorded, a
+/// second time.
+fn directory(path: &str, error: HostError) -> ToolError {
+    if matches!(error, HostError::Denied(_)) {
+        return error.into();
+    }
+    let Ok(entries) = fs_read::list(path) else {
+        return error.into();
+    };
+    let shown: Vec<&str> = entries.iter().take(LISTED).map(String::as_str).collect();
+    let more = entries.len().saturating_sub(shown.len());
+    let rest = if more > 0 {
+        format!(" and {more} more")
+    } else {
+        String::new()
+    };
+    ToolError::Failed(if shown.is_empty() {
+        format!("`{path}` is a directory, not a file, and it is empty.")
+    } else {
+        format!(
+            "`{path}` is a directory, not a file. It holds {}{rest}. Read one of those, or use \
+             `tree` to see further down.",
+            shown.join(", ")
+        )
+    })
 }
 
 fn write(args: &Write) -> Result<String, ToolError> {

@@ -256,6 +256,17 @@ grants = { clock = "wall" }
 # The agent every task starts from, and the one with the fewest tools (`--lean`).
 AGENT = "examples/local-model/corduroy.toml"
 LEAN_AGENT = "examples/local-model-lean/corduroy.toml"
+# The agents a run can start from (`--agent`): the same model with another harness around
+# it, which is how what the harness does is measured apart from what the model can.
+AGENTS = {
+    "default": AGENT,
+    "lean": LEAN_AGENT,
+    # The lean agent with the `[experimental]` switches meant for a small model on.
+    "small": "examples/small-model/corduroy.toml",
+}
+
+# How the result of a call `nudges` did not run again begins (`corduroy_std::nudges`).
+REPEATED = "not run: this exact call was made"
 
 
 def extra_plugins(base: str) -> str:
@@ -275,8 +286,11 @@ class Config:
         self.out = Path(args.out).resolve()
         self.timeout: int = args.timeout
         self.workspace_name: str = args.workspace_name
-        self.lean: bool = getattr(args, "lean", False)
-        self.agent = LEAN_AGENT if self.lean else AGENT
+        self.agent_name: str = getattr(args, "agent", None) or (
+            "lean" if getattr(args, "lean", False) else "default"
+        )
+        self.lean: bool = self.agent_name == "lean"
+        self.agent = AGENTS[self.agent_name]
         self.user: str | None = None
         self.uid = self.gid = None
         self.home = None
@@ -483,6 +497,15 @@ class Trial:
                 raise RuntimeError(f"the agent file has no {old!r}")
             self.agent_text = self.agent_text.replace(old, new)
         self.agent_text += append
+
+    def turns(self, limit: int) -> None:
+        """Give each run at most `limit` turns, in place of the agent file's `max_turns`."""
+        line = f"max_turns = {limit}"
+        if re.search(r"(?m)^max_turns\s*=\s*\d+", self.agent_text):
+            self.agent_text = re.sub(r"(?m)^max_turns\s*=\s*\d+", line, self.agent_text, count=1)
+        else:
+            # A top-level key has to come before the first table.
+            self.agent_text = line + "\n" + self.agent_text
 
     def unreachable(self) -> None:
         """Point the agent at a model that is not there."""
@@ -726,6 +749,10 @@ class Trial:
                 for result in results
                 if not result.get("ok")
             ],
+            "recovered": recovered(events),
+            "repeats_refused": sum(
+                1 for result in results if str(result.get("output", "")).startswith(REPEATED)
+            ),
             "gates": [
                 {key: gate.get(key) for key in ("tool", "verdict", "gate", "reason")}
                 for gate in gates
@@ -775,6 +802,38 @@ def tool_results(events: list[dict]) -> list[dict]:
                     {"id": call.get("id"), "tool": call.get("tool"), "ok": True, "output": payload.get("payload")}
                 )
     return results
+
+
+def recovered(events: list[dict]) -> int:
+    """How many of the run's failed tool calls were followed, in the same session, by a call
+    that worked. A failed call is the harness's to answer, and what it says is meant to put
+    the model back on course; this counts how often the very next step went somewhere."""
+    failed: dict = {}
+    got_past = 0
+    for event in events:
+        if event.get("topic") != "tool/result":
+            continue
+        session = event.get("session")
+        if event["payload"].get("ok"):
+            got_past += failed.pop(session, 0)
+        else:
+            # Each failure waits for the next call alone: a second one in a row ends the wait
+            # of the one before.
+            failed[session] = 1
+    return got_past
+
+
+def offered(config: "Config") -> set[str] | None:
+    """The tools the agent offers, as `corduroy check` lists them, with the bench's own
+    add-ons; `None` where `check` did not say."""
+    trial = Trial(config, "_offered", 1)
+    try:
+        ran = trial.corduroy("check", timeout=120)
+    finally:
+        shutil.rmtree(trial.dir, ignore_errors=True)
+    if ran.code != 0:
+        return None
+    return {line.split()[1] for line in ran.out.splitlines() if line.startswith("tool ") and len(line.split()) > 1}
 
 
 def message_text(payload: dict) -> str:
@@ -833,9 +892,21 @@ def read_results(path: Path) -> list[dict]:
         return []
 
 
-def compare(out: Path, tiers: dict[int, str], ladder: tuple[int, ...]) -> str:
+def compare(
+    out: Path, tiers: dict[int, str], ladder: tuple[int, ...], catalogue: list[dict] | None = None
+) -> str:
     """The models under `out` side by side: for each tier, the trials each passed, and how
-    far up the ladder each got."""
+    far up the ladder each got; then what the harness did for each (the tool errors it
+    answered that the model got past, the repeated calls it stopped, the tasks the agent
+    could not have done), and which abilities of tier 1 held the higher tasks back.
+
+    `catalogue` is the tasks as `tasks.py` registers them, for what a record from before
+    the tasks said it (`coding`, `builds_on`) does not hold."""
+    known = {task["name"]: task for task in catalogue or []}
+
+    def told(record: dict, key: str, default):
+        return record.get(key, known.get(record["task"], {}).get(key, default))
+
     models = {
         path.parent.parent.name: read_results(path)
         for path in sorted(out.glob("*/private/results.jsonl"))
@@ -878,13 +949,98 @@ def compare(out: Path, tiers: dict[int, str], ladder: tuple[int, ...]) -> str:
     lines.append(
         "| Hours spent | " + " | ".join(f"{value / 3600:.1f}" for value in seconds.values()) + " |"
     )
+
+    def share(part: int, whole: int) -> str:
+        return f"{part}/{whole}" + (f" ({part / whole:.0%})" if whole else "")
+
+    cells = []
+    for records in models.values():
+        coding = [record for record in records if told(record, "coding", False)]
+        rest = [record for record in records if not told(record, "coding", False)]
+        cells.append(
+            f"{share(sum(r['passed'] for r in rest), len(rest))} other, "
+            f"{share(sum(r['passed'] for r in coding), len(coding))} coding"
+        )
+    lines.append("| Trials passed: coding tasks apart | " + " | ".join(cells) + " |")
+    cells = []
+    for records in models.values():
+        mine = [record for record in records if "recovered" in record]
+        errors = sum(len(record["tool_errors"]) for record in mine)
+        cells.append(share(sum(record["recovered"] for record in mine), errors) if mine else "not counted")
+    lines.append("| Tool errors whose next call worked | " + " | ".join(cells) + " |")
+    lines.append(
+        "| Calls not run again as repeats | "
+        + " | ".join(
+            str(sum(record.get("repeats_refused", 0) for record in records))
+            if any("repeats_refused" in record for record in records)
+            else "not counted"
+            for records in models.values()
+        )
+        + " |"
+    )
+    lines.append(
+        "| Runs that reached their turn limit | "
+        + " | ".join(
+            str(sum(1 for record in records for status in record.get("statuses", []) if status.startswith("turn-limit")))
+            for records in models.values()
+        )
+        + " |"
+    )
+    skipped = {}
+    for name in models:
+        try:
+            skipped[name] = json.loads((out / name / "private" / "skipped.json").read_text())
+        except (OSError, ValueError):
+            skipped[name] = {}
+    if any(entry.get("tasks") for entry in skipped.values()):
+        lines.append(
+            "| Not run: the agent offers no tool they need | "
+            + " | ".join(
+                ", ".join(f"`{task}`" for task in entry.get("tasks", {})) or "none"
+                for entry in skipped.values()
+            )
+            + " |"
+        )
+
+    # The ladder is built from the abilities of tier 1: where a higher task failed, the
+    # abilities it builds on that failed at tier 1 too are the first place to look.
+    held: list[str] = []
+    for name, records in models.items():
+        by_task: dict[str, list[bool]] = {}
+        for record in records:
+            by_task.setdefault(record["task"], []).append(record["passed"])
+        first = {record["task"] for record in records if record["tier"] == 1}
+        weak = {
+            task: results
+            for task, results in by_task.items()
+            if task in first and sum(results) * 2 < len(results)
+        }
+        blamed: dict[str, list[str]] = {}
+        for task, results in by_task.items():
+            if all(results):
+                continue
+            sample = next(record for record in records if record["task"] == task)
+            for ability in told(sample, "builds_on", ()):
+                if ability in weak:
+                    blamed.setdefault(ability, []).append(task)
+        for ability, failed in sorted(blamed.items(), key=lambda item: -len(item[1])):
+            results = weak[ability]
+            held.append(
+                f"- {name}: `{ability}` ({sum(results)}/{len(results)} at tier 1) is in "
+                + ", ".join(f"`{task}`" for task in failed)
+            )
+    if held:
+        lines.append("\nAbilities of tier 1 that failed and the higher tasks that failed with them:\n")
+        lines.extend(held)
     return "\n".join(lines)
 
 
-def collect(out: Path, tiers: dict[int, str], ladder: tuple[int, ...]) -> str:
+def collect(
+    out: Path, tiers: dict[int, str], ladder: tuple[int, ...], catalogue: list[dict] | None = None
+) -> str:
     """The comparison, written to `<out>/summary.md`, and every record of every model under
     `out` in one file, `<out>/collected.jsonl`: the file to hand to whoever reads the runs."""
-    table = compare(out, tiers, ladder)
+    table = compare(out, tiers, ladder, catalogue)
     records = [
         record
         for path in sorted(out.glob("*/private/results.jsonl"))
@@ -1107,6 +1263,27 @@ def run_model(args, chosen: list[dict], tasks, model: str | None) -> Path:
             os.chmod(left, 0o700)
     done = {(record["task"], record["trial"]) for record in read_results(results)}
 
+    # A task that needs a tool this agent does not offer is not run: its failure would be
+    # the agent file's, and would cost a model's minutes to say so.
+    tools = offered(config)
+    if tools is None:
+        sys.stdout.write(f"{config.model}: `check` did not list the tools; every task is run\n")
+        tools = {tool for task in chosen for tool in task.get("needs", ())}
+    skipped = {
+        task["name"]: sorted(set(task.get("needs", ())) - tools)
+        for task in chosen
+        if set(task.get("needs", ())) - tools
+    }
+    for name, missing in skipped.items():
+        sys.stdout.write(
+            f"{config.model}: not running {name}: the {config.agent_name} agent offers no "
+            f"{', '.join(missing)}\n"
+        )
+    (results.parent / "skipped.json").write_text(
+        json.dumps({"agent": config.agent_name, "tasks": skipped}) + "\n"
+    )
+    chosen = [task for task in chosen if task["name"] not in skipped]
+
     # Trial by trial, so that a run cut short has tried everything once. Climbing goes tier
     # by tier instead, and stops going up the ladder at the first tier the model mostly fails.
     schedule = [(task, number) for number in range(1, args.trials + 1) for task in chosen]
@@ -1138,6 +1315,8 @@ def run_model(args, chosen: list[dict], tasks, model: str | None) -> Path:
             local_model("stop", model, check=False, port=port)
             local_model("start", model, check=False, port=port)
         trial = Trial(config, task["name"], number)
+        if task.get("turns"):
+            trial.turns(task["turns"])
         started = time.monotonic()
         crashed = None
         try:
@@ -1148,8 +1327,11 @@ def run_model(args, chosen: list[dict], tasks, model: str | None) -> Path:
         record["isolated"] = config.isolated
         if config.srt:
             record["sandbox_backend"] = "srt-tools"
-        if config.lean:
-            record["agent"] = "lean"
+        record["agent"] = config.agent_name
+        record["builds_on"] = list(task.get("builds_on", ()))
+        record["coding"] = task.get("coding", False)
+        if task.get("turns"):
+            record["max_turns"] = task["turns"]
         if config.user:
             # A later trial must not find this one's attempt.
             os.chown(trial.dir, 0, 0)
@@ -1220,10 +1402,18 @@ def main() -> int:
     parser.add_argument("--srt-check", action="store_true", help="check SRT isolation without running a model")
     parser.add_argument("--fresh", action="store_true", help="forget earlier results instead of going on from them")
     parser.add_argument(
-        "--lean",
+        "--agent",
+        choices=sorted(AGENTS),
+        help="the agent every task starts from: "
+        + "; ".join(f"{name}, {path}" for name, path in AGENTS.items())
+        + ". A task that needs a tool the agent does not offer is not run",
+    )
+    parser.add_argument("--lean", action="store_true", help="the same as --agent lean")
+    parser.add_argument(
+        "--skip-coding",
         action="store_true",
-        help=f"start from {LEAN_AGENT}: the file tools, search and nothing else. Tasks that "
-        "need another add-on fail; name the ones to run with --only or --tier",
+        help="leave out the coding tasks (`--list` marks them): those whose outcome rests "
+        "mostly on the code the model writes, which are also the slowest",
     )
     parser.add_argument("--url", default=os.environ.get("CORDUROY_LOCAL_MODEL_URL", DEFAULT_URL))
     parser.add_argument("--out", default="/var/tmp/corduroy-bench")
@@ -1240,6 +1430,8 @@ def main() -> int:
         "--plugins", default=str(ROOT / "plugins/target/wasm32-unknown-unknown/release")
     )
     args = parser.parse_args()
+    if args.lean and args.agent not in (None, "lean"):
+        parser.error("--lean is --agent lean; give one of them")
     if args.keychain_secret is not None:
         if not args.provider or not args.model_id:
             parser.error("--keychain-secret needs --provider and --model-id")
@@ -1286,7 +1478,7 @@ def main() -> int:
     import tasks  # noqa: PLC0415 (after the path is set)
 
     if args.compare:
-        sys.stdout.write(collect(Path(args.compare), tasks.TIERS, tasks.LADDER) + "\n")
+        sys.stdout.write(collect(Path(args.compare), tasks.TIERS, tasks.LADDER, tasks.TASKS) + "\n")
         return 0
     if bool(args.provider) != bool(args.model_id):
         parser.error("--provider and --model-id go together")
@@ -1306,9 +1498,14 @@ def main() -> int:
         chosen = [task for task in chosen if task["name"] in names]
     if args.tier:
         chosen = [task for task in chosen if str(task["tier"]) in args.tier.split(",")]
+    if args.skip_coding:
+        chosen = [task for task in chosen if not task.get("coding")]
     if args.list:
         for task in chosen:
-            sys.stdout.write(f"{task['tier']}  {task['name']:<26} {task['about']}\n")
+            marks = (" [coding]" if task.get("coding") else "") + (
+                f" (needs {', '.join(task['needs'])})" if task.get("needs") else ""
+            )
+            sys.stdout.write(f"{task['tier']}  {task['name']:<26} {task['about']}{marks}\n")
         return 0
 
     if not args.models:
@@ -1316,7 +1513,7 @@ def main() -> int:
         args.label = args.label or (None if args.provider else "model")
         run_model(args, chosen, tasks, None)
         if args.provider:
-            sys.stdout.write(collect(base, tasks.TIERS, tasks.LADDER) + "\n")
+            sys.stdout.write(collect(base, tasks.TIERS, tasks.LADDER, tasks.TASKS) + "\n")
         return 0
     known = [line.split()[0] for line in local_model("models", "lfm3-1.7b").splitlines()]
     models = known if args.models == "all" else args.models.split(",")
@@ -1363,7 +1560,7 @@ def main() -> int:
                 # One model that cannot be fetched or served must not cost the others their turn.
                 sys.stdout.write(f"{model}: not run: {error}\n")
     if not args.quiet:
-        sys.stdout.write(collect(Path(args.base), tasks.TIERS, tasks.LADDER) + "\n")
+        sys.stdout.write(collect(Path(args.base), tasks.TIERS, tasks.LADDER, tasks.TASKS) + "\n")
     return 0
 
 

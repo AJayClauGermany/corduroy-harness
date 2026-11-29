@@ -167,6 +167,13 @@ told apart by how a thing gets in and what it is trusted with.
 
 - In the model bench a *tier* is a level of task difficulty.
 
+### coding task
+
+A task of the model bench whose outcome rests mostly on the code the model writes (an
+algorithm from a description) and little on what the harness gives it. The bench counts
+coding tasks apart from the rest, so that a model's skill does not hide what the harness
+did, and `--skip-coding` leaves them out. Built.
+
 ### Goose baseline
 
 The measure for the shipped plugins: what a person gets from Goose out of the box should be
