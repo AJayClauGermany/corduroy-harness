@@ -106,7 +106,8 @@ Two things.
 
 1. An entry of `docs/trials.md` (T-numbered): an open question the code offers both answers
    to, with the commands for each way and a line for what was found. When it is answered,
-   the way that lost is removed.
+   the way that lost is removed. From T9 on the two ways are a
+   [switch](command.md#switch) of the agent file, on and off.
 2. In the model bench, one attempt at a task. A task is tried several times, and *passed*
    counts trials.
 

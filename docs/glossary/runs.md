@@ -109,6 +109,21 @@ yet begun are answered as not run, and the run ends as `stopped`.
 - **Not** an add-on that was *stopped* after trapping too often, and not `Next::Stop`, by
   which an operation ends a run without the ending `stopped`.
 
+### queue
+
+The messages said to a session while it was working or waiting, kept in the log
+(`message/waiting`) until their time comes. **Decided**: such a message starts the next run
+when the one under way has ended. **Prototype** (X14, the switch `queue`): that form, and
+beside it *steering*, in which the message is said before the model's next request, in the
+run under way. Without the switch such a message is refused. A run that was stopped begins
+nothing: what waits is said when the session is next taken on.
+
+- **Not** the queue of events an add-on is handed after a call
+  ([missed event](add-ons.md#missed-event)), nor the requests the plugin tree applies when
+  it settles.
+- What is typed at the terminal during a run is not in it: the terminal reads the next
+  line when the run has ended.
+
 ### resume
 
 To carry on from the log after the process ended. In prose it means continuing an

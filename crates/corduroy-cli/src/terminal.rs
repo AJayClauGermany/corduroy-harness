@@ -154,6 +154,23 @@ fn given_elsewhere(topic: &str, payload: &Value) -> Option<String> {
     }
 }
 
+/// How a message said to a session that was working is shown: when it is kept
+/// (`message/waiting`), and again when its time has come and it is said. A prototype, as
+/// the queue is.
+fn waited(event: &Event) -> Option<String> {
+    let said = || Some(decode(&event.payload).ok()?.text_content());
+    match event.topic.as_str() {
+        "message/waiting" => Some(format!(
+            "  … kept until its time comes: {}",
+            short(&said()?, 100)
+        )),
+        _ if event.source == Source::User && event.cause.is_some() => {
+            Some(format!("› {}", short(&said()?, 200)))
+        }
+        _ => None,
+    }
+}
+
 /// How `event` is shown, if it is shown at all.
 #[must_use]
 pub fn describe(event: &Event) -> Option<String> {
@@ -167,6 +184,7 @@ pub fn describe(event: &Event) -> Option<String> {
             (!text.trim().is_empty()).then(|| text.trim().to_owned())
         }
         "run/stop" => Some("■ stopping".to_owned()),
+        "message/waiting" | "message" => waited(event),
         "tool/call" => {
             let input = payload
                 .get("input")
@@ -635,11 +653,29 @@ pub async fn prompt(
     input: &mut Lines,
     out: &Out,
 ) -> Result<Outcome, HarnessError> {
+    let said = corduroy_harness::core::Message::user().text(prompt);
+    prompt_with(harness, session, said, input, out).await
+}
+
+/// As [`prompt`], for what a person says that is more than text: `said` may hold pictures.
+/// A prototype, as [`Harness::run_message_in`] is.
+///
+/// # Errors
+///
+/// As [`Harness::run_message_in`].
+pub async fn prompt_with(
+    harness: &Harness,
+    session: &SessionId,
+    said: corduroy_harness::core::Message,
+    input: &mut Lines,
+    out: &Out,
+) -> Result<Outcome, HarnessError> {
     let outcome = resume(harness, session, input, out).await?;
     if matches!(outcome.status, Status::Waiting { .. }) {
         return Ok(outcome);
     }
-    let outcome = stoppable(harness, session, harness.run_in(session, prompt)).await?;
+    let run = harness.run_message_in(session, said);
+    let outcome = stoppable(harness, session, run).await?;
     settle(harness, outcome, input, out).await
 }
 
@@ -679,7 +715,9 @@ impl Said {
             let (Some(session), via) = (&event.session, field(&payload, "via")) else {
                 return;
             };
-            if event.source != Source::User || via.is_empty() {
+            // A message that waited for a run to end is said by the driver that has the
+            // session, and begins nothing for anyone else to take on.
+            if event.source != Source::User || via.is_empty() || event.cause.is_some() {
                 return;
             }
             let message = Message {

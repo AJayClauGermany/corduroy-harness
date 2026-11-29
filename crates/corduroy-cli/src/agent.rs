@@ -72,6 +72,7 @@ use corduroy_std::{MCP, Standard, kernel_kind, secret_kind};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::experimental::Experimental;
 use crate::extension::{Asked, Extensions};
 
 /// The file an agent is read from when none is named.
@@ -119,6 +120,9 @@ pub struct AgentFile {
     /// WebAssembly plugins, loaded in order.
     #[serde(default)]
     pub plugins: Vec<PluginEntry>,
+    /// Prototypes switched on, a key each: promised to nobody. Left out, nothing is on.
+    #[serde(default)]
+    pub experimental: Experimental,
 }
 
 /// An extension: a native plugin of one of the kinds the command was built with.
@@ -346,18 +350,19 @@ impl fmt::Display for AgentError {
 impl std::error::Error for AgentError {}
 
 impl AgentError {
-    fn new(message: impl Into<String>) -> Self {
+    pub(crate) fn new(message: impl Into<String>) -> Self {
         Self(message.into())
     }
 }
 
 impl AgentFile {
-    /// Where the event log is kept: `log`, or `log.jsonl` in the agent's own directory. A
+    /// Where the event log is kept: `log`, or `log.jsonl` in the agent's own directory (the
+    /// folder `log` there, where the log is [kept as one](Experimental::standard)). A
     /// relative path is in the workspace, like every other path the file names.
     #[must_use]
     pub fn log_path(&self, places: &Places) -> PathBuf {
         self.log.as_deref().map_or_else(
-            || places.data.join("log.jsonl"),
+            || places.data.join(self.experimental.log_name()),
             |path| places.workspace.join(places.expand(path)),
         )
     }
@@ -430,7 +435,7 @@ impl AgentFile {
                 }
             }
         }
-        Ok(())
+        self.experimental.check(self)
     }
 
     /// The default agent for a workspace with no agent file: a model served on this machine
@@ -863,6 +868,17 @@ path = "plugin_manager.wasm"
 enabled = false
 config = { dirs = ["{data}/plugins"] }
 grants = { fs-read = ["{data}/plugins", "{data}/plugins/*"], plugins = "*", state = "*", session = "*" }
+
+# Prototypes of answers that are still open, a key each: promised to nobody, and off unless
+# you take the # off. `corduroy experiments` lists them and says which are on.
+# [experimental]
+# tool_seconds = 300            # a tool call is given up on after five minutes
+# tool_input = true             # a call whose input does not fit its schema is refused, saying why
+# trim_results = 4              # tool results older than the last steps are sent as stubs
+# tool_descriptions = "short"   # each tool is described to the model in a sentence
+# go_on = 2                     # a cut-off answer is asked to go on, twice at most
+# queue = "after"               # what is typed on the page while a run is under way waits
+# store = "folder"              # the log as a folder, a file for each session
 "#;
 
 impl Grant {
@@ -960,6 +976,8 @@ pub fn assemble_from(
 ) -> Result<Agent, AgentError> {
     fs::create_dir_all(&places.data)
         .map_err(|error| AgentError::new(format!("{}: {error}", places.data.display())))?;
+    // The log is kept as the file's switches say, if they say.
+    let standard = &file.experimental.standard(standard);
     let log = file.log_path(places);
     let events = standard
         .open_log(&log)
@@ -989,9 +1007,12 @@ pub fn assemble_from(
     if let Some(tokens) = file.max_output_tokens {
         harness = harness.with_output_limit(tokens);
     }
+    let harness = file.experimental.settings(harness, file);
     let mut failed = natives(&harness, file, places, standard)?;
     failed.extend(extend(&harness, file, places, standard)?);
+    failed.extend(tried(&harness, file, places, standard)?);
     failed.extend(plugins(&harness, file, places, standard, &log)?);
+    file.experimental.settle(&harness)?;
     Ok(Agent {
         harness,
         file: file.clone(),
@@ -1162,6 +1183,31 @@ fn extend(
             config,
         )?;
         loaded.push((format!("extension {name}"), id));
+    }
+    Ok(unstarted(harness, loaded))
+}
+
+/// The extensions the `[experimental]` table turns on, each built from its kind. Returns
+/// those that did not start.
+fn tried(
+    harness: &Harness,
+    file: &AgentFile,
+    places: &Places,
+    standard: &Standard,
+) -> Result<Vec<Unstarted>, AgentError> {
+    let mut loaded = Vec::new();
+    for part in file.experimental.parts(file) {
+        let what = format!("[experimental] `{}`", part.name);
+        let kinds = standard.kinds();
+        if !kinds.has(part.kind) {
+            return Err(AgentError::new(format!(
+                "{what}: this command has no extension kind `{}`",
+                part.kind
+            )));
+        }
+        let entry = (what.as_str(), part.name.as_str(), part.kind);
+        let id = load(harness, places, kinds, entry, part.config)?;
+        loaded.push((format!("experimental {}", part.name), id));
     }
     Ok(unstarted(harness, loaded))
 }
@@ -1505,7 +1551,8 @@ mod tests {
             error,
             "extension `box`: this command has no extension kind `docker-kernel` (it has: \
              chatgpt-secret, env-secret, http-client, keychain-secret, mcp, nudges, \
-             page, powershell-kernel, shell-kernel)"
+             page, powershell-kernel, shell-kernel, x-fallback, x-go-on, x-short-tools, \
+             x-tool-input, x-trim-results)"
         );
 
         let refusing = Extensions::none().kind("picky", |_| Err("`image` is required".into()));

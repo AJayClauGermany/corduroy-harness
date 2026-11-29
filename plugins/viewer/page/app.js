@@ -78,7 +78,7 @@
       const old = state.index;
       const again =
         !old || old.generation !== index.generation || index.chunks < old.chunks || index.last < old.last;
-      if (!again && old.last === index.last && old.behind === index.behind && old.heard === index.heard) {
+      if (!again && old.last === index.last && old.behind === index.behind && old.heard === index.heard && old.queue === index.queue) {
         tick();
         return;
       }
@@ -395,6 +395,12 @@
           if (payload.status === 'cut-off') problem(event, 'cut off', 'the answer stopped at the most the model may write at once');
           break;
         }
+        case 'message/waiting': {
+          // A prototype: said while a run was under way, and kept until its time comes.
+          const { text } = parts(payload);
+          if (text) s.items.push({ kind: 'note', event, text: `kept until its time comes: ${text}` });
+          break;
+        }
         case 'capability/denied':
           s.items.push({ kind: 'note', tone: 'warn', event, text: `${payload.plugin} was refused ${payload.capability} on ${payload.resource}` });
           break;
@@ -569,10 +575,16 @@
     parts.session = s.id;
     const busy = ['running', 'asking', 'waiting', 'unfinished'].includes(s.status);
     const heard = Boolean(state.index && state.index.heard);
-    parts.text.disabled = busy || !heard;
-    parts.send.disabled = busy || !heard;
+    // A prototype: where the host keeps a message for a session that is working, one can
+    // be typed while it works. `after`: it begins the next run. `steer`: the model reads
+    // it before its next request.
+    const kept = busy && heard ? (state.index && state.index.queue) || '' : '';
+    parts.text.disabled = (busy && !kept) || !heard;
+    parts.send.disabled = (busy && !kept) || !heard;
     parts.stop.hidden = !busy;
-    if (busy) parts.text.placeholder = 'the agent is working: Stop ends the run';
+    if (kept === 'steer') parts.text.placeholder = 'the agent is working: what you say is told to it before it is next asked';
+    else if (kept) parts.text.placeholder = 'the agent is working: what you say is kept until this run has ended';
+    else if (busy) parts.text.placeholder = 'the agent is working: Stop ends the run';
     else if (heard) parts.text.placeholder = `say something to ${s.id}: Enter sends, Shift+Enter is a new line`;
     else parts.text.placeholder = 'prompts are typed in the terminal';
     let note = '';

@@ -96,7 +96,7 @@ The rest: [the command and the agent file](docs/glossary/command.md),
 | Word | Means here |
 | --- | --- |
 | **built, planned** | The design record's marks. *Built*: in the code, as described. *Planned*: where the design is going, not the code. *Decided, not built*: the question is answered and the answer is not yet in the code. A sentence with no mark describes the code. |
-| **prototype** | One possible answer to a question that is still open, built to be tried. It decides nothing, is promised to nobody, and is listed in `docs/prototypes.md` (X-numbered). |
+| **prototype** | One possible answer to a question that is still open, built to be tried. It decides nothing, is promised to nobody, and is listed in `docs/prototypes.md` (X-numbered). Many can be turned on for one agent by a [switch](docs/glossary/command.md#switch) of its agent file. |
 | **frozen, stable** | The two levels a contract holds at from 1.0. *Frozen*: closed, growing only where that was marked beforehand (`corduroy-core`; the plugin world's exports, which are what the host calls in an add-on). *Stable*: changes only by adding (the world's imports, which are the capabilities; the loop's traits; the log; the agent file). Before 1.0 nothing is frozen. |
 
 The rest: [the project's own words](docs/glossary/project.md).
@@ -118,9 +118,9 @@ work on a topic reads and changes one file.
 | [Secrets](docs/glossary/secrets.md) | secret, credential, handle, reveal, stands, hosts, keychain, env secret, sign-in, keep, vault, `secrets set` and `login`, absent, masked, passed through |
 | [The log](docs/glossary/log.md) | event stream, store, record, schema version, from memory, topic, payload, source, user, cause, via, event of no session, batch, commit then deliver, listener, replay, removal, process start |
 | [Sessions](docs/glossary/sessions.md) | session id, parent, unit of concurrency, child session, sub-agent, starter, sessions service, branch, conversation, message, projection, role, part, thinking |
-| [Runs](docs/glossary/runs.md) | unfinished, interrupted, waiting, ending, failure kind, limits of a run, wait, placeholder, stop, resume, restart |
+| [Runs](docs/glossary/runs.md) | unfinished, interrupted, waiting, ending, failure kind, limits of a run, wait, placeholder, stop, queue, resume, restart |
 | [The loop](docs/glossary/loop.md) | standard loop, operation, parts of a run, step result, effect (of a step), journal, compaction, shaping, nudge |
-| [The command and the agent file](docs/glossary/command.md) | command, `check` and `doctor`, `continue` and `stop`, `log` and `report`, `init`, chat command, answer and progress, exit code, entry, kind, key, placeholder, default agent, data directory, account level, project level, request (of a workspace) |
+| [The command and the agent file](docs/glossary/command.md) | command, `check` and `doctor`, `continue` and `stop`, `log` and `report`, `init`, chat command, answer and progress, exit code, entry, kind, key, placeholder, default agent, data directory, switch, account level, project level, request (of a workspace) |
 | [Front ends](docs/glossary/front-ends.md) | front end, terminal, page, token, outside, drive, take on |
 | [The project's own words](docs/glossary/project.md) | 1.0, freeze, contract, marked for growth, promise, direction, changed from the plan, decided against, open question, decided since, what is missing, as it stands, trial, spike, proof, demonstration, two uses, property that leads, six guarantees, trusted base, tier, Goose baseline, test-driven pair, six inspirations, connected harness, code mode, shipped, embed, eval, outcome, local model, conformance, definition of done |
 
@@ -133,9 +133,10 @@ table; where the entry goes by another name, that name is in parentheses.
 agent, answer, ask, budget (result budget), call (tool call), check, commit, compaction,
 context, core, cut, effect, entry, environment (source), harness, host, instance,
 interrupted, keep, kernel, kind, limit (limits of a run), log, loop, memory, model, package,
-page, part, piece, placeholder, plugin, progress (answer and progress), provider, replay,
-request (model request), restart, scope, service, session, settle, shape (shaping), signal,
-source, state, step, stop, store, tier, token, trial, turn, user, wait (waiting),
+page, part, piece, placeholder, plugin, progress (answer and progress), provider, queue,
+replay, request (model request), restart, scope, service, session, settle, shape (shaping),
+signal, source, state, step, stop, store, switch, tier, token, trial, turn, user, wait
+(waiting),
 workspace, world (plugin world).
 
 ## Adding a word

@@ -190,6 +190,16 @@ add entries back as it shows it can use them. It also turns on the
 answer that came back empty and stops a tool call being repeated when its result does not
 change.
 
+[`examples/small-model/corduroy.toml`](../../examples/small-model/corduroy.toml) is that
+lean agent with the prototypes meant for a small model switched on (a tool call given up
+on after a time, a wrong input refused with why, old tool results sent as stubs, tools
+described in a sentence, a cut-off answer asked to go on), and
+[`examples/haiku/corduroy.toml`](../../examples/haiku/corduroy.toml) is the same for a
+small hosted model. Each switch is a key of the file's
+[`[experimental]`](../reference/agent-file.md#experimental) table and is promised to
+nobody: `corduroy experiments` lists them, and [Trials](../trials.md) says how to try each
+with and without, and what to look at.
+
 ## Tune the answers
 
 ```toml

@@ -39,6 +39,7 @@ already ends in `--`). Source:
 | `--model <name>` | the file's `model` | Ask this model instead. |
 | `--provider <name>` | the file's `provider` | Ask this provider instead; it must be one of the file's `[providers.*]`, and a name that is not is refused with those it has. Give `--model` with it: each provider has its own names for its models. |
 | `--progress stdout\|stderr` | `stdout` at a terminal, `stderr` when standard output is piped or a file | Where [progress](#what-is-shown-while-a-run-goes) is written while runs are driven (`run`, `continue`, the conversation). The agent's answers always go to standard output. |
+| `--attach <picture>` | none | With `run`: a picture (`.png`, `.jpg`, `.gif` or `.webp`) sent with the prompt. May be given more than once. A model is sent it only if it [takes images](agent-file.md#providersnamemodelsmodel). A [prototype](../prototypes.md#x19-prototypes-switched-on-from-the-agent-file): the option's name and form are not promised. |
 | `-h`, `--help` | | Print the usage line. |
 | `-V`, `--version` | | Print the version, and the commit a [ready-made build](../how-to/install-a-build.md) was made from. |
 
@@ -68,7 +69,9 @@ a program that gives them names the question each is for
 
 **`check`** Load the agent, every plugin included, and print the agent file it read, its
 model, log, providers, kernels, gates, decision points, front ends, extra loop steps and
-tools, without calling a model. Lists plugins that did not start, and exits non-zero if any
+tools, without calling a model. An agent that has prototypes switched on says so, a line
+beginning `trying` for each ([`[experimental]`](agent-file.md#experimental)), with a
+`shapers` line for what changes a request before it is sent. Lists plugins that did not start, and exits non-zero if any
 did not.
 
 - `agent` is the file that was read, or says that there is none and this is the default
@@ -82,6 +85,20 @@ did not.
   ([`replaces`](agent-file.md#plugins)).
 
 **`sessions`** List the sessions in the log, each with the session it was started from.
+
+**`sessions branch <name> [event]`** Start the session `<name>` as a branch of `--session`
+(`main` unless said): it begins with the conversation that session held once the event of
+that number was stored, or as it stands now where none is given, and goes its own way from
+there (`corduroy --session <name>`). The session it came from is not touched. An event can
+begin a branch only where the conversation is whole: after an answer of the model's or a
+run's end, and not between a tool call and its result. `corduroy log` shows the events'
+numbers. A [prototype](../prototypes.md#x8-a-session-that-branches-from-another): the
+command, and what a branch is in the log, are not promised.
+
+**`experiments`** List the switches of the agent file's
+[`[experimental]`](agent-file.md#experimental) table: for each, whether this agent has it
+on, the open question it is one answer to, what the key takes and what it does. The agent
+is not put together for this. Nothing it lists is promised.
 
 **`sessions remove <name>`** Take the session out of the log, with every session started from
 it (sub-agents and sessions switched to from it), and say which went. The log is written
@@ -233,6 +250,7 @@ whole, once it is finished.
 | `? tool {input}`, `<gate> asks (<id>): reason`, then `allow? [y/N, or a reason to refuse]` | a gate asks you; `<id>` is the tool call's, by which [a program names the question](#answering-a-question-by-its-id). `y` runs the call; Enter or `n` refuses it; any other text refuses it and is the reason the model is given; Ctrl-D leaves the run waiting. With a page, the question is on it too, and the first answer given, here or there, is the answer |
 | `  ✓ allowed on <page>` / `  ✗ refused on <page>: reason` | the question was answered on the page; what you were typing here goes to the next one |
 | `› prompt (typed on <page>)` | in a conversation, a prompt was typed on the page; its run is shown as one typed here is |
+| `  … kept until its time comes: prompt`, later `› prompt` | with [`queue`](agent-file.md#experimental) on (a prototype): a prompt was typed on the page while a run was under way, and was kept; then its time came and it was said |
 | `■ stopping, as asked on <page>` | the run was stopped on the page |
 | `  ✗ denied by <gate>: reason` | a gate refused the call |
 | `  ! <plugin> was refused <capability> on <resource>` | an add-on asked for something its grant does not reach |
@@ -319,6 +337,7 @@ several. The agent is not put together for this.
 | --- | --- |
 | `<workspace>/corduroy.toml` | the agent file, unless `--agent` names another |
 | `<workspace>/.corduroy/log.jsonl` | the event log (the agent file's `log` moves it) |
+| `<workspace>/.corduroy/log/` | the event log as a folder, where the agent file says [`store = "folder"`](agent-file.md#experimental) (a prototype) |
 | `<workspace>/.corduroy/cache/` | compiled add-ons, so a second start is fast |
 | `<workspace>/.corduroy/skills/`, `memory/` | what the default agent's `skills` and `memory` add-ons keep |
 | `<workspace>/.corduroy/viewer/` | the [`viewer`](shipped-add-ons.md#viewer) add-on's page of the log, as files, for when `corduroy` is not running: open `index.html` in a browser. A copy of the log, which add-ons granted the workspace can read |

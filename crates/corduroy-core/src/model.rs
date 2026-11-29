@@ -87,6 +87,10 @@ pub struct ModelReply {
     pub usage: Usage,
     /// Why the model stopped, if its provider said.
     pub stop: Option<StopReason>,
+    /// The model that answered, where it was not the one asked: a provider that turned to
+    /// another model says which, as it names it, or as `<provider>/<model>` where another
+    /// provider answered. `None` is the model the request named.
+    pub model: Option<String>,
 }
 
 impl ModelReply {
@@ -98,7 +102,16 @@ impl ModelReply {
             message,
             usage,
             stop: None,
+            model: None,
         }
+    }
+
+    /// The same, answered by `model` and not by the model the request named, so that the
+    /// record names the model that wrote the answer.
+    #[must_use]
+    pub fn answered_by(mut self, model: impl Into<String>) -> Self {
+        self.model = Some(model.into());
+        self
     }
 
     /// The same, from a model that stopped because of `reason`.

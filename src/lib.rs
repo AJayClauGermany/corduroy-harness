@@ -121,14 +121,14 @@ pub use hearing::{CHECKPOINT_TOKENS, Checkpoints};
 pub use live::{Live, Seen, Shown, Watch};
 pub use loops::{DEFAULT_LOOP, LOOPS, Loop, Loops, Run, StandardLoop, Step};
 pub use operation::{Next, Operation};
-pub use outside::{FRONTS, Front, Fronts, OUTSIDE, Outside};
+pub use outside::{FRONTS, Front, Fronts, OUTSIDE, Outside, Queueing};
 pub use provider::{
     Asking, BY_PROVIDER, CallPiece, DEFAULT_PROVIDER, PROVIDERS, Piece, Provider, ProviderError,
     ProviderErrorKind, ProviderPlugin, Providers, Reports, Retry, pieces_of, provider,
 };
 pub use session::{
-    Answer, Ask, COMPACTION, DECLINED, Effect, End, Journal, MAIN, MODEL_PARTIAL, MODEL_PROGRESS,
-    MODEL_REQUEST, MODEL_RETRY, MODEL_SHOWN, PROCESS_START, ProcessInfo, Removal, SESSION_REMOVED,
-    SIGNAL, Session, SessionInfo, Sessions, Wait, removal,
+    Answer, Ask, COMPACTION, DECLINED, Effect, End, Journal, MAIN, MESSAGE_WAITING, MODEL_PARTIAL,
+    MODEL_PROGRESS, MODEL_REQUEST, MODEL_RETRY, MODEL_SHOWN, PROCESS_START, ProcessInfo, Removal,
+    SESSION_REMOVED, SIGNAL, Session, SessionInfo, Sessions, Wait, removal,
 };
 pub use shape::{SHAPERS, Shape, Shaped, Shapers};

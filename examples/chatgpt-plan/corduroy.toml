@@ -96,3 +96,15 @@ name = "compact"
 path = "compact.wasm"
 config = { model = "chatgpt/gpt-6-luna" }
 grants = { llm = "chatgpt/gpt-6-luna" }
+
+# Prototypes of answers that are still open, a key each (docs/prototypes.md): promised to
+# nobody. `corduroy experiments` lists them and says which are on. Take the # off a line to
+# try it; docs/trials.md says what to look at.
+# [experimental]
+# tool_seconds = 300            # a tool call is given up on after five minutes
+# tool_input = true             # a call whose input does not fit its schema is refused, saying why
+# trim_results = 6              # results older than the last steps are sent as stubs
+# tool_descriptions = "short"   # each tool described in a sentence
+# go_on = 2                     # a cut-off answer is asked to go on, twice at most
+# queue = "after"               # a message for a working session waits: needs [extensions.page]
+# store = "folder"              # the log as a folder, a file for each session

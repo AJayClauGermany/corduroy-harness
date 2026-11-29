@@ -36,7 +36,7 @@ Every string in the file (paths, grants, configuration) may use:
 A run that reaches one of the three is not a failed run: what it did is done and recorded,
 and the next prompt goes on in the same conversation. The command says which it was, and
 [exits with a code of its own](cli.md#exit-codes) for each.
-| `log` | string | `{data}/log.jsonl` | The event log. A relative path is in the workspace. |
+| `log` | string | `{data}/log.jsonl` | The event log. A relative path is in the workspace. With [`store = "folder"`](#experimental) it is a folder, `{data}/log` by default. |
 
 ## `[providers.<name>]`
 
@@ -82,7 +82,7 @@ it holds. Every key is optional, and what is left out stays as the provider repo
 | --- | --- | --- |
 | `context_tokens` | integer | How many tokens the model holds at once. [`compact`](shipped-add-ons.md#compact) starts from three quarters of it, an answer may take a quarter of it where nothing else says how much the model may write (see `max_tokens`), and the harness holds one tool result to an eighth of it and the results of one step to a quarter ([Design](../design.md#keeping-within-what-the-model-holds)). Without it nothing bounds a step's results but each tool's own cap. |
 | `output_tokens` | integer | The most it may write in one answer: the default for the provider's `max_tokens`. |
-| `takes` | list of strings | The kinds of content it takes: `text`, `image`, `audio`, `video`, `pdf`, or another kind by name. A list given here replaces the provider's whole. |
+| `takes` | list of strings | The kinds of content it takes: `text`, `image`, `audio`, `video`, `pdf`, or another kind by name. A list given here replaces the provider's whole. Whether `image` is in it decides whether the model is sent a picture: one for a model that does not take them is replaced by a line of text saying it was left out. Left out, that goes by what the provider's library knows of the model, which for a model served on this machine is nothing, so say it here. |
 | `returns` | list of strings | The kinds of content it returns, named the same way. |
 | `tools` | boolean | Whether it can be offered tools. |
 
@@ -202,6 +202,10 @@ know.
 
 A command of your own can add kinds; see [Add an extension kind](../how-to/add-an-extension-kind.md).
 
+The command has five more kinds, whose names begin with `x-`: the extensions the
+[`[experimental]`](#experimental) table loads. They are prototypes, named so that nobody
+takes them for part of this format, and the table is the way to turn them on.
+
 ## `[[plugins]]`
 
 An add-on: a WebAssembly component with its grants. Add-ons are loaded in the order listed,
@@ -251,6 +255,40 @@ error.
 
 Whatever a grant says, the agent file, the log and the compiled-code cache cannot be read or
 written through `fs-read` and `fs-write`.
+
+## `[experimental]`
+
+Prototypes switched on, a key each. **Nothing in this table is promised**: where the rest
+of this format only gains keys, a key here may change or go from one release to the next.
+Each is one form of an answer to a question that is still open, built to be tried by using
+an agent with it and without it. [Prototypes](../prototypes.md#switching-them-on) says what
+each is for and what it has found, and [Trials](../trials.md) how to try each.
+
+With the table left out, an agent is as the rest of this page describes it. Every key has
+a value that turns it off, so a line can stay in the file while it is tried both ways.
+`corduroy experiments` lists the switches and says which are on; `corduroy check` has a
+line beginning `trying` for each that is.
+
+| Key | Type | Off | With it on |
+| --- | --- | --- | --- |
+| `tool_seconds` | integer | `0`, or left out | The harness waits this many seconds for a tool call and no longer: the tool is told to stop, as it is when you stop a run, and the call is answered as failed with a result that begins `timed out:`. The run goes on. A tool that does not look for a stop goes on where it runs, and what it returns then is dropped. A call that waits for a sub-agent is not held to it. ([X13](../prototypes.md#x13-a-bound-on-a-tool-call)) |
+| `tool_input` | boolean | `false`, or left out | A tool call whose input does not fit the tool's schema is answered as failed before the gates are asked, with a result that begins `invalid input:` and names the parameter. The tool is not run. Adds the loop step `tool-input/check`. ([X15](../prototypes.md#x15-a-tools-input-held-to-its-schema)) |
+| `trim_results` | integer | `0`, or left out | The tool results of the last this-many steps at least are sent to the model whole; an older result longer than 240 bytes is sent as its first line and a note of what was left out. The line between old and new moves that many steps at a time. The log keeps every result whole. Adds the shaper `trim-results`. ([X16](../prototypes.md#x16-two-shapers-to-turn-on)) |
+| `tool_descriptions` | string | `"full"`, or left out | `"short"`: each tool is described to the model by the first sentence of its description. Its parameters are sent as they are. Adds the shaper `short-tools`. ([X16](../prototypes.md#x16-two-shapers-to-turn-on)) |
+| `go_on` | integer | `0`, or left out | A model whose answer was cut off at the most it may write is asked to go on from where it stopped, this many times in a row at most; the run then ends as `cut-off`, as it would have. Adds the loop step `go-on/cut-off`. ([X17](../prototypes.md#x17-going-on-after-an-answer-that-was-cut-off)) |
+| `fallback` | string | `""`, or left out | A model, as `<provider>/<model>`, of another `[providers.<name>]` entry of the file. When the loop's provider cannot answer (for any reason but a request too large for its model), that model is asked, a `model/retry` says so, and the `usage` names the model that answered. The loop then asks a provider called `<provider>+fallback`, which `check` lists. ([X18](../prototypes.md#x18-a-second-model-when-the-first-cannot-answer)) |
+| `queue` | string | `"off"`, or left out | What becomes of a message for a session that is working or waiting, typed on the [page](#extensionsname): `"after"` keeps it in the log and begins the next run with it when this one has ended; `"steer"` says it before the model's next request, in the run under way. Off, it is refused. ([X14](../prototypes.md#x14-a-message-for-a-session-that-is-working)) |
+| `store` | string | `"file"`, or left out | `"folder"`: the log is kept as a folder, `{data}/log` unless `log` names another, with a file for each session. Each store keeps a log of its own, so changing this begins an empty one and changing it back finds the old one. ([X11](../prototypes.md#x11-the-log-as-a-folder)) |
+| `loop` | string | `""`, or left out | The loop that takes each step, by the name an extension registered it under. `"default"` is the standard loop. A name nothing registered is an error when the agent is put together. ([X19](../prototypes.md#x19-prototypes-switched-on-from-the-agent-file)) |
+
+```toml
+[experimental]
+tool_seconds = 300
+tool_input = true
+trim_results = 4
+```
+
+Source: [`crates/corduroy-cli/src/experimental.rs`](../../crates/corduroy-cli/src/experimental.rs).
 
 ## A complete example
 

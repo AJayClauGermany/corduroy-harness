@@ -496,7 +496,7 @@ request and reads the same reply:
 | | Holds |
 | --- | --- |
 | The request | The model, the system prompt, the conversation as `Message`s, and the tools offered. Only the loop offers tools. It can grow. |
-| The reply | A `Message`, what the request cost, and why the model stopped. It can grow. |
+| The reply | A `Message`, what the request cost, why the model stopped, and which model answered where it was not the one asked (`answered_by`: a provider that turned to another model says so, and the `usage` event names that one). It can grow. |
 
 Built: `corduroy_core::model` has `ModelRequest`, `ModelReply`, `Usage` and `StopReason`.
 They took the place of the core's `Turn`, `Completion` and bare `String`, and of the

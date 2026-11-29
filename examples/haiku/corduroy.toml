@@ -1,0 +1,87 @@
+# A corduroy agent on a small hosted model: Claude Haiku, with the lean toolset and the
+# prototypes meant for a small model switched on.
+#
+#   cargo corduroy -- --agent examples/haiku/corduroy.toml secrets set anthropic
+#   cargo corduroy -- --agent examples/haiku/corduroy.toml --workspace DIR run "..."
+#
+# The key is kept in your keychain, never in this file. Every key of the `[experimental]`
+# table at the end is a prototype of an answer that is still open (docs/prototypes.md),
+# promised to nobody: `corduroy experiments` lists them, and each has a value that turns it
+# off. docs/trials.md says how to try each and what to look at.
+
+system = """
+You are a careful coding agent working in {workspace}. Read before you change anything, \
+keep changes small, check your work, and say briefly what you did."""
+provider = "main"
+model = "claude-haiku-5-5"
+max_turns = 50
+
+[providers.main]
+kind = "anthropic"
+secret = "anthropic"   # its key: [secrets.anthropic], below
+# max_tokens = 8000    # the most one answer may take; by default, the model's own limit
+
+# Read from your keychain. Put it there with `corduroy secrets set anthropic`.
+[secrets.anthropic]
+kind = "keychain"
+
+[kernels.shell]
+kind = "shell"
+
+# A reply that says nothing is asked for once more, and a tool call made three times in a
+# row with the same result is not run a fourth time.
+[extensions.nudges]
+kind = "nudges"
+
+[[plugins]]
+name = "pi-tools"
+path = "pi_tools.wasm"
+config = { kernel = "shell" }
+[plugins.grants]
+fs-read = ["{workspace}", "{workspace}/*"]
+fs-write = { allow = ["{workspace}", "{workspace}/*"], deny = ["{workspace}/.git/*"] }
+kernel = "shell"
+
+[[plugins]]
+name = "search"
+path = "search.wasm"
+grants = { fs-read = ["{workspace}", "{workspace}/*"] }
+
+# Asks you before any tool that changes something. `auto` lets every tool through.
+[[plugins]]
+name = "approval"
+path = "approval.wasm"
+config = { mode = "smart" }
+
+[[plugins]]
+name = "inspect"
+path = "inspect.wasm"
+
+[[plugins]]
+name = "hints"
+path = "hints.wasm"
+config = { files = ["{workspace}/AGENTS.md", "{workspace}/.goosehints", "{workspace}/CLAUDE.md"] }
+grants = { fs-read = ["{workspace}/AGENTS.md", "{workspace}/.goosehints", "{workspace}/CLAUDE.md"] }
+
+[[plugins]]
+name = "today"
+path = "today.wasm"
+grants = { clock = "wall" }
+
+[[plugins]]
+name = "compact"
+path = "compact.wasm"
+config = { model = "main/claude-haiku-5-5" }
+grants = { llm = "main/claude-haiku-5-5" }
+
+# Prototypes, a key each. Nothing here is promised; see the top of this file.
+[experimental]
+tool_seconds = 300            # a tool call is given up on after five minutes (0: never)
+tool_input = true             # a call whose input does not fit its schema is refused, saying why
+go_on = 2                     # a cut-off answer is asked to go on, twice at most (0: the run ends)
+# trim_results = 6            # results older than the last steps are sent as stubs; a hosted
+#                             # model holds a great deal, so this is to save cost, not room
+# tool_descriptions = "short" # each tool described in a sentence
+# queue = "after"             # a message for a working session waits: needs [extensions.page]
+# store = "folder"            # the log as a folder, a file for each session
+# fallback = "other/model"    # another [providers.*] entry's model answers when this one cannot

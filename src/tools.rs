@@ -7,6 +7,8 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
+use core::sync::atomic::AtomicBool;
+use core::time::Duration;
 
 use anyhow::Result;
 use corduroy_core::call::Serve;
@@ -30,6 +32,9 @@ pub(crate) const NOT_RUN: &str = "not run: the run was stopped before this call"
 pub struct PluginTools {
     tools: Arc<Tools>,
     bounds: Option<Bounds>,
+    /// For how long one call is waited for. A prototype: see
+    /// [`Harness::with_tool_limit`](crate::Harness::with_tool_limit).
+    limit: Option<Duration>,
 }
 
 impl PluginTools {
@@ -39,7 +44,14 @@ impl PluginTools {
         Self {
             tools,
             bounds: None,
+            limit: None,
         }
+    }
+
+    /// Wait for each call for `limit` at most, where there is one.
+    pub(crate) const fn within(mut self, limit: Option<Duration>) -> Self {
+        self.limit = limit;
+        self
     }
 
     /// Hold each call's result to `bounds`: its tool's own budget and the model's share.
@@ -74,9 +86,15 @@ impl PluginTools {
             // Intent first: if this cannot be stored, the tool must not run.
             journal.start_call(&call.id)?;
             let tools = Arc::clone(&self.tools);
+            // What tells the tool to stop: the run's own flag, or, for a call that is held
+            // to a time, one of its own, set by a stop of the run and by the time being up.
+            let ended = match self.limit {
+                Some(_) => Arc::new(AtomicBool::new(false)),
+                None => stop.flag(),
+            };
             let mut serve = Serve::session(journal.id().clone())
                 .call(call.id.clone())
-                .stopped_by(stop.flag());
+                .stopped_by(Arc::clone(&ended));
             // What the call may return: its tool's own budget, held to the model's share.
             let declared = tools.get(&call.name).and_then(|tool| tool.spec().result);
             if let Some(budget) = self.bounds.and_then(|bounds| bounds.call(declared)) {
@@ -87,12 +105,22 @@ impl PluginTools {
             // Tools are synchronous and may run for a while (a shell command, say). The call
             // is served in its scope, so what it calls knows its session, can make it wait,
             // and can tell when the run is asked to stop.
-            let (outcome, waits) = blocking(move || serve.run(|| tools.call(&name, &input)))
-                .await
-                .unwrap_or_else(|panic| {
+            let tool = call.name.clone();
+            let work = blocking(move || serve.run(|| tools.call(&name, &input)));
+            let done = match self.limit {
+                Some(limit) => stop.call_within(limit, &ended, work).await,
+                None => Some(work.await),
+            };
+            let (outcome, waits) = match done {
+                Some(Ok(done)) => done,
+                Some(Err(panic)) => {
                     let panicked = ToolError::Failed(format!("the tool panicked: {panic}"));
                     (Err(panicked), Vec::new())
-                });
+                }
+                // The tool goes on where it runs until it looks; what it returns then is
+                // nobody's, and the model is told the call was given up on.
+                None => (Err(late(&tool, self.limit.unwrap_or_default())), Vec::new()),
+            };
             // A call that waits gets its result from a signal; until then a placeholder stands
             // in, which the model never sees, since the run stops before asking it again.
             if let Some(signal) = waits.first() {
@@ -113,6 +141,16 @@ impl PluginTools {
             None => results,
         })
     }
+}
+
+/// What a call the harness stopped waiting for is answered with.
+fn late(tool: &str, limit: Duration) -> ToolError {
+    ToolError::Failed(format!(
+        "timed out: `{tool}` ran for {} seconds without returning, so it was told to stop \
+         and the call was given up on. It did not finish. Whatever it had already done \
+         stays done: check before calling it again.",
+        limit.as_secs_f32()
+    ))
 }
 
 /// Run `work`, which may block for a while (a tool, a service that asks a model), without
