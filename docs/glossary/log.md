@@ -1,11 +1,9 @@
-# Glossary: events, the log and the conversation
+# Glossary: events and the log
 
 Part of the [glossary](../../GLOSSARY.md). The words for what is written down, and for how
-it is read back. [Event](../../GLOSSARY.md#event), [commit](../../GLOSSARY.md#commit),
-[log](../../GLOSSARY.md#log), [session](../../GLOSSARY.md#session),
-[conversation](../../GLOSSARY.md#conversation) and [message](../../GLOSSARY.md#message) are
-in the top-level file. Every topic and its payload is in the
-[events reference](../reference/events.md).
+it is read back. *Event*, *commit* and *log* are in the [top-level
+file](../../GLOSSARY.md#the-log). Every topic and its payload is in the [events
+reference](../reference/events.md).
 
 ## The stream and what is behind it
 
@@ -52,11 +50,11 @@ is complete and can fail.
 ### topic
 
 What kind of event it is, as a `/`-separated path: `tool/result`, `gate/decision`,
-`message`. A listener subscribes by a [pattern](add-ons.md#pattern) over topics. A topic
+`message`. A listener subscribes by a [pattern](capabilities.md#pattern) over topics. A topic
 the code raises is named in the events reference, and a test holds the two together.
 
 - `tool/call`, `plugin/load` and `session/start` are also the names of
-  [decision points](../../GLOSSARY.md#decision-point). The topic is the record; the point
+  [decision points](gates.md#decision-point). The topic is the record; the point
   is the question asked before.
 
 ### payload
@@ -86,11 +84,11 @@ Two things, which do not line up.
 
 1. The [source](#source) `user`: the person. A `message`, a `gate/answer` or a `run/stop`
    from `user` is the person's own act.
-2. The [role](#role) `user`: one of the two sides of a conversation. It is the person, or
+2. The [role](sessions.md#role) `user`: one of the two sides of a conversation. It is the person, or
    whatever speaks for that side: a message that carries tool results has the role `user`
    and the source `environment`.
 
-The docs say [the person](../../GLOSSARY.md#person) for the human.
+The docs say [the person](../../GLOSSARY.md#the-whole) for the human.
 
 ### cause
 
@@ -114,7 +112,7 @@ events*.
 ### batch
 
 The events handed to one `EventStream::commit`, before they have ids (`Draft`s). Stored, a
-batch is a [commit](../../GLOSSARY.md#commit).
+batch is a [commit](../../GLOSSARY.md#the-log).
 
 ### commit, then deliver
 
@@ -132,68 +130,6 @@ does little and hands on what takes long. The docs say a listener *hears* an eve
 - One session's commits are heard in order. Between two sessions nothing is promised.
 - A listener hears from when it subscribes. What was committed before is in the log.
 
-## Sessions in the log
-
-### session id
-
-A session's name in the log (`SessionId`). The session a harness starts with is `main`. A
-child is named under its starter: `main/2`.
-
-- **Decided, not built:** a grammar of lowercase letters, digits and `-`, in segments
-  joined by `/`.
-
-### parent
-
-The session that started this one, recorded in its `session/start`. For a
-[branched](runs.md#branch) session (a prototype) it is the session it branched from, so the
-word means two things there.
-
-### removal
-
-Taking a whole session out of the log, with the sessions it started, as maintenance a
-person asks for between runs (`corduroy sessions remove`). Nothing smaller ever leaves the
-log, and while a program runs the log only grows. Each removed session leaves a *marker*, a
-`session/removed` event, and ids are never used again.
-
-## The conversation
-
-### projection
-
-Something computed from the events and kept nowhere else. A session's conversation is a
-projection of its `message` and `compaction` events. Which sessions exist, and whether a
-run is unfinished, are projections too.
-
-### role
-
-Who said a message: `user` or `assistant` (`Role`). There are two and the set is closed.
-The system prompt is not a role: it is a field of the request. Who really spoke is the
-event's [source](#source).
-
-### part (of a message)
-
-One piece of a message (`Part`): text, an image, the model's thinking, a tool call the
-model asks for, or a tool's result. The set of kinds can grow.
-
-- **Not** a [prompt part](plugins.md#prompt-part), a part of the
-  [standard](plugins.md#standard), or a part of [`Run`](runs.md#parts-of-a-run).
-
-### content block
-
-One block of a tool's result (`Content`): text or an image. A tool returns a list of them
-(`ToolOutput`), and a string is one text block.
-
-### thinking
-
-A model's reasoning before it answers, kept as a part of its message. Some providers sign
-it and need it back unchanged. The agent file's `thinking` key says how hard a model
-thinks.
-
-### shown
-
-What a model was shown besides the messages: a system prompt, or a set of tool
-declarations. Each distinct one is recorded once for a log as `model/shown`, under a hash
-that the `model/request` events that carried it name.
-
 ## Reading it back
 
 ### replay
@@ -208,7 +144,14 @@ A word the project avoids, because it has meant three things. They are kept apar
 
 Loading a log (`EventStream::load`) re-executes nothing, and events read from a log are not
 delivered to listeners again. The word survives in
-[replay-safe](runs.md#replay-safe).
+[replay-safe](tools.md#replay-safe).
+
+### removal
+
+Taking a whole session out of the log, with the sessions it started, as maintenance a
+person asks for between runs (`corduroy sessions remove`). Nothing smaller ever leaves the
+log, and while a program runs the log only grows. Each removed session leaves a *marker*, a
+`session/removed` event, and ids are never used again.
 
 ### process start
 

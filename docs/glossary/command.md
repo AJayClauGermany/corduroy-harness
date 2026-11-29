@@ -1,16 +1,19 @@
-# Glossary: the command, the agent file and secrets
+# Glossary: the command and the agent file
 
 Part of the [glossary](../../GLOSSARY.md). The words a person meets at the terminal and in
-`corduroy.toml`. [Command](../../GLOSSARY.md#command),
-[agent file](../../GLOSSARY.md#agent-file) and [workspace](../../GLOSSARY.md#workspace) are
-in the top-level file. Every command and key is in the
-[command reference](../reference/cli.md) and the
-[agent file reference](../reference/agent-file.md).
+`corduroy.toml`. *Agent file* and *workspace* are in the [top-level
+file](../../GLOSSARY.md#an-agent-on-disk). Every command and key is in the [command
+reference](../reference/cli.md) and the [agent file reference](../reference/agent-file.md).
 
-## The command's words
+## The command
 
-A command's name is kept as far in meaning from every other's as it can be, so the pairs
-below are never interchangeable.
+### command
+
+The `corduroy` binary (`crates/corduroy-cli`): the shipped host. "The command" in the docs
+is always this program. Its subcommands are *commands* too (`check`, `doctor`).
+
+- **Not** a shell command the model runs in a kernel, and not a
+  [chat command](#chat-command).
 
 ### check, doctor
 
@@ -35,12 +38,6 @@ Neither asks a model.
 
 - *Report* is also what a provider does while it answers (`Reports`: retries and pieces).
 
-### secrets set, login
-
-`secrets set` puts a key's value into the keychain, typed without showing. `login` signs in
-to an account (a ChatGPT plan). A key is not signed in to, and each command says so when
-asked for the other's work.
-
 ### init
 
 Writes the default agent to `corduroy.toml`, saying where its keys come from. It is the one
@@ -60,7 +57,7 @@ question, how the run ended. Progress goes to standard error when standard outpu
 terminal.
 
 - **Not** a person's [answer](gates.md#answer-a-persons) to an ask.
-- **Not** a `model/progress` [checkpoint](runs.md#checkpoint).
+- **Not** a `model/progress` [checkpoint](models.md#checkpoint).
 
 ### exit code
 
@@ -69,7 +66,7 @@ finished, 1 failed, 3 turn-limit, 4 time-limit, 5 output-limit, 6 cut-off, 7 wai
 stopped. A number keeps its meaning, and a new ending takes a new number. `corduroy codes`
 prints the table.
 
-## The agent file's words
+## The agent file
 
 ### entry
 
@@ -96,16 +93,10 @@ A word with several uses, each a closed or growing list of names.
 - **Not** the [eight kinds of contribution](plugins.md#kinds-of-contribution), which are
   what "the kinds are closed at eight" refers to.
 
-### provider kind
-
-The protocol a `[providers.<name>]` entry speaks. Five are to be promised: `anthropic`,
-`openai`, `ollama`, `anthropic-compatible` and `openai-compatible`. Any other name the
-provider library knows is *shorthand*, outside the promise.
-
 ### key
 
 Two things: a key of an entry in the agent file (`kind`, `base_url`), which is only ever
-added and never renamed, and an API key, which is a [credential](#credential). An unknown
+added and never renamed, and an API key, which is a [credential](secrets.md#credential). An unknown
 key of the first sort is an error, so a misspelt grant is never silently ignored.
 
 ### placeholder
@@ -138,6 +129,8 @@ Where an add-on given by a relative `path` is looked for, in order: each directo
 workspace holds, so a repository cannot stand its own `approval.wasm` in for the shipped
 one.
 
+## Whose it is
+
 ### account level, project level
 
 **Planned.** The two places things are kept. The *account level* is the person's, outside
@@ -154,116 +147,3 @@ builds there.
 **Planned.** Something that asks for authority and has none until a person says yes. A
 workspace's agent file is a request until the person accepts it, and what a package's
 manifest wants is a request.
-
-## Secrets and sign-ins
-
-### secret
-
-A named credential a plugin may use without seeing (`Secret`, registered in `Secrets`). An
-agent file's `[secrets.<name>]` entry says where its value comes from. A provider or an
-MCP server names one as its key, and an add-on reaches one through the `secret` capability.
-A secret's value never enters the event stream: what is recorded is its name.
-
-- **Not** an OAuth "client secret": the ChatGPT sign-in uses none.
-
-### credential
-
-The value itself: an API key, a bearer token, an access token. A secret is what yields a
-credential when the host needs one.
-
-### handle
-
-What an add-on is given in place of a credential's value: an opaque `credential` resource
-of the world. The add-on hands it to a host function (an HTTP header), and the host writes
-the value in and records the secret's name.
-
-- The design also says *the handle an extension drives through* for
-  [`Outside`](runs.md#outside).
-
-### reveal
-
-To take a secret's value out for the host's own use, at the moment a request needs it. A
-secret that cannot be read (a variable not set, nobody signed in, no keychain) says why
-when it is revealed.
-
-### stands
-
-How a secret *stands* is what can be said of it without giving its value away: the variable
-is set, the item is there, somebody is signed in, or why not and what the person can do.
-`corduroy secrets` lists it.
-
-### keychain
-
-The operating system's own store of credentials, encrypted behind the person's login: the
-macOS Keychain, the Windows Credential Manager, the Secret Service on Linux (`Keychain`,
-and `Os` for the real one). It is where a `[secrets.<name>]` entry is kept when it says
-nothing. Each value is one *item* under the service `corduroy` and the entry's name, so it
-is the person's and shared by every agent file of theirs that names the secret alike.
-
-- There is no fallback: on a machine without a keychain the entry fails until it names
-  another source.
-- A value longer than one Windows credential is kept as numbered *pieces*, which are not
-  a model's [pieces](runs.md#piece).
-
-### env secret
-
-A secret read from an environment variable the entry names (`env = "GITHUB_TOKEN"`, the
-kind `env-secret`). The environment is a source an entry has to write down.
-
-### sign-in
-
-What stands behind a secret that is an account and not a key: a ChatGPT plan, signed in to
-through the browser with `corduroy login`. What is kept is a set of tokens, renewed as they
-run out, in the keychain or, where the entry says `keep = "file"`, in the person's own
-directory.
-
-### keep
-
-Two unrelated things. In the agent file, `keep` says where a sign-in is kept (`keychain`
-or `file`). In the code, `Keep` is how a person puts a value into, and takes it out of, one
-kind of secret (what `corduroy secrets set` runs), and `tool::Keep` is which part of a
-long tool result is kept.
-
-### vault
-
-Somewhere other than a file that keeps one sign-in (`Vault`): the keychain, in what ships.
-
-### hosts (of a secret)
-
-**Prototype (X1).** The hosts a secret's value may be sent to, as patterns over host names.
-What writes a secret into a request asks `Secrets::may_go` first. That a secret names its
-hosts, and that one naming none goes nowhere, is decided. The form is not, and today a
-secret that says nothing is sent as before.
-
-### absent, masked, passed through
-
-The three states a credential can be in as far as a shell is concerned.
-
-| State | The shell has | Status |
-| --- | --- | --- |
-| absent | nothing | built: the default, since a kernel starts from an empty environment |
-| masked | the name, set to a placeholder; the value is written in only on its way to the hosts the secret names | **planned** |
-| passed through | the value, because the kernel's entry lists it (`env`, `pass`) | built |
-
-## What a person looks at
-
-### terminal
-
-The command's own front end, and the front end of 1.0: it shows events as they commit and
-answers a gate's ask.
-
-### page
-
-Three things. The `page` extension is the agent's page in a browser, served on `127.0.0.1`
-while the host drives runs: a [front end](runs.md#front-end) on which a gate's question
-can be answered, a prompt typed and a run stopped. The `viewer` add-on writes the same page
-as files, which shows and cannot be answered through. And a read of the log comes in
-*pages*.
-
-### token (the page's)
-
-The random part of the page's address, new each time it opens, without which every request
-is refused. It is shown to the person and never recorded, since the agent's own tools can
-read the log.
-
-- **Not** a model's [token](runs.md#token-of-a-model).

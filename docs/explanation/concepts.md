@@ -112,25 +112,6 @@ widening the sandbox: an add-on never gains authority, only something to ask.
 
 ## Glossary
 
-The words of this page in a line each. The [glossary](../../GLOSSARY.md) has every word
-with its exact meaning, and the words that have more than one.
-
-| Term | Meaning |
-| --- | --- |
-| **add-on** | a WebAssembly plugin, sandboxed and granted capabilities |
-| **agent file** | `corduroy.toml`: an agent's model, extensions and add-ons with their grants |
-| **capability** | one host interface an add-on may import; granted with a scope |
-| **commit** | one step's events, stored atomically before anyone sees them |
-| **decision point** | a named place where gates are asked: `tool/call`, `plugin/load`, … |
-| **extension** | a native plugin compiled into the command |
-| **gate** | a plugin asked at a decision point; answers allow, ask or deny |
-| **grant** | a capability given to an add-on, with the scope it reaches |
-| **kernel** | a long-lived process (a shell) that runs code and keeps state between calls |
-| **operation** | one kind of step in the standard loop |
-| **plugin** | anything plugged into the core and unpluggable again: an extension or an add-on |
-| **provider** | the plugin that serves a model to the loop |
-| **scope** | allow and deny patterns over a capability's resources; deny wins |
-| **service** | a named JSON call one plugin answers for others |
-| **session** | one conversation in the log, possibly started from another |
-| **signal** | what a waiting tool call waits for, such as a child session's end |
-| **workspace** | the folder an agent works in |
+The words on this page, and every other word the project uses in a sense of its own, are
+defined in one place: the [glossary](../../GLOSSARY.md). Its first page has the most
+important of them, and the rest are in a file for each topic.

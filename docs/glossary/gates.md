@@ -1,17 +1,27 @@
 # Glossary: gates, asks and answers
 
 Part of the [glossary](../../GLOSSARY.md). The words for deciding whether something may
-happen. [Gate](../../GLOSSARY.md#gate), [decision point](../../GLOSSARY.md#decision-point)
-and [verdict](../../GLOSSARY.md#verdict) are in the top-level file.
+happen, and for a person's part in it. *Gate* is in the [top-level
+file](../../GLOSSARY.md#what-plugins-contribute).
 
 ## Asking the gates
 
 ### hook
 
 What other harnesses call a hook is two different things here, and the word is not used for
-either. Reacting to what happened is an [event](../../GLOSSARY.md#event) and a
+either. Reacting to what happened is an [event](../../GLOSSARY.md#the-log) and a
 subscription: the emitter gets nothing back. Deciding whether something may happen is a
-[gate](../../GLOSSARY.md#gate). Events never return values.
+[gate](../../GLOSSARY.md#what-plugins-contribute). Events never return values.
+
+### decision point
+
+A named place where the gates are asked: `tool/call` and `plugin/load` (the core's),
+`session/start` (the loop's), and any an extension
+[declares](#declare). *Point* for short. Asking at a point nobody
+declared is denied.
+
+- A point shares its name with the topic of the event that records the thing happening.
+  They are different: the point is the question, the event is the record.
 
 ### declare
 
@@ -26,8 +36,8 @@ refused at activation.
 The JSON text the gates are handed at a decision point, describing what is about to
 happen. At `tool/call` it is `{"session", "id", "tool", "input", "read-only", "caller"}`.
 
-- **Not** a model request or a [request to the plugin tree](plugins.md#request-to-the-plugin-tree):
-  see [request](../../GLOSSARY.md#words-with-more-than-one-meaning).
+- **Not** a [model request](models.md#model-request), which lists the other things called
+  a request.
 
 ### caller
 
@@ -36,6 +46,12 @@ model's calls, `plugin:<name>` for a call a plugin makes through the `tools` cap
 lets a policy treat plugins differently from the model.
 
 - A service is also told its *caller*: the name of the plugin that called it.
+
+### verdict
+
+A gate's answer: `allow`, `ask` or `deny`. The set is closed. An `ask` and a `deny` carry a
+reason. The strictest of all gates' verdicts wins, and it is recorded before the thing
+happens.
 
 ### strictest wins
 
@@ -126,7 +142,7 @@ on neither of its lists.
 Its `allow` and `deny` lists are tool names matched exactly. `deny` wins over `allow`, and
 both win over the mode.
 
-- **Not** a grant's `allow` and `deny`, which are [patterns](add-ons.md#pattern) over
+- **Not** a grant's `allow` and `deny`, which are [patterns](capabilities.md#pattern) over
   resources. `inspect`'s `ask` and `deny` lists are different again: substrings of a call.
 
 ### unattended run

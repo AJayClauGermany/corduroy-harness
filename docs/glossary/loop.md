@@ -1,0 +1,89 @@
+# Glossary: the loop
+
+Part of the [glossary](../../GLOSSARY.md). The words for what one step of a run does, and
+for how a conversation is kept within what the model holds. *Loop* and *step* are in the
+[top-level file](../../GLOSSARY.md#sessions-and-runs).
+
+## Steps
+
+### standard loop
+
+`StandardLoop`, registered in `Loops` as `default`: the loop a harness takes its steps with
+unless told otherwise. At each step it tries, in order, and the first that does something
+is the step: the host's operations, the operations plugins registered, compaction, the
+gates, the tool calls the model asked for, waiting for a signal, ending the run if the
+model has answered, the turn limit, and asking the model.
+
+### operation
+
+One step added to the standard loop (`Operation`): it looks at the session and says what to
+record, and never acts itself. The host adds one with `Harness::with_operation`, and an
+extension registers one in `Operations`. Operations are native. A step that calls a tool or
+asks the model is a `Loop`, not an operation.
+
+### parts of a run
+
+What `Run` offers a loop to build a step from: the session, the standard operations and
+`operate`, `call_tools`, the standard `request`, and `ask_model`. Everything those parts do
+is recorded, so a run any loop took reads back, resumes and stops the same way.
+
+- `Run` is one step of a run as a loop sees it, not the run as a whole.
+
+### step result
+
+What a step came to. A loop's step returns a `Step`: something was *applied* and the run
+goes on, the run *waits*, or the run *ends* with an ending. An operation returns a `Next`:
+*pass* (the next is tried), *continue* with effects, or *stop* with effects.
+
+- `Next::Stop` does not end a run as `stopped`. The run ends as finished or yielded, or
+  waits. Only a person's [stop](runs.md#stop) gives the ending `stopped`.
+
+### effect (of a step)
+
+Something a step of the loop wants recorded (`Effect`): a message, what a request cost,
+what the gates decided about a call, a compaction. The journal turns the effects of one
+step into one commit.
+
+- **Not** a plugin's [effect](../../GLOSSARY.md#plugins), which is a registration with the
+  function that undoes it. The two are unrelated.
+
+### journal
+
+`Journal`: what records one session's effects on the event stream and rebuilds the session
+from it. There is one for each session. Only the harness writes a tool call's trail through
+it.
+
+## Keeping a conversation within what the model holds
+
+### compaction
+
+A summary in place of the start of a long conversation. A `compaction` event names the
+first message to keep (`keep_from`): the messages before it stay in the log and in the
+conversation, and are hidden from the model, which sees the summary. The harness decides
+where a conversation may be cut and records the cut. A plugin decides when and writes the
+summary.
+
+The word names four things: the event topic `compaction`, the service `compaction` (its
+methods are `due` and `summarize`), the step that asks it (`CompactOperation`), and the
+shipped add-on `compact` that provides it.
+
+- A session has *overflowed* when its last run ended because the request was more than the
+  model holds. It is then due whatever the counts say.
+- **Not** the `summarize` add-on, which summarises files for the model.
+
+### shaping
+
+**Prototype (X2).** Changing what the model is sent without changing the record: dropping
+old tool results, trimming images, adding a reminder. Each is a *shaper* (`Shape`),
+registered by name and run before a request. That shaping is a step of its own is decided.
+Its form is not.
+
+- **Not** *shape* in the sense of a data format ("the core's `Message` is the
+  conversation's shape").
+
+### nudge
+
+Something said to the model to put it back on course. The `nudges` extension has two, as
+steps of the loop: an empty answer is asked for once more, and a call repeated with the
+same input and the same result is no longer run. The `skills` add-on's reminder to save a
+skill is also called a nudge.

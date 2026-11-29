@@ -1,11 +1,9 @@
-# Glossary: how the project speaks of itself
+# Glossary: the project's own words
 
 Part of the [glossary](../../GLOSSARY.md). The words the design record, the open questions
 and the code's own comments use for how settled something is, what the project measures
-itself by, and what it borrowed.
-[Built, planned](../../GLOSSARY.md#built-planned-decided-not-built),
-[prototype](../../GLOSSARY.md#prototype) and
-[frozen, stable](../../GLOSSARY.md#frozen-stable) are in the top-level file.
+itself by, and what it borrowed. *Built*, *planned*, *prototype*, *frozen* and *stable* are
+in the [top-level file](../../GLOSSARY.md#how-settled-something-is).
 
 ## How settled something is
 
@@ -112,8 +110,9 @@ Two things.
 ### spike
 
 A small experiment made to find one thing out before something is built or fixed: the
-guest-language spike, the branching spike. A [prototype](../../GLOSSARY.md#prototype) is
-more: one form of an answer, built to be used and argued with.
+guest-language spike, the branching spike. A
+[prototype](../../GLOSSARY.md#how-settled-something-is) is more: one form of an answer,
+built to be used and argued with.
 
 ### proof
 
@@ -153,7 +152,7 @@ no credential's value reaches an add-on. Most are built in part:
 ### trusted base
 
 The code that enforces the rules whatever the plugins become: the core tier
-([core](../../GLOSSARY.md#core), second sense). Its size is to be kept to a *budget* of
+([core](../../GLOSSARY.md#the-whole), second sense). Its size is to be kept to a *budget* of
 lines and dependencies, which `scripts/trusted-base.sh` measures (a prototype, X4).
 
 ### tier
@@ -192,7 +191,7 @@ nowhere else. Its types stop at `corduroy-providers`, the only crate that sees t
 ### MCP
 
 The Model Context Protocol: the standard by which other programs offer tools. A tool is as
-welcome from an [MCP server](plugins.md#mcp-server) as from an add-on.
+welcome from an [MCP server](tools.md#mcp-server) as from an add-on.
 
 ### connected harness
 
@@ -216,7 +215,7 @@ default and not a limit.
 ### embed
 
 To use the harness as a library in a program of one's own, which is then the
-[host](../../GLOSSARY.md#host). Such a program is an *embedder*. `tests/embedder.rs` is a
+[host](../../GLOSSARY.md#the-whole). Such a program is an *embedder*. `tests/embedder.rs` is a
 prototype of one (X10).
 
 ### eval
