@@ -28,7 +28,7 @@ use std::fmt::Write as _;
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 use corduroy_guest::host::{fs_read, fs_write};
-use corduroy_guest::{Keep, Plugin, PluginInfo, ToolError, ToolSpec, parse};
+use corduroy_guest::{HostError, Keep, Plugin, PluginInfo, ToolError, ToolSpec, parse};
 use serde::Deserialize;
 
 /// Lines returned by `read` and kept from `bash` output unless the call asks otherwise.
@@ -205,8 +205,13 @@ fn read(args: &Read) -> Result<String, ToolError> {
 }
 
 /// What a `read` of `path` that failed with `error` is answered with: for a directory,
-/// what is in it, which is what the model was looking for, and the tools for it.
-fn directory(path: &str, error: impl Into<ToolError>) -> ToolError {
+/// what is in it, which is what the model was looking for, and the tools for it. A path
+/// the grant does not reach is not listed: asking again would be refused, and recorded, a
+/// second time.
+fn directory(path: &str, error: HostError) -> ToolError {
+    if matches!(error, HostError::Denied(_)) {
+        return error.into();
+    }
     let Ok(entries) = fs_read::list(path) else {
         return error.into();
     };
