@@ -11,3 +11,7 @@ __pycache__/
 
 # Archives made by scripts/package.sh.
 /dist
+
+# What `nix build` links.
+/result
+/result-*
