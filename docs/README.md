@@ -32,7 +32,7 @@ New here? Do the two tutorials in order (about half an hour together), then read
 Using the `corduroy` command:
 
 - [Install a ready-made build](how-to/install-a-build.md): the command and its add-ons for
-  Linux, macOS or Windows, without Rust.
+  Linux, macOS or Windows, without Rust, or from the flake with Nix.
 - [Connect a model](how-to/connect-a-model.md): Anthropic, OpenAI, Ollama, any compatible
   endpoint, a ChatGPT plan, or a small model on your own machine, with its key kept in your
   keychain.

@@ -76,6 +76,12 @@ No Rust needed: every commit on `main` is published as a
 curl -fsSL https://raw.githubusercontent.com/AJayClauGermany/corduroy-harness/main/scripts/install.sh | sh
 ```
 
+With Nix (flakes), built from source:
+
+```bash
+nix run github:AJayClauGermany/corduroy-harness -- --version
+```
+
 Or from a checkout:
 
 ```bash
