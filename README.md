@@ -164,9 +164,9 @@ reasoning, and [what is meant to stay stable](docs/design.md#what-is-stable).
 | [Cordis](https://github.com/cordiverse/cordis) (behind DeepSeek Harness) | Spatio-temporal composability: a plugin's effects revert when it unloads, and plugins follow the services they depend on | `corduroy-core::context` |
 | [Prime Agent](https://github.com/PrimeIntellect-ai/prime-agent) | Long-lived kernels that keep state between tool calls | `corduroy-core::kernel` |
 | [Hermes Agent](https://github.com/NousResearch/hermes-agent) | Skills the agent writes and repairs for itself | `plugins/skills` |
-| [Pi](https://github.com/earendil-works/pi) | A minimal toolset: read, write, edit, bash | `plugins/pi-tools` |
-| [OpenHands](https://github.com/OpenHands/software-agent-sdk) | An append-only event stream as the source of truth, and a loop you can program | `corduroy-core::event`, `src/session.rs` |
-| [Goose](https://github.com/aaif-goose/goose) | A loop of steps, each reading the persisted conversation and returning effects; and its oi-kit providers, kept behind our own `Provider` | `src/harness.rs`, `crates/corduroy-providers` |
+| [Pi](https://github.com/earendil-works/pi) (Pi Durable) | Durability in the loop and the log: each step one commit, a tool call's intent stored before it runs and repeated after a crash only if safe, waits and restarts in the log | `src/session.rs`, `src/harness.rs`, `corduroy-jsonl` |
+| [OpenHands](https://github.com/OpenHands/software-agent-sdk) | An append-only event stream as the source of truth, the conversation a view of it | `corduroy-core::event`, `src/session.rs` |
+| [Goose](https://github.com/aaif-goose/goose) | A loop of steps, each reading the persisted conversation and returning effects; and its oi-kit providers, a dependency kept behind our own `Provider` | `src/loops.rs`, `crates/corduroy-providers` |
 
 [Where the ideas come from](docs/explanation/inspirations.md) explains each idea and the
 project it comes from, for a reader new to them; [`docs/design.md`](docs/design.md) has the

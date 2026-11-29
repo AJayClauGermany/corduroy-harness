@@ -191,9 +191,10 @@ seeing the tests, each with its own loop, tools and view. One of the four proofs
 ### six inspirations
 
 The six harnesses one mechanism was taken from each: Cordis (effects that revert), Prime
-Intellect (long-lived kernels), Hermes (skills the agent writes), Pi (a minimal toolset),
-OpenHands (the event stream as the record) and Goose (a loop of steps). A crate's doc that
-says "after Goose" or "after Pi" marks a borrowed design.
+Intellect (long-lived kernels), Hermes (skills the agent writes), Pi (from Pi Durable,
+durability in the loop and the log), OpenHands (the event stream as the record) and Goose (a
+loop of steps). Pi's tools and Goose's feature list and providers are lineage, not ideas
+taken. A crate's doc that says "after Goose" or "after Pi" marks a borrowed design.
 
 ### connected harness
 
