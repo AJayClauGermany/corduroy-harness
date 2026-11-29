@@ -27,7 +27,9 @@ The rules a prototype is held to:
   reads and runs as it did.
 - *It is promised to nobody.* A name, a key or a field on this page may change or go.
 - *When its question is decided,* the answer is written where it belongs, the code is made
-  to match it or taken out, and the entry is deleted from this page.
+  to match it or taken out, and the entry is deleted from this page. Until the code has
+  been made to match, the entry stays, with a paragraph marked *Decided since* that says
+  what was decided.
 
 | | Question | What is built | Where |
 | --- | --- | --- | --- |
@@ -35,12 +37,11 @@ The rules a prototype is held to:
 | [X2](#x2-shaping-a-request) | [G19](open-questions.md#g19-who-decides-what-the-model-sees) | Steps that change what the model is sent, registered by name, with what they did recorded | `src/shape.rs`, `src/loops.rs` |
 | [X3](#x3-one-list-of-topics-checked) | [C11](open-questions.md#c11-which-topics-and-payload-fields-are-frozen-and-where-is-the-one-list) | A test that holds the events reference to the topics the code raises | `crates/corduroy-cli/tests/topics.rs` |
 | [X4](#x4-the-trusted-base-measured) | [A4](open-questions.md#a4-what-enforces-the-freeze) | A script that measures the trusted base and compares it with a budget | `scripts/trusted-base.sh` |
-| [X5](#x5-the-decision-point-before-a-session-starts) | [D3](open-questions.md#d3-which-decision-points-exist-at-10), [D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract) | `session/start` declared by the harness, and the gates asked before a child session starts | `src/children.rs` |
+| [X5](#x5-the-decision-point-before-a-session-starts) | [D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract) | `session/start` declared by the harness, and the gates asked before a child session starts | `src/children.rs` |
 | [X6](#x6-a-calls-scope-carried-to-another-thread) | [B17](open-questions.md#b17-does-the-call-scope-follow-work-to-another-thread) | A handle that takes what a thread serves to another thread | `corduroy-core` (`call`) |
-| [X7](#x7-what-a-run-used-on-its-end) | [G17](open-questions.md#g17-where-is-usage-added-up), with [T8](trials.md#t8-who-adds-up-what-a-run-used) | A total of what a run's requests used, on its `turn/end` | `src/session.rs` |
+| [X7](#x7-what-a-run-used-on-its-end) | [G17](open-questions.md#g17-where-is-usage-added-up) | A total of what a run's requests used, on its `turn/end` | `src/session.rs` |
 | [X8](#x8-a-session-that-branches-from-another) | [C14](open-questions.md#c14-can-a-session-branch-from-an-earlier-point) | A session that begins where another stood at an event | `src/session.rs` |
 | [X9](#x9-an-ask-that-reaches-a-person-anywhere) | [C15](open-questions.md#c15-can-a-person-answer-an-ask-at-pluginload), [E16](open-questions.md#e16-are-loads-by-a-plugin-durable) | An ask at `plugin/load` or `session/start` that is recorded, answered by a person, and found answered when the same is asked for again | `corduroy-core` (`gate`), `src/asks.rs`, `corduroy-wasm` |
-
 | [X10](#x10-an-agent-built-from-the-core-and-the-loop-alone) | [G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set), [G22](open-questions.md#g22-is-the-event-stream-the-only-way-to-observe-a-run) | A help desk built from the public surface and nothing shipped, with what the surface does not give held down beside it | `tests/embedder.rs` |
 | [X11](#x11-the-log-as-a-folder) | [C21](open-questions.md#c21-what-does-the-stream-hold-once-a-store-keeps-part-of-the-log-back), [C13](open-questions.md#c13-what-may-a-session-id-contain) | The second store: a file for each session, read when asked for, and the command run over it | `crates/corduroy-folder`, `corduroy-jsonl` (`line`) |
 | [X12](#x12-checks-for-what-someone-else-implements) | [A12](open-questions.md#a12-is-there-a-conformance-kit) | Checks of a log store, an HTTP client and a kernel against their traits' rules | `crates/corduroy-conformance` |
@@ -62,6 +63,13 @@ chosen before the next question can be tried.
 may go to; one that names none goes nowhere; a keychain secret's hosts are said by the
 person when they put the value in, and kept beside it; one from the environment says them
 in the agent file. Open: the form.
+
+*Decided since (28 November 2026).* How a host is read: a secret's hosts are patterns read
+label by label, so a wildcard stands for whole labels; a secret goes over HTTPS, to the
+default port unless its entry names another; and plain HTTP carries one only to this
+machine ([Capabilities](design.md#capabilities),
+[What is safe by default](design.md#what-is-safe-by-default)). That answers findings 5 and
+6 below. The code is not yet made to match.
 
 **The form tried.**
 
@@ -155,6 +163,12 @@ shaping a request is a step, registered as an `Operation` is; it changes what is
 not the record; it is not a ninth kind of thing a plugin contributes. Open: the registry
 and the trait, the order, what a step may change, what is recorded, and whether an add-on
 can be one.
+
+*Decided since (28 November 2026).* Every request is shaped, whichever loop asks, and a
+shaper is handed each message's source
+([Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks)).
+That answers finding 3 below and gives shaping a use that ships: marking for the model who
+spoke. The code is not yet made to match.
 
 **The form tried.**
 
@@ -293,11 +307,19 @@ Which crates are the trusted base. Whether going over fails the check or is only
 
 ## X5. The decision point before a session starts
 
-*For:* [D3](open-questions.md#d3-which-decision-points-exist-at-10) and
-[D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract). Decided
+*For:* [D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract). Decided
 ([What an extension can reach](design.md#what-an-extension-can-reach)): the loop declares
 `session/start`, and the gates are asked with who is starting the session, its parent and
 what it would be started with. Open: the request's JSON.
+
+*Decided since (28 November 2026).* What the request has to hold: where the session
+starts, what it can do as the difference from its starter, and how it ends, the loop's own
+sentence on that included ([What a session runs on](design.md#what-a-session-runs-on)). What
+an ask does there: the start waits as a request, and a refusal reaches the starter as the
+signal it already waits for
+([Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks)).
+And `tool/call`, `plugin/load` and `session/start` are all the points 1.0 has. The fields'
+names are what is left.
 
 **The form tried.** The harness declares the point, and the `sessions` service asks the
 gates before it starts a child, with `{"session", "parent", "starter", "task"}`: the id the
@@ -346,6 +368,10 @@ starts with the command is asked about too. What an ask does (with C15).
 direction: a handle that captures the current scope and enters it elsewhere, in the core
 before the freeze.
 
+*Decided since (28 November 2026).* A host call made with no scope, from a thread that is
+not the host's own, is refused ([What a session runs on](design.md#what-a-session-runs-on)).
+That is the rule finding 2 below asks for. Whether this is the handle is still open.
+
 **The form tried.** `call::carry()` takes what the thread serves (the session, the tool
 call, what stops the run, what bounds the result), and `Carried::enter(work)` serves it on
 whichever thread calls it, for as long as `work` runs. `enter` hands back the signals the
@@ -385,8 +411,15 @@ and `enter`.
 ## X7. What a run used, on its end
 
 *For:* [G17](open-questions.md#g17-where-is-usage-added-up). It asks whether totals are
-the harness's to keep or a reader's to compute. [T8](trials.md#t8-who-adds-up-what-a-run-used)
-offered the reader's sum; this is the other way, so both can be looked at.
+the harness's to keep or a reader's to compute. A trial (T8, answered since) offered the
+reader's sum, which `corduroy report` makes; this is the other way, so both could be looked
+at.
+
+*Decided since (28 November 2026).* Both sums stay, and each says what it counts: a run's
+end holds what was spent in its session, the model calls add-ons made for it included, and
+the total over everything a run started is the report's
+([What a session runs on](design.md#what-a-session-runs-on)). The code here does not yet
+count an add-on's calls. Cost is in 1.0, in millionths of a currency, and is not here yet.
 
 **The form tried.** A `turn/end` gains `used`: `{"requests"}` and each count a `usage`
 event gives (`input_tokens`, `output_tokens` and the rest), added up over the model
@@ -403,8 +436,8 @@ requests of the run that answered. It counts the session's own requests.
 1. *The two sums differ, on purpose or not.* The report's sum has what the sessions a run
    started used; a `turn/end` has its own session's. Neither has what an add-on's own
    model calls used (`summarize`, `review`, `compact`). So "what did this cost" has three
-   answers today, and a total the harness keeps has to say which it is. That is also what
-   G20 asks of a child's budget.
+   answers today, and a total the harness keeps has to say which it is. A child's budget
+   met the same question, and is decided since: budgets nest.
 2. *Five tests compared a `turn/end` exactly* and had to be told of the new field, the
    command's own among them. A program outside that does the same will notice. Adding a
    field is the rule; it is not free.
@@ -424,6 +457,10 @@ a cost is written in, which no count here settles.
 *For:* [C14](open-questions.md#c14-can-a-session-branch-from-an-earlier-point). Design
 holds that branching can be added as "a new session whose parent is event N of another"
 without changing the log. C14 asks for a spike that shows it.
+
+*Decided since (28 November 2026).* Branching has a first use: a child that begins from its
+starter's conversation and runs another loop
+([What a session runs on](design.md#what-a-session-runs-on)). Nothing else here is decided.
 
 **The form tried.** `Sessions::branch(id, from, at)` (and `Harness::branch_session`) stores
 one event: a `session/start` with `{"parent", "from"}`, where `from` is the id of an event
@@ -479,11 +516,20 @@ The command, if there is to be one.
 is recorded and waits in the log for a person, and one `gate/answer` names whichever it
 was. Open: what the call that led to the ask does meanwhile.
 
+*Decided since (28 November 2026).* The other form: what was asked for waits as a request,
+the call is told that a person was asked, and the answer applies the request and raises
+the ask's signal
+([Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks)).
+Findings 1, 2, 3 and 5 below are why. How far an answer reaches and where it is kept are
+decided there too. The code here is the form that lost. It stays until the decided one is
+built, and the `Asks` trait it added to the core is looked at again then.
+
 **Which form, and why this one first.** There are two: the call waits, as a tool call a
 gate asked about does, or it fails and is made again once the person has answered. This is
 the second. It was chosen to be tried first (28 November 2026) because it is the smaller,
 with the first still wanted if a revised design allows it: other harnesses wait here. So
-the question is not answered, and what follows is evidence for it.
+building it did not answer the question, and what follows is the evidence the answer was
+made from.
 
 **The form tried.**
 
@@ -562,6 +608,14 @@ both, the claim the freeze rests on: that the core and the loop are enough to bu
 harness on, for work that is not the shipped agent's. G5 asks which types someone who
 embeds the harness depends on. The way to know is to embed it.
 
+*Decided since (28 November 2026).* What finding 4 below lacks has a form: what a loop
+tells the model is a message recorded under the loop's own source, and a check it runs is a
+real tool call with its trail
+([Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks)).
+A child's budget is decided too: it nests in its starter's
+([What a session runs on](design.md#what-a-session-runs-on)). Neither is built, so the
+tests that hold them down stand.
+
 **The form tried.** One test file builds a help desk. It takes nothing from `corduroy-std`,
 loads no add-on and uses no shipped plugin: its model (a `Provider`), its store for the log
 (a `Log`), its kernel (a ledger, not a shell), its tools, its part of the prompt, its gate
@@ -633,8 +687,8 @@ marked "as it stands", which fails on the day the surface changes.
    ([B25](open-questions.md#b25-whose-job-is-a-tools-input)).
 4. *A loop cannot say something to the model as itself.* The desk's loop sends a vague
    answer back with a message, and it is recorded as the person's: same source, same role,
-   nothing to tell them apart ([B28](open-questions.md#b28-is-there-one-person)). The
-   test-driven loop [waits on the same thing](#what-waits-on-a-decision); this shows the
+   nothing to tell them apart (that was B28, decided since: see above). The
+   test-driven loop [waited on the same thing](#what-waits-on-a-decision); this shows the
    part of it that works today, and what the record then says.
 5. *A fallback can be written, and the record then names the wrong model.* The second
    model answers, the retry is recorded with who made it, and the `usage` event says the
@@ -670,6 +724,17 @@ a folder is decided, and it is one of the four proofs
 that is not the one file. C21 says to decide what the stream holds "with the folder
 store", and C13 that its file names need a grammar or an encoding. So this is that store,
 in one form.
+
+*Decided since (28 November 2026).* What the reads from memory promise (finding 2 below):
+the stream holds a session whole or not at all, one read from memory stays and says when a
+session is not held, and the four that read across the whole log go. What a store hands
+over: the workspace's own events, and every session with a run unfinished or waiting. That
+ids get a grammar, held to where a session is named, so that a store is never the one to
+refuse an id (finding 4), with a child's file in its starter's directory. And that one
+process writes a workspace's log. All of it is in
+[What the record promises](design.md#what-the-record-promises). The store here encodes ids
+and hands over the workspace's file alone, and is not yet made to match. Finding 1 is what
+is left of C21.
 
 **The form tried.** `crates/corduroy-folder`: a folder with `workspace.jsonl` (events of no
 session, and each session's start), a file for each session under `sessions/`, and
@@ -806,8 +871,10 @@ cargo nextest run -p corduroy-conformance
    `Standard::with_log` takes. So the kit checks "the store and how it is opened"
    together, and cannot hand a store a batch out of order to see it refused.
 3. *One writer is a rule only some stores can keep.* A store in memory keeps every rule
-   but that one. Whether it is a rule of `Log` or of a file is
-   [C18](open-questions.md#c18-how-many-processes-may-use-one-log).
+   but that one. Whether it is a rule of `Log` or of a file was C18, decided since: one
+   process writes a workspace's log
+   ([What the record promises](design.md#what-the-record-promises)). Whether the kit holds a
+   store in memory to it is the kit's to say.
 4. *A kernel's rules are split between its trait and the call scope.* That a cell ends on a
    stop is said on `KernelError::Stopped`, and how a kernel learns of one
    (`call::stopping`, on the thread that called it) is said elsewhere. A kernel that runs
@@ -843,16 +910,16 @@ what an embedder meets early, then what is only untidy.
 | | Missing | Held down by | Hangs off |
 | --- | --- | --- | --- |
 | 1 | **Nothing ends a tool that does not look for a stop.** A run's time is looked at only where the model is asked, and a tool call has no bound of the harness's. | `as_it_stands_nothing_ends_a_tool_that_does_not_look` (`tests/embedder.rs`) | [G15](open-questions.md#g15-does-the-harness-bound-a-tool-call) |
-| 2 | **A read from memory loses what a store did not hand over, with no error.** Three reads answer from what the stream holds: a person's words in refusing a call and the hashes of what a model was shown (`src/session.rs`), and the page a browser is served (`corduroy-page`). | `as_it_stands_a_read_from_memory_loses_what_the_folder_did_not_hand_over` (`crates/corduroy-folder/tests/folder.rs`) | [C21](open-questions.md#c21-what-does-the-stream-hold-once-a-store-keeps-part-of-the-log-back) |
-| 3 | **Opening a workspace reads every session's file.** The harness and the add-on host ask by topic with no session, and a store cannot tell which files hold none of one. | `as_it_stands_opening_a_harness_reads_every_sessions_file` (same file) | C21 |
+| 2 | **A read from memory loses what a store did not hand over, with no error.** Three reads answer from what the stream holds: a person's words in refusing a call and the hashes of what a model was shown (`src/session.rs`), and the page a browser is served (`corduroy-page`). | `as_it_stands_a_read_from_memory_loses_what_the_folder_did_not_hand_over` (`crates/corduroy-folder/tests/folder.rs`) | Decided, not built: the reads from memory that span the log go ([What the record promises](design.md#what-the-record-promises)) |
+| 3 | **Opening a workspace reads every session's file.** The harness and the add-on host ask by topic with no session, and a store cannot tell which files hold none of one. | `as_it_stands_opening_a_harness_reads_every_sessions_file` (same file) | [C21](open-questions.md#c21-what-does-the-stream-hold-once-a-store-keeps-part-of-the-log-back), which is now this |
 | 4 | **A working session cannot be told anything.** A message for a session with a run under way is refused, not kept for its next step (the queue). | `as_it_stands_a_working_session_cannot_be_told_anything` (`tests/embedder.rs`) | no open question yet |
-| 5 | **A session handed work is its parent again:** the same prompt, model and tools. A session started with its own is decided and not built. | `a_case_is_handed_to_a_session_of_its_own` | [What an extension can reach](design.md#what-an-extension-can-reach); [E12](open-questions.md#e12-can-an-add-on-ever-contribute-a-loop-step-a-model-or-a-kernel) |
-| 6 | **A loop cannot say something to the model as itself.** What it adds is recorded as the person's. Nor can it run a tool call of its own. | `a_loop_of_ones_own_sends_an_answer_back_before_the_run_ends` | [B28](open-questions.md#b28-is-there-one-person); [What waits on a decision](#what-waits-on-a-decision) |
+| 5 | **A session handed work is its parent again:** the same prompt, model and tools. A session started with its own is decided and not built. | `a_case_is_handed_to_a_session_of_its_own` | Decided, not built: [What an extension can reach](design.md#what-an-extension-can-reach), [What a session runs on](design.md#what-a-session-runs-on) |
+| 6 | **A loop cannot say something to the model as itself.** What it adds is recorded as the person's. Nor can it run a tool call of its own. | `a_loop_of_ones_own_sends_an_answer_back_before_the_run_ends` | Decided, not built: [Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks); [What waits on a decision](#what-waits-on-a-decision) |
 | 7 | **A tool's input is not held to its schema.** | `as_it_stands_a_tools_input_is_not_held_to_its_schema` | [B25](open-questions.md#b25-whose-job-is-a-tools-input) |
 | 8 | **A reply does not say which model wrote it,** so a fallback leaves the wrong model in the record. | `a_second_model_answers_when_the_first_cannot` | [G21](open-questions.md#g21-who-retries-and-who-falls-back) |
 | 9 | **A person's message is text.** A picture reaches the model only through the journal and `take_on`. | `as_it_stands_a_picture_reaches_the_model_only_by_the_journal` | [G13](open-questions.md#g13-can-a-person-send-more-than-text) |
 | 10 | **The loop's model is not one an extension can ask.** A provider handed to `Harness::resume` is in `Providers` and not in `Models`. | `as_it_stands_the_loops_model_is_not_one_an_extension_can_ask` | no open question yet |
-| 11 | **A store has nowhere to refuse a session id** but in a commit, which closes the stream. | `a_sessions_file_is_named_so_that_any_id_is_a_safe_name` (`crates/corduroy-folder/tests/folder.rs`) | [C13](open-questions.md#c13-what-may-a-session-id-contain) |
+| 11 | **A store has nowhere to refuse a session id** but in a commit, which closes the stream. | `a_sessions_file_is_named_so_that_any_id_is_a_safe_name` (`crates/corduroy-folder/tests/folder.rs`) | Decided, not built: an id has a grammar, held to where a session is named ([What the record promises](design.md#what-the-record-promises)); its length is left ([C13](open-questions.md#c13-what-may-a-session-id-contain)) |
 | 12 | **A store has to know two of the loop's topics, and check who wrote an event,** to keep the list of sessions and finish a removal. | `removing_a_session_deletes_its_file_and_keeps_one_started_again` | [C8](open-questions.md#c8-who-may-emit-which-topics), [C9](open-questions.md#c9-what-is-the-frozen-thing-the-log-file-or-the-event) |
 | 13 | **An event has no duration,** so a span of a trace is from one commit to another. | `a_trace_is_built_from_the_events_alone` | [G22](open-questions.md#g22-is-the-event-stream-the-only-way-to-observe-a-run) |
 | 14 | **"A batch whole or not at all" cannot be checked from outside a store,** and a provider and what a kernel starts have no check at all. | nothing: it is what the kit lacks | [A12](open-questions.md#a12-is-there-a-conformance-kit) |
@@ -912,28 +979,15 @@ for what one instance has seen.
 
 ## What waits on a decision
 
-**A loop written as a description**
-([E12](open-questions.md#e12-can-an-add-on-ever-contribute-a-loop-step-a-model-or-a-kernel))
-was to be tried next, and stops before its first step. Its direction is to write the
-test-driven loop as a description and see what it cannot say. The standard loop asks the
-model, runs the tools it asked for, and ends when it answers. The test-driven one does one
-thing more: when the model says it is done, the loop itself runs the tests, and if they
-fail it tells the model so and goes round again. Neither half of that has a form:
-
-- *Telling the model.* The test output has to go into the conversation as something said
-  to the model. Today the only one who says things to the model is the person. A message
-  from the loop needs to say it is the loop's, so that a review does not take it for the
-  person's: that is [B28](open-questions.md#b28-is-there-one-person), which offers a field
-  on the message or an event source of its own.
-- *Running the tests.* The loop would call a tool the model did not ask for. A loop can
-  only run the calls in the model's message today; running one of its own, with the
-  record every call leaves, is decided ("a single tool call on `Run`") and not built. And
-  its result cannot be recorded as a tool's answer, because a provider refuses an answer
-  to a call that was never made.
-
-Both are small to build once chosen. Until then a description has nothing to describe
-beyond the standard loop. The pair itself, two agents that differ in loop, tools and view,
-also waits on a session being started with those.
+**A loop from an add-on** waited on three decisions, and all three are made. It is a
+service the harness asks at each step, and not a description
+([What a session runs on](design.md#what-a-session-runs-on)). Telling the model what a
+check found is a message recorded under the loop's own source, and running the check is a
+real tool call with its trail, never a call the model is said to have made
+([Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks)).
+So it is to be built, and not tried: the test-driven loop first, as the service's first
+user. The pair itself, two agents that differ in loop, tools and view, still waits on a
+session being started with those.
 
 **[E1](open-questions.md#e1-what-can-a-host-call-fail-with)** needs no prototype: it is a
 decision, and its cost is known (every guest rebuilt, in three languages).

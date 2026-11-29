@@ -667,7 +667,8 @@ async fn a_loop_of_ones_own_sends_an_answer_back_before_the_run_ends() {
         }
     );
     // As it stands: what the loop said is recorded as the person's. Nothing in the record
-    // tells the two messages of the user apart (B28).
+    // tells the two messages of the user apart. Decided since, and not built: a message's
+    // source is to say who spoke.
     let said: Vec<(String, String)> = harness
         .events()
         .session(&main_session())

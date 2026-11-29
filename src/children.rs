@@ -18,7 +18,7 @@
 //!
 //! **Starting a session is a decision point** ([`SESSION_START`]), which the harness
 //! declares and asks the gates at before a child is started. That it is one is decided;
-//! the request it sends is not (D3 and D2 in `docs/open-questions.md`), and the one here
+//! the names of what the request sends are not (D2 in `docs/open-questions.md`), and the one here
 //! is a prototype: `docs/prototypes.md` says what it is for and what it found. A start a
 //! gate denies fails the call with the gate's reason, and no session is started. One a
 //! gate asks about is refused too, since nothing can wait for a person's answer there yet.

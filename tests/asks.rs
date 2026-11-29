@@ -1,8 +1,9 @@
 //! An ask a gate puts to a person anywhere but a tool call of the model's: at `session/start`
 //! and at `plugin/load`. A prototype of the form in which what was asked about fails, the
 //! ask waits in the log, and the same request goes through once a person has allowed it
-//! (C15 in `docs/open-questions.md`; see `docs/prototypes.md`). Uses the `subagents` and
-//! `testbed` plugins from `plugins/`. No network or LLM.
+//! (C15 in `docs/open-questions.md`; see `docs/prototypes.md`). The other form is the one
+//! decided since, and these tests go when it is built. Uses the `subagents` and `testbed`
+//! plugins from `plugins/`. No network or LLM.
 
 use std::sync::Arc;
 

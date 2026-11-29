@@ -15,8 +15,9 @@ Nothing here is a promise. The names and defaults on trial are the ones marked a
 in [How people meet it](design.md#how-people-meet-it). A trial keeps its number, so a gap is
 one that was answered: T1 (`init` puts keys in the keychain, and what it prints is enough),
 T2 (`secrets set` puts a value in; `login` is for what is signed in to), T3 (a sign-in is
-kept in the keychain unless its entry says `keep = "file"`) and T6 (`doctor` is a command
-of its own, under that name).
+kept in the keychain unless its entry says `keep = "file"`), T6 (`doctor` is a command
+of its own, under that name) and T8 (both sums stay: a run's end holds what its own session
+spent, and `corduroy report` adds up what a run started).
 
 ## Before you start
 
@@ -125,32 +126,5 @@ See [Add an MCP server](how-to/add-an-mcp-server.md) for the entry.
 *Look at:* the token is read once, when the server is connected to, so a missing one stops
 the server from starting (`corduroy check` says why) and does not fail a call later. Right
 that way round?
-
-> Found:
-
-## T8. Who adds up what a run used?
-
-*Answers:* [G17](open-questions.md#g17-where-is-usage-added-up).
-
-**A.** `corduroy report` has a `used` line for each run, added up by the report from the
-`usage` events: the reader's sum, with nothing new in the log.
-
-```bash
-corduroy run "say hi" && corduroy report
-```
-
-**B.** The run's end holds the total: `used` on its `turn/end`, kept by the harness
-([a prototype](prototypes.md#x7-what-a-run-used-on-its-end)).
-
-```bash
-corduroy log | grep turn/end
-```
-
-The two differ on purpose where a run started sub-agents: the report's sum has what they
-used, and a `turn/end` has its own session's requests only.
-
-*Look at:* whether a sum made when you ask is enough, or you want the total somewhere a
-program reads without adding (on the run's end, in the log); whether it should count the
-models add-ons ask (`summarize`, `review`, `compact`), which it does not today.
 
 > Found:

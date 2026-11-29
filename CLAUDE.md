@@ -242,7 +242,8 @@ as design guidance, not noise.
   `docs/open-questions.md` with a pointer. It changes a stable contract only by adding,
   never the WIT world, and leaves every agent file, log and keychain item that exists
   working. When the question is decided the code is made to match or taken out, and the
-  entry deleted. Do not write a prototype's form into `docs/design.md` as decided.
+  entry deleted; until the code matches, the entry stays, with a paragraph marked *Decided
+  since*. Do not write a prototype's form into `docs/design.md` as decided.
 - **A trial is offered both ways and written down.** Where an open question is easier to
   answer by use, the code may offer both answers; each such pair is listed in
   `docs/trials.md` with the commands for each way. When it is answered, the way that lost
@@ -252,7 +253,9 @@ as design guidance, not noise.
   the promise, and one whose definition reads the environment is not to be offered.
 - **What an add-on wants is a request.** A manifest grants nothing, a person's yes is kept
   for the grants and not the code, and only the person's own answer gives an add-on more
-  than its loader holds.
+  than its loader holds. A package that guards a decision point is the exception: its code
+  is its policy, so it is asked about again when the code changes, and only the person
+  takes a guard away (decided, not built).
 - **A secret is sent only where it says.** Whatever writes a secret's value into a request
   asks `Secrets::may_go` with the request's host, after the value is revealed (so a secret
   that cannot be read says why itself). A new place that sends a secret does the same.

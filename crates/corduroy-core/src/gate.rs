@@ -21,8 +21,10 @@
 //! it to the host's [`Asks`], if the host set one: the ask is recorded, the thing asked
 //! about is refused for now, and once a person has answered, asking again finds the
 //! answer. That an ask at any point can reach a person is decided; this form of it
-//! (refuse, and be asked again) is a prototype, and waiting in its place is still open
-//! (C15 in `docs/open-questions.md`; see `docs/prototypes.md`).
+//! (refuse, and be asked again) is a prototype, and the one that lost. What is decided is
+//! that the thing asked for waits as a request, and the person's answer carries it out.
+//! This form stays until that one is built (C15 in `docs/open-questions.md`; see
+//! `docs/prototypes.md`).
 
 use alloc::borrow::ToOwned;
 use alloc::format;
