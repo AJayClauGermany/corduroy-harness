@@ -207,7 +207,7 @@ figures, and nothing fails on it.
 
 ### A5. What carries the version 1.0, and are the versions tied?
 
-The crates are `0.1.0`, the WIT package is `corduroy:add-on@0.1.0`, the log's schema is `2`.
+The crates are `0.1.0`, the WIT package is `corduroy:add-on@0.1.0`, the log's schema is `4`.
 Whether these move together decides what a guest SDK, a store and an extension each pin.
 What a version of the world means is decided, and an add-on built against its 1.0 loads on
 every add-on host whose world is 1.x
@@ -402,13 +402,6 @@ come, say the syntax is final, and let anything richer arrive as a new form of e
 agent file and never as new characters in a string. Say also what `**` means beside other
 characters in a segment (`a**b`), and whether `/work/**` reaches `/work` itself.
 
-### B13. Should two public types both be called `Scope`?
-
-`capability::Scope` (what a grant reaches) and `call::Scope` (what a thread is serving).
-Only the first is re-exported at the root.
-
-*Direction.* Rename `call::Scope` before the name is frozen.
-
 ### B14. Do the closure implementations stay?
 
 `Gate`, `Service`, `Model`, `Secret`, `HttpClient` and `PromptPart` are each implemented
@@ -444,28 +437,28 @@ settle on their own.
 connected harness used only the second: everything it records is recorded on a thread of
 its own, which serves nothing.
 
-### B17. Does the call scope follow work to another thread?
+### B17. Does the current call follow work to another thread?
 
 It is thread-local (`core/call.rs:56`). An extension that hands a tool call to another
 thread loses the session, the waits and the stop flag, and there is no way to carry them.
 
-It now loses more. The scope is to carry what the session is granted
+It now loses more. The current call is to carry what the session is granted
 ([What an extension can reach](design.md#what-an-extension-can-reach)), so work done on a
 thread without it is done under no session's limits at all.
 
 One part is decided ([What a session runs on](design.md#what-a-session-runs-on)): a host
-call made with no scope, from a thread that is not the host's own, is refused.
+call made with no current call, from a thread that is not the host's own, is refused.
 
-*Direction.* A handle that captures the current scope and enters it elsewhere, in the core
+*Direction.* A handle that captures the current call and enters it elsewhere, in the core
 before the freeze. An add-on is to have an instance for each session, so its own host calls
 keep their session whatever the thread; what loses it is native code that calls a tool or a
 kernel from a thread of its own. What is left is whether the prototype's handle is the one,
 and whether a wait said on the other thread reaches the call by itself.
 
-*Prototype.* [X6](prototypes.md#x6-a-calls-scope-carried-to-another-thread): `call::carry`
-and `Carried::enter`, an addition to the core's `call`. It found that a wait said on the
-other thread does not reach the call unless the tool says it again, and that nothing makes
-a tool carry its scope.
+*Prototype.* [X6](prototypes.md#x6-the-current-call-carried-to-another-thread):
+`call::carry` and `Carried::enter`, an addition to the core's `call`. It found that a wait
+said on the other thread does not reach the call unless the tool says it again, and that
+nothing makes a tool carry its call.
 
 ### B19. Is polling the only way to learn of a stop?
 
@@ -850,7 +843,7 @@ It can learn it is stopping; it cannot say how far it has got.
 
 [What the record promises](design.md#what-the-record-promises) decides where it goes: to a
 live channel in the loop and, at a coarse grain, into checkpoints in the log, reported
-through the call scope. A native tool reaches the call scope; an add-on does not.
+through the current call. A native tool reaches the current call; an add-on does not.
 
 How an add-on reaches it is decided: reporting is something new, which no grant of
 `session` covers, so it is an interface of its own, in the 1.0 world
@@ -1130,7 +1123,7 @@ a session with a budget of cost on a model that has no price is refused.
 price; what is done with a cost a provider states in another currency than the budget's;
 and whether `Outcome` carries the total.
 
-*Prototype.* [X7](prototypes.md#x7-what-a-run-used-on-its-end): a `turn/end` holds `used`,
+*Prototype.* [X7](prototypes.md#x7-what-a-run-used-on-its-end): a `run/end` holds `used`,
 the run's own requests added up. It does not yet count an add-on's model calls, which the
 decision asks for, and holds no cost.
 
@@ -1169,7 +1162,7 @@ not take the projection for what the model saw; and whether an add-on can be one
 `handle-call` under a name the harness defines
 ([E18](#e18-which-service-names-are-the-harnesss)), or only an extension.
 
-*Prototype.* [X2](prototypes.md#x2-shaping-a-request): a `Shapers` registry in the harness,
+*Prototype.* [X2](prototypes.md#x2-shaping-a-request): a `Shapers` registry in the loop,
 a `Shape` handed the session and the core's `ModelRequest`, run in name order by the
 standard loop, free to change the messages, the system prompt and the tools and not the
 model, with `shaped` and `messages_hash` on the `model/request` of a request something
@@ -1286,7 +1279,7 @@ in nothing, and [what it found](c-extensions.md) adds to the list:
    refusal for the price of a check.
 9. *Where the text forms live.* A model request and reply had to be given a JSON form for
    the prototype, and a tool's content blocks and a session have none it could use.
-10. *How a typed service crosses.* What an extension provides to others is an `Arc<T>`
+10. *How a provision crosses.* What an extension provides to others is an `Arc<T>`
     found by type, so only the registries the mirror has a function for can be reached.
 
 *Direction.* Study it before deciding, with the questions above as the brief. The
@@ -1475,7 +1468,7 @@ as the agent is a front end not yet built (P14).
 *Direction.* Add no output format of the command's own. Make the log the thing a program
 reads, which C9 and C11 already ask (the frozen thing, the frozen topics): name in the
 events reference the few topics a caller needs (`message`, `tool/call`, `tool/result`,
-`gate/decision`, `turn/end`) as the ones it may rely on. Then decide whether corduroy as an
+`gate/decision`, `run/end`) as the ones it may rely on. Then decide whether corduroy as an
 ACP agent is built before 1.0, since an agent that drives it through that protocol needs
 none of this. `help log` names an event's fields and those topics meanwhile, which a second
 driver found enough to read a run's answer, end and tool calls from.
@@ -1483,7 +1476,7 @@ driver found enough to read a run's answer, end and tool calls from.
 *Prototype.* [X20](prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol): `corduroy acp`, the command driven over the protocol on standard input
 and output, by a front end that is an extension. A client is told the tool calls, a gate's
 question and how a run ended as messages, and reads neither the output's conventions nor
-the log. It found fourteen places where this harness's shape and the protocol's differ, a
+the log. It found fourteen places where corduroy's shape and the protocol's differ, a
 session's directory and an answer that lasts among them, and a fault in the loop that only
 a client quicker than a person meets.
 

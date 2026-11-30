@@ -196,7 +196,7 @@ mod tests {
                 "message",
                 r#"{"role":"user","parts":[{"type":"text","text":"a,\nb"}]}"#,
             )),
-            line(&event(2, "turn/end", r#"{"status":"finished"}"#)),
+            line(&event(2, "run/end", r#"{"status":"finished"}"#)),
         ];
         let script = chunk_script(3, &lines);
         assert!(script.starts_with("corduroyChunk(3,[\n{\"id\":1,"));

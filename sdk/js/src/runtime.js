@@ -330,7 +330,7 @@ function verdict(answer) {
  *   activate(config) {},                                       // optional
  *   // `run` returns text, anything else as JSON, or blocks made with `Content`.
  *   tools: { note: { description, input, readOnly, replaySafe, run(input) {} } },
- *   subscriptions: ['turn/end'], onEvent(event) {},            // optional
+ *   subscriptions: ['run/end'], onEvent(event) {},            // optional
  *   prompt() { return 'text for the system prompt'; },         // optional
  *   gates: { 'tool/call': (request) => 'allow' | { ask } | { deny } },
  *   services: { notes: { list(payload, call) {} } },

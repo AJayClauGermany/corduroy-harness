@@ -291,17 +291,17 @@ impl WasmAddOn {
         }
 
         let lent = Lent {
-            kernels: self.lends("kernel", || ctx.service::<Kernels>(KERNELS))?,
-            tools: self.lends("tools", || ctx.service::<Tools>(TOOLS))?,
+            kernels: self.lends("kernel", || ctx.injected::<Kernels>(KERNELS))?,
+            tools: self.lends("tools", || ctx.injected::<Tools>(TOOLS))?,
             gates: if self.imports("tools") || self.imports("add-ons") {
-                Some(ctx.service::<Gates>(GATES)?)
+                Some(ctx.injected::<Gates>(GATES)?)
             } else {
                 None
             },
-            services: self.lends("service", || ctx.service::<Services>(SERVICES))?,
-            models: self.lends("llm", || ctx.service::<Models>(MODELS))?,
-            secrets: self.lends("secret", || ctx.service::<Secrets>(SECRETS))?,
-            http: self.lends("http", || ctx.service::<HttpClients>(HTTP))?,
+            services: self.lends("service", || ctx.injected::<Services>(SERVICES))?,
+            models: self.lends("llm", || ctx.injected::<Models>(MODELS))?,
+            secrets: self.lends("secret", || ctx.injected::<Secrets>(SECRETS))?,
+            http: self.lends("http", || ctx.injected::<HttpClients>(HTTP))?,
             events: self.imports("log-read").then(|| ctx.events()),
             state: Arc::new(Mutex::new(
                 stored_state(&ctx.events(), &self.name).map_err(|error| {
@@ -364,7 +364,7 @@ impl Plugin for WasmAddOn {
                 PluginError::new(format!("add-on `{}` refused to start: {reason}", self.name))
             })?;
 
-        let tools = ctx.service::<Tools>(TOOLS)?;
+        let tools = ctx.injected::<Tools>(TOOLS)?;
         let mut offered = Vec::new();
         for spec in info.tools {
             let name = spec.name.clone();
@@ -398,14 +398,14 @@ impl Plugin for WasmAddOn {
         }
 
         if info.prompt {
-            let prompts = ctx.service::<Prompts>(PROMPTS)?;
+            let prompts = ctx.injected::<Prompts>(PROMPTS)?;
             let part: Arc<dyn PromptPart> = Arc::new(WasmPrompt(Arc::clone(&instance)));
             prompts.register(ctx, self.name.clone(), part)?;
         }
 
         self.register_gate(ctx, &instance, info.gates)?;
 
-        let services = ctx.service::<Services>(SERVICES)?;
+        let services = ctx.injected::<Services>(SERVICES)?;
         for name in info.provides {
             let provider: Arc<dyn Service> = Arc::new(WasmService {
                 instance: Arc::clone(&instance),
@@ -428,7 +428,7 @@ impl WasmAddOn {
         if points.is_empty() {
             return Ok(());
         }
-        let gates = ctx.service::<Gates>(GATES)?;
+        let gates = ctx.injected::<Gates>(GATES)?;
         // A gate for a point nobody asks at would guard nothing, and say nothing about it.
         if let Some(unknown) = points.iter().find(|point| !gates.declared(point)) {
             return Err(PluginError::new(format!(
@@ -535,7 +535,7 @@ fn deliver(instance: &Instance, event: &Event) {
             corduroy_core::json::string(instance.name()),
             event.id.get()
         );
-        let stopped = Draft::new(Source::Host, CASCADE)
+        let stopped = Draft::new(Source::Harness, CASCADE)
             .cause(event.id)
             .payload(payload);
         drop(instance.events().emit(stopped));

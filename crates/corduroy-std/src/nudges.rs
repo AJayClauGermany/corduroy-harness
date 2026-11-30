@@ -86,7 +86,7 @@ impl Config {
 pub fn nudges(name: impl Into<String>, config: Config) -> impl Plugin + 'static {
     let name = name.into();
     plugin_fn(name.clone(), &[OPERATIONS], move |ctx| {
-        let operations = ctx.service::<Operations>(OPERATIONS)?;
+        let operations = ctx.injected::<Operations>(OPERATIONS)?;
         if config.empty_answer {
             let step = format!("{name}/empty-answer");
             operations.register(ctx, step.clone(), Arc::new(EmptyAnswer { name: step }))?;

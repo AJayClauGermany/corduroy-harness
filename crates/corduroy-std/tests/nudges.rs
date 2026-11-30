@@ -31,7 +31,7 @@ fn harness(
             counted.fetch_add(1, Ordering::Relaxed);
             Ok("nothing here".to_owned())
         });
-        ctx.service::<Tools>(TOOLS)?
+        ctx.injected::<Tools>(TOOLS)?
             .register(ctx, "look", Arc::new(look))?;
         Ok(())
     }));

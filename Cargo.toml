@@ -90,7 +90,7 @@ workspace = true
 
 [features]
 default = ["tokio", "wasm"]
-# The standard library. Without it the harness, like the core, needs only an allocator and
+# The standard library. Without it the loop, like the core, needs only an allocator and
 # runs on a microcontroller, with `critical-section` for its locks.
 std = ["corduroy-core/std", "anyhow/std", "base64/std", "serde_json/std"]
 # Tool calls run on tokio's blocking pool when the loop runs on a tokio runtime, so a long

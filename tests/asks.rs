@@ -123,9 +123,9 @@ async fn what_a_gate_asks_at_a_sessions_start_waits_for_a_person_and_goes_throug
     assert_eq!(
         trail(&harness),
         [
-            r#"gate/decision host "ask""#,
+            r#"gate/decision harness "ask""#,
             "gate/answer user true",
-            r#"gate/decision host "allow""#,
+            r#"gate/decision harness "allow""#,
         ]
     );
 

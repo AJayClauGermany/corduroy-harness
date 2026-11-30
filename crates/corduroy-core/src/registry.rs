@@ -1,6 +1,6 @@
 //! Named collections that plugins contribute to.
 //!
-//! A [`Registry`] is the usual shape of a service: the host provides one under a well-known
+//! A [`Registry`] is the usual shape of a provision: the host provides one under a well-known
 //! name, plugins inject it and [`register`](Registry::register) entries, and each entry is
 //! removed again when the plugin that added it is unloaded.
 
@@ -296,7 +296,7 @@ mod tests {
         app.provide("names", Arc::clone(&registry)).unwrap();
 
         let id = app.plugin(plugin_fn("p", &["names"], |ctx| {
-            let names = ctx.service::<Registry<str>>("names")?;
+            let names = ctx.injected::<Registry<str>>("names")?;
             names.register(ctx, "p/entry", Arc::from("value"))?;
             Ok(())
         }));
@@ -312,14 +312,14 @@ mod tests {
         let mut app = App::new();
         app.provide("names", Arc::clone(&registry)).unwrap();
         let first = app.plugin(plugin_fn("first", &["names"], |ctx| {
-            let names = ctx.service::<Registry<str>>("names")?;
+            let names = ctx.injected::<Registry<str>>("names")?;
             names.register(ctx, "greeting", Arc::from("hello"))?;
             Ok(())
         }));
 
         // One that differs is refused, with how, and nothing changes.
         app.plugin(plugin_fn("other", &["names"], |ctx| {
-            let names = ctx.service::<Registry<str>>("names")?;
+            let names = ctx.injected::<Registry<str>>("names")?;
             let refused = names
                 .replace(ctx, "greeting", Arc::from("goodbye"), |used| {
                     Err(format!("it is not `{used}`"))
@@ -340,7 +340,7 @@ mod tests {
 
         // One that is the same takes the name, and gives it back when it goes.
         let second = app.plugin(plugin_fn("second", &["names"], |ctx| {
-            let names = ctx.service::<Registry<str>>("names")?;
+            let names = ctx.injected::<Registry<str>>("names")?;
             names.replace(ctx, "greeting", Arc::from("hello again"), |_| Ok(()))?;
             Ok(())
         }));
@@ -362,14 +362,14 @@ mod tests {
         app.provide("names", Arc::clone(&registry)).unwrap();
         let original = || {
             plugin_fn("first", &["names"], |ctx| {
-                let names = ctx.service::<Registry<str>>("names")?;
+                let names = ctx.injected::<Registry<str>>("names")?;
                 names.register(ctx, "greeting", Arc::from("hello"))?;
                 Ok(())
             })
         };
         let first = app.plugin(original());
         let second = app.plugin(plugin_fn("second", &["names"], |ctx| {
-            let names = ctx.service::<Registry<str>>("names")?;
+            let names = ctx.injected::<Registry<str>>("names")?;
             names.replace(ctx, "greeting", Arc::from("hello again"), |_| Ok(()))?;
             Ok(())
         }));

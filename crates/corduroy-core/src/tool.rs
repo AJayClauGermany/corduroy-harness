@@ -1,7 +1,7 @@
 //! Tools: the things a model can ask the harness to do.
 //!
-//! The harness ships no tools of its own. Plugins register them in the [`Tools`] registry,
-//! which the host provides as the service named [`TOOLS`].
+//! The harness has no tools of its own. Plugins register them in the [`Tools`] registry,
+//! which the host provides under the name [`TOOLS`].
 //!
 //! A tool is described by a [`ToolSpec`] and returns a [`ToolOutput`]: a list of [`Content`]
 //! blocks, text or images. Both can grow without breaking the code that builds them, so a
@@ -37,7 +37,7 @@ use core::fmt;
 use crate::context::Context;
 use crate::registry::{NotReplaced, Registry};
 
-/// Name of the service under which the host provides the [`Tools`] registry.
+/// Name under which the host provides the [`Tools`] registry.
 pub const TOOLS: &str = "tools";
 
 /// The registry of every tool currently available to the model.

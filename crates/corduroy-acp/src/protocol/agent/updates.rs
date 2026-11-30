@@ -140,7 +140,7 @@ pub(super) fn allows(outcome: &Value) -> bool {
     text(chosen, "outcome") == "selected" && text(chosen, "optionId") == ALLOW
 }
 
-/// The protocol's stop reason for a run that ended with the `status` its `turn/end`
+/// The protocol's stop reason for a run that ended with the `status` its `run/end`
 /// records, or `None` for one that failed, which is answered as an error. `refused` says
 /// that the model declined to answer.
 ///

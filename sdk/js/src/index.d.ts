@@ -6,7 +6,7 @@ export interface Event {
   id: bigint;
   /** The session the event belongs to; none for events about the harness itself. */
   session?: string;
-  /** `user`, `agent`, `environment`, `host` or `plugin:<name>`. */
+  /** `user`, `agent`, `environment`, `harness` or `plugin:<name>`. */
   source: string;
   cause?: bigint;
   topic: string;

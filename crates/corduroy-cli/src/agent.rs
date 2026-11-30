@@ -1380,7 +1380,7 @@ fn unstarted(harness: &Harness, loaded: Vec<(String, FiberId)>) -> Vec<Unstarted
         .filter_map(|(plugin, id)| {
             let reason = match app.state(id)? {
                 FiberState::Failed(reason) => reason.clone(),
-                FiberState::Pending => "it is waiting for a service".to_owned(),
+                FiberState::Pending => "it is waiting for something it injects".to_owned(),
                 FiberState::Active => return None,
                 other => format!("it is {other:?}"),
             };
@@ -1731,7 +1731,7 @@ mod tests {
         let extensions = Extensions::builtin().kind("point", |asked| {
             let point = asked.text("point").ok_or("`point` is required")?.to_owned();
             Ok(Box::new(plugin_fn(asked.name, &[GATES], move |ctx| {
-                let gates = ctx.service::<Gates>(GATES)?;
+                let gates = ctx.injected::<Gates>(GATES)?;
                 gates.declare(ctx, point.clone(), "a point of the test's own")?;
                 Ok(())
             })))
@@ -1863,7 +1863,7 @@ mod tests {
                 let name = format!("{}-from-the-keychain", asked.name);
                 Ok(Box::new(plugin_fn(asked.name, &[SECRETS], move |ctx| {
                     let secret: Arc<dyn Secret> = Arc::new(|| Ok("value".to_owned()));
-                    ctx.service::<Secrets>(SECRETS)?
+                    ctx.injected::<Secrets>(SECRETS)?
                         .register(ctx, name.clone(), secret)?;
                     Ok(())
                 })))

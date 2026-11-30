@@ -8,8 +8,8 @@
 //! operations to try, when to run tools, when to ask the model and with what, and when the run
 //! is over.
 //!
-//! Loops are registered by name in the [`Loops`] registry, which the harness provides as the
-//! service named [`LOOPS`], and the harness asks the one named by
+//! Loops are registered by name in the [`Loops`] registry, which the harness provides under the
+//! name [`LOOPS`], and the harness asks the one named by
 //! [`Harness::with_loop`](crate::Harness::with_loop) ([`DEFAULT_LOOP`] unless told otherwise)
 //! on every step, as it asks a provider for every model request. So a plugin can contribute a
 //! loop, and unloading the plugin takes it away. The harness registers [`StandardLoop`] as
@@ -65,7 +65,7 @@ use crate::shape::{self, Shaped};
 use crate::stop::Stop;
 use corduroy_core::ModelRequest;
 
-/// Name of the service under which the harness provides the [`Loops`] registry.
+/// Name under which the harness provides the [`Loops`] registry.
 pub const LOOPS: &str = "loops";
 
 /// The loop a harness takes its steps with unless told otherwise, and the name the harness

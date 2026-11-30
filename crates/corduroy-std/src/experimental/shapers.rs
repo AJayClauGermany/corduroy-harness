@@ -43,7 +43,7 @@ pub fn trim_results(name: impl Into<String>, keep: usize) -> impl Plugin + 'stat
                 request
             },
         );
-        ctx.service::<Shapers>(SHAPERS)?
+        ctx.injected::<Shapers>(SHAPERS)?
             .register(ctx, name.clone(), shape)?;
         Ok(())
     })
@@ -62,7 +62,7 @@ pub fn short_descriptions(name: impl Into<String>) -> impl Plugin + 'static {
                 }
                 request
             });
-        ctx.service::<Shapers>(SHAPERS)?
+        ctx.injected::<Shapers>(SHAPERS)?
             .register(ctx, name.clone(), shape)?;
         Ok(())
     })

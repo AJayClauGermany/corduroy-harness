@@ -128,7 +128,7 @@ impl Plugin for HttpClientPlugin {
     }
 
     fn apply(&mut self, ctx: &mut Context<'_>) -> Result<(), PluginError> {
-        let clients = ctx.service::<HttpClients>(HTTP)?;
+        let clients = ctx.injected::<HttpClients>(HTTP)?;
         let client: Arc<dyn HttpClient> = Arc::new(self.client.clone());
         for scheme in ["http", "https"] {
             clients.register(ctx, scheme, Arc::clone(&client))?;

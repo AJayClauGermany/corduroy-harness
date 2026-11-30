@@ -231,7 +231,7 @@ async fn an_answer_that_never_ends_is_ended_at_the_timeout() {
         "{:?}",
         outcome.status
     );
-    let ends = events.matching(&Pattern::new("turn/end"));
+    let ends = events.matching(&Pattern::new("run/end"));
     let end: Value = serde_json::from_str(&ends.last().unwrap().payload).unwrap();
     assert_eq!(end["status"], "failed");
     assert_eq!(end["kind"], "timeout");
@@ -413,7 +413,7 @@ async fn a_request_is_made_again_by_one_layer_only() {
     );
     assert_eq!(asked.load(Ordering::SeqCst), 4);
     assert_eq!(events.matching(&Pattern::new("model/retry")).len(), 3);
-    let ends = events.matching(&Pattern::new("turn/end"));
+    let ends = events.matching(&Pattern::new("run/end"));
     let end: Value = serde_json::from_str(&ends[0].payload).unwrap();
     assert_eq!(end["kind"], "rate-limit", "{end}");
 }

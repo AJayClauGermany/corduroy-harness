@@ -219,7 +219,7 @@ pub fn keychain_secret(
             read: Mutex::new(None),
             hosts: Mutex::new(None),
         });
-        ctx.service::<Secrets>(SECRETS)?
+        ctx.injected::<Secrets>(SECRETS)?
             .register(ctx, name.clone(), secret)?;
         Ok(())
     })

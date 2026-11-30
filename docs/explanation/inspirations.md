@@ -12,7 +12,7 @@ version, with the research dates.
 
 | Project | The idea taken | Where it lives here |
 | --- | --- | --- |
-| [Cordis](#cordis-plugins-that-clean-up-after-themselves) | every registration is an effect that unloading reverts; plugins follow the services they depend on | `corduroy-core::context` |
+| [Cordis](#cordis-plugins-that-clean-up-after-themselves) | every registration is an effect that unloading reverts; plugins follow what they depend on | `corduroy-core::context` |
 | [Prime Intellect](#prime-intellect-a-kernel-that-remembers) | a long-lived kernel the model computes in, keeping state between calls | `corduroy-core::kernel`, `corduroy-shell` |
 | [Hermes](#hermes-skills-the-agent-writes-for-itself) | skills the agent writes, loads and repairs for itself | `add-ons/skills` |
 | [Pi](#pi-a-run-that-survives-a-crash) | from Pi Durable: durability as a property of the loop and the log, each step one commit and each tool call's intent stored before it runs | `src/session.rs`, `src/harness.rs`, `corduroy-core::event`, `corduroy-jsonl` |
@@ -32,11 +32,11 @@ plugin providing a service; its
 is the best introduction.
 
 **The problem it solves.** In most plugin systems, loading a plugin is easy and unloading it
-is not. The plugin registered a tool here, a listener there, started a timer, provided a
-service someone else now uses. Unless every plugin author writes a perfect teardown, removing
-a plugin leaves debris behind, so in practice plugins are loaded at start and never removed.
-That rules out what corduroy is for: an agent that loads, replaces and drops plugins while it
-runs, including plugins it wrote itself.
+is not. The plugin registered a tool here, a listener there, started a timer, provided
+something another plugin now uses. Unless every plugin author writes a perfect teardown,
+removing a plugin leaves debris behind, so in practice plugins are loaded at start and never
+removed. That rules out what corduroy is for: an agent that loads, replaces and drops
+plugins while it runs, including plugins it wrote itself.
 
 **The idea.** Cordis makes composability work along two axes:
 
@@ -50,7 +50,10 @@ runs, including plugins it wrote itself.
   reverted) before the service goes, and applied again when the service returns. Plugins
   follow their dependencies instead of crashing on a missing one.
 
-**How it works here.** `corduroy_core::context` is a Rust rendering of the same model. `App`
+**How it works here.** `corduroy_core::context` is a Rust rendering of the same model. What
+Cordis calls a service is a *provision* here: a typed value one plugin provides under a
+name and others inject. (*Service* is kept for what plugins call in JSON text, through the
+`Services` registry.) `App`
 is the tree of fibers; `Context` is the only door a plugin has to shared state; every
 registry's `register(ctx, ..)`, `ctx.on`, `ctx.provide`, `ctx.plugin` and `ctx.effect`
 record effects:
@@ -58,10 +61,10 @@ record effects:
 ```rust
 let shouter = harness.plugin(plugin_fn("shouter", &[TOOLS], |ctx| {
     // Each registration is an effect recorded on this plugin.
-    let tools = ctx.service::<Tools>(TOOLS)?;
+    let tools = ctx.injected::<Tools>(TOOLS)?;
     let spec = ToolSpec::new("shout", "Upper-case the input.", r#"{"type":"object"}"#);
     tools.register(ctx, "shout", Arc::new(tool_fn(spec, |input| Ok(input.to_uppercase()))))?;
-    ctx.on("turn/end", |_event| { /* react to every finished run */ });
+    ctx.on("run/end", |_event| { /* react to every finished run */ });
     ctx.effect(|| { /* any other clean-up, run when the plugin goes */ });
     Ok(())
 }));
@@ -72,7 +75,7 @@ harness.app().dispose(shouter)?;
 assert!(harness.tools().get("shout").is_none());
 ```
 
-`&[TOOLS]` is the `inject` list: asking for a service not listed there is refused, as in
+`&[TOOLS]` is the `inject` list: asking for a provision not listed there is refused, as in
 Cordis, so a plugin's dependencies are always declared. A plugin whose `apply` fails halfway
 is rolled back the same way as one that is unloaded.
 
@@ -80,7 +83,7 @@ Three things are stricter here than in Cordis, because the plugins may be untrus
 
 - **A name belongs to one plugin.** Events, stored state and service calls identify a plugin
   by name, so a second plugin cannot take a name already held, or one of the reserved names
-  (`host`, `agent`, `user`, `environment`). A plugin cannot impersonate another.
+  (`harness`, `host`, `agent`, `user`, `environment`). A plugin cannot impersonate another.
 - **The tree changes only when it settles.** A plugin's own call cannot reshape the tree it is
   part of; loads it asks for are queued (`Requests`) and applied before the next step.
 - **Add-ons get the same guarantees.** An add-on's tools, prompt part, gate and
@@ -202,7 +205,7 @@ load any skill that looks relevant with skill_view(name). …
 ```
 
 The learning loop is in-band rather than a fork. The add-on subscribes to `tool/result` and
-`turn/end`; once `nudge_interval` tool calls (10 by default) pass without a skill being
+`run/end`; once `nudge_interval` tool calls (10 by default) pass without a skill being
 saved, it emits `skills/review-due` and adds a `<skill_review>` reminder to the prompt until
 one is. The event is the hook a separate reviewer could attach to.
 
@@ -260,8 +263,8 @@ remembers to be is not durable.
   again only if its tool is `replay_safe` (`replay-safe` in the WIT); otherwise it gets an
   `interrupted` error result, which the model recovers from like any tool failure.
 - **Waiting is in the log.** A run waiting on a person (a gate asked) or on a signal (a tool
-  call waiting for a child session) has no `turn/end`; `Harness::answer` and `Harness::signal`
-  resume it, after a restart as before one.
+  call waiting for a child session) has no `run/end`; `Harness::answer` and
+  `Harness::signal` resume it, after a restart as before one.
 - **Crash loops end.** Each `continue_run` of an unfinished run is a `run/restart` event;
   past `Harness::with_restart_limit` (5 by default) the run ends as failed, and the session
   takes prompts again.

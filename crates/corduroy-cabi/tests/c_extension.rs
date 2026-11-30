@@ -67,7 +67,7 @@ fn a_c_extension_contributes_one_of_each_and_all_of_it_is_taken_back() {
 
     // A part of the prompt, a secret and a service.
     let prompts = harness
-        .with_app(|app| app.service::<Prompts>(PROMPTS))
+        .with_app(|app| app.provided::<Prompts>(PROMPTS))
         .unwrap();
     assert_eq!(
         prompts.render(),

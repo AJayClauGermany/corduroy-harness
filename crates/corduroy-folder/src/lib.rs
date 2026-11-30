@@ -82,7 +82,7 @@ use corduroy_core::{Draft, Event, EventId, EventStream, Log, LogError, Query, Se
 use corduroy_jsonl::line;
 use serde_json::Value;
 
-/// Topic of the event that begins a session, as the loop writes it. Those whose source is `host`
+/// Topic of the event that begins a session, as the loop writes it. Those whose source is `harness`
 /// are kept in the workspace file, which is thereby the list of sessions.
 pub const SESSION_START: &str = "session/start";
 
@@ -196,9 +196,9 @@ pub fn file_name(session: &SessionId) -> Result<String, LogError> {
 }
 
 /// The session whose file an event is kept in, or `None` for the workspace file: an event
-/// of no session, and a session's start whose source is `host`.
+/// of no session, and a session's start whose source is `harness`.
 fn place(event: &Event) -> Option<&SessionId> {
-    let start = event.topic == SESSION_START && event.source == Source::Host;
+    let start = event.topic == SESSION_START && event.source == Source::Harness;
     event.session.as_ref().filter(|_| !start)
 }
 

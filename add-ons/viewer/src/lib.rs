@@ -55,7 +55,7 @@ const FOLLOWED: [&str; 11] = [
     "tool/result",
     "tool/wait",
     "run/stop",
-    "turn/end",
+    "run/end",
     "plugin/failed",
     "add-on/stopped",
 ];

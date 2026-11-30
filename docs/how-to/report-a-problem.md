@@ -38,8 +38,8 @@ waited on
 
 events (stored at, since the run began, since the event before)
 2026-11-26T07:09:05.615Z +0.000s      0.000s  #24 main [user] message {"role":"user",…}
-2026-11-26T07:09:05.871Z +0.256s      0.256s  #25 main [host] model/request {"provider":"anthropic",…}
-2026-11-26T07:09:06.578Z +0.963s      0.707s  #26 main [host] turn/end {"status":"failed","reason":"…"}
+2026-11-26T07:09:05.871Z +0.256s      0.256s  #25 main [harness] model/request {"provider":"anthropic",…}
+2026-11-26T07:09:06.578Z +0.963s      0.707s  #26 main [harness] run/end {"status":"failed","reason":"…"}
 ```
 
 A request to the model that never came back shows as `nothing in the log answers it`, with

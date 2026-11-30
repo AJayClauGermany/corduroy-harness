@@ -110,7 +110,7 @@ fn a_session_the_grant_does_not_reach_is_refused_and_recorded() {
         .matching(&Pattern::new("capability/denied"));
     assert_eq!(
         denied.first().map(|event| event.payload.as_str()),
-        // With the call it was serving, which is the one the scope names.
+        // With the call it was serving.
         Some(r#"{"add-on":"testbed","capability":"session","resource":"main/1","call":"2"}"#)
     );
 }
@@ -190,7 +190,7 @@ fn the_todo_add_on_keeps_a_list_for_each_session() {
     assert_eq!(read("main/2"), "(the list is empty)");
 
     // Each session's list is in its prompt, and in no other's.
-    let prompts = host.app.service::<Prompts>(PROMPTS).unwrap();
+    let prompts = host.app.provided::<Prompts>(PROMPTS).unwrap();
     let render = |session: &str| {
         let (parts, _) = Serve::session(SessionId::new(session)).run(|| prompts.render());
         parts.into_iter().map(|(_, text)| text).collect::<String>()

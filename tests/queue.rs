@@ -35,7 +35,7 @@ fn front(
 ) -> impl Fn(&mut Context<'_>) -> Result<(), PluginError> {
     move |ctx| {
         *handed.lock().unwrap_or_else(PoisonError::into_inner) =
-            Some(ctx.service::<Outside>(OUTSIDE)?);
+            Some(ctx.injected::<Outside>(OUTSIDE)?);
         let release = Arc::clone(&release);
         let spec = ToolSpec::new("hold", "Wait on the line.", r#"{"type":"object"}"#);
         let tool = tool_fn(spec, move |_| {
@@ -44,7 +44,7 @@ fn front(
             }
             Ok("back")
         });
-        ctx.service::<Tools>(TOOLS)?
+        ctx.injected::<Tools>(TOOLS)?
             .register(ctx, "hold", Arc::new(tool))?;
         Ok(())
     }
@@ -142,7 +142,7 @@ async fn a_message_for_a_working_session_waits_and_begins_the_next_run() {
         }
     );
     let topics = topics(&desk.harness);
-    let ends = topics.iter().filter(|topic| *topic == "turn/end").count();
+    let ends = topics.iter().filter(|topic| *topic == "run/end").count();
     assert_eq!(ends, 2, "{topics:?}");
     assert_eq!(desk.harness.journal(&main_session()).unwrap().queued(), 0);
     // The model read it only in the second run's request.
@@ -190,7 +190,7 @@ async fn a_message_can_be_said_before_the_models_next_request() {
         }
     );
     let topics = topics(&desk.harness);
-    let ends = topics.iter().filter(|topic| *topic == "turn/end").count();
+    let ends = topics.iter().filter(|topic| *topic == "run/end").count();
     assert_eq!(ends, 1, "{topics:?}");
     let heard = heard(&desk.model);
     assert_eq!(heard.len(), 2, "{heard:?}");

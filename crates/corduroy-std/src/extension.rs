@@ -289,7 +289,7 @@ fn env_secret_in(asked: &Asked<'_>) -> Built {
                 Some(hosts) => corduroy_harness::core::secret::to_hosts(secret, hosts),
                 None => secret,
             };
-            ctx.service::<Secrets>(SECRETS)?
+            ctx.injected::<Secrets>(SECRETS)?
                 .register(ctx, name.clone(), secret)?;
             Ok(())
         },

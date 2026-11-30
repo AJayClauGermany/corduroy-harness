@@ -377,7 +377,9 @@
         case 'run/stop':
           s.items.push({ kind: 'note', tone: 'warn', event, text: 'asked to stop' });
           break;
-        case 'turn/end': {
+        // `turn/end` is what a log written before schema version 4 has for a run's end.
+        case 'turn/end':
+        case 'run/end': {
           const run = s.run || { began: s.first.time, in: 0, out: 0, requests: 0, calls: 0 };
           if (s.request) {
             s.request.took = event.time - s.request.event.time;

@@ -4,22 +4,22 @@
 //! they exist to give plugins somewhere to live.
 //!
 //! * [`context`]: the plugin tree. Everything a plugin sets up is an effect that is reverted
-//!   when the plugin is unloaded, and plugins are activated and suspended as the services
-//!   they depend on come and go. A plugin's name is its identity, and is its alone.
+//!   when the plugin is unloaded, and plugins are activated and suspended as what they
+//!   inject comes and goes. A plugin's name is its identity, and is its alone.
 //! * [`capability`]: what an add-on may do. Add-ons start with no authority and are granted
 //!   scoped capabilities.
 //! * [`event`]: the append-only event stream that records a run and connects plugins. Events
 //!   are committed in batches to a [`Log`] before anyone sees them, carry the time they were
 //!   stored, and name the session they belong to. The core defines what a log is; stores live in other crates.
 //! * [`registry`], [`tool`], [`prompt`], [`kernel`], [`gate`], [`service`], [`model`]: the
-//!   well-known services plugins contribute to: tools the model can call, text for the system
+//!   registries plugins contribute to: tools the model can call, text for the system
 //!   prompt, long-lived kernels that keep state between calls, gates that decide whether
 //!   something may happen, services that other plugins call across the WebAssembly boundary,
 //!   and models plugins may ask for a completion of their own.
 //! * [`secret`], [`http`]: credentials plugins use without seeing, and the clients the `http`
 //!   capability sends through. The core checks and records; extensions do the work.
 //! * [`message`]: what a conversation is made of: messages of text, images, thinking, tool
-//!   calls and their results. The harness's own shape, which providers convert to.
+//!   calls and their results. corduroy's own shape, which providers convert to.
 //! * [`call`]: the tool call a thread is serving, so that what it calls in turn knows the
 //!   session, and can say the call waits for a signal.
 //!
@@ -27,7 +27,7 @@
 //!
 //! The core is `no_std` and needs only an allocator (`alloc`), so it can be built for a
 //! microcontroller. The `std` feature, on by default, adds what needs an operating system:
-//! the standard library's locks, a call scope per thread, the system clock, and [`kernel`]s
+//! the standard library's locks, a current call per thread, the system clock, and [`kernel`]s
 //! with the processes they start. Built without it, the core takes its lock from the
 //! `critical-section` feature, whose implementation the device provides; the [`call`] scope
 //! is one for the whole program, which suits a single-threaded executor; and the stream reads
@@ -43,14 +43,14 @@
 //!
 //! let mut app = App::new();
 //!
-//! // This plugin needs the `tools` service, which nothing provides yet.
+//! // This plugin injects `tools`, which nothing provides yet.
 //! let greeter = app.plugin(plugin_fn("greeter", &[TOOLS], |ctx| {
-//!     let _tools = ctx.service::<Tools>(TOOLS)?;
+//!     let _tools = ctx.injected::<Tools>(TOOLS)?;
 //!     Ok(())
 //! }));
 //! assert_eq!(app.state(greeter), Some(&FiberState::Pending));
 //!
-//! // Providing the service activates it.
+//! // Providing it activates the plugin.
 //! app.provide(TOOLS, Arc::new(Tools::new()))?;
 //! assert_eq!(app.state(greeter), Some(&FiberState::Active));
 //! # Ok::<(), corduroy_core::ContextError>(())

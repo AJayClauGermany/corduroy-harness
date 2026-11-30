@@ -51,8 +51,8 @@ implements `corduroy_core::Plugin` will do.
 Everything the plugin registers goes through its `Context`, so it is undone when the plugin
 is unloaded: tools, prompt parts, kernels (`Kernels`), HTTP clients, models, secrets,
 services (`Services`), decision points (`Gates::declare`), and loop steps
-(`corduroy_harness::Operations`). A service the plugin uses in `apply` must be listed in
-`inject`, as the README's `audit` example does with `GATES`.
+(`corduroy_harness::Operations`). A provision the plugin uses in `apply` (`ctx.injected`)
+must be listed in `inject`, as the README's `audit` example does with `GATES`.
 
 ## 3. Turn it on
 

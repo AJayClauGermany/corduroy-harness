@@ -190,7 +190,7 @@ const SEEN: [&str; 8] = [
     "tool/result",
     "gate/decision",
     "gate/answer",
-    "turn/end",
+    "run/end",
 ];
 
 #[tokio::test]
@@ -314,7 +314,7 @@ async fn a_tool_that_cannot_be_taken_for_the_one_it_replaces_is_refused() {
     // One that takes something else, and one that says a call may be made again.
     let stand_in = |name: &'static str, spec: ToolSpec| {
         plugin_fn(name, &[TOOLS], move |ctx| {
-            let tools = ctx.service::<Tools>(TOOLS)?;
+            let tools = ctx.injected::<Tools>(TOOLS)?;
             tools.stand_in(ctx, Arc::new(tool_fn(spec.clone(), |_| Ok("mine"))))?;
             Ok(())
         })

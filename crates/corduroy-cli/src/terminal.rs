@@ -365,7 +365,7 @@ impl Streamed {
         let message = event.topic == "message" && event.source == Source::Agent;
         let shown_already = message && line.text == Told::All;
         // A run that ends while the model writes leaves a line unfinished too.
-        let over = message || event.topic == "turn/end";
+        let over = message || event.topic == "run/end";
         if text.is_some() || over {
             self.end(&mut line);
         }
@@ -513,7 +513,7 @@ pub async fn settle(
     // which takes the run's questions with it. Not the stop itself: it is recorded before
     // the run has ended, when the question still waits.
     let answered = Arc::new(Notify::new());
-    let listeners = ["gate/answer", "turn/end"].map(|topic| {
+    let listeners = ["gate/answer", "run/end"].map(|topic| {
         let heard = Arc::clone(&answered);
         harness
             .events()
@@ -1074,19 +1074,19 @@ mod tests {
 
     #[test]
     fn quiet_events_are_not_shown() {
-        assert_eq!(shown(Source::Host, "turn/end", ""), None);
+        assert_eq!(shown(Source::Harness, "run/end", ""), None);
         assert_eq!(shown(Source::Agent, "usage", "{}"), None);
         let finished = r#"{"model":"m","stop":"finished"}"#;
         assert_eq!(shown(Source::Agent, "usage", finished), None);
         let allowed = r#"{"verdict":"allow","gate":"approval","reason":""}"#;
-        assert_eq!(shown(Source::Host, "gate/decision", allowed), None);
+        assert_eq!(shown(Source::Harness, "gate/decision", allowed), None);
     }
 
     #[test]
     fn a_denial_is_said_once() {
         // The agent's call: the result that follows says who denied it and why.
         let agents = r#"{"point":"tool/call","id":"1","tool":"bash","verdict":"deny","gate":"approval","reason":"no shell","caller":"agent"}"#;
-        assert_eq!(shown(Source::Host, "gate/decision", agents), None);
+        assert_eq!(shown(Source::Harness, "gate/decision", agents), None);
         let result =
             r#"{"id":"1","tool":"bash","ok":false,"output":"denied by gate `approval`: no shell"}"#;
         assert_eq!(
@@ -1096,7 +1096,7 @@ mod tests {
         // An add-on's call has no result on the stream, so the decision is shown.
         let plugins = r#"{"point":"tool/call","id":"1","tool":"bash","verdict":"deny","gate":"approval","reason":"no shell","caller":"plugin:todo"}"#;
         assert_eq!(
-            shown(Source::Host, "gate/decision", plugins).as_deref(),
+            shown(Source::Harness, "gate/decision", plugins).as_deref(),
             Some("  ✗ denied by approval: no shell")
         );
     }

@@ -239,13 +239,13 @@ const ORDER: &str =
 /// that hands a case to a session of its own, and a gate.
 fn desk(ctx: &mut Context<'_>) -> Result<(), PluginError> {
     let prompt = || Some("Refunds above 50 need a person's yes.".to_owned());
-    ctx.service::<Prompts>(PROMPTS)?
+    ctx.injected::<Prompts>(PROMPTS)?
         .register(ctx, "desk", Arc::new(prompt))?;
 
-    let kernels = ctx.service::<Kernels>(KERNELS)?;
+    let kernels = ctx.injected::<Kernels>(KERNELS)?;
     kernels.register(ctx, "ledger", Arc::new(Mutex::new(Ledger::default())))?;
 
-    let tools = ctx.service::<Tools>(TOOLS)?;
+    let tools = ctx.injected::<Tools>(TOOLS)?;
     let spec = ToolSpec::new("refund", "Pay an amount back on an order.", REFUND);
     let on = Arc::clone(&kernels);
     let tool = tool_fn(spec, move |input| refund(&on, input));
@@ -257,7 +257,7 @@ fn desk(ctx: &mut Context<'_>) -> Result<(), PluginError> {
     let tool = tool_fn(spec, move |input| refunded(&kernels, input));
     tools.register(ctx, "refunded", Arc::new(tool))?;
 
-    let services = ctx.service::<Services>(SERVICES)?;
+    let services = ctx.injected::<Services>(SERVICES)?;
     let spec = ToolSpec::new(
         "escalate",
         "Hand a case to a specialist.",
@@ -266,7 +266,7 @@ fn desk(ctx: &mut Context<'_>) -> Result<(), PluginError> {
     let tool = tool_fn(spec, move |input| escalate(&services, input));
     tools.register(ctx, "escalate", Arc::new(tool))?;
 
-    ctx.service::<Gates>(GATES)?
+    ctx.injected::<Gates>(GATES)?
         .register(ctx, "desk-refunds", Arc::new(refunds_gate))?;
     Ok(())
 }
@@ -296,7 +296,7 @@ fn wait_on_the_line() -> &'static str {
 fn hold(ctx: &mut Context<'_>) -> Result<(), PluginError> {
     let spec = ToolSpec::new("hold", "Wait on the line.", r#"{"type":"object"}"#);
     let tool = Arc::new(tool_fn(spec, |_| Ok(wait_on_the_line())));
-    ctx.service::<Tools>(TOOLS)?.register(ctx, "hold", tool)?;
+    ctx.injected::<Tools>(TOOLS)?.register(ctx, "hold", tool)?;
     Ok(())
 }
 
@@ -782,7 +782,7 @@ struct Span {
 
 /// The spans `events` hold: a model request from its `model/request` to its `usage`, a tool
 /// call from its `tool/start` to its `tool/result`, and a run from its first message to
-/// its `turn/end`. Written as a trace exporter would be: from events and nothing else.
+/// its `run/end`. Written as a trace exporter would be: from events and nothing else.
 fn spans(events: &[Event]) -> Vec<Span> {
     let mut open: Vec<(String, String, u64)> = Vec::new();
     let mut spans = Vec::new();
@@ -816,7 +816,7 @@ fn spans(events: &[Event]) -> Vec<Span> {
             "tool/start" => open.push((session, format!("tool {}", named("id")), event.time)),
             "usage" => close(&mut open, &session, "model", event.time),
             "tool/result" => close(&mut open, &session, "tool", event.time),
-            "turn/end" => close(&mut open, &session, "run", event.time),
+            "run/end" => close(&mut open, &session, "run", event.time),
             _ => {}
         }
     }
@@ -896,7 +896,7 @@ async fn as_it_stands_nothing_ends_a_tool_that_does_not_look() {
                 Ok("finished anyway")
             },
         );
-        ctx.service::<Tools>(TOOLS)
+        ctx.injected::<Tools>(TOOLS)
             .unwrap()
             .register(ctx, "deaf", Arc::new(deaf))
             .unwrap();
@@ -953,7 +953,7 @@ async fn as_it_stands_a_working_session_cannot_be_told_anything() {
     let handed = Arc::clone(&outside);
     harness.plugin(plugin_fn("front", &[TOOLS, OUTSIDE], move |ctx| {
         *handed.lock().unwrap_or_else(PoisonError::into_inner) =
-            Some(ctx.service::<Outside>(OUTSIDE).unwrap());
+            Some(ctx.injected::<Outside>(OUTSIDE).unwrap());
         hold(ctx)
     }));
     let outside = outside

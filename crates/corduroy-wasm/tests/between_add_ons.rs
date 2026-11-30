@@ -429,8 +429,8 @@ fn services_cross_between_add_ons_with_the_callers_name() {
     );
     // A native caller reaches a WebAssembly service the same way.
     assert_eq!(
-        host.services.call("host", "alpha", "echo", "x").unwrap(),
-        r#"{"caller":"host","payload":"x","service":"alpha"}"#
+        host.services.call("harness", "alpha", "echo", "x").unwrap(),
+        r#"{"caller":"harness","payload":"x","service":"alpha"}"#
     );
 }
 

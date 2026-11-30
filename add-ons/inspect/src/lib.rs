@@ -127,7 +127,7 @@ impl AddOn for Inspect {
         Ok(AddOnInfo::new("inspect", env!("CARGO_PKG_VERSION"))
             .guard(TOOL_CALL)
             .subscribe("tool/result")
-            .subscribe("turn/end")
+            .subscribe("run/end")
             .with_prompt())
     }
 
@@ -153,7 +153,7 @@ impl AddOn for Inspect {
                 });
                 seen.injections.extend(found);
             }
-            "turn/end" => seen.injections.clear(),
+            "run/end" => seen.injections.clear(),
             _ => {}
         }
     }

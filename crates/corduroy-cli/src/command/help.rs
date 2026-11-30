@@ -130,7 +130,7 @@ const ENTRIES: &[Entry] = &[
                events too, with parts of kind text, thinking and tool_call. Each tool call is \
                a `tool/call` and a `tool/result` (`ok`, `output`), and what a gate asked is a \
                `gate/decision` (`verdict`), answered by a `gate/answer`. A run's end is its \
-               `turn/end`, whose `status` says how it ended, in the names `corduroy codes` \
+               `run/end`, whose `status` says how it ended, in the names `corduroy codes` \
                lists with their exit codes (and `yielded`); a run that waits has none.",
     },
     Entry {

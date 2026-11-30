@@ -27,12 +27,12 @@ fn asked_about(runs: &Arc<AtomicUsize>) -> impl Plugin + 'static {
             runs.fetch_add(1, Ordering::SeqCst);
             Ok("poked".to_owned())
         });
-        ctx.service::<Tools>(TOOLS)?
+        ctx.injected::<Tools>(TOOLS)?
             .register(ctx, "poke", Arc::new(tool))?;
         let gate: Arc<dyn Gate> = Arc::new(|point: &str, _: &str| {
             (point == TOOL_CALL).then(|| Verdict::Ask("poke changes things".into()))
         });
-        ctx.service::<Gates>(GATES)?
+        ctx.injected::<Gates>(GATES)?
             .register(ctx, "careful", gate)?;
         Ok(())
     })
@@ -389,7 +389,7 @@ async fn a_stop_asked_on_the_page_ends_a_run_that_waits() {
     assert_eq!(open.post("stop", Some(&origin), &stop).unwrap().status, 200);
 
     assert_eq!(open.recorded("run/stop")[0]["via"], json!("page"));
-    assert_eq!(open.recorded("turn/end")[0]["status"], json!("stopped"));
+    assert_eq!(open.recorded("run/end")[0]["status"], json!("stopped"));
     assert_eq!(open.runs.load(Ordering::SeqCst), 0);
     let outcome = open.harness.take_on(&main).await.unwrap();
     assert_eq!(outcome.status, Status::Stopped);

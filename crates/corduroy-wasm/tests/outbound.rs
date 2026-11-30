@@ -404,7 +404,7 @@ fn an_add_on_reads_only_the_sessions_and_topics_its_grant_reaches() {
         events.emit(draft).unwrap();
     }
     events
-        .emit(Draft::new(Source::Host, "plugin/activated"))
+        .emit(Draft::new(Source::Harness, "plugin/activated"))
         .unwrap();
     let mut host = host(events).unwrap();
     host.app
@@ -444,7 +444,7 @@ fn an_add_on_cannot_write_its_state_store_through_events() {
 
     host.app
         .events()
-        .emit(Draft::new(Source::Host, "ping").payload(r#"{"key":"k","value":"forged"}"#))
+        .emit(Draft::new(Source::Harness, "ping").payload(r#"{"key":"k","value":"forged"}"#))
         .unwrap();
 
     assert_eq!(payloads(&host.app, "state/set"), Vec::<Value>::new());

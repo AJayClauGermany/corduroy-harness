@@ -39,7 +39,7 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo fmt --manifest-path add-ons/Cargo.toml --all -- --check
       - run: cargo clippy --all-targets --all-features -- -D warnings
-      # The core and the loop without the standard library, and the harness without its
+      # The core and the loop without the standard library, and the loop again without its
       # default features.
       - run: cargo clippy -p corduroy-core --no-default-features --features critical-section --target thumbv7em-none-eabihf -- -D warnings
       - run: cargo clippy -p corduroy-harness --no-default-features --features critical-section --target thumbv7em-none-eabihf -- -D warnings

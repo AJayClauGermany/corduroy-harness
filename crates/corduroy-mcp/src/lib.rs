@@ -136,7 +136,7 @@ impl McpPlugin {
     /// that lists the host names it may go to is sent to no other; the value is had first, so
     /// that a secret that cannot be read says why itself.
     fn token(&self, ctx: &Context<'_>, secret: &str, url: &str) -> Result<String, PluginError> {
-        let secrets = ctx.service::<Secrets>(SECRETS)?;
+        let secrets = ctx.injected::<Secrets>(SECRETS)?;
         let value =
             secrets
                 .reveal(secret)
@@ -171,7 +171,7 @@ impl Plugin for McpPlugin {
     fn apply(&mut self, ctx: &mut Context<'_>) -> Result<(), PluginError> {
         let connection = match &self.transport {
             Transport::Stdio { kernel, spawn } => {
-                let kernels = ctx.service::<Kernels>(KERNELS)?;
+                let kernels = ctx.injected::<Kernels>(KERNELS)?;
                 let process = kernels.spawn(kernel, spawn).map_err(|error| {
                     PluginError::new(format!("MCP server `{}`: {error}", self.server))
                 })?;
@@ -191,7 +191,7 @@ impl Plugin for McpPlugin {
         let (client, tools) = Client::start(connection, self.timeout)
             .map_err(|error| PluginError::new(format!("MCP server `{}`: {error}", self.server)))?;
         let client = Arc::new(client);
-        let registry = ctx.service::<Tools>(TOOLS)?;
+        let registry = ctx.injected::<Tools>(TOOLS)?;
         for tool in tools {
             let annotations = tool.annotations.as_ref();
             let read_only = annotations

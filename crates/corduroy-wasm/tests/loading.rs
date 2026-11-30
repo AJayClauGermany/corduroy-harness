@@ -414,7 +414,7 @@ fn add_ons_reacting_to_each_other_are_stopped_at_the_cascade_limit() {
 
     host.app
         .events()
-        .emit(Draft::new(Source::Host, "ping"))
+        .emit(Draft::new(Source::Harness, "ping"))
         .unwrap();
 
     let events = host.app.events();
@@ -438,7 +438,7 @@ fn an_add_on_listening_to_everything_is_not_set_off_by_the_cascade_record() {
 
     host.app
         .events()
-        .emit(Draft::new(Source::Host, "ping"))
+        .emit(Draft::new(Source::Harness, "ping"))
         .unwrap();
 
     let events = host.app.events();

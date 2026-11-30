@@ -1,4 +1,4 @@
-//! The model as a service: providers that plugins supply.
+//! The model is asked for by name, never held: providers that plugins supply.
 //!
 //! The loop does not hold a model of its own. It asks the provider registered under a name
 //! (see [`Harness::with_provider`](crate::Harness::with_provider)) in the [`Providers`]
@@ -42,7 +42,7 @@ use corduroy_core::{
 #[cfg(feature = "tokio")]
 use corduroy_core::{MODELS, Model, ModelError, Models};
 
-/// Name of the service under which the harness provides the [`Providers`] registry.
+/// Name under which the harness provides the [`Providers`] registry.
 pub const PROVIDERS: &str = "providers";
 
 /// The registry of every model provider, by name.
@@ -84,7 +84,7 @@ pub enum ProviderErrorKind {
 }
 
 impl ProviderErrorKind {
-    /// The kind's name, as a `turn/end` event records it: `context-overflow`, `rate-limit`,
+    /// The kind's name, as a `run/end` event records it: `context-overflow`, `rate-limit`,
     /// `auth`, `timeout`, `unreachable` or `other`.
     #[must_use]
     pub const fn name(self) -> &'static str {
@@ -98,7 +98,7 @@ impl ProviderErrorKind {
         }
     }
 
-    /// The kind called `name`. A name this harness does not know, as a later one may
+    /// The kind called `name`. A name this version does not know, as a later one may
     /// write, is [`Other`](Self::Other).
     #[must_use]
     pub fn named(name: &str) -> Self {
@@ -474,11 +474,11 @@ impl Plugin for ProviderPlugin {
                 described: self.described.clone(),
             })
         };
-        let providers = ctx.service::<Providers>(PROVIDERS)?;
+        let providers = ctx.injected::<Providers>(PROVIDERS)?;
         providers.register(ctx, self.registered_as.clone(), Arc::clone(&provider))?;
         #[cfg(feature = "tokio")]
         {
-            let models = ctx.service::<Models>(MODELS)?;
+            let models = ctx.injected::<Models>(MODELS)?;
             let bridged: Arc<dyn Model> = Arc::new(Bridged { provider });
             models.register(ctx, self.registered_as.clone(), bridged)?;
         }

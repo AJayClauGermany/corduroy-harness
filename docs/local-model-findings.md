@@ -287,7 +287,7 @@ happened. It works. What the other harness has to know or work around:
 
 | What it needs | Today | Trouble |
 | --- | --- | --- |
-| How the run ended | exit 0, 1 or 130 | 1 is *failed*, *turn limit* and *waiting for an answer* alike. Telling them apart means reading `turn/end` in the log, or finding there is none |
+| How the run ended | exit 0, 1 or 130 | 1 is *failed*, *turn limit* and *waiting for an answer* alike. Telling them apart means reading `run/end` in the log, or finding there is none |
 | The answer | standard output | Mixed with the `▸`/`✓` lines of every tool call. The bench reads the last assistant `message` from the log instead |
 | The log | `.corduroy/log.jsonl` | Each `payload` is JSON kept as a string inside JSON, so it is decoded twice (C7, since decided: [the payload](reference/events.md#the-payload)) |
 | A tool call's result | `tool/result` | A call that waited (`delegate`) has none. Its result is a `signal`, which carries neither the call's id nor whether it worked. The bench's first version counted every delegation as failed for this |
@@ -316,7 +316,7 @@ one, so nothing here separates what is this model's from what any small model wo
 | What a request asked for: `max_tokens`, temperature, the timeout | Finding 2 was only found on the wire |
 | Anything while a request streams | A 15-minute request is one `model/request` and silence |
 | The partial answer of a request that was stopped or failed | Nothing says what a runaway request was writing |
-| A failed request's size | `Context length exceeded` is in `turn/end`'s reason as text; there is no `usage`, so `compact` and `report` both go by the last request that worked |
+| A failed request's size | `Context length exceeded` is in `run/end`'s reason as text; there is no `usage`, so `compact` and `report` both go by the last request that worked |
 | Retries by the provider | Invisible; only the total wait shows |
 | Which tool call a `capability/denied` belongs to | It has the session but no `cause`; it is tied to its call only by being next to it. `search` also records each refusal twice |
 | How large a tool result was, in tokens or bytes | The step that overflows the context is found by reading every `tool/result` |

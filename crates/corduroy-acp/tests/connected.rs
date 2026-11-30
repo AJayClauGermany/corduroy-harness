@@ -69,7 +69,7 @@ impl Process for Piped {
 struct Starts {
     far: Far,
     started: Arc<AtomicUsize>,
-    /// How each run of the other side's ended, as its `turn/end` says.
+    /// How each run of the other side's ended, as its `run/end` says.
     ended: Arc<Mutex<Vec<String>>>,
 }
 
@@ -119,12 +119,12 @@ fn poke(asks: bool) -> impl Plugin + 'static {
     plugin_fn("poke", &[TOOLS, GATES], move |ctx| {
         let spec = ToolSpec::new("poke", "", r#"{"type":"object"}"#);
         let tool = tool_fn(spec, |_| Ok("poked".to_owned()));
-        ctx.service::<Tools>(TOOLS)?
+        ctx.injected::<Tools>(TOOLS)?
             .register(ctx, "poke", Arc::new(tool))?;
         let gate: Arc<dyn Gate> = Arc::new(move |point: &str, _: &str| {
             (asks && point == TOOL_CALL).then(|| Verdict::Ask("poke changes things".into()))
         });
-        ctx.service::<Gates>(GATES)?
+        ctx.injected::<Gates>(GATES)?
             .register(ctx, "careful", gate)?;
         Ok(())
     })
@@ -158,7 +158,7 @@ fn corduroy(
                 () = tokio::time::sleep(Duration::from_millis(10)) => {}
             }
         }
-        let ends = harness.events().matching(&"turn/end".into());
+        let ends = harness.events().matching(&"run/end".into());
         ended
             .lock()
             .map_err(|_| "poisoned")?
@@ -215,7 +215,7 @@ fn near(
             started: Arc::clone(&starts),
             ended: Arc::clone(&ends),
         }));
-        ctx.service::<Kernels>(KERNELS)?
+        ctx.injected::<Kernels>(KERNELS)?
             .register(ctx, "far", kernel)?;
         Ok(())
     }));

@@ -7,10 +7,15 @@
 //! * **Temporal composability**: unloading a plugin runs its effects' disposers in reverse
 //!   order, so a plugin's side effects are completely reverted when it goes away. A plugin
 //!   whose `apply` fails is rolled back the same way.
-//! * **Spatial composability**: a plugin names the services it needs in
+//! * **Spatial composability**: a plugin names the provisions it needs in
 //!   [`Plugin::inject`]. It stays [`FiberState::Pending`] until all of them exist, is suspended
 //!   (effects reverted) when one disappears, and is applied again when it returns. Dependents
-//!   are always unloaded before the service they depend on.
+//!   are always unloaded before the provision they depend on.
+//!
+//! A *provision* is a typed value provided under a name ([`Context::provide`],
+//! [`App::provide`]) and taken by whoever injects that name ([`Context::injected`]). The
+//! registries are provisions. It is not a [`Service`](crate::Service), which is called by
+//! name with a method and JSON text, and is what an add-on can reach.
 //!
 //! **A name belongs to one plugin at a time.** Events, a plugin's stored state and calls
 //! between plugins all identify a plugin by its name, so two loaded plugins never share one:
@@ -41,9 +46,12 @@ use crate::json;
 use crate::pattern::Pattern;
 use crate::sync::Lock;
 
-/// Names no plugin may have: they are how the other sources of events, and the harness as
-/// a caller of services, are written.
-pub const RESERVED_NAMES: [&str; 4] = ["host", "agent", "user", "environment"];
+/// Names no plugin may have.
+///
+/// They are how the other sources of events, and the harness as a caller of services, are
+/// written. `host` is what a log from before schema version 4 has for the harness, so it
+/// stays out of reach as well.
+pub const RESERVED_NAMES: [&str; 5] = ["harness", "host", "agent", "user", "environment"];
 
 /// Identifies one loaded plugin's fiber within an [`App`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -61,7 +69,7 @@ impl fmt::Display for FiberId {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum FiberState {
-    /// Waiting for an injected service, or for its parent to become active.
+    /// Waiting for an injected provision, or for its parent to become active.
     Pending,
     /// Applied; its effects are in place.
     Active,
@@ -74,7 +82,7 @@ pub trait Plugin: Send + Sync {
     /// Name used in events and diagnostics.
     fn name(&self) -> &str;
 
-    /// Names of the services this plugin needs. It is applied only while all of them exist.
+    /// Names of the provisions this plugin needs. It is applied only while all of them exist.
     fn inject(&self) -> Vec<String> {
         Vec::new()
     }
@@ -121,14 +129,17 @@ impl<F> fmt::Debug for FnPlugin<F> {
     }
 }
 
-/// Build a [`Plugin`] from a name, the services it injects and an `apply` closure.
+/// Build a [`Plugin`] from a name, the provisions it injects and an `apply` closure.
 pub fn plugin_fn<F>(name: impl Into<String>, inject: &[&str], apply: F) -> FnPlugin<F>
 where
     F: FnMut(&mut Context<'_>) -> Result<(), PluginError> + Send + Sync,
 {
     FnPlugin {
         name: name.into(),
-        inject: inject.iter().map(|&service| service.to_owned()).collect(),
+        inject: inject
+            .iter()
+            .map(|&provision| provision.to_owned())
+            .collect(),
         apply,
     }
 }
@@ -187,18 +198,18 @@ impl From<ContextError> for PluginError {
 pub enum ContextError {
     /// No fiber has this id; its plugin may already have been disposed.
     UnknownFiber(FiberId),
-    /// Another plugin already provides a service with this name.
-    ServiceTaken(String),
-    /// No plugin provides a service with this name.
-    ServiceMissing(String),
-    /// The service exists but is not of the requested type.
-    ServiceType(String),
-    /// The plugin asked for a service it did not list in [`Plugin::inject`].
+    /// Something is already provided under this name.
+    AlreadyProvided(String),
+    /// Nothing is provided under this name.
+    NotProvided(String),
+    /// The provision exists but is not of the requested type.
+    WrongType(String),
+    /// The plugin asked for a provision it did not list in [`Plugin::inject`].
     NotInjected {
         /// The plugin that asked.
         plugin: String,
-        /// The service it asked for.
-        service: String,
+        /// The provision it asked for.
+        provision: String,
     },
 }
 
@@ -206,12 +217,12 @@ impl fmt::Display for ContextError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::UnknownFiber(id) => write!(f, "{id} does not exist"),
-            Self::ServiceTaken(name) => write!(f, "service `{name}` is already provided"),
-            Self::ServiceMissing(name) => write!(f, "service `{name}` is not provided"),
-            Self::ServiceType(name) => write!(f, "service `{name}` has a different type"),
-            Self::NotInjected { plugin, service } => write!(
+            Self::AlreadyProvided(name) => write!(f, "provision `{name}` is already provided"),
+            Self::NotProvided(name) => write!(f, "provision `{name}` is not provided"),
+            Self::WrongType(name) => write!(f, "provision `{name}` has a different type"),
+            Self::NotInjected { plugin, provision } => write!(
                 f,
-                "plugin `{plugin}` uses service `{service}` without listing it in `inject`"
+                "plugin `{plugin}` uses provision `{provision}` without listing it in `inject`"
             ),
         }
     }
@@ -235,7 +246,7 @@ pub struct FiberInfo {
 
 enum Effect {
     Callback(Box<dyn FnOnce() + Send + Sync>),
-    Service(String),
+    Provision(String),
     Listener(ListenerId),
     Child(FiberId),
 }
@@ -250,7 +261,7 @@ struct Fiber {
     effects: Vec<Effect>,
 }
 
-type AnyService = Arc<dyn Any + Send + Sync>;
+type AnyProvision = Arc<dyn Any + Send + Sync>;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Unload {
@@ -260,10 +271,10 @@ enum Unload {
     Dispose,
 }
 
-/// The root of a plugin tree: owns every fiber, every service and the event stream.
+/// The root of a plugin tree: owns every fiber, every provision and the event stream.
 pub struct App {
     fibers: BTreeMap<FiberId, Fiber>,
-    services: BTreeMap<String, AnyService>,
+    provisions: BTreeMap<String, AnyProvision>,
     events: Arc<EventStream>,
     requests: Requests,
 }
@@ -349,7 +360,7 @@ impl fmt::Debug for App {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("App")
             .field("fibers", &self.fibers())
-            .field("services", &self.services.keys().collect::<Vec<_>>())
+            .field("provisions", &self.provisions.keys().collect::<Vec<_>>())
             .finish_non_exhaustive()
     }
 }
@@ -366,7 +377,7 @@ impl App {
     pub fn with_events(events: Arc<EventStream>) -> Self {
         Self {
             fibers: BTreeMap::new(),
-            services: BTreeMap::new(),
+            provisions: BTreeMap::new(),
             events,
             requests: Requests::default(),
         }
@@ -392,7 +403,7 @@ impl App {
         &self.events
     }
 
-    /// Load a top-level plugin. It is applied at once if its injected services exist, and
+    /// Load a top-level plugin. It is applied at once if its injected provisions exist, and
     /// otherwise waits as [`FiberState::Pending`].
     pub fn plugin(&mut self, plugin: impl Plugin + 'static) -> FiberId {
         let id = self.add_fiber(None, Box::new(plugin));
@@ -400,34 +411,35 @@ impl App {
         id
     }
 
-    /// Provide a service owned by the host rather than by a plugin. It is never removed.
+    /// Provide `provision` under `name` as the host's own and no plugin's. It is never
+    /// removed.
     ///
     /// # Errors
     ///
-    /// Returns [`ContextError::ServiceTaken`] if the name is in use.
+    /// Returns [`ContextError::AlreadyProvided`] if the name is in use.
     pub fn provide<T: Any + Send + Sync>(
         &mut self,
         name: impl Into<String>,
-        service: Arc<T>,
+        provision: Arc<T>,
     ) -> Result<(), ContextError> {
-        self.insert_service(name.into(), service)?;
+        self.insert_provision(name.into(), provision)?;
         self.settle();
         Ok(())
     }
 
-    /// Look a service up by name and type.
+    /// Look a provision up by name and type.
     ///
     /// # Errors
     ///
-    /// Returns [`ContextError::ServiceMissing`] or [`ContextError::ServiceType`].
-    pub fn service<T: Any + Send + Sync>(&self, name: &str) -> Result<Arc<T>, ContextError> {
-        let service = self
-            .services
+    /// Returns [`ContextError::NotProvided`] or [`ContextError::WrongType`].
+    pub fn provided<T: Any + Send + Sync>(&self, name: &str) -> Result<Arc<T>, ContextError> {
+        let provision = self
+            .provisions
             .get(name)
-            .ok_or_else(|| ContextError::ServiceMissing(name.to_owned()))?;
-        Arc::clone(service)
+            .ok_or_else(|| ContextError::NotProvided(name.to_owned()))?;
+        Arc::clone(provision)
             .downcast::<T>()
-            .map_err(|_| ContextError::ServiceType(name.to_owned()))
+            .map_err(|_| ContextError::WrongType(name.to_owned()))
     }
 
     /// Unload a plugin for good: its dependents are suspended, its children disposed and its
@@ -526,7 +538,7 @@ impl App {
             );
             drop(
                 self.events
-                    .emit(Draft::new(Source::Host, "plugin/dropped").payload(payload)),
+                    .emit(Draft::new(Source::Harness, "plugin/dropped").payload(payload)),
             );
             return;
         };
@@ -548,11 +560,15 @@ impl App {
         }
     }
 
-    fn insert_service(&mut self, name: String, service: AnyService) -> Result<(), ContextError> {
-        if self.services.contains_key(&name) {
-            return Err(ContextError::ServiceTaken(name));
+    fn insert_provision(
+        &mut self,
+        name: String,
+        provision: AnyProvision,
+    ) -> Result<(), ContextError> {
+        if self.provisions.contains_key(&name) {
+            return Err(ContextError::AlreadyProvided(name));
         }
-        self.services.insert(name, service);
+        self.provisions.insert(name, provision);
         Ok(())
     }
 
@@ -576,7 +592,7 @@ impl App {
                     && fiber
                         .inject
                         .iter()
-                        .all(|service| self.services.contains_key(service))
+                        .all(|provision| self.provisions.contains_key(provision))
                     && fiber
                         .parent
                         .is_none_or(|parent| self.state(parent) == Some(&FiberState::Active))
@@ -646,7 +662,7 @@ impl App {
             return;
         }
 
-        // Spatial composability: whoever depends on this subtree's services goes first.
+        // Spatial composability: whoever depends on this subtree's provisions goes first.
         let mut subtree = BTreeSet::new();
         let mut provided = BTreeSet::new();
         self.survey(id, &mut subtree, &mut provided);
@@ -659,7 +675,7 @@ impl App {
                     && fiber
                         .inject
                         .iter()
-                        .any(|service| provided.contains(service))
+                        .any(|provision| provided.contains(provision))
             })
             .map(|(&other, _)| other)
             .collect();
@@ -682,7 +698,7 @@ impl App {
         }
     }
 
-    /// Collect the fibers in `id`'s subtree and the services they provide.
+    /// Collect the fibers in `id`'s subtree and the provisions they provide.
     fn survey(
         &self,
         id: FiberId,
@@ -695,7 +711,7 @@ impl App {
         subtree.insert(id);
         for effect in &fiber.effects {
             match effect {
-                Effect::Service(name) => {
+                Effect::Provision(name) => {
                     provided.insert(name.clone());
                 }
                 Effect::Child(child) => self.survey(*child, subtree, provided),
@@ -713,8 +729,8 @@ impl App {
         for effect in effects.into_iter().rev() {
             match effect {
                 Effect::Callback(dispose) => dispose(),
-                Effect::Service(name) => {
-                    self.services.remove(&name);
+                Effect::Provision(name) => {
+                    self.provisions.remove(&name);
                 }
                 Effect::Listener(listener) => self.events.unsubscribe(listener),
                 Effect::Child(child) => self.unload(child, Unload::Dispose),
@@ -736,7 +752,7 @@ impl App {
         // and whoever commits next is told.
         drop(
             self.events
-                .emit(Draft::new(Source::Host, topic).payload(payload)),
+                .emit(Draft::new(Source::Harness, topic).payload(payload)),
         );
     }
 }
@@ -853,41 +869,42 @@ impl Context<'_> {
         self.push(Effect::Callback(Box::new(dispose)));
     }
 
-    /// Provide a service to other plugins for as long as this plugin is active.
+    /// Provide `provision` under `name` to other plugins for as long as this plugin is
+    /// active.
     ///
     /// # Errors
     ///
-    /// Returns [`ContextError::ServiceTaken`] if the name is in use.
+    /// Returns [`ContextError::AlreadyProvided`] if the name is in use.
     pub fn provide<T: Any + Send + Sync>(
         &mut self,
         name: impl Into<String>,
-        service: Arc<T>,
+        provision: Arc<T>,
     ) -> Result<(), ContextError> {
         let name = name.into();
-        self.app.insert_service(name.clone(), service)?;
-        self.push(Effect::Service(name));
+        self.app.insert_provision(name.clone(), provision)?;
+        self.push(Effect::Provision(name));
         Ok(())
     }
 
-    /// Use a service this plugin declared in [`Plugin::inject`].
+    /// Use a provision this plugin declared in [`Plugin::inject`].
     ///
     /// # Errors
     ///
-    /// Returns [`ContextError::NotInjected`] if the service was not declared, otherwise
-    /// whatever [`App::service`] returns.
-    pub fn service<T: Any + Send + Sync>(&self, name: &str) -> Result<Arc<T>, ContextError> {
+    /// Returns [`ContextError::NotInjected`] if the provision was not declared, otherwise
+    /// whatever [`App::provided`] returns.
+    pub fn injected<T: Any + Send + Sync>(&self, name: &str) -> Result<Arc<T>, ContextError> {
         let declared = self
             .app
             .fibers
             .get(&self.fiber)
-            .is_some_and(|fiber| fiber.inject.iter().any(|service| service == name));
+            .is_some_and(|fiber| fiber.inject.iter().any(|provision| provision == name));
         if !declared {
             return Err(ContextError::NotInjected {
                 plugin: self.name().to_owned(),
-                service: name.to_owned(),
+                provision: name.to_owned(),
             });
         }
-        self.app.service(name)
+        self.app.provided(name)
     }
 
     /// Listen for events whose topic matches `topics` until the plugin is unloaded.
@@ -1026,7 +1043,7 @@ mod tests {
         })
     }
 
-    /// A plugin that provides the service `name`.
+    /// A plugin that provides the provision `name`.
     fn provider(name: &'static str) -> impl Plugin + 'static {
         plugin_fn(name, &[], move |ctx| {
             ctx.provide(name, Arc::new(7_u32))?;
@@ -1056,7 +1073,7 @@ mod tests {
     }
 
     #[test]
-    fn a_plugin_waits_for_its_services_and_follows_them() {
+    fn a_plugin_waits_for_what_it_injects_and_follows_it() {
         let log = journal();
         let mut app = App::new();
 
@@ -1125,16 +1142,16 @@ mod tests {
         }));
 
         assert_eq!(app.state(id), Some(&FiberState::Failed("not yet".into())));
-        assert!(app.service::<()>("flaky").is_err());
+        assert!(app.provided::<()>("flaky").is_err());
 
         app.reload(id).unwrap();
 
         assert_eq!(app.state(id), Some(&FiberState::Active));
-        assert!(app.service::<()>("flaky").is_ok());
+        assert!(app.provided::<()>("flaky").is_ok());
     }
 
     #[test]
-    fn services_must_be_injected_and_typed() {
+    fn provisions_must_be_injected_and_typed() {
         let mut app = App::new();
         app.plugin(provider("db"));
         let seen = journal();
@@ -1142,15 +1159,15 @@ mod tests {
         app.plugin(plugin_fn("nosy", &["db"], move |ctx| {
             note(
                 &results,
-                &format!("{:?}", ctx.service::<u32>("db").map(|n| *n)),
+                &format!("{:?}", ctx.injected::<u32>("db").map(|n| *n)),
             );
             note(
                 &results,
-                &ctx.service::<u32>("other").unwrap_err().to_string(),
+                &ctx.injected::<u32>("other").unwrap_err().to_string(),
             );
             note(
                 &results,
-                &ctx.service::<String>("db").unwrap_err().to_string(),
+                &ctx.injected::<String>("db").unwrap_err().to_string(),
             );
             note(
                 &results,
@@ -1163,9 +1180,9 @@ mod tests {
             entries(&seen),
             [
                 "Ok(7)",
-                "plugin `nosy` uses service `other` without listing it in `inject`",
-                "service `db` has a different type",
-                "service `db` is already provided",
+                "plugin `nosy` uses provision `other` without listing it in `inject`",
+                "provision `db` has a different type",
+                "provision `db` is already provided",
             ]
         );
     }
@@ -1242,13 +1259,13 @@ mod tests {
         app.reload(second).unwrap();
         assert_eq!(app.state(second), Some(&FiberState::Active));
 
-        // A plugin still waiting for a service holds its name all the same.
+        // A plugin still waiting for a provision holds its name all the same.
         let waiting = app.plugin(tracked("memory", &["db"], &log));
         let impostor = app.plugin(tracked("memory", &[], &log));
         assert_eq!(app.state(waiting), Some(&FiberState::Pending));
         assert!(matches!(app.state(impostor), Some(FiberState::Failed(_))));
 
-        for reserved in ["host", "agent", ""] {
+        for reserved in ["harness", "host", "agent", ""] {
             let id = app.plugin(tracked(reserved, &[], &log));
             assert!(
                 matches!(app.state(id), Some(FiberState::Failed(_))),

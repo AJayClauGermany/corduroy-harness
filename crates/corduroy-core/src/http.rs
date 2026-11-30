@@ -2,7 +2,7 @@
 //!
 //! The core checks an add-on's request (the host name it goes to, the secrets it carries) and
 //! records it; sending it is a client's job. Clients are registered in the [`HttpClients`]
-//! registry, which the host provides as the service named [`HTTP`], under the URL scheme they
+//! registry, which the host provides under the name [`HTTP`], under the URL scheme they
 //! serve (`http`, `https`). A client is registered by a plugin, so a proxying, caching or
 //! recording client replaces the plain one without the core changing.
 
@@ -13,7 +13,7 @@ use core::time::Duration;
 
 use crate::registry::Registry;
 
-/// Name of the service under which the host provides the [`HttpClients`] registry.
+/// Name under which the host provides the [`HttpClients`] registry.
 pub const HTTP: &str = "http";
 
 /// The registry of HTTP clients, by the URL scheme each serves.

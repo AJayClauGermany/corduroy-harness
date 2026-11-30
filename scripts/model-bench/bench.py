@@ -684,7 +684,7 @@ class Trial:
         return any(call.get("ok") for call in self.calls(tool, session))
 
     def last_status(self, session: str = "main") -> str | None:
-        ends = self.events(session, "turn/end")
+        ends = self.events(session, "run/end")
         return ends[-1]["payload"].get("status") if ends else None
 
     def hidden(self, files: dict[str, str], command: str, timeout: int = 60) -> Ran:
@@ -770,7 +770,7 @@ class Trial:
                 event["payload"].get("status")
                 + (f": {event['payload']['reason'][:300]}" if event["payload"].get("reason") else "")
                 for event in events
-                if event.get("topic") == "turn/end"
+                if event.get("topic") == "run/end"
             ],
             "compactions": sum(1 for event in events if event.get("topic") == "compaction"),
             "sessions": sorted({event["session"] for event in events if event.get("session")}),

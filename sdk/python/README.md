@@ -38,7 +38,7 @@ python3 -m venv .venv && .venv/bin/pip install -e .
 | --- | --- |
 | `@add_on.tool(name=None, description=, input=, read_only=, replay_safe=, result_tokens=, result_keep=)` | a tool; `result_tokens` is the most one result should take of the model's context and `result_keep` which part of a longer one the host keeps (`head`, `tail` or `ends`); the function takes the parsed input and returns text, anything else as JSON, or content blocks (below) |
 | `@add_on.on_activate` | called with the parsed configuration when the add-on starts, and again after a trap |
-| `@add_on.on("turn/end", "tool/*")` | called with each matching event |
+| `@add_on.on("run/end", "tool/*")` | called with each matching event |
 | `@add_on.prompt` | text for the system prompt, or `None` |
 | `@add_on.gate("tool/call")` | a gate returning `allow()`, `ask(reason)` or `deny(reason)`; one that raises denies |
 | `@add_on.service("name", "method")` | a service method taking the parsed payload and the call |

@@ -44,8 +44,8 @@ processes, opening sockets or a native library.
 
 Every registration a plugin makes (a tool, a prompt part, a listener, a service) is an
 **effect** recorded on that plugin. Unloading it runs the effects backwards, so it leaves
-nothing behind. A plugin that depends on a service another provides is suspended when that
-service goes and applied again when it comes back. This comes from
+nothing behind. A plugin that depends on something another provides is suspended when that
+goes and applied again when it comes back. This comes from
 [Cordis](inspirations.md#cordis-plugins-that-clean-up-after-themselves), and it is what lets
 plugins be loaded and unloaded while an agent runs.
 

@@ -156,7 +156,7 @@ impl HostState {
             json::string(resource)
         );
         self.outbox
-            .push(Draft::new(Source::Host, "capability/denied").payload(payload));
+            .push(Draft::new(Source::Harness, "capability/denied").payload(payload));
     }
 
     /// Resolve a path named by the add-on and check it against `capability` and the add-on host's
@@ -552,7 +552,7 @@ impl HostState {
             "reason": decision.verdict.reason(), "gate": decision.gate, "caller": caller,
         });
         self.outbox
-            .push(Draft::new(Source::Host, "gate/decision").payload(recorded.to_string()));
+            .push(Draft::new(Source::Harness, "gate/decision").payload(recorded.to_string()));
         match decision.verdict {
             Verdict::Allow => None,
             Verdict::Deny(reason) => Some(format!("denied by gate `{}`: {reason}", decision.gate)),
@@ -750,7 +750,7 @@ impl HostState {
             fields.insert("gate".to_owned(), json!(decision.gate));
         }
         self.outbox
-            .push(Draft::new(Source::Host, "gate/decision").payload(recorded.to_string()));
+            .push(Draft::new(Source::Harness, "gate/decision").payload(recorded.to_string()));
         match decision.verdict {
             Verdict::Allow => None,
             Verdict::Deny(reason) => Some(format!("denied by gate `{}`: {reason}", decision.gate)),
@@ -837,7 +837,7 @@ impl add_ons::Host for HostState {
             .load(Some(loader.fiber), add_on.with_grants(grants));
         loader.children().insert(request.name, id);
         self.outbox
-            .push(Draft::new(Source::Host, "add-on/requested").payload(described.to_string()));
+            .push(Draft::new(Source::Harness, "add-on/requested").payload(described.to_string()));
         Ok(hash)
     }
 
@@ -1024,7 +1024,7 @@ impl HostState {
                 fields.insert("call".to_owned(), json!(call));
             }
             self.outbox
-                .push(Draft::new(Source::Host, SECRET_REFUSED).payload(refused.to_string()));
+                .push(Draft::new(Source::Harness, SECRET_REFUSED).payload(refused.to_string()));
             HostError::Denied(why)
         })
     }

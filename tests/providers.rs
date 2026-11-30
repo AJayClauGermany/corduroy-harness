@@ -1,4 +1,4 @@
-//! The model as a service: the loop asks whichever provider is registered, and plugins can
+//! The model is asked for by name: the loop asks whichever provider is registered, and plugins can
 //! ask a provider's models for a completion of their own. No network or LLM. The last test
 //! uses the `testbed` add-on from `add-ons/`; build it first with `cargo add-ons`.
 

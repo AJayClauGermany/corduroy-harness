@@ -20,7 +20,7 @@
 //! | what the model writes, as it writes (the live channel) | `agent_message_chunk`, `agent_thought_chunk` |
 //! | `tool/call`, `tool/start`, `tool/result` | `tool_call`, then `tool_call_update` |
 //! | `gate/decision` that asks | `session/request_permission`; its answer is recorded ([`Outside::answer`]) |
-//! | `turn/end` | the response to `session/prompt` |
+//! | `run/end` | the response to `session/prompt` |
 //!
 //! Left out, each a finding in `docs/prototypes.md`: the client's files and terminals
 //! (`fs/*`, `terminal/*`: the agent's tools use their own), MCP servers handed to a
@@ -224,14 +224,14 @@ impl Plugin for AgentPlugin {
             name: self.name.clone(),
             workspace,
             events: ctx.events(),
-            outside: ctx.service::<Outside>(OUTSIDE)?,
-            tools: ctx.service::<Tools>(TOOLS)?,
+            outside: ctx.injected::<Outside>(OUTSIDE)?,
+            tools: ctx.injected::<Tools>(TOOLS)?,
             emitter: ctx.emitter(),
             channel: Arc::clone(&self.channel),
             open: Mutex::new(None),
         });
         let front: Arc<dyn Front> = Arc::<Acp>::clone(&acp);
-        ctx.service::<Fronts>(FRONTS)?
+        ctx.injected::<Fronts>(FRONTS)?
             .register(ctx, self.name.clone(), front)?;
         ctx.effect(move || acp.close());
         Ok(())

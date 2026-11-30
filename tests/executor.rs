@@ -42,7 +42,7 @@ fn a_run_with_a_tool_call_needs_no_runtime() {
     let harness = Harness::new(Arc::new(model)).unwrap();
     harness.plugin(plugin_fn("shouter", &[TOOLS], |ctx| {
         let spec = ToolSpec::new("shout", "Upper-case the input.", r#"{"type":"object"}"#);
-        let tools = ctx.service::<Tools>(TOOLS)?;
+        let tools = ctx.injected::<Tools>(TOOLS)?;
         tools.register(
             ctx,
             "shout",

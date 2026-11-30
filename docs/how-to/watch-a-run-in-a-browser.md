@@ -134,7 +134,7 @@ log = "*"
   `{home}/.corduroy-pages/my-project`, outside the workspace and so out of reach of the
   agent's own file tools.
 - **Less:** narrow `log-read`, which is scoped by `<session>:<topic>`. `"main:*"` shows the
-  session `main` only; `["*:message", "*:turn/end"]` shows what was said and how runs ended,
+  session `main` only; `["*:message", "*:run/end"]` shows what was said and how runs ended,
   and no tool call.
 - **Off:** `enabled = false`.
 

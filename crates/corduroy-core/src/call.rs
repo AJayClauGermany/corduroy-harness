@@ -9,7 +9,7 @@
 //! (a list per session, a sub-agent's apart from its parent's), and how the events it
 //! raises carry the session.
 //!
-//! Three things use the scope:
+//! Three things use it:
 //!
 //! * **Session.** A tool call, a prompt part being rendered and a gate being asked are all
 //!   served for one session.
@@ -22,12 +22,12 @@
 //!   ([`stopping`]) and finish early: a kernel ends the cell it is running, a long tool
 //!   returns what it has.
 //!
-//! With the `std` feature each thread has a scope of its own. Without it there is one for the
-//! whole program, which is right for a single-threaded executor and wrong for anything that
+//! With the `std` feature each thread has a current call of its own. Without it there is one
+//! for the whole program, which is right for a single-threaded executor and wrong for anything that
 //! serves two sessions at once.
 //!
-//! **Work handed to another thread takes the scope with it.** A thread a tool starts has no
-//! scope, so what it does there is done for no session: no stop reaches it, and what it
+//! **Work handed to another thread takes the current call with it.** A thread a tool starts
+//! serves nothing, so what it does there is done for no session: no stop reaches it, and what it
 //! calls is attributed to nobody. [`carry`] takes what this thread serves, and
 //! [`Carried::enter`] serves it on another. That such a handle belongs here is a direction
 //! and not a decision (B17 in `docs/open-questions.md`); this is a prototype of it, and
@@ -42,10 +42,11 @@ use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::event::SessionId;
 
-/// What a thread is serving.
+/// What a thread is serving: its *current call*. Not a capability's
+/// [`Scope`](crate::Scope), which is what a grant reaches.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
-pub struct Scope {
+pub struct Current {
     /// The session being served.
     pub session: SessionId,
     /// The id of the tool call being served, if it is one: not when a prompt part is
@@ -54,7 +55,7 @@ pub struct Scope {
 }
 
 struct Serving {
-    scope: Scope,
+    current: Current,
     waits: Vec<String>,
     stop: Option<Arc<AtomicBool>>,
     budget: Option<u32>,
@@ -66,7 +67,7 @@ std::thread_local! {
         const { core::cell::RefCell::new(Vec::new()) };
 }
 
-/// Run `work` with this thread's stack of scopes, innermost last.
+/// Run `work` with this thread's stack of calls being served, innermost last.
 #[cfg(feature = "std")]
 fn serving<R>(work: impl FnOnce(&mut Vec<Serving>) -> R) -> R {
     SERVING.with(|serving| work(&mut serving.borrow_mut()))
@@ -75,7 +76,7 @@ fn serving<R>(work: impl FnOnce(&mut Vec<Serving>) -> R) -> R {
 #[cfg(not(feature = "std"))]
 static SERVING: crate::sync::Lock<Vec<Serving>> = crate::sync::Lock::new(Vec::new());
 
-/// Run `work` with the program's stack of scopes, innermost last.
+/// Run `work` with the program's stack of calls being served, innermost last.
 #[cfg(not(feature = "std"))]
 fn serving<R>(work: impl FnOnce(&mut Vec<Serving>) -> R) -> R {
     SERVING.with(work)
@@ -89,13 +90,13 @@ fn serving<R>(work: impl FnOnce(&mut Vec<Serving>) -> R) -> R {
 /// use corduroy_core::call::{Serve, current};
 ///
 /// let session = SessionId::new("main");
-/// let (seen, _waits) = Serve::session(session.clone()).run(|| current().map(|scope| scope.session));
+/// let (seen, _waits) = Serve::session(session.clone()).run(|| current().map(|now| now.session));
 /// assert_eq!(seen, Some(session));
 /// assert_eq!(current(), None);
 /// ```
 #[derive(Debug, Clone)]
 pub struct Serve {
-    scope: Scope,
+    current: Current,
     stop: Option<Arc<AtomicBool>>,
     budget: Option<u32>,
 }
@@ -105,7 +106,7 @@ impl Serve {
     #[must_use]
     pub const fn session(session: SessionId) -> Self {
         Self {
-            scope: Scope {
+            current: Current {
                 session,
                 call: None,
             },
@@ -117,7 +118,7 @@ impl Serve {
     /// Serve the tool call `id` of the session. Only a tool call can [wait](wait_for).
     #[must_use]
     pub fn call(mut self, id: impl Into<String>) -> Self {
-        self.scope.call = Some(id.into());
+        self.current.call = Some(id.into());
         self
     }
 
@@ -138,15 +139,15 @@ impl Serve {
         self
     }
 
-    /// Run `serve` in this scope. Returns what it returned, and the signals anything on the
+    /// Run `serve` as this call. Returns what it returned, and the signals anything on the
     /// call chain said the call waits for, in order.
     ///
-    /// Scopes nest: work that serves another call inside this one serves the inner call
+    /// Calls nest: work that serves another call inside this one serves the inner call
     /// until it returns, then this one again.
     pub fn run<R>(self, serve: impl FnOnce() -> R) -> (R, Vec<String>) {
         serving(|serving| {
             serving.push(Serving {
-                scope: self.scope,
+                current: self.current,
                 waits: Vec::new(),
                 stop: self.stop,
                 budget: self.budget,
@@ -176,14 +177,14 @@ impl Serve {
 /// let session = SessionId::new("main");
 /// let (seen, _waits) = within(session.clone(), "call-1".into(), || {
 ///     let carried = carry().expect("a call is being served");
-///     // The thread starts with no scope of its own, and serves the call inside `enter`.
+///     // The thread starts serving nothing, and serves the call inside `enter`.
 ///     std::thread::spawn(move || carried.enter(current).0).join().ok().flatten()
 /// });
-/// assert_eq!(seen.map(|scope| scope.session), Some(session));
+/// assert_eq!(seen.map(|now| now.session), Some(session));
 /// ```
 #[derive(Debug, Clone)]
 pub struct Carried {
-    /// The scopes that were being served, outermost first.
+    /// The calls that were being served, outermost first.
     serving: Vec<Serve>,
 }
 
@@ -197,7 +198,7 @@ pub fn carry() -> Option<Carried> {
         serving
             .iter()
             .map(|served| Serve {
-                scope: served.scope.clone(),
+                current: served.current.clone(),
                 stop: served.stop.clone(),
                 budget: served.budget,
             })
@@ -218,13 +219,13 @@ impl Carried {
         let depth = self.serving.len();
         serving(|serving| {
             serving.extend(self.serving.iter().cloned().map(|serve| Serving {
-                scope: serve.scope,
+                current: serve.current,
                 waits: Vec::new(),
                 stop: serve.stop,
                 budget: serve.budget,
             }));
         });
-        // Popped even if `work` panics, as a scope served here is.
+        // Popped even if `work` panics, as a call served here is.
         let guard = PopAll(depth);
         let result = work();
         let waits = serving(|serving| {
@@ -237,7 +238,7 @@ impl Carried {
     }
 }
 
-/// Pops as many scopes as it holds on drop: when [`Carried::enter`] returns, or its work
+/// Pops as many calls as it holds on drop: when [`Carried::enter`] returns, or its work
 /// panics.
 struct PopAll(usize);
 
@@ -258,7 +259,7 @@ pub fn within<R>(session: SessionId, call: String, serve: impl FnOnce() -> R) ->
     Serve::session(session).call(call).run(serve)
 }
 
-/// Pops the innermost scope on drop: when [`Serve::run`] returns, or its work panics.
+/// Pops the innermost call on drop: when [`Serve::run`] returns, or its work panics.
 struct Pop;
 
 impl Drop for Pop {
@@ -269,8 +270,8 @@ impl Drop for Pop {
 
 /// What this thread is serving, if anything.
 #[must_use]
-pub fn current() -> Option<Scope> {
-    serving(|serving| serving.last().map(|served| served.scope.clone()))
+pub fn current() -> Option<Current> {
+    serving(|serving| serving.last().map(|served| served.current.clone()))
 }
 
 /// Say that the tool call this thread is serving waits for `signal`: its result will be the
@@ -280,7 +281,7 @@ pub fn wait_for(signal: &str) -> bool {
     serving(|serving| {
         let Some(served) = serving
             .last_mut()
-            .filter(|served| served.scope.call.is_some())
+            .filter(|served| served.current.call.is_some())
         else {
             return false;
         };
@@ -318,7 +319,7 @@ pub fn budget() -> Option<u32> {
     serving(|serving| {
         serving
             .last()
-            .filter(|served| served.scope.call.is_some())
+            .filter(|served| served.current.call.is_some())
             .and_then(|served| served.budget)
     })
 }
@@ -354,7 +355,7 @@ mod tests {
             assert!(wait_for("session/main/1/end"));
             let (nested, nested_waits) = within(SessionId::new("main"), "2".into(), || {
                 assert!(wait_for("inner"));
-                current().and_then(|scope| scope.call)
+                current().and_then(|now| now.call)
             });
             assert_eq!(nested_waits, ["inner"]);
             assert_eq!(current(), outer);
@@ -368,12 +369,12 @@ mod tests {
     #[test]
     fn a_session_is_served_without_a_call_and_then_cannot_wait() {
         let session = SessionId::new("main/1");
-        let ((scope, waited), waits) =
+        let ((served, waited), waits) =
             Serve::session(session.clone()).run(|| (current(), wait_for("anything")));
 
         assert_eq!(
-            scope,
-            Some(Scope {
+            served,
+            Some(Current {
                 session,
                 call: None
             })
@@ -402,8 +403,9 @@ mod tests {
         assert!(!stopping());
     }
 
-    /// What a thread sees of the scope: what it serves, whether to stop, the result's bound.
-    type Seen = (Option<Scope>, bool, Option<u32>);
+    /// What a thread sees of its current call: what it serves, whether to stop, the result's
+    /// bound.
+    type Seen = (Option<Current>, bool, Option<u32>);
 
     fn seen() -> Seen {
         (current(), stopping(), budget())
@@ -438,11 +440,11 @@ mod tests {
 
         // A thread of its own serves nothing until it enters what was carried.
         assert_eq!(bare, (None, false, None));
-        let scope = Scope {
+        let served = Current {
             session: SessionId::new("main"),
             call: Some("1".to_owned()),
         };
-        assert_eq!(inside, (Some(scope), true, Some(64)));
+        assert_eq!(inside, (Some(served), true, Some(64)));
         // The wait was said on the other thread, and is not this one's until it is said here.
         assert_eq!(handed_back, ["ci/done"]);
         assert_eq!(said_here, Vec::<String>::new());
@@ -463,7 +465,7 @@ mod tests {
     }
 
     #[test]
-    fn a_panicking_call_leaves_no_scope_behind() {
+    fn a_panicking_call_leaves_nothing_being_served() {
         let panicked = std::panic::catch_unwind(|| {
             within(SessionId::new("main"), "1".into(), || panic!("boom"))
         });

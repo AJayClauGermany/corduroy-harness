@@ -23,7 +23,7 @@ fn spec(name: &str) -> ToolSpec {
 fn harness(model: &Arc<ScriptedProvider>, events: Arc<EventStream>) -> Harness {
     let harness = Harness::resume(Arc::<ScriptedProvider>::clone(model), events).unwrap();
     harness.plugin(plugin_fn("tools", &[TOOLS], |ctx| {
-        let tools = ctx.service::<Tools>(TOOLS)?;
+        let tools = ctx.injected::<Tools>(TOOLS)?;
         tools.register(
             ctx,
             "poke",
@@ -98,7 +98,7 @@ async fn a_delegated_task_runs_in_a_child_session_and_its_answer_is_the_result()
     assert_eq!(events.matching(&Pattern::new("tool/wait")).len(), 1);
     let signal = &events.matching(&Pattern::new(SIGNAL))[0];
     assert!(signal.payload.contains("session/main/1/end"));
-    assert_eq!(events.matching(&Pattern::new("turn/end")).len(), 2);
+    assert_eq!(events.matching(&Pattern::new("run/end")).len(), 2);
 }
 
 #[tokio::test]
@@ -239,7 +239,7 @@ async fn sub_agents_nest_only_so_deep() {
     assert!(deepest[0].contains("nest at most 3 deep"), "{deepest:?}");
 }
 
-/// The tool `fan`: it does its work on a thread of its own, taking the call's scope there
+/// The tool `fan`: it does its work on a thread of its own, taking the current call there
 /// (`call::carry`, a prototype), and says what the thread saw. The waits said on that
 /// thread are said again here, where the call is served, unless the input says `forget`.
 fn fan(input: &str) -> Result<String, ToolError> {
@@ -259,7 +259,7 @@ fn fan(input: &str) -> Result<String, ToolError> {
     }
 }
 
-/// A tool that does its work on a thread of its own takes the call's scope with it: what
+/// A tool that does its work on a thread of its own takes the current call with it: what
 /// runs there serves the same session and call. A wait said there reaches the run only
 /// once the tool says it again where it was called.
 #[tokio::test]
@@ -272,7 +272,7 @@ async fn a_tool_that_works_on_another_thread_carries_its_call_there() {
     let harness = harness(&model, Arc::new(EventStream::new()));
     harness.plugin(plugin_fn("fan", &[TOOLS], |ctx| {
         let tool = Arc::new(tool_fn(spec("fan"), fan));
-        ctx.service::<Tools>(TOOLS)?.register(ctx, "fan", tool)?;
+        ctx.injected::<Tools>(TOOLS)?.register(ctx, "fan", tool)?;
         Ok(())
     }));
     let main = SessionId::new(MAIN);
@@ -461,7 +461,7 @@ async fn a_plugins_event_does_not_answer_a_gate_or_write_the_conversation() {
             "gate/answer",
             json!({"id": "p1", "tool": "poke", "allow": true, "reason": ""}),
         ),
-        ("turn/end", json!({})),
+        ("run/end", json!({})),
     ] {
         events
             .emit(

@@ -30,13 +30,13 @@ pub const INVALID: &str = "invalid input:";
 pub fn tool_input(name: impl Into<String>) -> impl Plugin + 'static {
     let name = name.into();
     plugin_fn(name.clone(), &[OPERATIONS, TOOLS], move |ctx| {
-        let tools = ctx.service::<Tools>(TOOLS)?;
+        let tools = ctx.injected::<Tools>(TOOLS)?;
         let step = format!("{name}/check");
         let check = Check {
             name: step.clone(),
             tools,
         };
-        ctx.service::<Operations>(OPERATIONS)?
+        ctx.injected::<Operations>(OPERATIONS)?
             .register(ctx, step, Arc::new(check))?;
         Ok(())
     })

@@ -20,7 +20,7 @@ use core::fmt;
 
 use crate::registry::Registry;
 
-/// Name of the service under which the host provides the [`Services`] registry.
+/// Name under which the host provides the [`Services`] registry.
 pub const SERVICES: &str = "services";
 
 /// The registry of every service plugins provide, by name.

@@ -87,14 +87,14 @@ The events one tool call leaves, one commit at a time: `tool/call` with the mode
 `tool/result` comes with its signal. After a crash the trail says whether a call never
 started, was running, or finished. Only the harness writes it.
 
-### call scope
+### current call
 
 What a thread is being called for: the session it serves, the tool call if there is one,
 the signals that call waits for, and whether the run was asked to stop
-(`corduroy_core::call`). Whoever calls into plugins for a session sets it, and anything on
-that chain of calls can ask it. It is how an event a plugin raises carries its session,
-how a tool says its result will come with a signal (`call::wait_for`), and how a long tool
-learns of a stop (`call::stopping`).
+(`corduroy_core::call`, where `call::current` gives a `Current`). Whoever calls into
+plugins for a session says so, and anything on that chain of calls can ask. It is how an
+event a plugin raises carries its session, how a tool says its result will come with a
+signal (`call::wait_for`), and how a long tool learns of a stop (`call::stopping`).
 
-- **Not** a capability's [scope](../../GLOSSARY.md#capabilities). Both types are called `Scope`.
-- A thread a tool starts has no call scope unless it is carried there (a prototype, X6).
+- **Not** a [scope](../../GLOSSARY.md#capabilities), which is what a grant reaches.
+- A thread a tool starts has no current call unless it is carried there (a prototype, X6).

@@ -109,7 +109,7 @@ fn a_prompt_runs_through_a_real_provider_tools_and_a_person_answering_the_gate()
         "gate/decision",
         "gate/answer",
         "tool/result",
-        "turn/end",
+        "run/end",
     ] {
         assert!(log.contains(topic), "{topic} missing from\n{log}");
     }
@@ -334,7 +334,7 @@ fn a_report_says_what_a_run_waited_on_and_a_session_has_its_part_of_the_log() {
         "answered: 10 in, 5 out, stop tool_calls",
         "person  approval asked about write (call_1) in `main`: allowed",
         "tool    write (call_1) in `main`: returned",
-        "[host] model/request",
+        "[harness] model/request",
     ] {
         assert!(report.contains(said), "{said} missing from\n{report}");
     }
@@ -343,7 +343,7 @@ fn a_report_says_what_a_run_waited_on_and_a_session_has_its_part_of_the_log() {
     let own = corduroy(&workspace, &["--session", "main", "log"], "").unwrap();
     let own = text(&own.stdout);
     assert!(
-        own.contains("turn/end") && !own.contains("process/start"),
+        own.contains("run/end") && !own.contains("process/start"),
         "{own}"
     );
     assert!(
@@ -574,7 +574,7 @@ fn each_process_records_what_it_runs_as_before_anything_else() {
     // `check`'s; the `log` that read it back only read it, and wrote nothing.
     let starts: Vec<&str> = log
         .lines()
-        .filter(|line| line.contains("[host] process/start"))
+        .filter(|line| line.contains("[harness] process/start"))
         .collect();
     assert_eq!(starts.len(), 1, "{log}");
     let again = text(&corduroy(&workspace, &["log"], "").unwrap().stdout);
@@ -1101,13 +1101,13 @@ fn without_an_agent_file_no_key_is_read_and_the_agent_says_what_it_is() {
     assert!(!log.contains("sk-ant-unused") && !said.contains("sk-ant-unused"));
 }
 
-/// The log's `turn/end` payloads, in order.
+/// The log's `run/end` payloads, in order.
 fn ends(workspace: &Path) -> Vec<String> {
     let log = fs::read_to_string(workspace.join(".corduroy/log.jsonl")).unwrap_or_default();
     log.lines()
         .filter_map(|line| serde_json::from_str::<Vec<Value>>(line).ok())
         .flatten()
-        .filter(|event| event.get("topic").and_then(Value::as_str) == Some("turn/end"))
+        .filter(|event| event.get("topic").and_then(Value::as_str) == Some("run/end"))
         // The payload is the JSON itself in the file, read in one go. How the run ended
         // is its `status`; what it used beside it differs with each run.
         .filter_map(|event| {

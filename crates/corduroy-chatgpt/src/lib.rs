@@ -48,7 +48,7 @@ pub const RESOURCE: &str = "https://api.openai.com/v1";
 pub const SCOPE: &str =
     "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct";
 
-/// The scope without which a token is not good for requests paid by the plan.
+/// The OAuth scope without which a token is not good for requests paid by the plan.
 pub const PLAN_SCOPE: &str = "chatgpt.tokens.use.direct";
 
 /// Where a person sees and limits what this tool uses of their plan.

@@ -60,7 +60,7 @@ impl Both {
 pub fn fallback(name: impl Into<String>, both: Both) -> impl Plugin + 'static {
     let name = name.into();
     plugin_fn(name.clone(), &[PROVIDERS], move |ctx| {
-        let providers = ctx.service::<Providers>(PROVIDERS)?;
+        let providers = ctx.injected::<Providers>(PROVIDERS)?;
         let provider = Fallback {
             name: name.clone(),
             both: both.clone(),

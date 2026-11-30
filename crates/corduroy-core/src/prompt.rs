@@ -7,7 +7,7 @@ use crate::registry::Registry;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-/// Name of the service under which the host provides the [`Prompts`] registry.
+/// Name under which the host provides the [`Prompts`] registry.
 pub const PROMPTS: &str = "prompts";
 
 /// The registry of every prompt part, rendered in name order.

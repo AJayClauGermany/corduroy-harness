@@ -22,7 +22,7 @@ fn harness(model: &Arc<ScriptedProvider>, events: Arc<EventStream>) -> Harness {
         let spec = ToolSpec::new("echo", "", r#"{"type":"object"}"#)
             .replay_safe(true)
             .read_only(true);
-        let tools = ctx.service::<Tools>(TOOLS)?;
+        let tools = ctx.injected::<Tools>(TOOLS)?;
         tools.register(
             ctx,
             "echo",

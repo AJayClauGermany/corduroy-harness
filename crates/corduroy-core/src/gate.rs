@@ -37,7 +37,7 @@ use crate::context::Context;
 use crate::registry::{Duplicate, Registry};
 use crate::sync::Lock;
 
-/// Name of the service under which the host provides the [`Gates`] registry.
+/// Name under which the host provides the [`Gates`] registry.
 pub const GATES: &str = "gates";
 
 /// The decision point asked before a tool call runs.
@@ -413,7 +413,7 @@ mod tests {
         let mut app = crate::context::App::new();
         app.provide(GATES, Arc::clone(&gates)).unwrap();
         let asker = app.plugin(crate::context::plugin_fn("outbound", &[GATES], |ctx| {
-            let gates = ctx.service::<Gates>(GATES)?;
+            let gates = ctx.injected::<Gates>(GATES)?;
             gates.declare(ctx, "http/request", "before a request leaves: {\"url\"}")?;
             let guard: Arc<dyn Gate> = Arc::new(|point: &str, _: &str| {
                 (point == "http/request").then(|| Verdict::Ask("sure?".into()))

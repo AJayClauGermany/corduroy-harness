@@ -22,7 +22,7 @@ against below; it is an aim, not yet a decision of G23.
 
 ## What was built
 
-A foreign library exports one function. It fills in a table: a name, the services it
+A foreign library exports one function. It fills in a table: a name, the provisions it
 uses, an `apply` and a `drop`. `CExtension` wraps that table as an ordinary
 `corduroy_core::Plugin`. When the plugin is applied, the foreign `apply` is handed a table
 of the host's functions and a context, and registers through them. Each registration goes
@@ -33,7 +33,7 @@ through the plugin's own `Context`, so it is an effect and unloading takes it ba
 | Tool, service, gate, prompt part, secret | a function pointer and the extension's own pointer; text in, a status and text out |
 | Listener, effect | a function pointer called with the event, or at unloading |
 | Emit an event, call another plugin's service | host functions on a handle the extension keeps after `apply` |
-| Whether the run was asked to stop | `host->stopping()`, the thread's call scope |
+| Whether the run was asked to stop | `host->stopping()`, the thread's current call |
 | Model provider (the `harness` feature) | a request as JSON and a *completion*; the extension returns and completes later, from any thread |
 
 The C extension contributes one of each, the loop runs a whole turn against a model
@@ -125,12 +125,13 @@ decides G23.
    `&Session` and a loop is handed a `&Run`: borrowed views with methods, not data. Over C
    each becomes a table of host functions of its own, or the session serialised whole on
    every step. A kernel holds pipes.
-10. *An extension's own service is a Rust type.* `Context::provide` and `Context::service`
-    hand out an `Arc<T>` found by type. The prototype reaches `Tools`, `Gates`, `Prompts`,
-    `Secrets`, `Services` and `Providers` because it has a hand-written function for each.
-    A registry some other extension provides (the harness's `Operations`, `Loops`, `Fronts`,
-    `Outside`, or a third party's) is invisible to C until someone writes its mirror. Only
-    what is in `Services` crosses without new code, because only that is called in text.
+10. *An extension's own provision is a Rust type.* `Context::provide` and
+    `Context::injected` hand out an `Arc<T>` found by type. The prototype reaches `Tools`,
+    `Gates`, `Prompts`, `Secrets`, `Services` and `Providers` because it has a hand-written
+    function for each. A registry some other extension provides (the harness's `Operations`,
+    `Loops`, `Fronts`, `Outside`, or a third party's) is invisible to C until someone writes
+    its mirror. Only what is in `Services` crosses without new code, because only that is
+    called in text.
 11. *Blocking work has nowhere to go.* A provider that blocks (the simplest thing to write
     in C) would hold the executor. The harness's `tools::blocking` is private to it.
 12. *The growth rule is laid out and half built.* Every table starts with its size and
@@ -155,7 +156,7 @@ It also shows where the core is easy to build on and where it is not. What cross
 free is what the core already speaks in text: `Tool::call`, `Service::call`, `Gate::check`,
 prompt parts, secrets, events. What needed inventing or was left out is what the core and
 the loop speak in Rust types: a model request, a tool's description and content blocks, a
-session, a typed service. Text is the core's lowest common shape, and it is where
+session, a provision. Text is the core's lowest common shape, and it is where
 WebAssembly, C and the log already meet. So the question the prototype puts to the core is
 not "should it be C" or "should it be asynchronous" but: **should each thing plugins must
 agree on have one text form that the core, or one crate beside it, owns?** Today the

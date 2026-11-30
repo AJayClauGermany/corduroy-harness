@@ -162,7 +162,7 @@ lines and dependencies, which `scripts/trusted-base.sh` measures (a prototype, X
 
 ### tier
 
-One of the three levels the harness is made of: the core, extensions, add-ons. They are
+One of the three levels corduroy is made of: the core, extensions, add-ons. They are
 told apart by how a thing gets in and what it is trusted with.
 
 - In the model bench a *tier* is a level of task difficulty.

@@ -554,6 +554,6 @@ impl Instance {
     /// An event from the add-on host about this add-on, with `fields` after its name.
     fn host_event(&self, topic: &str, fields: &str) -> Draft {
         let payload = format!("{{\"add-on\":{},{fields}}}", json::string(self.name()));
-        Draft::new(Source::Host, topic).payload(payload)
+        Draft::new(Source::Harness, topic).payload(payload)
     }
 }

@@ -21,7 +21,7 @@ struct Host {
     gates: Arc<Gates>,
 }
 
-/// An app providing the services add-ons inject, with a shell kernel in `dir`.
+/// An app providing the registries an add-on's plugin injects, with a shell kernel in `dir`.
 fn host(dir: &Path) -> Result<Host, Box<dyn Error>> {
     let tools = Arc::new(Tools::new());
     let prompts = Arc::new(Prompts::new());

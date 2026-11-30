@@ -87,7 +87,7 @@ them on every step; everything that happens is written to the log before anyone 
    command in a **kernel**) is checked against its **grant**'s **scope**.
 5. The step's events go to the log as one **commit**. Then listeners and the next step
    see them.
-6. The run ends with `turn/end`, or it waits (for a person, or for a **signal** such as a
+6. The run ends with `run/end`, or it waits (for a person, or for a **signal** such as a
    child session ending). A wait is in the log, so it survives the process dying.
 
 ## The words that trip people up
@@ -96,7 +96,7 @@ them on every step; everything that happens is written to the log before anyone 
 | --- | --- |
 | **the person** | The human. Never "the user": `user` is an event source and a message role. |
 | **agent** | The whole configured thing one agent file describes. Not just the model. |
-| **host** | The program holding the harness (the command), and only that. `corduroy-wasm` is *the add-on host*, a name on a network is a *host name*, and the event source `host` is the harness itself. |
+| **host** | The program holding the harness (the command), and only that. `corduroy-wasm` is *the add-on host*, a name on a network is a *host name*, and what the harness itself records has the event source `harness`. |
 | **core** | Either the crate `corduroy-core` (the thing that *freezes*) or the core tier (crate + add-on world + add-on host + loop: the trusted base). |
 | **capability / grant / scope** | A capability is one host interface an add-on may import (sixteen today). A grant gives one to an add-on. The scope is its allow and deny patterns; deny wins. Add-ons only. |
 | **effect** | Something a plugin registered, with its undo. Unloading runs them backwards. |

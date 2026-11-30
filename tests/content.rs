@@ -23,7 +23,7 @@ const PNG_BASE64: &str = "iVBORw0KGgo=";
 /// blocks at all; and `broken`, which fails.
 fn camera(ctx: &mut Context<'_>) -> Result<(), PluginError> {
     let spec = |name: &str| ToolSpec::new(name, "", r#"{"type":"object"}"#).read_only(true);
-    let tools = ctx.service::<Tools>(TOOLS)?;
+    let tools = ctx.injected::<Tools>(TOOLS)?;
     let snap = tool_fn(spec("snap"), |_| {
         Ok(vec![
             Content::text("the view"),

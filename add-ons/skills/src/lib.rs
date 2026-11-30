@@ -95,7 +95,7 @@ impl AddOn for Skills {
         Ok(AddOnInfo::new("skills", env!("CARGO_PKG_VERSION"))
             .tools(specs())
             .subscribe("tool/result")
-            .subscribe("turn/end")
+            .subscribe("run/end")
             .with_prompt())
     }
 
@@ -121,7 +121,7 @@ impl AddOn for Skills {
                     state.calls_since_skill += 1;
                 }
             }
-            "turn/end" if state.calls_since_skill >= state.config.nudge_interval => {
+            "run/end" if state.calls_since_skill >= state.config.nudge_interval => {
                 let calls = state.calls_since_skill;
                 state.calls_since_skill = 0;
                 state.review_due = true;

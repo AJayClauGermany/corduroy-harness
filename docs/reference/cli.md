@@ -133,7 +133,7 @@ the command and what it speaks are not promised.
 | `session/new` | starts a session, named `acp-1`, `acp-2` and so on |
 | `session/load`, `session/resume` | takes up a session the log holds; `load` first tells the client everything said in it |
 | `session/list` | lists the sessions a person started |
-| `session/prompt` | runs it: text, pictures and resources as what the person says. Answered when the run ends, with `stopReason` (`end_turn`, `max_tokens`, `max_turn_requests`, `refusal` or `cancelled`) and, beside it under `_meta.corduroy.status`, the ending as a `turn/end` has it. A run that failed is answered with an error |
+| `session/prompt` | runs it: text, pictures and resources as what the person says. Answered when the run ends, with `stopReason` (`end_turn`, `max_tokens`, `max_turn_requests`, `refusal` or `cancelled`) and, beside it under `_meta.corduroy.status`, the ending as a `run/end` has it. A run that failed is answered with an error |
 | `session/cancel` | asks the run to stop |
 
 While a run goes the client is sent `session/update`: what the model writes as it writes
@@ -402,8 +402,8 @@ meaning: a new ending takes a new number.
 | 7 | `waiting` | the run is not over: it waits, in the log, for an answer to a gate's question or for a signal. `continue` takes it on; `stop` ends it |
 | 130 | `stopped` | the run was stopped, by Ctrl-C or `stop` (as a program interrupted from the keyboard exits) |
 
-The names are the `status` of the run's [`turn/end`](events.md) event, except `waiting`: a
-run that waits has no `turn/end` yet. Code 2 is left free, since shells and many commands
+The names are the `status` of the run's [`run/end`](events.md) event, except `waiting`: a
+run that waits has no `run/end` yet. Code 2 is left free, since shells and many commands
 give it to a mistake in how they were called; so are 126 to 165, which are the shell's and
 signals'. After 3, 4 and 5 what the run did is done and recorded, and another `run` goes on
 in the same conversation.

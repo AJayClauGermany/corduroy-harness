@@ -74,7 +74,7 @@ interface types {
         time: u64,
         /// The session the event belongs to. Events about the harness itself have none.
         session: option<string>,
-        /// `user`, `agent`, `environment`, `host` or `plugin:<name>`.
+        /// `user`, `agent`, `environment`, `harness` or `plugin:<name>`.
         source: string,
         /// The earlier event this one answers.
         cause: option<u64>,

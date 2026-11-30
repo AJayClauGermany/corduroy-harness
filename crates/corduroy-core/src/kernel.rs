@@ -4,8 +4,8 @@
 //! working directory, loaded data and background work all survive from one cell to the next,
 //! so an agent can build up a computation over many steps instead of re-deriving it each time.
 //!
-//! Kernels are registered by name in the [`Kernels`] registry, which the host provides as the
-//! service named [`KERNELS`]. Implementations live outside the core: `corduroy-shell` has a
+//! Kernels are registered by name in the [`Kernels`] registry, which the host provides under the
+//! name [`KERNELS`]. Implementations live outside the core: `corduroy-shell` has a
 //! persistent POSIX shell.
 //!
 //! A kernel is also the only way to start a long-lived process, such as an MCP server that
@@ -28,7 +28,7 @@ use std::sync::{Mutex, PoisonError};
 
 use crate::registry::Registry;
 
-/// Name of the service under which the host provides the [`Kernels`] registry.
+/// Name under which the host provides the [`Kernels`] registry.
 pub const KERNELS: &str = "kernels";
 
 /// The registry of every running kernel.

@@ -22,7 +22,7 @@ fn echo(ctx: &mut Context<'_>) -> Result<(), PluginError> {
     let spec = ToolSpec::new("echo", "Return the input.", r#"{"type":"object"}"#)
         .replay_safe(true)
         .read_only(true);
-    ctx.service::<Tools>(TOOLS)?.register(
+    ctx.injected::<Tools>(TOOLS)?.register(
         ctx,
         "echo",
         Arc::new(tool_fn(spec, |input| Ok(input.to_owned()))),
@@ -76,6 +76,44 @@ async fn a_run_stored_on_disk_carries_on_in_a_new_process() {
     );
     // Prompt, call, result and answer came back from the file, then the new prompt.
     assert_eq!(model.requests()[0].messages, 5);
+}
+
+/// A log as schema version 3 wrote it: the harness's own events from the source `host`, and
+/// a run ended by `turn/end`.
+const OLDER_LOG: &str = concat!(
+    "{\"corduroy-log\":3}\n",
+    r#"[{"id":1,"time":1795368645800,"session":"main","source":"host","cause":null,"topic":"session/start","payload":{}}]"#,
+    "\n",
+    r#"[{"id":2,"time":1795368645804,"session":"main","source":"user","cause":null,"topic":"message","payload":{"role":"user","parts":[{"type":"text","text":"hi"}]}}]"#,
+    "\n",
+    r#"[{"id":3,"time":1795368645900,"session":"main","source":"agent","cause":null,"topic":"message","payload":{"role":"assistant","parts":[{"type":"text","text":"hello"}]}},{"id":4,"time":1795368645900,"session":"main","source":"host","cause":null,"topic":"turn/end","payload":{"status":"finished"}}]"#,
+    "\n",
+);
+
+#[tokio::test]
+async fn a_run_an_older_log_ended_is_over_and_its_session_goes_on() {
+    let path = scratch("durable-older-names").join("run.jsonl");
+    std::fs::write(&path, OLDER_LOG).unwrap();
+
+    let (harness, model) = harness(jsonl::open(&path).unwrap(), [say("and again")]).unwrap();
+    // `turn/end` ended that run, so the session takes a prompt: an unfinished run would
+    // refuse it.
+    let outcome = harness.run("once more").await.unwrap();
+
+    assert_eq!(
+        outcome.status,
+        Status::Finished {
+            answer: "and again".into()
+        }
+    );
+    // The model was sent what the older log holds, and the new prompt.
+    assert_eq!(model.requests()[0].messages, 3);
+    drop(harness);
+    // What is written from now on has the names of today, under the header of today.
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.starts_with("{\"corduroy-log\":4}"), "{text}");
+    assert!(text.contains(r#""source":"harness""#), "{text}");
+    assert!(text.contains(r#""topic":"run/end""#), "{text}");
 }
 
 #[tokio::test]
@@ -223,7 +261,7 @@ async fn a_step_the_log_refuses_ends_the_run_before_anyone_sees_it() {
 fn rocketry(launches: &Arc<AtomicUsize>, peeks: &Arc<AtomicUsize>) -> impl Plugin + 'static {
     let (launches, peeks) = (Arc::clone(launches), Arc::clone(peeks));
     plugin_fn("rocketry", &[TOOLS], move |ctx| {
-        let tools = ctx.service::<Tools>(TOOLS)?;
+        let tools = ctx.injected::<Tools>(TOOLS)?;
         for (name, replay_safe, calls) in [("launch", false, &launches), ("peek", true, &peeks)] {
             let spec = ToolSpec::new(name, "", r#"{"type":"object"}"#)
                 .replay_safe(replay_safe)
@@ -380,7 +418,7 @@ fn camera(shots: &Arc<AtomicUsize>) -> impl Plugin + 'static {
                 ])
             },
         );
-        ctx.service::<Tools>(TOOLS)?
+        ctx.injected::<Tools>(TOOLS)?
             .register(ctx, "snap", Arc::new(snap))?;
         Ok(())
     })

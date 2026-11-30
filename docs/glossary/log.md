@@ -32,8 +32,10 @@ committed as an event. The record is among the things an agent's tools can read
 
 ### schema version
 
-The number in the header line of a JSON Lines log (`{"corduroy-log":3}`). It changes when a
-line's shape does, and older versions stay readable.
+The number in the header line of a JSON Lines log (`{"corduroy-log":4}`). It changes when a
+line's shape does, or a name every reader depends on, and older versions stay readable:
+version 4 writes the source `harness` and the topic `run/end` where older logs have `host`
+and `turn/end`, and both spellings are read.
 
 ### from memory
 
@@ -71,14 +73,15 @@ Who produced an event. The set is closed.
 | `user` | the person, or a program driving the agent in their place |
 | `agent` | the model |
 | `environment` | a tool or a kernel reporting what happened: a `tool/result`, a `signal` |
-| `host` | the harness itself: what the core, the loop and the add-on host record, as against what a plugin raises |
+| `harness` | the [harness](../../GLOSSARY.md#the-whole): what the core, the loop and the add-on host record, as against what a plugin raises |
 | `plugin:<name>` | the plugin of that name |
 
 - **Not** "source of truth", a secret's source (where its value comes from), or the
   `random` capability's `secure` source.
 - `environment` here is not the process environment (environment variables).
-- `host` here is wider than [the host](../../GLOSSARY.md#the-whole): it is everything that
-  is not a plugin. The docs say *the harness records* for an event of this source.
+- **Not** [the host](../../GLOSSARY.md#the-whole), which is a program and records nothing
+  under a name of its own. A log written before schema version 4 says `host` where a newer
+  one says `harness`, and is read as saying `harness`.
 
 ### user
 

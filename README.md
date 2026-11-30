@@ -142,7 +142,7 @@ fn main() -> std::process::ExitCode {
         let gates_point = asked.text("point").unwrap_or("audit/export").to_owned();
         Ok(Box::new(plugin_fn(asked.name, &[GATES], move |ctx| {
             // Declare a decision point of our own; WebAssembly gates may now guard it.
-            ctx.service::<Gates>(GATES)?.declare(ctx, gates_point.clone(), "before an export")?;
+            ctx.injected::<Gates>(GATES)?.declare(ctx, gates_point.clone(), "before an export")?;
             Ok(())
         })))
     });
@@ -161,7 +161,7 @@ reasoning, and [what is meant to stay stable](docs/design.md#what-is-stable).
 
 | From | Idea | Where it lives |
 | --- | --- | --- |
-| [Cordis](https://github.com/cordiverse/cordis) (behind DeepSeek Harness) | Spatio-temporal composability: a plugin's effects revert when it unloads, and plugins follow the services they depend on | `corduroy-core::context` |
+| [Cordis](https://github.com/cordiverse/cordis) (behind DeepSeek Harness) | Spatio-temporal composability: a plugin's effects revert when it unloads, and plugins follow what they depend on | `corduroy-core::context` |
 | [Prime Agent](https://github.com/PrimeIntellect-ai/prime-agent) | Long-lived kernels that keep state between tool calls | `corduroy-core::kernel` |
 | [Hermes Agent](https://github.com/NousResearch/hermes-agent) | Skills the agent writes and repairs for itself | `add-ons/skills` |
 | [Pi](https://github.com/earendil-works/pi) (Pi Durable) | Durability in the loop and the log: each step one commit, a tool call's intent stored before it runs and repeated after a crash only if safe, waits and restarts in the log | `src/session.rs`, `src/harness.rs`, `corduroy-jsonl` |
@@ -231,7 +231,7 @@ connects another such harness to this one, to be handed tasks
 | `crates/corduroy-std` | The standard extensions for macOS, Windows and Linux, as one `Standard` whose parts (kinds, kernels, the log store, the keychain, add-ons) can each be swapped |
 | `crates/corduroy-keychain` | The operating system's keychain (the macOS Keychain, the Windows Credential Manager, the Secret Service) as where a secret's value is kept |
 | `crates/corduroy-mcp` | MCP servers (stdio, through a kernel, or streamable HTTP) as plugins |
-| `crates/corduroy-providers` | Model providers from `oi-kit-providers` (Anthropic, OpenAI, Ollama and the providers Goose knows), converted to the harness's own messages at the boundary |
+| `crates/corduroy-providers` | Model providers from `oi-kit-providers` (Anthropic, OpenAI, Ollama and the providers Goose knows), converted to the core's `Message` at the boundary |
 | `crates/corduroy-http` | The HTTP client behind the `http` capability, which never follows a redirect |
 | `crates/corduroy-page` | The agent's page in a browser, served on this machine while it runs: the record as it grows, a gate's question answered there, a prompt typed and a run stopped. Opt-in |
 | `crates/corduroy-shell` | A persistent shell as a kernel: POSIX, or PowerShell on Windows |

@@ -28,7 +28,7 @@ rest are by topic in `docs/glossary/`, so read the file for the topic you are wo
 
 | Path | What it is |
 | --- | --- |
-| `crates/corduroy-core` | **`no_std` + `alloc`, synchronous.** Zero dependencies with the default `std` feature; without it, its lock comes from the `critical-section` feature (the device supplies the implementation) and kernels are gone (see "Without the standard library" in `docs/design.md`). Plugin contexts (`App`, `Context`, `Plugin`), capabilities (`Grants`, `Scope`), the call scope (`call`: which session and tool call a thread serves, and waiting for a signal), the `EventStream` (commits, `SessionId`, the `Log` trait), and the `Tools` / `Prompts` / `Kernels` / `Gates` / `Services` / `Models` / `Secrets` / `HttpClients` registries. The registries hold traits only: kernels, stores, models and clients are implemented elsewhere. |
+| `crates/corduroy-core` | **`no_std` + `alloc`, synchronous.** Zero dependencies with the default `std` feature; without it, its lock comes from the `critical-section` feature (the device supplies the implementation) and kernels are gone (see "Without the standard library" in `docs/design.md`). Plugin contexts (`App`, `Context`, `Plugin`), capabilities (`Grants`, `Scope`), the current call (`call`: which session and tool call a thread serves, and waiting for a signal), the `EventStream` (commits, `SessionId`, the `Log` trait), and the `Tools` / `Prompts` / `Kernels` / `Gates` / `Services` / `Models` / `Secrets` / `HttpClients` registries. The registries hold traits only: kernels, stores, models and clients are implemented elsewhere. |
 | `crates/corduroy-jsonl` | A store for the event stream: `JsonlLog`, one line per commit under a versioned header, and `remove`, which takes whole sessions out between runs. Stores implement `corduroy_core::Log` and live outside the core. |
 | `crates/corduroy-cli` | The `corduroy` binary (`cargo corduroy`), a thin `main` over the library: `agent` reads the agent file (TOML: providers, kernels, secrets, extensions, add-ons with grants) and assembles the harness from a `corduroy_std::Standard` (`assemble_from`), protecting the log and the agent file; `extension` re-exports the extension kinds; `command` is the command line (`main_standard`, `main_with`, and `run_on`, the same with its arguments, input and output handed over), with `secrets`, `init` and `doctor` in modules under it; `terminal` shows events as they commit and answers gate asks, racing what is typed (`Lines`, read on a thread of its own) against an answer recorded at a front end. `report` reads what a run did and how long each part took off the log (`corduroy report`). `experimental` is the agent file's `[experimental]` table: the switches that turn prototypes on for one agent (`SWITCHES` is the one list, which `corduroy experiments` prints), promised to nobody. Two commands are prototypes too: `acp` (the command driven over the Agent Client Protocol: it adds the `x-acp-agent` front end and stays up, `stay_up` in `command`) and `init --url … --model …` (`Served` in `agent`). End-to-end tests drive the binary against a fake OpenAI-compatible server on loopback; `tests/keychain.rs` runs the command in the test's own process (`run_on`) with a keychain in memory, never the system's; `tests/acp.rs` drives the binary over the protocol, and one binary with another; `tests/local_model.rs` holds the evals (ignored by default), which drive it against a real small model. |
 | `crates/corduroy-mcp` | `mcp_server`: one MCP server as an extension, its tools as `<server>__<tool>`. A stdio server is started through `Kernel::spawn`, never directly. Tests use a Python fixture server (`tests/fixtures/server.py`). |
@@ -143,7 +143,7 @@ as design guidance, not noise.
 - **What ships is a `Standard`, not wiring.** The CLI takes its parts from
   `corduroy_std::Standard`; a new part a platform may want to swap goes there, not as a
   hard-wired call in `agent.rs`.
-- **Everything is a plugin.** The core and the harness provide registries and a loop, never a
+- **Everything is a plugin.** The core and the loop provide registries and a loop, never a
   tool or a prompt of their own. New behaviour goes in a plugin unless it is a new *kind* of
   thing plugins contribute.
 - **The stable contracts change by adding.** The WIT world, the core's traits, the log and
@@ -154,12 +154,13 @@ as design guidance, not noise.
   `#[non_exhaustive]` with a constructor; a log line gains fields and a new schema version,
   and old versions stay readable.
 - **An extension is a plugin, not a second mechanism.** It contributes through the
-  same `Context`: core-trait implementations, services, decision points (`Gates::declare`)
-  and loop steps (the harness's `Operations` registry). It never adds a host function to
-  the WebAssembly linker; what an add-on needs from it goes through a `Service`.
+  same `Context`: core-trait implementations, provisions, services, decision points
+  (`Gates::declare`) and loop steps (the harness's `Operations` registry). It never adds a
+  host function to the WebAssembly linker; what an add-on needs from it goes through a
+  `Service`.
 - **A name belongs to one plugin.** Events, the `state` store and service calls identify a
   plugin by name, so `App` does not apply a second plugin of a name already held, nor one
-  named `host`, `agent`, `user` or `environment`. Give extensions names that cannot
+  named `harness`, `host`, `agent`, `user` or `environment`. Give extensions names that cannot
   collide with an add-on's (`kernel-<name>`).
 - **A tool is replaced only where that is said, and checked.** The second plugin to
   register a tool's name is refused. One stands in for another's only through
@@ -173,8 +174,9 @@ as design guidance, not noise.
 - **Every registration is an effect.** Plugins set things up only through their `Context`
   (`ctx.effect`, `ctx.provide`, `ctx.on`, `registry.register(ctx, ..)`), so unloading reverts
   it. Never reach around the context to mutate shared state from `apply`.
-- **Plugins declare what they need.** A service used in `apply` must be listed in `inject`; the
-  plugin is then activated, suspended and re-applied as that service comes and goes.
+- **Plugins declare what they need.** A provision used in `apply` (`ctx.injected`) must be
+  listed in `inject`; the plugin is then activated, suspended and re-applied as that
+  provision comes and goes.
 - **No ambient authority for add-ons.** A host function is reachable only through
   a WIT interface, each interface is one capability, and every host function checks its
   resource against the grant's scope before acting. Do not add WASI to the linker. A new
@@ -202,7 +204,7 @@ as design guidance, not noise.
 - **A request is made again by one layer, and each time is recorded.** A provider tells
   the harness of every retry (`Reports::retry`), its client's included, and does not retry
   what the layer beneath it already gave up on. Never add a retry that is not told.
-- **The model is a service.** The loop asks the provider registered under its name in
+- **The model is looked up, never held.** The loop asks the provider registered under its name in
   `Providers` on every request (`provider::Routed`); never hold a provider elsewhere.
   `Harness::new` registers its argument there. Plugins reach models through the core's
   `Models` registry (the `llm` capability), never through the loop's provider.
@@ -333,10 +335,10 @@ as design guidance, not noise.
   `corduroy_core::POINTS`; the strictest verdict wins and is recorded before the thing
   happens. A gate that cannot answer denies. Do not give events return values.
 - **Waiting is in the log.** A run waiting for a person (a gate asked) or for a signal (a
-  tool call that waits, such as one that started a child session) has no `turn/end`;
+  tool call that waits, such as one that started a child session) has no `run/end`;
   `Harness::answer` and `Harness::signal` resume it and `continue_run` must not count it as a
-  restart. A tool waits only through `corduroy_core::call::wait_for`, inside the call scope
-  `PluginTools` sets; never block a tool call on another run.
+  restart. A tool waits only through `corduroy_core::call::wait_for`, inside the call
+  `PluginTools` serves; never block a tool call on another run.
 - **Every world export is mandatory for every guest.** Adding one means a stub in each
   add-on under `add-ons/`, and a check that JavaScript and Python can implement it. The
   exports are meant to close at six: what the harness newly asks of an add-on goes through
@@ -365,7 +367,7 @@ as design guidance, not noise.
   exception is the evals (`cargo eval`), which are `#[ignore]`d so `cargo t` and CI never run
   them, and which reach a model only on loopback through ordinary configuration. An eval checks
   outcomes (files, exit codes, tool results, a fact in the answer), never phrasing; a local model needs no
-  change to the core or the harness, so never add one to make an eval pass.
+  change to the core or the loop, so never add one to make an eval pass.
 - Unit tests live in a `#[cfg(test)] mod tests` beside the code; behaviour through the public API
   goes in `tests/`. nextest kills tests after 15s (`.config/nextest.toml`), so a non-terminating
   loop shows up as a failure rather than a hang.
@@ -380,13 +382,23 @@ as design guidance, not noise.
   row of `GLOSSARY.md`. A word is defined in one place, and a topic's words stay in one
   file. `GLOSSARY.md` itself takes a word only if the rest cannot be read without it. Where
   the glossary and the code disagree, the glossary is what is wrong.
-- Four words are held to one meaning each, in prose, in doc comments and in new names.
+- These words are held to one meaning each, in prose, in doc comments and in new names.
   *Plugin* is for what holds of extensions and add-ons alike; say *add-on* or *extension*
   where only one is meant, never "WebAssembly plugin" or "native plugin". *The host* is the
   program that holds a `Harness`, and nothing else: `corduroy-wasm` is *the add-on host*
   (its *host calls*, *host functions* and *host interfaces* keep the short word), a name on
   a network is a *host name*, and the Cargo workspace at the root is *the root workspace*.
-  A key or field that holds host names may be spelled `hosts` or `host`.
+  A key or field that holds host names may be spelled `hosts` or `host`. *The harness* is
+  what runs one agent and is not a plugin (the core, the loop and the add-on host at work,
+  held as a `Harness`): the project is *corduroy* and the crate `corduroy-harness` is *the
+  loop*, so two crates are "the core and the loop", never "the core and the harness". A
+  *service* is what the `Services` registry holds and an add-on can call; a typed value one
+  plugin provides and another injects is a *provision* (`ctx.provide`, `ctx.injected`). A
+  *scope* is a capability's; what a thread is being called for is *the current call*
+  (`call::Current`).
+- A run ends with `run/end`, and what the harness records has the source `harness`. Logs
+  from before schema version 4 say `turn/end` and `host`: both are read (`ends_run`,
+  `Source::from_str`) and neither is written.
 - A command's name is as far in meaning from every other command's as it can be, so that no
   two are taken for each other: `check` says what an agent has, `doctor` whether it works,
   `secrets set` puts a key in, `login` signs in to a subscription. Do not add an alias for
