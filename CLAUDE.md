@@ -382,7 +382,7 @@ as design guidance, not noise.
   the glossary and the code disagree, the glossary is what is wrong.
 - Four words are held to one meaning each, in prose, in doc comments and in new names.
   *Plugin* is for what holds of extensions and add-ons alike; say *add-on* or *extension*
-  where only one is meant, never "add-on" or "extension". *The host* is the
+  where only one is meant, never "WebAssembly plugin" or "native plugin". *The host* is the
   program that holds a `Harness`, and nothing else: `corduroy-wasm` is *the add-on host*
   (its *host calls*, *host functions* and *host interfaces* keep the short word), a name on
   a network is a *host name*, and the Cargo workspace at the root is *the root workspace*.
