@@ -1,6 +1,6 @@
 //! MCP servers as corduroy plugins.
 //!
-//! [`mcp_server`] is a native plugin that connects to one [Model Context
+//! [`mcp_server`] is an extension that connects to one [Model Context
 //! Protocol](https://modelcontextprotocol.io) server and registers each of its tools in the
 //! [`Tools`] registry as `<server>__<tool>`, as Goose names them. Unloading the plugin removes
 //! the tools and stops the server.
@@ -78,7 +78,7 @@ pub enum Transport {
 
 /// A plugin that connects to one MCP server and offers its tools. See [`mcp_server`].
 pub struct McpPlugin {
-    /// The plugin's own name, `mcp-<server>`, which no WebAssembly plugin is given by chance.
+    /// The plugin's own name, `mcp-<server>`, which no add-on is given by chance.
     name: String,
     /// The server's name, which its tools are prefixed with.
     server: String,
@@ -133,7 +133,7 @@ impl McpPlugin {
 
 impl McpPlugin {
     /// The value of `secret`, to send as the bearer token of the server at `url`. A secret
-    /// that names the hosts it may go to is sent to no other; the value is had first, so
+    /// that names the host names it may go to is sent to no other; the value is had first, so
     /// that a secret that cannot be read says why itself.
     fn token(&self, ctx: &Context<'_>, secret: &str, url: &str) -> Result<String, PluginError> {
         let secrets = ctx.service::<Secrets>(SECRETS)?;

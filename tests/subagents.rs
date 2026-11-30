@@ -1,6 +1,6 @@
 //! Waits, signals and sub-agents: a tool call whose result comes later, from a signal or from
 //! a child session's end, with the parent's run waiting in the log meanwhile. Uses the
-//! `subagents` plugin from `plugins/`; build it first with `cargo plugins`. No network or LLM.
+//! `subagents` add-on from `add-ons/`; build it first with `cargo add-ons`. No network or LLM.
 
 use std::sync::Arc;
 
@@ -11,14 +11,14 @@ use corduroy_harness::core::{
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::wasm::WasmRuntime;
 use corduroy_harness::{Answer, Harness, MAIN, SIGNAL, Status};
-use corduroy_test_support::plugin;
+use corduroy_test_support::add_on;
 use serde_json::json;
 
 fn spec(name: &str) -> ToolSpec {
     ToolSpec::new(name, "", r#"{"type":"object"}"#)
 }
 
-/// A harness over `events` with the `subagents` plugin, a `poke` tool, and a `ci` tool whose
+/// A harness over `events` with the `subagents` add-on, a `poke` tool, and a `ci` tool whose
 /// result comes with the signal `ci/done`.
 fn harness(model: &Arc<ScriptedProvider>, events: Arc<EventStream>) -> Harness {
     let harness = Harness::resume(Arc::<ScriptedProvider>::clone(model), events).unwrap();
@@ -42,7 +42,7 @@ fn harness(model: &Arc<ScriptedProvider>, events: Arc<EventStream>) -> Harness {
     harness.plugin(
         WasmRuntime::new()
             .unwrap()
-            .load(plugin("subagents"))
+            .load(add_on("subagents"))
             .unwrap()
             .grant("service", Scope::none().allow("sessions")),
     );
@@ -504,7 +504,7 @@ async fn a_sub_agent_keeps_a_todo_list_of_its_own() {
         say("all done"),
     ]));
     let harness = harness(&model, Arc::new(EventStream::new()));
-    let mut todo = WasmRuntime::new().unwrap().load(plugin("todo")).unwrap();
+    let mut todo = WasmRuntime::new().unwrap().load(add_on("todo")).unwrap();
     for capability in todo.requires().to_vec() {
         todo = todo.grant(capability, Scope::any());
     }

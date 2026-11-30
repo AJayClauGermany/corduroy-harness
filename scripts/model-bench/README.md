@@ -126,7 +126,7 @@ scripts/local-model.sh start
 ```
 
 ```bash
-cargo build --release -p corduroy-cli && cargo plugins
+cargo build --release -p corduroy-cli && cargo add-ons
 ```
 
 ```bash
@@ -151,7 +151,7 @@ sudo python3 scripts/model-bench/bench.py --trials 3
 | `--label NAME` | what a model served by hand is called in its records |
 | `--workspace-name NAME` | what the workspace directory is called (`workspace`) |
 | `--out DIR` | where trials and results go (`/var/tmp/corduroy-bench`) |
-| `--url`, `--binary`, `--plugins`, `--timeout`, `--user` | the endpoint, the command, its add-ons, seconds per command, who the agent runs as |
+| `--url`, `--binary`, `--add-ons`, `--timeout`, `--user` | the endpoint, the command, its add-ons, seconds per command, who the agent runs as |
 
 ## The models
 

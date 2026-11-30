@@ -4,7 +4,7 @@
 //! what it found). The question it is for cannot be argued, only tried: is what the core
 //! and the loop give enough to build a harness on, for work that is not the work the
 //! shipped agent does? So this file builds one, a help desk, and takes nothing from
-//! `corduroy-std`, no add-on and no shipped plugin: its model, its log, its kernel, its
+//! `corduroy-std`, no add-on and no shipped extension: its model, its log, its kernel, its
 //! gate, its tools, its prompt and its loop are written here, against the public surface
 //! and nothing else. It builds without the add-on host
 //! (`--no-default-features --features tokio`).

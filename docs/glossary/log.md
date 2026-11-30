@@ -53,7 +53,7 @@ What kind of event it is, as a `/`-separated path: `tool/result`, `gate/decision
 `message`. A listener subscribes by a [pattern](capabilities.md#pattern) over topics. A topic
 the code raises is named in the events reference, and a test holds the two together.
 
-- `tool/call`, `plugin/load` and `session/start` are also the names of
+- `tool/call`, `add-on/load` and `session/start` are also the names of
   [decision points](gates.md#decision-point). The topic is the record; the point
   is the question asked before.
 
@@ -71,12 +71,14 @@ Who produced an event. The set is closed.
 | `user` | the person, or a program driving the agent in their place |
 | `agent` | the model |
 | `environment` | a tool or a kernel reporting what happened: a `tool/result`, a `signal` |
-| `host` | the harness itself |
+| `host` | the harness itself: what the core, the loop and the add-on host record, as against what a plugin raises |
 | `plugin:<name>` | the plugin of that name |
 
 - **Not** "source of truth", a secret's source (where its value comes from), or the
   `random` capability's `secure` source.
 - `environment` here is not the process environment (environment variables).
+- `host` here is wider than [the host](../../GLOSSARY.md#the-whole): it is everything that
+  is not a plugin. The docs say *the harness records* for an event of this source.
 
 ### user
 
@@ -158,7 +160,7 @@ log, and while a program runs the log only grows. Each removed session leaves a 
 ### process start
 
 `process/start`: what each process that opens a log records first: the program, its
-version, the plugin world's version and the platform. It lets a reader tell a resume on the
+version, the add-on world's version and the platform. It lets a reader tell a resume on the
 same build from one on another.
 
 ### read alongside

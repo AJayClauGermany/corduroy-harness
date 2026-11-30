@@ -276,7 +276,7 @@ models it may ask, written the same way:
 [providers.main]
 kind = "anthropic"
 
-[[plugins]]
+[[add-ons]]
 name = "summarize"
 path = "summarize.wasm"
 config = { model = "main/claude-haiku-5-5" }

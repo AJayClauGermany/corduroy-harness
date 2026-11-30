@@ -14,9 +14,9 @@ use serde_json::{Value, json};
 use super::http::{POLICY, Request, Response};
 
 /// The page, as the `viewer` add-on also writes it: one page for both.
-const HTML: &str = include_str!("../../../../plugins/viewer/page/index.html");
-const APP: &str = include_str!("../../../../plugins/viewer/page/app.js");
-const STYLE: &str = include_str!("../../../../plugins/viewer/page/style.css");
+const HTML: &str = include_str!("../../../../add-ons/viewer/page/index.html");
+const APP: &str = include_str!("../../../../add-ons/viewer/page/app.js");
+const STYLE: &str = include_str!("../../../../add-ons/viewer/page/style.css");
 
 /// What the page's own file allows itself, opened as a file. Served, it is allowed what
 /// [`POLICY`] says, which lets it send an answer back.

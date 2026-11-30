@@ -83,7 +83,7 @@ jobs:
           shared-key: model-bench
           workspaces: |
             .
-            plugins
+            add-ons
       - uses: actions/cache@v4
         with:
           path: /home/runner/local-model/llama_cpp_python-*
@@ -93,7 +93,7 @@ jobs:
           path: /home/runner/local-model/models
           key: model-${{ matrix.model }}-${{ hashFiles('scripts/local-model.sh') }}
       - run: cargo build --release -p corduroy-cli
-      - run: cargo plugins
+      - run: cargo add-ons
       - run: scripts/local-model.sh setup
       # As root, so that the agent runs as a user who cannot read the checks. The inputs
       # are passed through the environment, never written into the script.

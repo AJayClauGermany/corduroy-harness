@@ -13,8 +13,8 @@
 //! | --- | --- | --- |
 //! | `start` | `{"task", "instructions"}` (instructions optional) | `{"session"}`, the child's id |
 //!
-//! A WebAssembly plugin reaches it through the `service` capability scoped to `sessions`;
-//! the `subagents` plugin offers it to the model as `delegate`.
+//! An add-on reaches it through the `service` capability scoped to `sessions`; the
+//! `subagents` add-on offers it to the model as `delegate`.
 //!
 //! **Starting a session is a decision point** ([`SESSION_START`]), which the harness
 //! declares and asks the gates at before a child is started. That it is one is decided;

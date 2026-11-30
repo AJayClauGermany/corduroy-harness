@@ -2,7 +2,7 @@
 //! the signals that call waits for, and whether the run was asked to stop.
 //!
 //! A tool runs synchronously on the thread that calls it, and so does everything it calls in
-//! turn: a WebAssembly plugin's host functions, a service another plugin provides. Whoever
+//! turn: an add-on's host calls, a service another plugin provides. Whoever
 //! calls into plugins on behalf of a session says so with [`Serve`] (or [`within`], for a
 //! tool call), and anything on that call chain can then ask which session and which call it
 //! serves ([`current`]). That is how a plugin keeps something of its own for each session

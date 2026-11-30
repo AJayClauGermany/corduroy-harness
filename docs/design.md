@@ -5,12 +5,12 @@ capabilities you allow it, growing into the helper your own work needs. [What it
 for](#what-it-is-for) says for whom, and what follows from it.
 
 The means is one idea: an agent harness in which nearly everything is a plugin, plugins can
-be WebAssembly, and a WebAssembly plugin can do only what it was granted. It takes one
+be WebAssembly, and an add-on can do only what it was granted. It takes one
 mechanism from each of six existing harnesses. This document records what each
 of those mechanisms is (checked against the projects' sources in November 2026), what was
 borrowed, where it lives here, and what was left out.
 
-**Why a Rust core and WebAssembly plugins.** The core is meant to be fixed: compiled, small,
+**Why a Rust core and add-ons.** The core is meant to be fixed: compiled, small,
 and not something an agent or a plugin can change. It holds the security boundaries (the log,
 the capability checks, the gates) and the contract plugins are written against. Plugins are
 the part that adapts: they can be added, rewritten and removed, by people or by the agent
@@ -18,8 +18,8 @@ itself, without the core moving. The aim is that whatever the plugins become, th
 is underneath and still enforcing the same rules.
 
 The harness has three tiers, from what changes least to what changes most: the **core**,
-**extensions** (native plugins: trusted, compiled into the command, extending what the core
-can do) and **add-ons** (WebAssembly plugins: granted capabilities, plugged in without a
+**extensions** (extensions: trusted, compiled into the command, extending what the core
+can do) and **add-ons** (add-ons: granted capabilities, plugged in without a
 rebuild). *Plugin* is the word for both of the last two. [Three
 tiers](#three-tiers-core-extensions-add-ons) says what goes where, and [What is
 stable](#what-is-stable) which contracts are meant to hold from here on.
@@ -145,7 +145,7 @@ is the first of them ([How people meet it](#how-people-meet-it)).
                  └───────────────┬───────────────────────────────────────┬───────────────────┘
                                  │                                       │
         ┌──────── corduroy-core (no dependencies) ────────┐   ┌──── corduroy-wasm ────┐
-        │ App / Context / Plugin   (fibers, effects)      │   │ WasmRuntime, WasmPlugin │
+        │ App / Context / Plugin   (fibers, effects)      │   │ WasmRuntime, WasmAddOn │
         │ Grants / Scope           (capabilities)         │◄──┤ linker = granted WIT    │
         │ EventStream, Log, SessionId (commits + pub/sub) │   │ interfaces only         │
         │ Message (the conversation's shape), call scope  │   └───────────┬─────────────┘
@@ -153,12 +153,12 @@ is the first of them ([How people meet it](#how-people-meet-it)).
         │ Models, Secrets, HttpClients (registries)       │               │
         └─────────────────────────────────────────────────┘               │ wit/corduroy.wit
                                                               ┌───────────┴─────────────┐
-                                                              │ plugins/: pi-tools,      │
+                                                              │ add-ons/: pi-tools,      │
                                                               │ skills, approval (wasm32)│
                                                               └──────────────────────────┘
 ```
 
-The core knows nothing about WebAssembly or models. The WebAssembly host knows nothing about
+The core knows nothing about WebAssembly or models. The add-on host knows nothing about
 models. The harness speaks the core's `Message`; only `corduroy-providers`, which builds real
 model providers, depends on oi-kit, and converts to and from its types at that boundary. `corduroy-jsonl`, not drawn, is a store for the
 event stream: it implements the core's `Log` trait over a file.
@@ -205,8 +205,8 @@ snapshot and restore, and a bridge that lets code in the kernel call back into t
 `Kernels` the registry. Implementations live outside the core: `corduroy-shell` has
 `ShellKernel`, a persistent shell (POSIX, or PowerShell on Windows) whose variables and working directory survive between cells. A cell that times out or
 calls `exit` costs the kernel its state, and the error says so, as Prime's reset notice does.
-WebAssembly plugins reach kernels through the `kernel` capability, scoped by kernel name; the
-`bash` tool in `pi-tools` is a thin layer over it. A WebAssembly plugin is also a small kernel
+add-ons reach kernels through the `kernel` capability, scoped by kernel name; the
+`bash` tool in `pi-tools` is a thin layer over it. An add-on is also a small kernel
 in its own right: its instance memory lives as long as the plugin stays loaded.
 
 **Left out.** A Python kernel, snapshot and restore, and the kernel-to-host bridge
@@ -224,7 +224,7 @@ a background review forks the agent on the conversation with a prompt that prefe
 existing skill over creating a new one. A curator ages unused skills out, and agent-written
 skills can be scanned and staged for approval.
 
-**Here.** `plugins/skills`, a WebAssembly plugin holding `fs-read` and `fs-write` on its skills
+**Here.** `add-ons/skills`, an add-on holding `fs-read` and `fs-write` on its skills
 directory and `events` on `skills/*`, nothing else. It contributes `skills_list`, `skill_view`
 and `skill_manage` (create, patch by unique string or whole rewrite, delete), validates names
 and front matter, and renders the `<available_skills>` index as a prompt part. It listens for
@@ -262,7 +262,7 @@ for each. A sleep that survives a restart is not built.
 
 **The tools.** Pi's four default tools, `read` (`path`, `offset`, `limit`), `write`, `edit`
 (a list of `oldText`/`newText` pairs, each unique, all matched against the original) and
-`bash`, with output capped at 2000 lines or 50 KB, gave `plugins/pi-tools` its schemas and
+`bash`, with output capped at 2000 lines or 50 KB, gave `add-ons/pi-tools` its schemas and
 limits, and `search` its `grep` and `find`. The tools have grown past Pi's (`tree`, a write
 refused when the file changed since it was read, the nearest line offered for a missed
 `oldText`; `fetch` and `lean-shell` beside them), and a small toolset is where most
@@ -276,7 +276,7 @@ common case and stays a one-liner in every guest language: a string is one text 
 **Left out.** A sleep that survives a restart (it waits on a `scheduler` extension), an
 `edit` that applies a near match, saving truncated `bash` output to a file, per-tool prompt
 snippets, and the session tree. Pi's gate-style hooks have an equivalent in
-[gates](#events-gates-and-hooks), which WebAssembly plugins can be, and in
+[gates](#events-gates-and-hooks), which add-ons can be, and in
 `Harness::with_operation` for native code.
 
 ### OpenHands: the event stream as the record
@@ -359,7 +359,7 @@ judged by. What it is judged by is what a person gets here and not there, which 
 
 ## Capabilities
 
-The plugin world in `wit/corduroy.wit` imports sixteen host interfaces and nothing else. There
+The add-on world in `wit/corduroy.wit` imports sixteen host interfaces and nothing else. There
 is no WASI in the linker, so a plugin has no clock, environment, filesystem or network of its
 own beyond what these give it.
 
@@ -375,7 +375,7 @@ own beyond what these give it.
 | `tools` | list and call tools other plugins registered, through the gates | tool name |
 | `state` | a durable key-value store of the plugin's own | key |
 | `service` | call a service another plugin provides | `<service>:<method>`; a service's name alone is every method |
-| `plugins` | load and unload WebAssembly plugins as its children, granting no more than it holds | the loaded plugin's name |
+| `plugins` | load and unload add-ons as its children, granting no more than it holds | the loaded plugin's name |
 | `llm` | one completion from a model a provider serves, recorded as `llm/request` and `llm/response` with what it cost | model, as `<provider>/<model>` |
 | `secret` | an opaque handle to a named credential, never its value | secret name |
 | `http` | an HTTP request through the client registered for its scheme, with credentials written in by the host | host name |
@@ -388,7 +388,7 @@ files) are out of reach of `fs-read` and `fs-write`. A kernel runs code the core
 into, so protecting paths from a kernel is the kernel's job (a sandboxed kernel). And
 **cascades end**: a plugin is not called for an event more than `Limits::cascade` causes
 deep (16 by default); events a plugin raises while handling one name it as their cause, so
-plugins setting each other off are measured and stopped, with `plugin/cascade` recorded.
+plugins setting each other off are measured and stopped, with `add-on/cascade` recorded.
 
 Every capability is scoped, even where there is one obvious resource, so that `Scope::none()`
 keeps meaning "linked but lets nothing through", which is how a script-host automation is
@@ -420,12 +420,12 @@ addition from changing what a grant reaches, is still open (B12 in
 [Open questions](open-questions.md)).
 
 - **Declared by imports.** A plugin's requirements are its component's imports;
-  `WasmPlugin::requires` reports them, and there is no separate manifest to fall out of step.
+  `WasmAddOn::requires` reports them, and there is no separate manifest to fall out of step.
   For Rust the toolchain derives the imports from the host functions the code actually calls.
   JavaScript and Python components import every interface of the world they were built
   against, used or not, so there the author declares by choosing a world (see
   [Guest languages](guest-languages.md)).
-- **Granted by the host.** `WasmPlugin::grant(capability, scope)`. A scope is allow and deny
+- **Granted by the host.** `WasmAddOn::grant(capability, scope)`. A scope is allow and deny
   globs; deny wins. `Scope::none()` links the interface but lets nothing through.
 - **Enforced twice.** At load time only granted interfaces are linked, so a plugin missing a
   grant is never instantiated. At call time every host function resolves its resource (paths
@@ -439,7 +439,7 @@ addition from changing what a grant reaches, is still open (B12 in
 A new capability is a new WIT interface, a `Host` implementation, and an entry in
 `CAPABILITIES`. Whether something new is a capability of its own or a function of one that
 exists is decided by what the grant already covers
-([How the plugin world grows](#how-the-plugin-world-grows)). Sandboxes layer on top of this: a kernel that runs in a container is still
+([How the add-on world grows](#how-the-add-on-world-grows)). Sandboxes layer on top of this: a kernel that runs in a container is still
 just a kernel name in a scope.
 
 ## The core boundary
@@ -458,19 +458,19 @@ Everything else is a plugin, and a plugin may itself offer primitives to other p
 
 | Primitive | Status | Target |
 | --- | --- | --- |
-| Plugin tree (`App`, `Context`, effects, `inject`) | built | A name belongs to one plugin at a time, and never to another event source (`host`, `agent`, `user`, `environment`). Built for WebAssembly: a call that traps kills the instance, and the next call makes a new one and activates it again, keeping the plugin's registrations; after `Limits::restarts` restarts (default 3) the next trap stops the plugin until it is reloaded (`plugin/trapped`, `plugin/restarted`, `plugin/stopped`). Still to do: the same limit in the plugin tree itself, so a stopped plugin shows as suspended in `App` rather than only refusing calls. |
+| Plugin tree (`App`, `Context`, effects, `inject`) | built | A name belongs to one plugin at a time, and never to another event source (`host`, `agent`, `user`, `environment`). Built for WebAssembly: a call that traps kills the instance, and the next call makes a new one and activates it again, keeping the plugin's registrations; after `Limits::restarts` restarts (default 3) the next trap stops the plugin until it is reloaded (`add-on/trapped`, `add-on/restarted`, `add-on/stopped`). Still to do: the same limit in the plugin tree itself, so a stopped plugin shows as suspended in `App` rather than only refusing calls. |
 | Event log | built | A fallible `Log` trait. A step's events are one atomic commit, stored before any listener or the model sees them, and stamped with the time it was stored: one reading of the clock per commit, never earlier than the commit before. The core has the trait and the in-memory stream; stores are separate crates. |
 | Sessions | built | Many sessions, each with an id and an optional parent. Every event of a run names its session; events about the plugin tree name none. Whatever is done for a session (a tool call, rendering a prompt part, asking a gate, delivering an event of the session) is done in its call scope (`corduroy_core::call`), so the events a plugin raises then carry the session, and a plugin can ask which session it serves (the `session` capability) and keep something per session: `todo` keeps a list for each, so a sub-agent's plan does not overwrite its parent's. A session may be started by another for a task (a child), and nests at most `MAX_DEPTH` deep. *Planned:* a session started with a model, a loop, instructions, grants and limits of its own, which whatever it starts cannot exceed ([What an extension can reach](#what-an-extension-can-reach)). |
 | Tool lifecycle | built | `tool/call`, `tool/start` and `tool/result` are each committed as they happen, per call; `ToolSpec::replay_safe` says whether a call that was running at a crash may be repeated, and `read_only` whether it changes anything. A run can be stopped (`Harness::stop`): a running tool learns it through its call scope (`call::stopping`, the `session` capability's `stopping`), the calls not yet begun are answered as not run, and the run ends as stopped. A result is a list of content blocks, text or images (`ToolOutput`, `content` in the WIT), which reach the model as they are; `tool/result` records the result's text as `output` and, when it is anything but one block of text, the blocks as `content`, so a finished result is handed over from the log after a crash. Still to do: progress and cancellation, which need no change to this contract (see [Open questions](#open-questions)). |
-| Gates | built | A fourth registry. A gate is asked at a named decision point before something happens and answers allow, deny or ask; the strictest answer wins and is recorded. Reachable from WebAssembly through the `gate` export. Decision points are declared: the core declares `tool/call` and `plugin/load`, an extension declares the points it asks at, and asking at an undeclared point is denied. Still to do: letting a person answer an ask at `plugin/load`. See [Events, gates and hooks](#events-gates-and-hooks). |
+| Gates | built | A fourth registry. A gate is asked at a named decision point before something happens and answers allow, deny or ask; the strictest answer wins and is recorded. Reachable from WebAssembly through the `gate` export. Decision points are declared: the core declares `tool/call` and `add-on/load`, an extension declares the points it asks at, and asking at an undeclared point is denied. Still to do: letting a person answer an ask at `add-on/load`. See [Events, gates and hooks](#events-gates-and-hooks). |
 | Waits and signals | built | A run whose tool call a gate asked about waits for `Harness::answer`. In general, a tool call may wait for a named signal: whatever serves it says so through `corduroy_core::call::wait_for`, the call gets a placeholder and a `tool/wait`, the loop stops the run before the model is asked again, and a `signal` event (`Harness::signal`) brings the result. A child session's end is such a signal, which the harness raises itself. All of it is in the log, so a wait survives a restart. Still to do: a way for a plugin to raise a signal, and a driver that takes the run on; a timer is then an extension ([What an extension can reach](#what-an-extension-can-reach)). |
 | Services | built | A fifth registry, `Services`: calls between plugins in JSON text, with the caller's name, across the WebAssembly boundary in both directions. See [Plugins extending plugins](#plugins-extending-plugins). |
 | Capabilities | sixteen | The mechanism is settled; the set grows (below). |
 | Kernels | built | The trait and registry, and `Kernel::spawn` for long-lived processes with pipes (MCP servers). `ShellKernel` is an implementation, not a primitive, and lives in `corduroy-shell`. |
 | Conversation projection | built | Messages, and the `compaction` event: the messages before `keep_from` stay in the log and the conversation but are hidden from the model, which sees the summary in their place. The harness cuts where a step begins, inside the current turn too ([Keeping within what the model holds](#keeping-within-what-the-model-holds)); when, and the summary, come from the plugin providing the `compaction` service, asked by a loop step (`CompactOperation`). |
 | Model access | built | The loop asks the provider registered under a name in `Providers`, on every request, so a plugin supplies the model and unloading it takes the model away. `Harness::new` registers its argument there for convenience. For plugins, the core's `Models` registry: one completion, synchronously, of a model named `<provider>/<model>`; a `provider` plugin serves its provider's models there. The loop and plugins fill in one request and read one reply, the core's (`ModelRequest`, `ModelReply`, with `Usage` and `StopReason`), and a model describes itself (`ModelInfo`). *Planned:* the general typed part, a cost on the usage, and listing models through `llm` ([What the core is made of](#what-the-core-is-made-of)). |
-| Secrets and outbound requests | built | `Secrets` and `HttpClients` registries. The core checks and records; native plugins hold the values and send the requests, so an HTTP client is a plugin like a kernel is. |
-| Versioning | WIT package version, log schema version | Built: a schema version in each log's header (3, which holds a payload as JSON; 2 added the time; 1 and 2 are still read), and the rule for the world in [What is stable](#what-is-stable). and the check of the world's version when an add-on is loaded ([How the plugin world grows](#how-the-plugin-world-grows)). Still to do: a version on each plugin's stored state. |
+| Secrets and outbound requests | built | `Secrets` and `HttpClients` registries. The core checks and records; extensions hold the values and send the requests, so an HTTP client is a plugin like a kernel is. |
+| Versioning | WIT package version, log schema version | Built: a schema version in each log's header (3, which holds a payload as JSON; 2 added the time; 1 and 2 are still read), and the rule for the world in [What is stable](#what-is-stable). and the check of the world's version when an add-on is loaded ([How the add-on world grows](#how-the-add-on-world-grows)). Still to do: a version on each plugin's stored state. |
 
 **Child sessions, a service rather than a capability (built).** The plan was a `session`
 capability to start a child session and await it. It became a service the harness
@@ -652,9 +652,9 @@ are trusted with, not by what they contribute. Underneath both is the core.
 
 | Tier | What it is | Gets in by | Trust |
 | --- | --- | --- | --- |
-| **Core** | `corduroy-core` (the plugin tree, capabilities, the event stream, the registries); the WIT world (`wit/corduroy.wit`) and the WebAssembly host that enforces it (`corduroy-wasm`); and the loop (`corduroy-harness`: `Harness`, `Journal`, the built-in steps, `PluginTools`, the `Providers`, `Operations` and `Loops` registries, the `sessions` service; the loop that takes the steps is itself registered, `StandardLoop` by default) | is always there, and cannot be unloaded; the WebAssembly host only in a build with add-ons | the trusted base; changes rarely, as the contract the other two are written against |
-| **Extension** | a native plugin: Rust compiled into the command | rebuilding the command with it; the agent file then turns it on | the host's authority |
-| **Add-on** | a WebAssembly plugin: a component built against the WIT world | a `.wasm` file, plugged in at start or while the agent runs; nothing is rebuilt but the add-on | none beyond its grants |
+| **Core** | `corduroy-core` (the plugin tree, capabilities, the event stream, the registries); the WIT world (`wit/corduroy.wit`) and the add-on host that enforces it (`corduroy-wasm`); and the loop (`corduroy-harness`: `Harness`, `Journal`, the built-in steps, `PluginTools`, the `Providers`, `Operations` and `Loops` registries, the `sessions` service; the loop that takes the steps is itself registered, `StandardLoop` by default) | is always there, and cannot be unloaded; the add-on host only in a build with add-ons | the trusted base; changes rarely, as the contract the other two are written against |
+| **Extension** | an extension: Rust compiled into the command | rebuilding the command with it; the agent file then turns it on | the host's authority |
+| **Add-on** | an add-on: a component built against the WIT world | a `.wasm` file, plugged in at start or while the agent runs; nothing is rebuilt but the add-on | none beyond its grants |
 
 The names say what each is usually for. An extension *extends what the core can do*: a new
 kind of ability, such as a kernel, an HTTP client, a model, a decision point or a step of
@@ -675,20 +675,20 @@ and whatever holds the host's authority was compiled in by whoever built the bin
   provider kinds are to join them ([How people meet it](#how-people-meet-it)). A new *kind* of
   extension is Rust in a command of one's own (see [In the `corduroy`
   command](#in-the-corduroy-command) below). Native code is never loaded at run time.
-- **An add-on is built on its own** (`cargo plugins`, `corduroy-js build`, `corduroy-py
-  build`) and plugged in either at start, under `[[plugins]]` in the agent file with its
-  grants, or while the agent runs, through the `plugins` capability (`plugin-manager` gives
-  the model tools for it). A load while running is asked of the gates at `plugin/load`, is
+- **An add-on is built on its own** (`cargo add-ons`, `corduroy-js build`, `corduroy-py
+  build`) and plugged in either at start, under `[[add-ons]]` in the agent file with its
+  grants, or while the agent runs, through the `add-ons` capability (`add-on-manager` gives
+  the model tools for it). A load while running is asked of the gates at `add-on/load`, is
   granted at most what its loader holds, and starts before the model's next step.
 
 **Names older than these terms.** Several identifiers say *plugin* and reach add-ons only:
-the `[[plugins]]` key of the agent file, the WIT package and world (`corduroy:plugin`,
-`world plugin`), the `plugins` capability, the `plugin/load` decision point, the
-`plugin/trapped`, `plugin/restarted` and `plugin/stopped` events, `WasmPlugin`, the
-`plugins/` workspace and `plugin-manager`. They stay as they are: an add-on is a plugin, so
+the `[[add-ons]]` key of the agent file, the WIT package and world (`corduroy:add-on`,
+`world add-on`), the `add-ons` capability, the `add-on/load` decision point, the
+`add-on/trapped`, `add-on/restarted` and `add-on/stopped` events, `WasmAddOn`, the
+`add-ons/` workspace and `add-on-manager`. They stay as they are: an add-on is a plugin, so
 each is still true, and most are [stable contracts](#what-is-stable). Read them as
-"plugins, of which only add-ons get here". Likewise "WebAssembly plugin" in this document
-means an add-on, and "native plugin" an extension.
+"plugins, of which only add-ons get here". Likewise "add-on" in this document
+means an add-on, and "extension" an extension.
 
 **Neither.** Some of what a running agent is made of is not a plugin at all:
 
@@ -739,7 +739,7 @@ from the capabilities alone belongs in an add-on instead.
 | --- | --- | --- | --- |
 | `corduroy-shell` | `shell-kernel`, `powershell-kernel` | processes, pipes, process groups | No: the `kernel` capability is how add-ons reach it. |
 | `corduroy-http` | `http-client` | sockets and TLS | No: it is what the `http` capability sends through. |
-| `corduroy-providers` | `[providers.*]` | async HTTP clients, credentials, streaming | Not yet: the loop asks a `Provider` for every step, and the world has no export to serve one and gains none in 1.x ([How the plugin world grows](#how-the-plugin-world-grows)). The route, if it is ever wanted, is a service an add-on provides over `http` and `secret`, which an extension registers as a provider. |
+| `corduroy-providers` | `[providers.*]` | async HTTP clients, credentials, streaming | Not yet: the loop asks a `Provider` for every step, and the world has no export to serve one and gains none in 1.x ([How the add-on world grows](#how-the-add-on-world-grows)). The route, if it is ever wanted, is a service an add-on provides over `http` and `secret`, which an extension registers as a provider. |
 | `corduroy-mcp` | `mcp` | starting a server through `Kernel::spawn` and holding its pipes; a streaming HTTP client | Over stdio, no: no capability spawns. Over streamable HTTP, possibly, through `http` (one request at a time, no streams); not done. |
 | `corduroy-std` | `env-secret` | the process environment | No: an add-on has no environment, and must never see the value. |
 
@@ -762,7 +762,7 @@ sections of their own; each section but `[providers.*]` builds a kind of the com
 the kinds the command was built with and the remaining keys are its configuration. Kinds
 are compiled in, so a new kind means a command of one's own: the shipped one with more
 kinds (`corduroy_cli::command::main_with` and `extension::Extensions`), rebuilt. The agent
-file still decides which are loaded. Add-ons are listed under `[[plugins]]`, each with its
+file still decides which are loaded. Add-ons are listed under `[[add-ons]]`, each with its
 grants.
 
 ## Without the standard library
@@ -817,7 +817,7 @@ only with `tokio`. CI lints the loop for `thumbv7em-none-eabihf` as it does the 
 
 **The standard extensions** (`corduroy-std`) are what the shipped command carries over the
 core and the loop, for an ordinary computer running macOS, Windows or Linux: tokio, the JSON
-Lines log, the shell kernel, the HTTP client, the providers, MCP and the WebAssembly host.
+Lines log, the shell kernel, the HTTP client, the providers, MCP and the add-on host.
 `corduroy_std::Standard` is that set as one value whose parts can each be swapped: the
 extension kinds an agent file can ask for (a kernel entry is one: `[kernels.<name>]` with
 `kind = "shell"` builds the kind `shell-kernel`), the extensions every agent gets (the HTTP
@@ -828,7 +828,7 @@ of machine changes the parts that do not fit and keeps the rest; one for a devic
 client over its network stack. It has no kernel, since kernels need an operating system
 ([What a session runs on](#what-a-session-runs-on)). The harness
 itself carries none of these: its one optional part is `wasm` (on by default), the core
-tier's WebAssembly host, and without it the agent has no add-ons. A build that wants the
+tier's add-on host, and without it the agent has no add-ons. A build that wants the
 shell kernel or the file log depends on `corduroy-shell` or `corduroy-jsonl` (or on
 `corduroy-std`), not on a feature of the loop.
 
@@ -883,7 +883,7 @@ is, or both ends with the middle left out. It is a property of the tool, so anot
 under the same name (a shell that condenses its output first, say) brings its own. An
 add-on says it through the named values of its `tool-spec` (`result-tokens`,
 `result-keep`), the open tail that record was given for what a tool says of itself later
-([How the plugin world grows](#how-the-plugin-world-grows)).
+([How the add-on world grows](#how-the-add-on-world-grows)).
 
 **The harness tells each call its bound, and holds it to it.** A call may take its tool's
 budget, and at most an eighth of the model's context. Whoever serves the call can ask what
@@ -982,7 +982,7 @@ which files, which hosts, which models, which tools. It is the
   add-on is, and it asks the ordinary way: a gate's ask, a question to the person, a message
   to whoever started it. Only the person's answer lifts a ceiling.
 - *The grants ride in the call scope.* The core's call scope says which session a thread
-  serves. It is to say what that session is granted as well, so the WebAssembly host and a
+  serves. It is to say what that session is granted as well, so the add-on host and a
   kernel read the grants where they already read the session. That is in the core, and is
   marked before the freeze. Work handed to another thread has to take the scope with it, or
   it is done under no session's limits at all (B17 in [Open questions](open-questions.md);
@@ -1281,7 +1281,7 @@ wait, and nothing has to be asked for twice.
 - *The call is told that a person was asked.* The host call returns saying so, with the
   ask's id. A tool that wants the outcome waits for that ask's signal, as a native tool
   waits today (`call::wait_for`) and an add-on will through the interface for waiting
-  ([How the plugin world grows](#how-the-plugin-world-grows)). The run then waits, in the
+  ([How the add-on world grows](#how-the-add-on-world-grows)). The run then waits, in the
   log.
 - *The answer does the work.* A yes applies the request and raises the signal; a no raises
   it with the person's reason. The run goes on by itself, and the model never has to ask
@@ -1345,7 +1345,7 @@ the agent may do.
 
 - *Adding one is free.* A guard only narrows. The agent may build one, for itself or for
   the sessions it starts, where a child is to work inside more padding than its starter:
-  it is a load like any other, asked at `plugin/load`.
+  it is a load like any other, asked at `add-on/load`.
 - *Removing or replacing one is asked of the person,* by the host, and of no gate. A gate
   asked about its own removal could refuse for good, and one that is broken denies
   everything, its own removal included. So no gate has a say, and the person can always
@@ -1359,7 +1359,7 @@ the agent may do.
 - *It is the one thing the agent built and cannot remove by itself.*
 - *A refusal that lasts is then safe.* The host records it, and the gate that applies it
   cannot be dropped by the agent.
-- *Three decision points at 1.0:* `tool/call`, `plugin/load` and the loop's
+- *Three decision points at 1.0:* `tool/call`, `add-on/load` and the loop's
   `session/start`. Unloading is not a fourth. A point is declared, and a gate is asked only
   at the points it lists, so the person's input, the request about to go to a model, or a
   request about to leave for a host can each be declared later by whatever asks there,
@@ -1553,10 +1553,10 @@ a settled rule: where the line falls may move as the proofs below are built.
 | Contract | Where | At 1.0 | Rule for change |
 | --- | --- | --- | --- |
 | The core | `corduroy-core`: the plugin tree, capabilities, the event stream, the registries and their traits | frozen | New trait methods come with defaults (as `Kernel::spawn` did). Types that grow are `#[non_exhaustive]` with constructors (`ToolSpec`, tool results), so a new field breaks no extension. Both only where growth was marked before 1.0. What the core offers without `std` only grows: something that needs an operating system is added behind `std`. |
-| The plugin world: exports and shared types | `wit/corduroy.wit` | frozen | The exports are closed at six. Changing an export, a type a guest sees, or a function that exists is a new major version of the package, and guests are rebuilt against it; so they change only together, rarely, and never to add what an import or a service could add. See [How the plugin world grows](#how-the-plugin-world-grows). |
-| The plugin world: imports (the capabilities) | `wit/corduroy.wit` | stable | A minor version adds an import interface, or a function to one where its grant already covers what the function does. Neither breaks a built add-on: one that does not import the addition is unaffected, and a host without it refuses, at load, an add-on that does. So the set of capabilities grows after 1.0, and an add-on built against 1.0 loads on every 1.x host. |
+| The add-on world: exports and shared types | `wit/corduroy.wit` | frozen | The exports are closed at six. Changing an export, a type a guest sees, or a function that exists is a new major version of the package, and guests are rebuilt against it; so they change only together, rarely, and never to add what an import or a service could add. See [How the add-on world grows](#how-the-add-on-world-grows). |
+| The add-on world: imports (the capabilities) | `wit/corduroy.wit` | stable | A minor version adds an import interface, or a function to one where its grant already covers what the function does. Neither breaks a built add-on: one that does not import the addition is unaffected, and a host without it refuses, at load, an add-on that does. So the set of capabilities grows after 1.0, and an add-on built against 1.0 loads on every 1.x host. |
 | The loop's traits and registries | `corduroy-harness`: what extensions implement or register in (`Operation`, `Operations`, `Loop`, `Loops`, `Provider`, `Providers`) | stable | As for the core: defaults for new methods, `#[non_exhaustive]` for types that grow. |
-| The WebAssembly host's Rust API | `corduroy-wasm` | stable | Added to, not changed. |
+| The add-on host's Rust API | `corduroy-wasm` | stable | Added to, not changed. |
 | The log | `corduroy-jsonl`, the topic table in `src/session.rs` | stable | The header's schema version changes when a line's shape does. Events gain fields; they do not lose or repurpose them. A log written by 1.0 or later is read by every later version. The other way round is not promised: an older program is helped with a newer log only by the rule that readers ignore topics and fields they do not know. |
 | The standard extensions and the agent file | `corduroy-std`, `crates/corduroy-cli` | stable | What a kind does and how it is configured stays; kinds and keys are added, not renamed. An unknown key is an error, so a typo is never a silently ignored grant. |
 
@@ -1613,7 +1613,7 @@ one it showed only in part, are listed there.
   for a connection to a named command; the person approves, and the shipped extension
   makes it. An add-on that holds a connection itself needs a capability the world does not
   have, which can be added after 1.0
-  ([How the plugin world grows](#how-the-plugin-world-grows)).
+  ([How the add-on world grows](#how-the-add-on-world-grows)).
 
 **A fifth thing is run before the freeze, and is not a proof.** The
 [demonstration](#what-it-is-for), this repository keeping its own account, is run against
@@ -1639,16 +1639,16 @@ Two rules came with the capabilities that reach outside:
   host checked one host against the grant, and a redirect elsewhere would go around it.
   For the same reason the host refuses URLs a parser could read differently from its own
   check: a backslash, whitespace, a control character, or a user name before the host.
-- **Time and randomness are host calls.** A WebAssembly plugin has no clock of its own, so
+- **Time and randomness are host calls.** An add-on has no clock of its own, so
   given the same host-call results it computes the same thing. That keeps
   [re-executing a plugin](#what-the-record-promises) possible, though it is not promised,
   and WASI stays out of the linker to keep it true. The guest-language spike confirmed it for JavaScript and Python, with a
   catch: built without WASI their clocks trap or stand still and their random numbers repeat,
   so `clock`, `random` and `log` are needed as soon as either language is.
 
-## How the plugin world grows
+## How the add-on world grows
 
-Four things about the plugin world after 1.0 are decided here: what is promised to an add-on
+Four things about the add-on world after 1.0 are decided here: what is promised to an add-on
 that is already built, how the capabilities grow, that the exports do not, and which
 versions a host accepts. The check of versions at load is built; the rest is *planned*, and
 [Order of work](#order-of-work) lists what changes.
@@ -1675,7 +1675,7 @@ of the world.
   capability and grants nothing. It is how a script reaches the capabilities (`host.fsRead`,
   `host.llm`, `host.state`), each call still checked against that automation's own grants.
   Its names and shapes hold for all of 1.x, as the world they mirror does, and so does the
-  shape of the plugin object a script returns. A script written under 1.0 runs on every 1.x.
+  shape of the add-on object a script returns. A script written under 1.0 runs on every 1.x.
 - *Shipped add-ons need no promise.* They are rebuilt with every release.
 - *What "loads" covers.* That the add-on loads, and that each function does what its
   documentation says. Not how fast it is, how fuel is counted, or what the default limits
@@ -1724,7 +1724,7 @@ it now allows.
   function beside the old one. The same holds for the types add-ons share with the host: a
   record gains no field and a variant no case within 1.x, so what must grow is marked
   before 1.0 or is JSON text (E1, E2 and E13 in [Open questions](open-questions.md)).
-  `tool-spec` and `plugin-info` are marked: each ends in a list of named values, which a
+  `tool-spec` and `add-on-info` are marked: each ends in a list of named values, which a
   host reads the names it knows from and passes over the rest, so a later world says more
   about a tool without a new record. The first names are a tool's `result-tokens` and
   `result-keep`.
@@ -1818,11 +1818,11 @@ What other harnesses call hooks are two different things here, and both are plug
   decision itself is then recorded as an event.
 
 Decision points are *declared*. The core declares the two it asks at itself
-(`corduroy_core::POINTS`): `tool/call` and `plugin/load`. An extension that needs an answer
+(`corduroy_core::POINTS`): `tool/call` and `add-on/load`. An extension that needs an answer
 before something of its own happens declares a point (`Gates::declare`, an effect like any
 other, with a description of the request it sends) and asks the gates there; the user's
 input and the request about to be sent to the model are the likely next ones. A point
-nobody declared does not exist: asking at one is denied, and a WebAssembly plugin that
+nobody declared does not exist: asking at one is denied, and an add-on that
 lists one is refused at activation, so a policy never silently guards a point that is never
 asked. *Changed from the plan:* the points were to be a closed list in the core, each added
 as a plugin needed it, which made every new point a change to the core. A plugin that wants
@@ -1857,7 +1857,7 @@ call waits for a person, and the answer is yes or no, once.
 
 - *An ask at any declared point can wait for a person.* A tool call, a load and a session's
   start are asked about in one way and answered in one way: the ask is recorded and waits
-  in the log, and one `gate/answer` names whichever it was. An ask at `plugin/load` is
+  in the log, and one `gate/answer` names whichever it was. An ask at `add-on/load` is
   then no longer a denial, which the fourth [guarantee](#what-is-safe-by-default) waits
   on. What the call that led to an ask does meanwhile is decided: what was asked for
   waits, and the call returns
@@ -1895,7 +1895,7 @@ first.
 - *An add-on does not miss an event because it was busy.* Built: an event that
   arrives while the add-on is in a call is kept in a queue of the add-on's own and
   delivered when the call returns, as the events it raises itself already are. The queue
-  is bounded, and a `plugin/missed` event says which event a full one let go; how many it
+  is bounded, and a `add-on/missed` event says which event a full one let go; how many it
   holds and what becomes of it after a trap are the code's choices for now (F6 in
   [Open questions](open-questions.md)).
 - *A plugin hears from when it subscribes.* What was committed before is not played to it
@@ -2007,7 +2007,7 @@ wrote through `state`. The model rebuilds what it needs. Resuming is expected to
 the same machine with the same build. On another machine or a later build the log is still
 read ([What is stable](#what-is-stable)), and resuming there is best effort. So that a
 reader or a resume can tell which it is, each process that opens a log records what it is:
-the program's version, the plugin world's version and the platform (built: `process/start`,
+the program's version, the add-on world's version and the platform (built: `process/start`,
 the first thing the `corduroy` command writes; the identity of the machine is left out until
 someone needs it, since it is also something to keep private).
 
@@ -2110,7 +2110,7 @@ core before the freeze for that, and built:
 - Reads that are paged and may fail (`EventStream::read`, and `read_where` with a filter
   applied before the limit) are the route that reaches the store: they merge what the
   stream holds with what the store returns. The harness rebuilds sessions and the list of
-  them through it, the WebAssembly host rebuilds an add-on's `state` and answers
+  them through it, the add-on host rebuilds an add-on's `state` and answers
   `log-read` through it, and `corduroy log` prints through it.
 - The existing ones (`events()`, `session()`, `matching()`, `after()`, `get()`) cannot
   fail, so they answer from what the stream holds: the whole log while the store loads
@@ -2252,21 +2252,21 @@ All but the last point are built; kernel state is *planned*.
 
 ## Plugins extending plugins
 
-Native plugins can already do this: one plugin calls `ctx.provide` with a service, which may
+Extensions can already do this: one plugin calls `ctx.provide` with a service, which may
 be a `Registry` of its own, and others list it in `inject` and register into it. Unloading
 the provider suspends its dependents. Nothing in that path knows about tools or prompts, so a
 plugin-defined extension point is as good as a built-in one.
 
-Typed values cannot cross the WebAssembly boundary, so for WebAssembly plugins (built):
+Typed values cannot cross the WebAssembly boundary, so for add-ons (built):
 
 - A fifth registry, `Services`, of things called by name with a method and a payload, JSON
-  text by convention, and told the caller's name. Native and WebAssembly plugins both
+  text by convention, and told the caller's name. Native and add-ons both
   provide and call them.
-- `plugin-info.provides` lists the services a WebAssembly plugin answers, through the
+- `add-on-info.provides` lists the services an add-on answers, through the
   `handle-call` export (which receives a `service-call` record: caller, service, method,
   payload). A `service` capability, scoped by service and method, lets a plugin call them.
-- *Changed from the plan:* `plugin-info` was also to gain `inject`, so the plugin tree would
-  order WebAssembly plugins by the services they use. A plugin's info is only known once it
+- *Changed from the plan:* `add-on-info` was also to gain `inject`, so the plugin tree would
+  order add-ons by the services they use. A plugin's info is only known once it
   has been activated, which is after the tree has decided whether to activate it, so a call
   to a service nobody provides fails at the time of the call instead (`unknown`).
 - **Never re-entered, never deadlocked.** A call that would enter a plugin already running
@@ -2302,7 +2302,7 @@ server definitions, a skills plugin accepting skill sources) provides a service.
 The purpose of the plugin system is that the agent can adapt the harness to its task: having
 done something by hand, it writes an automation that does it from then on without a model
 in the loop. This extends Hermes's idea from skills (text the model reads) to plugins (code
-the harness runs). An automation is a WebAssembly plugin with three parts:
+the harness runs). An automation is an add-on with three parts:
 
 | Part | Provided by |
 | --- | --- |
@@ -2316,16 +2316,16 @@ What the core must guarantee, because the author is now the agent (built):
   plugin's stored state and its place as a caller go by name. The plugin tree therefore
   never applies a plugin whose name another loaded plugin holds: a child named after an
   existing plugin fails to start (`plugin/failed`) instead of reading that plugin's state.
-- **No amplification.** A plugin holding the `plugins` capability grants a plugin it loads
+- **No amplification.** A plugin holding the `add-ons` capability grants a plugin it loads
   each requested scope *within* its own (`Scope::within`: a resource must be in both), so
   never more than it holds. A capability it does not hold at all it can grant only with an
   empty scope, which is how a child is linked to an import it may not use. The child's path
   must be one the loader can read with `fs-read`, and its name one the loader's `plugins`
   scope reaches.
-- **Loading is a decision point.** `plugin/load` is asked of the gates with the loader, the
+- **Loading is a decision point.** `add-on/load` is asked of the gates with the loader, the
   child's name, the SHA-256 of its component, the capabilities it imports and the grants
-  requested; the decision is recorded as `gate/decision` and the load as `plugin/requested`,
-  both with the hash. A plugin that gates `plugin/load` may not import `plugins`, as with
+  requested; the decision is recorded as `gate/decision` and the load as `add-on/requested`,
+  both with the hash. A plugin that gates `add-on/load` may not import `plugins`, as with
   `tool/call` and `tools`. *Not yet:* a gate's ask is a denial here, as for a plugin's tool
   call, because the loader's call cannot wait for a person; approving a load waits on the
   general form of waits and signals.
@@ -2339,8 +2339,8 @@ What the core must guarantee, because the author is now the agent (built):
   more than `Limits::cascade` causes deep, and fuel bounds each call. *Changed from the
   plan:* the stream was to refuse a deep chain; it is the plugin delivery that refuses, since
   a refused commit closes the stream and native listeners are trusted.
-- **Agent-written code is never native.** Native plugins are trusted, so only WebAssembly
-  can be loaded through the `plugins` capability.
+- **Agent-written code is never native.** Extensions are trusted, so only WebAssembly
+  can be loaded through the `add-ons` capability.
 - **Loading from a running plugin.** A plugin's call cannot change the plugin tree, which it
   is part of. A load is checked, gated and compiled during the call, then queued through
   `App::requests` (`Requests`); the child already has its `FiberId`, is a child of the loader
@@ -2366,7 +2366,7 @@ Both were tried against the current world and both work; [Guest languages](guest
 has the measurements. What it settled:
 
 - **No WASI, and no change to the host.** Both toolchains can build a component that imports
-  only `corduroy:plugin/*` (`disableFeatures` for JavaScript, `--stub-wasi` for Python). A
+  only `corduroy:add-on/*` (`disableFeatures` for JavaScript, `--stub-wasi` for Python). A
   default build imports WASI and is refused at load. Linking WASI interfaces that refuse
   everything is not needed.
 - **A stubbed call is a trap.** `print`, `time.time()` and `open()` in Python, `fetch` and
@@ -2396,13 +2396,13 @@ Three different things go by this name, and they land in different places.
 
 The core supplies the choke points, not the sandbox. What it must guarantee:
 
-- **Every side effect of a WebAssembly plugin is a host call checked against a scope.** This
+- **Every side effect of an add-on is a host call checked against a scope.** This
   holds today and must hold for each capability added.
 - **Process execution goes through a kernel.** No capability may start a process any other
   way, or an execution sandbox could be bypassed. A plugin that needs a subprocess (an MCP
   server over stdio) asks for one through a kernel (`Kernel::spawn`), so the same grant and
   the same sandbox apply.
-- **Native plugins are trusted.** A native plugin runs with the host's authority and no check
+- **Extensions are trusted.** An extension runs with the host's authority and no check
   applies to it. Anything that comes from a third party, or that the agent writes for
   itself, must be WebAssembly.
 
@@ -2578,7 +2578,7 @@ credential is then in one of three states as far as a shell is concerned:
   add-on (protected paths already cover the agent file, the log, the command and the
   cache), and not through a shell.
 - *What the agent builds is.* Writing a skill or an add-on grants nothing: loading one is
-  still asked at `plugin/load`, within what its loader holds.
+  still asked at `add-on/load`, within what its loader holds.
 - *A clone brings text and no authority.* A repository someone else wrote can bring hint
   files, skills and memories, which the model reads and the grants bound. It cannot bring
   a log, compiled code or grants. The cost is that the record no longer travels with the
@@ -2628,7 +2628,7 @@ model](explanation/security-model.md) becomes the list of them, with the test fo
 | 1 | An add-on does only what its grants allow. | Built. |
 | 2 | The shell reaches only the files, hosts and variables listed for it. A shell that cannot be confined does not start unless the person chose the plain one. | Built for variables: every kernel starts from an empty environment. Not built: files and hosts, which wait on the confined kernel. |
 | 3 | What enforces is out of the agent's reach: the grants, the log, the command and its add-ons, the person's answers. | For add-ons, protected paths cover the agent file, the log, the command and the cache. Not built: the shipped add-ons, the answers, and anything for a shell. |
-| 4 | Whatever the agent builds or loads holds at most what its loader holds, and a person approved the load. | No amplification and the gate are built. A person cannot answer yet: an ask at `plugin/load` is a denial (C15). Not built: a session with grants of its own, which this guarantee is read as covering ([What an extension can reach](#what-an-extension-can-reach)); and a package given more by the person's own answer, which is the one way past a loader's grants ([How people meet it](#how-people-meet-it)). |
+| 4 | Whatever the agent builds or loads holds at most what its loader holds, and a person approved the load. | No amplification and the gate are built. A person cannot answer yet: an ask at `add-on/load` is a denial (C15). Not built: a session with grants of its own, which this guarantee is read as covering ([What an extension can reach](#what-an-extension-can-reach)); and a package given more by the person's own answer, which is the one way past a loader's grants ([How people meet it](#how-people-meet-it)). |
 | 5 | A workspace changes nothing about what the agent may do until the person accepts its file. | Not built. |
 | 6 | No credential's value reaches an add-on. A shell holds a value only where an agent file the person wrote or accepted says so, and a masked one goes only to the hosts its secret names. | Built for add-ons. For a shell, a value in the command's environment reaches it only through `pass`; masking is not built, and a credential in a file the shell can read is still within reach. |
 
@@ -2675,7 +2675,7 @@ Driving the harness from another program still means linking it.
 - *The record can also be looked at as a page of files.* The `viewer` add-on (built) writes
   what it reads through `log-read` into a directory, and a browser opens it as files. It
   shows and cannot be answered through, so it is no front end, promises no format, and
-  needs nothing the plugin world does not already give. It is what is there when nothing
+  needs nothing the add-on world does not already give. It is what is there when nothing
   is running.
 - *A front end is an extension.* It listens on a socket, which no capability gives an
   add-on, so it is native and compiled into the command, and the core and the loop learn
@@ -2693,7 +2693,7 @@ Driving the harness from another program still means linking it.
   things: start a session, send one a message, raise a signal, and read. A front end also
   has to answer an ask and stop a run, which only the host's `Harness` did. The handle
   gains both, so that a front end can be written without the command changing. *Built:*
-  `Outside`, which a native plugin is handed by name. It reads the questions that wait,
+  `Outside`, which an extension is handed by name. It reads the questions that wait,
   records an answer to one, records a message said to a session, and asks a run to stop.
   It only records, and the host, which drives, takes the run on (`Harness::take_on`), as
   [the host takes the run on](#what-an-extension-can-reach) says: no loop runs on a front
@@ -2735,7 +2735,7 @@ list is short, and what is left out is said.
 | MCP | Servers over standard input and output, and over HTTP. How much of the protocol is still open (H8 in [Open questions](open-questions.md)). |
 | Providers | Five kinds (below). |
 | The log | The [folder store](#what-the-record-promises), which is the default once its proof has passed. The single file stays, as the simple store. |
-| Add-ons | The WebAssembly host, and the add-ons shipped with the command, which keep changing as before. |
+| Add-ons | The add-on host, and the add-ons shipped with the command, which keep changing as before. |
 
 Not in it, and not promised by 1.0: a scheduler; a front end other than the terminal (the
 page extension ships with the command, and nothing of it is frozen); code mode; snapshots
@@ -2863,7 +2863,7 @@ version, and what the add-on wants.
 - *It is made for its author and its reader.* The [author](#what-it-is-for) 1.0 is built
   around is the agent, and the reader is the person who says yes. A folder of text is
   something the agent writes in one go and a person reads before answering.
-- *A bare `.wasm` file with a `[[plugins]]` entry stays,* for a one-off and for what a
+- *A bare `.wasm` file with an `[[add-ons]]` entry stays,* for a one-off and for what a
   person wires by hand.
 - *Nothing is signed and there is nowhere to fetch one from.* Passing a package on is
   copying its folder. The hash of what a package holds is recorded at every load, and is
@@ -2890,7 +2890,7 @@ directory to read and write.
 - *Why this is safe to allow.* An add-on does only what its grants allow whatever its code
   is (the first [guarantee](#what-is-safe-by-default)), so a file swapped for another gains
   nothing the person did not give.
-- *A stricter rule is a gate's.* `plugin/load` is still asked of the gates at every load,
+- *A stricter rule is a gate's.* `add-on/load` is still asked of the gates at every load,
   with the hash, so a policy that asks again whenever the code changes can be written.
 - *How wide an answer may be* (this host, or any) is the person's to say: an answer names
   how far it reaches ([Events, gates and hooks](#events-gates-and-hooks)).
@@ -2903,7 +2903,7 @@ the package because the person gave it and not because a loader had it to pass o
 agent never gives itself anything. The fourth guarantee is read so: whatever the agent
 builds or loads holds at most what its loader holds, or what the person's own answer gave
 it. With nobody there, the ask waits in the log as any ask does. All of this needs a person
-to be able to answer at `plugin/load`, which is a condition of the freeze already (C15).
+to be able to answer at `add-on/load`, which is a condition of the freeze already (C15).
 
 **An approved package comes back.** The answers are kept at account level for each
 workspace: which package, and what it was granted. When the agent starts, the host loads
@@ -2931,7 +2931,7 @@ is there today, and nothing has to load it again.
 - *Promoting is the person's act.* A command copies the package's folder to the account
   level. The two copies are then separate, and the agent cannot change the promoted one.
 - *A promoted name comes before a project's.* A name is looked for in
-  `CORDUROY_PLUGIN_PATH`, then among the shipped add-ons, then among the promoted ones, and
+  `CORDUROY_ADD_ON_PATH`, then among the shipped add-ons, then among the promoted ones, and
   in the project last, so a workspace stands in for neither.
 - *A project adapts a promoted package by building on it,* not by copying it. A linter
   promoted from a JavaScript project is used in a TypeScript one through a small package
@@ -2972,7 +2972,7 @@ harness.
 | Memory | `memory` (exists) | WebAssembly | done |
 | Chat Recall | `recall` (exists) | WebAssembly | done |
 | Summarize | `summarize` (exists) | WebAssembly | done |
-| Extension Manager | `plugin-manager` (exists) | WebAssembly | done |
+| Extension Manager | `add-on-manager` (exists) | WebAssembly | done |
 | Code Mode | `code-mode` | WebAssembly + kernel | kernel-to-host bridge |
 | Recipes and sub-recipes | the agent file of `corduroy` | host configuration | done for one agent; sub-recipes wait on sessions |
 
@@ -3005,10 +3005,10 @@ the step it waits on is done.
    without them, and re-instantiating a trapped plugin under the restart limit. *Done:*
    `log`, `clock`, `random` (checked from JavaScript and Python, see
    [Guest languages](guest-languages.md#host-calls-log-clock-and-random)) and restarting a
-   trapped WebAssembly plugin, then services, `state` and `tools`, with re-entry refused and
+   trapped add-on, then services, `state` and `tools`, with re-entry refused and
    gating kept apart from calling tools (all checked from JavaScript and Python, see
    [Guest languages](guest-languages.md#between-plugins-tools-state-and-service)).
-6. *Done.* Loading plugins safely: `plugins` with no amplification, the `plugin/load`
+6. *Done.* Loading plugins safely: `plugins` with no amplification, the `add-on/load`
    decision point, protected paths, the cascade limit. With it, the compiled-code cache: a
    component compiled once per process, wasmtime's `cache` and `parallel-compilation`
    features switched on, and the cache directory among the protected paths. Checked from
@@ -3031,19 +3031,19 @@ the step it waits on is done.
    with a real model:
    - *Done:* the `corduroy` command (`crates/corduroy-cli`) and its agent file, the first
      form of grant files: one TOML file naming the model, the providers, kernels, secrets
-     and WebAssembly plugins with exactly what each is granted. The log and the agent file
+     and add-ons with exactly what each is granted. The log and the agent file
      are protected paths, so no plugin can rewrite the record or its own grants. Providers
      come from `oi-kit-providers` (`crates/corduroy-providers`), the `http` capability
      sends through `crates/corduroy-http`. A gate's ask is answered at the terminal, or, with
      nobody there, waits in the log for `corduroy continue`.
    - *Done:* the plugins that waited on nothing: `hints`, `todo`, `memory`, `recall`,
-     `summarize`, `inspect`, `plugin-manager`, and `tree` in `pi-tools`, each a Rust guest
-     of under 120 KB, all but `plugin-manager` in the default agent.
+     `summarize`, `inspect`, `add-on-manager`, and `tree` in `pi-tools`, each a Rust guest
+     of under 120 KB, all but `add-on-manager` in the default agent.
    - *Done:* MCP. A server over stdio is a long-lived process with pipes, which
      `Kernel::exec` cannot hold, so kernels gained `Kernel::spawn` (refused by default;
      `ShellKernel` starts the process in its directory and process group): the rule that
      processes start only through a kernel stays, and a sandboxed kernel sandboxes MCP
-     servers too. `crates/corduroy-mcp` is a native plugin per server, stdio or streamable
+     servers too. `crates/corduroy-mcp` is an extension per server, stdio or streamable
      HTTP, registering its tools as `<server>__<tool>`; `[mcp.<name>]` in the agent file.
    - *Done:* compaction. The projection understands a `compaction` event and hides what
      it summarises from the model (`Session::for_model`), keeping it in
@@ -3070,7 +3070,7 @@ the step it waits on is done.
     `todo` keeps a list per session. A run can be stopped, at any point, and Ctrl-C in the
     `corduroy` command does it.
 12. What [the record promises](#what-the-record-promises). *Done:* the read side of `Log`
-    and paged reads that may fail, which the harness, the WebAssembly host and the command
+    and paged reads that may fail, which the harness, the add-on host and the command
     read through; removing a session through the command (`corduroy sessions remove`),
     with its marker, and readers that tolerate what is gone (the JSON Lines store reads
     ids with gaps); `process/start`, what each process runs as; and `EventStream::replay`,
@@ -3101,7 +3101,7 @@ the step it waits on is done.
     agent file accepted by its hash, and the fallback order of agent files; a test named for
     each of the six guarantees. *Done:* a shipped add-on's name resolved before anything a
     workspace holds.
-15. How [the plugin world grows](#how-the-plugin-world-grows). *Done:* a check of the
+15. How [the add-on world grows](#how-the-add-on-world-grows). *Done:* a check of the
     world's version when an add-on is loaded, with a message naming the version it was
     built for, the host's and what is missing; a
     [reference page](reference/script-host.md) for the script host's `host` object.
@@ -3228,8 +3228,8 @@ settled by 1.0 is there as well, and one that can wait is only here.
   of another" without changing the log. A [spike](prototypes.md#x8-a-session-that-branches-from-another)
   bears that out, and found where a branch can and cannot begin.
 - **Operations from plugins.** Loop steps are native `Operation`s, which extensions
-  register in `Operations`. A WebAssembly plugin will not get an export for one: the
-  exports are closed at six ([How the plugin world grows](#how-the-plugin-world-grows)). It
+  register in `Operations`. An add-on will not get an export for one: the
+  exports are closed at six ([How the add-on world grows](#how-the-add-on-world-grows)). It
   says what a run's steps are through a service the harness asks at each step. Decided,
   not built ([What a session runs on](#what-a-session-runs-on)); a description a native
   step carries out was the other form, and is an add-on's to offer if it is wanted.
@@ -3254,7 +3254,7 @@ settled by 1.0 is there as well, and one that can wait is only here.
   grant gave all of a service's methods. Decided and built: the resource is
   `service:method`, and a bare service name still means every method
   ([What an extension can reach](#what-an-extension-can-reach)).
-- **Listeners and re-entry.** An event a native tool emits while a WebAssembly plugin's
+- **Listeners and re-entry.** An event a native tool emits while an add-on's
   call is in progress is delivered at once, and a listener in that same plugin cannot be
   called (it is running), so it used to miss the event. Events plugins raise themselves
   are queued and were unaffected. Decided and built: a per-plugin queue of undelivered
@@ -3266,7 +3266,7 @@ settled by 1.0 is there as well, and one that can wait is only here.
   but `activate` (a gate that is asked anyway denies); the JavaScript and Python SDKs do
   the same. Decided: it stays so, and no export is added in 1.x. A host that tolerates a
   missing export could come later without breaking a built add-on
-  ([How the plugin world grows](#how-the-plugin-world-grows)).
+  ([How the add-on world grows](#how-the-add-on-world-grows)).
 - **Blocking.** Tool calls run on blocking threads, but event listeners run inline on the
   thread that emitted, including inside the async loop. Decided: it stays so, and a
   listener with slow work hands it on ([Events, gates and hooks](#events-gates-and-hooks)).
@@ -3274,7 +3274,7 @@ settled by 1.0 is there as well, and one that can wait is only here.
   loader does it. Decided, not built: the host loads again each package the person approved,
   from their answers ([How people meet it](#how-people-meet-it)). A bare component loaded
   through `plugins` still lasts only as long as its loader.
-- **Approving a load.** `plugin/load` cannot ask a person yet; see Automations. Decided,
+- **Approving a load.** `add-on/load` cannot ask a person yet; see Automations. Decided,
   not built: an ask at any declared point waits for a person
   ([Events, gates and hooks](#events-gates-and-hooks)).
 - **Shipping precompiled plugins.** wasmtime's cache removes the cost of every load but the

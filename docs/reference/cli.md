@@ -448,5 +448,5 @@ every add-on's `fs-read` and `fs-write`, whatever its grants say.
 | Variable | Used for |
 | --- | --- |
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` | `init`'s choice of model, and the key of an `anthropic` or `openai` provider in an agent file that names no `secret` for it. Never read without an agent file. |
-| `CORDUROY_PLUGIN_PATH` | more directories to find add-ons in, separated as `PATH` is, searched before the `plugins` directory beside the program |
+| `CORDUROY_ADD_ON_PATH` | more directories to find add-ons in, separated as `PATH` is, searched before the `plugins` directory beside the program |
 | whatever `api_key_env`, `[secrets.*] env` and `bearer_token_env` name | keys and secrets the agent file refers to |

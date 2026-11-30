@@ -34,7 +34,7 @@ edition = "2024"
 crate-type = ["cdylib"]   # a WebAssembly module, which corduroy turns into a component
 
 [dependencies]
-corduroy-guest = { path = "../corduroy-harness/plugins/guest" }
+corduroy-guest = { path = "../corduroy-harness/add-ons/guest" }
 serde = { version = "1", features = ["derive"] }
 
 [profile.release]
@@ -44,7 +44,7 @@ strip = true
 ```
 
 `corduroy-guest` is the crate every Rust add-on builds on. It holds the bindings to the
-plugin world ([`wit/corduroy.wit`](../../wit/corduroy.wit)) and a `Plugin` trait in which
+add-on world ([`wit/corduroy.wit`](../../wit/corduroy.wit)) and a `Plugin` trait in which
 everything has a sensible default.
 
 ## 2. Write the tool
@@ -55,7 +55,7 @@ Replace `src/lib.rs` with:
 //! A tool that counts the lines of a file.
 
 use corduroy_guest::host::fs_read;
-use corduroy_guest::{Plugin, PluginInfo, ToolError, ToolSpec};
+use corduroy_guest::{Plugin, AddOnInfo, ToolError, ToolSpec};
 use serde::Deserialize;
 
 /// The tool's input, as the model sends it.
@@ -73,11 +73,11 @@ const SCHEMA: &str = r#"{
 struct LineCount;
 
 impl Plugin for LineCount {
-    fn activate(_config: String) -> Result<PluginInfo, String> {
+    fn activate(_config: String) -> Result<AddOnInfo, String> {
         let tool = ToolSpec::new("count_lines", "Count the lines of a text file.", SCHEMA)
             .read_only()
             .replay_safe();
-        Ok(PluginInfo::new("line-count", env!("CARGO_PKG_VERSION")).tool(tool))
+        Ok(AddOnInfo::new("line-count", env!("CARGO_PKG_VERSION")).tool(tool))
     }
 
     fn call_tool(name: String, input: String) -> Result<String, ToolError> {
@@ -121,7 +121,7 @@ cd ~/corduroy-tutorial
 ```
 
 ```toml
-[[plugins]]
+[[add-ons]]
 name = "line-count"
 path = "{home}/line-count/target/wasm32-unknown-unknown/release/line_count.wasm"
 ```
@@ -147,7 +147,7 @@ write a manifest: what an add-on needs is read from the add-on itself.
 Add a `grants` line under the entry:
 
 ```toml
-[[plugins]]
+[[add-ons]]
 name = "line-count"
 path = "{home}/line-count/target/wasm32-unknown-unknown/release/line_count.wasm"
 grants = { fs-read = ["{workspace}", "{workspace}/*"] }
@@ -238,5 +238,5 @@ Where to go from here:
   and the other exports (event handlers, prompt text, gates, services).
 - [Write an add-on in JavaScript, TypeScript or Python](../how-to/write-add-ons-in-js-and-python.md).
 - [Write a gate](../how-to/write-a-gate.md), or [share a service](../how-to/share-a-service.md).
-- The shipped add-ons in [`plugins/`](../../plugins) are complete examples, each a few hundred
-  lines; [`plugins/hints`](../../plugins/hints/src/lib.rs) is a good first read.
+- The shipped add-ons in [`add-ons/`](../../add-ons) are complete examples, each a few hundred
+  lines; [`add-ons/hints`](../../add-ons/hints/src/lib.rs) is a good first read.

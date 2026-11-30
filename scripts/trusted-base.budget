@@ -1,7 +1,7 @@
 # Not a decision: the figures as scripts/trusted-base.sh measured them on 28 November 2026,
 # so that the check can be tried. The budget itself is A4 in docs/open-questions.md.
 lines.core 3040
-lines.wasm-host 2188
+lines.add-on-host 2188
 lines.loop 5255
 lines.world 230
 lines.total 10713

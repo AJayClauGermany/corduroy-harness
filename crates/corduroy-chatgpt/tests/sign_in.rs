@@ -296,7 +296,7 @@ fn a_first_sign_in_registers_a_client_and_a_later_one_uses_it() {
         asked["code_challenge"]
     );
 
-    // Again: the issued client, the last ID token as a hint, no name, and the same host.
+    // Again: the issued client, the last ID token as a hint, no name, and the same host ID.
     let again = sign_in(&chatgpt, &browser(&service, &seen, &[("code", "c0de")])).unwrap();
     assert_eq!(again.client_id, "oaiapp_issued");
     let asked = seen.lock().unwrap().get(1).unwrap().clone();
@@ -405,6 +405,6 @@ fn signing_out_revokes_the_refresh_token_and_forgets_the_tokens() {
     assert_eq!(revoked["token_type_hint"], "refresh_token");
     assert_eq!(revoked["client_id"], "oaiapp_issued");
     assert_eq!(chatgpt.store().load().unwrap(), None);
-    // The host keeps its ID for the next sign-in.
+    // The host ID is kept for the next sign-in.
     assert!(chatgpt.store().host_id().unwrap().starts_with("urn:uuid:"));
 }

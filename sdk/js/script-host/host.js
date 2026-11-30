@@ -5,33 +5,33 @@
 //   {"name": "tidy", "script": "return { tools: { ... }, subscriptions: [...], onEvent(e) {} }"}
 //
 // The script is the body of a function called with `host` (every capability, by name),
-// `ToolError`, `CallError` and `Content`; it returns a plugin object of the same shape the SDK
+// `ToolError`, `CallError` and `Content`; it returns an add-on object of the same shape the SDK
 // takes.
 // Nothing is compiled per automation, so the agent can write one as a file, and each loaded
-// instance is granted on its own: the host imports every capability, so an automation is
+// instance is granted on its own: the script host imports every capability, so an automation is
 // given `Scope::none()` for each it may not use, and a call outside its grant is refused like
-// any plugin's.
+// any add-on's.
 //
-// Because it imports `tools` and `plugins`, the script host cannot gate `tool/call` or
-// `plugin/load`.
+// Because it imports `tools` and `add-ons`, the script host cannot gate `tool/call` or
+// `add-on/load`.
 
-import * as clock from 'corduroy:plugin/clock@0.1.0';
-import * as events from 'corduroy:plugin/events@0.1.0';
-import * as fsRead from 'corduroy:plugin/fs-read@0.1.0';
-import * as fsWrite from 'corduroy:plugin/fs-write@0.1.0';
-import * as http from 'corduroy:plugin/http@0.1.0';
-import * as kernel from 'corduroy:plugin/kernel@0.1.0';
-import * as llm from 'corduroy:plugin/llm@0.1.0';
-import * as log from 'corduroy:plugin/log@0.1.0';
-import * as logRead from 'corduroy:plugin/log-read@0.1.0';
-import * as plugins from 'corduroy:plugin/plugins@0.1.0';
-import * as random from 'corduroy:plugin/random@0.1.0';
-import * as secret from 'corduroy:plugin/secret@0.1.0';
-import * as service from 'corduroy:plugin/service@0.1.0';
-import * as session from 'corduroy:plugin/session@0.1.0';
-import * as state from 'corduroy:plugin/state@0.1.0';
-import * as tools from 'corduroy:plugin/tools@0.1.0';
-import { CallError, Content, ToolError } from 'corduroy-plugin';
+import * as clock from 'corduroy:add-on/clock@0.1.0';
+import * as events from 'corduroy:add-on/events@0.1.0';
+import * as fsRead from 'corduroy:add-on/fs-read@0.1.0';
+import * as fsWrite from 'corduroy:add-on/fs-write@0.1.0';
+import * as http from 'corduroy:add-on/http@0.1.0';
+import * as kernel from 'corduroy:add-on/kernel@0.1.0';
+import * as llm from 'corduroy:add-on/llm@0.1.0';
+import * as log from 'corduroy:add-on/log@0.1.0';
+import * as logRead from 'corduroy:add-on/log-read@0.1.0';
+import * as addOns from 'corduroy:add-on/add-ons@0.1.0';
+import * as random from 'corduroy:add-on/random@0.1.0';
+import * as secret from 'corduroy:add-on/secret@0.1.0';
+import * as service from 'corduroy:add-on/service@0.1.0';
+import * as session from 'corduroy:add-on/session@0.1.0';
+import * as state from 'corduroy:add-on/state@0.1.0';
+import * as tools from 'corduroy:add-on/tools@0.1.0';
+import { CallError, Content, ToolError } from 'corduroy-add-on';
 
 const host = Object.freeze({
   clock,
@@ -43,7 +43,7 @@ const host = Object.freeze({
   llm,
   log,
   logRead,
-  plugins,
+  addOns,
   random,
   secret,
   service,
@@ -58,13 +58,13 @@ const automation = {
 
   activate(config) {
     if (typeof config.script !== 'string') {
-      throw new Error('the script host needs `script` in its configuration: the body of a function returning a plugin');
+      throw new Error('the script host needs `script` in its configuration: the body of a function returning an add-on');
     }
     // A restarted instance is activated again with the same configuration.
     const define = new Function('host', 'ToolError', 'CallError', 'Content', config.script);
     const defined = define(host, ToolError, CallError, Content);
     if (defined === null || typeof defined !== 'object') {
-      throw new Error('the script must return a plugin object');
+      throw new Error('the script must return an add-on object');
     }
     const { name: _ignored, activate: setup, ...parts } = defined;
     Object.assign(automation, parts, { name: config.name ?? 'script' });

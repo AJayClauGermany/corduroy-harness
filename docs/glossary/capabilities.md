@@ -1,32 +1,47 @@
-# Glossary: capabilities and the plugin world
+# Glossary: capabilities and the add-on world
 
 Part of the [glossary](../../GLOSSARY.md). The words for the boundary an add-on sits behind,
 and for what a grant reaches. *Capability*, *grant* and *scope* are in the [top-level
 file](../../GLOSSARY.md#capabilities). The sixteen capabilities, with what each is scoped
 by, are in the [capabilities reference](../reference/capabilities.md).
 
-## The plugin world
+## The add-on world
 
-### plugin world
+### add-on world
 
-The WIT world `corduroy:plugin/plugin` in `wit/corduroy.wit`: the typed boundary between
-the host and an add-on. It has sixteen imports, each a capability, and six exports. *The
-world* for short. Its version is the WIT package's (`corduroy:plugin@0.1.0`), and a host
-checks it when it loads an add-on.
+The WIT world `corduroy:add-on/add-on` in `wit/corduroy.wit`: the typed boundary between
+the add-on host and an add-on. It has sixteen imports, each a capability, and six exports.
+*The world* for short. Its version is the WIT package's (`corduroy:add-on@0.1.0`), and an
+add-on host checks it when it loads an add-on.
 
 - **Not** "the outside world", which the docs also say in the ordinary sense.
 
+### add-on host
+
+`corduroy-wasm`: the code on the other side of the add-on world from an add-on. It loads a
+component, links the interfaces the add-on was granted, implements every host function,
+checks each call against the grant, and calls the add-on's exports. It is part of the core
+tier. The *host* in *host call*, *host function*, *host interface* and `host-error` is
+this, and so is the `host` module a Rust add-on calls through (`corduroy_guest::host`).
+
+- **Not** [the host](../../GLOSSARY.md#the-whole), which is the program that holds the
+  `Harness`. The command is that program and, built with add-ons, has an add-on host
+  inside it; the words say which job is meant. The add-on host checks a grant and counts
+  fuel. The host hands out the grants and drives the runs.
+- It is never shortened to "the host", in the docs or in a doc comment.
+
 ### component
 
-A WebAssembly component: the built form of an add-on, a `.wasm` file. The host also takes a
-core module that carries component type information and wraps it, which is what a Rust
-add-on builds to.
+A WebAssembly component: the built form of an add-on, a `.wasm` file. The add-on host also
+takes a core module that carries component type information and wraps it, which is what a
+Rust add-on builds to.
 
 ### guest
 
-The add-on's side of the boundary, as against the host's. A *guest language* is a language
-add-ons are written in: Rust is the reference, and JavaScript, TypeScript and Python have
-SDKs (`sdk/js`, `sdk/python`). `corduroy-guest` is the crate every Rust add-on builds on.
+The add-on's side of the boundary, as against the add-on host's. A *guest language* is a
+language add-ons are written in: Rust is the reference, and JavaScript, TypeScript and
+Python have SDKs (`sdk/js`, `sdk/python`). `corduroy-guest` is the crate every Rust add-on
+builds on.
 
 ### import
 
@@ -37,8 +52,8 @@ of the world it was built against, so its author declares by choosing a world.
 
 ### export
 
-A function the host calls in an add-on. There are six, every add-on has all of them, and
-the set is closed for all of 1.x.
+A function the add-on host calls in an add-on. There are six, every add-on has all of them,
+and the set is closed for all of 1.x.
 
 | Export | Called |
 | --- | --- |
@@ -49,12 +64,12 @@ the set is closed for all of 1.x.
 | `gate` | at a decision point it guards |
 | `handle-call` | for a call to a service it provides |
 
-What the host newly needs to ask an add-on goes through `handle-call`, under a service name
-the harness defines.
+What the harness newly needs to ask an add-on goes through `handle-call`, under a service
+name the harness defines.
 
 ### activate
 
-The export that starts an add-on's instance. It returns `plugin-info`: the add-on's name
+The export that starts an add-on's instance. It returns `add-on-info`: the add-on's name
 and version, its tools, the topics it subscribes to, whether it has prompt text, the
 decision points it gates and the services it provides. It is called again on each fresh
 instance after a trap.
@@ -63,10 +78,23 @@ instance after a trap.
 
 ### host call
 
-A call from an add-on into a function of an interface it imports, which the WebAssembly host
-implements (a *host function*). Every side effect of an add-on is a host call, and every
-host call checks its resource against the grant's scope before it acts. Where a sentence
-about this boundary says *the host* checked something, it means the WebAssembly host.
+A call from an add-on into a function of an interface it imports, which the
+[add-on host](#add-on-host) implements. Every side effect of an add-on is a host call, and
+every host call checks its resource against the grant's scope before it acts.
+
+- *Call* alone may also be a tool call, a service call or a model call.
+
+### host function
+
+One function of a host interface, as the add-on host implements it (`fs-read`'s `read`,
+`http`'s `send`). There is no other kind: an extension never adds one, and what an add-on
+needs from an extension goes through a [service](../../GLOSSARY.md#plugins).
+
+### host interface
+
+An interface of the world that the add-on host implements and an add-on imports. Each one
+that is granted is a [capability](../../GLOSSARY.md#capabilities); `types`, which only
+holds the shared types, is the one that is not.
 
 ### WASI
 
@@ -76,7 +104,7 @@ A component that imports WASI is refused at load.
 
 ### linked
 
-An interface is linked when the host makes it available to an add-on's instance. Only
+An interface is linked when the add-on host makes it available to an add-on's instance. Only
 granted interfaces are linked, so an add-on that imports one it was not granted never
 starts. A capability granted with an [empty scope](#empty-scope) is linked and lets nothing
 through.
@@ -92,13 +120,23 @@ as `<provider>/<model>`, a secret's name, a host name, `<session>:<topic>`.
 - **Not** a WIT `resource`, which is a handle type. The world has one, `credential`: see
   [handle](secrets.md#handle).
 
+### host name
+
+The name of a machine on a network, as a URL gives it, in lowercase and without its port:
+`api.example.com`. An `http` grant is scoped by host names, and a secret's
+[`hosts`](secrets.md#hosts-of-a-secret) are patterns over them. Always the two words in
+prose, since [the host](../../GLOSSARY.md#the-whole) is something else.
+
+- Keys and fields keep the short spelling: `hosts` on a secret's entry, `--hosts`,
+  `Secret::hosts`, `"host"` in a `secret/refused` event. Each holds host names.
+
 ### pattern
 
 The glob that scopes and event subscriptions are written in (`Pattern`). `*` matches any
 run of characters, `/` and `.` included, and there is no other syntax. In a scope, a deny
 pattern beats an allow pattern.
 
-- **Decided, not built:** `*` within one segment and `**` across segments, with a host's
+- **Decided, not built:** `*` within one segment and `**` across segments, with a host
   name read label by label ([Capabilities](../design.md#capabilities)).
 - **Not** the glob of the `find` tool, which has a syntax of its own.
 
@@ -111,7 +149,7 @@ capability is linked, so the add-on starts, and every call to it is refused.
 
 `Scope::within`: a scope narrowed to what another also reaches, so that a resource must be
 in both. It is how a loader passes on part of what it holds. *No amplification* is the rule
-it keeps: a plugin never grants a plugin it loads more than it holds itself.
+it keeps: an add-on never grants an add-on it loads more than it holds itself.
 
 ### protected path
 

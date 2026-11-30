@@ -8,7 +8,8 @@ holds of it.
 
 ### secret
 
-A named credential a plugin may use without seeing (`Secret`, registered in `Secrets`). An
+A named credential that is used without being shown to what uses it (`Secret`, registered
+in `Secrets`). An
 agent file's `[secrets.<name>]` entry says where its value comes from. A provider or an
 MCP server names one as its key, and an add-on reaches one through the `secret` capability.
 A secret's value never enters the event stream: what is recorded is its name.
@@ -23,8 +24,8 @@ credential when the host needs one.
 ### handle
 
 What an add-on is given in place of a credential's value: an opaque `credential` resource
-of the world. The add-on hands it to a host function (an HTTP header), and the host writes
-the value in and records the secret's name.
+of the world. The add-on hands it to a host function (an HTTP header), and the add-on host
+writes the value in and records the secret's name.
 
 - The design also says *the handle an extension drives through* for
   [`Outside`](front-ends.md#outside).
@@ -43,9 +44,10 @@ is set, the item is there, somebody is signed in, or why not and what the person
 
 ### hosts (of a secret)
 
-**Prototype (X1).** The hosts a secret's value may be sent to, as patterns over host names.
-What writes a secret into a request asks `Secrets::may_go` first. That a secret names its
-hosts, and that one naming none goes nowhere, is decided. The form is not, and today a
+**Prototype (X1).** The [host names](capabilities.md#host-name) a secret's value may be sent
+to, as patterns: the `hosts` key of its entry, or `--hosts` where the value is put in.
+What writes a secret into a request asks `Secrets::may_go` first. That a secret lists its
+host names, and that one listing none goes nowhere, is decided. The form is not, and today a
 secret that says nothing is sent as before.
 
 ## Where a value is kept
@@ -107,5 +109,5 @@ The three states a credential can be in as far as a shell is concerned.
 | State | The shell has | Status |
 | --- | --- | --- |
 | absent | nothing | built: the default, since a kernel starts from an empty environment |
-| masked | the name, set to a placeholder; the value is written in only on its way to the hosts the secret names | **planned** |
+| masked | the name, set to a placeholder; the value is written in only on its way to the host names the secret lists | **planned** |
 | passed through | the value, because the kernel's entry lists it (`env`, `pass`) | built |

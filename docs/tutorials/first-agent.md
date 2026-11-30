@@ -11,7 +11,7 @@ ten minutes more to run a small one on your own machine.
 
 ## 1. Build corduroy
 
-Get the source and build the add-ons (the WebAssembly plugins) and the `corduroy` command:
+Get the source and build the add-ons (the add-ons) and the `corduroy` command:
 
 ```bash
 git clone https://github.com/AJayClauGermany/corduroy-harness.git
@@ -22,7 +22,7 @@ cd corduroy-harness
 ```
 
 ```bash
-cargo plugins
+cargo add-ons
 ```
 
 ```bash
@@ -97,12 +97,12 @@ that reads the variable; there is then nothing to copy. With the local model the
 key at all.)
 
 Open `corduroy.toml`. Everything this agent can do is in it: which model it asks, the shell
-it runs commands in, and a list of `[[plugins]]`, each with exactly what it is
+it runs commands in, and a list of `[[add-ons]]`, each with exactly what it is
 **granted**. Look at the first plugin, `pi-tools`, which gives the model its `read`, `write`,
 `edit`, `bash` and `tree` tools:
 
 ```toml
-[plugins.grants]
+[add-ons.grants]
 fs-read = ["{workspace}", "{workspace}/*"]
 fs-write = { allow = ["{workspace}", "{workspace}/*"], deny = ["{workspace}/.git/*"] }
 kernel = "shell"
@@ -135,7 +135,7 @@ log       /home/you/corduroy-tutorial/.corduroy/log.jsonl
 providers main
 kernels   shell
 gates     approval, inspect
-points    plugin/load, session/start, tool/call
+points    add-on/load, session/start, tool/call
 fronts    none (the terminal alone)
 tool      bash
 tool      delegate

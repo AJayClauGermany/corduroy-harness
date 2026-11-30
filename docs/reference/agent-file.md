@@ -186,7 +186,7 @@ or `url`, not both.
 
 ## `[extensions.<name>]`
 
-An extension: a native plugin of a kind the command was built with. `kind` names the kind;
+An extension: an extension of a kind the command was built with. `kind` names the kind;
 every other key is the extension's own configuration, and a kind refuses keys it does not
 know.
 
@@ -207,26 +207,26 @@ The command has seven more kinds, whose names begin with `x-`: the extensions th
 [`corduroy acp`](cli.md#commands) loads. They are prototypes, named so that nobody takes
 them for part of this format, and the table and that command are the way to turn them on.
 
-## `[[plugins]]`
+## `[[add-ons]]`
 
 An add-on: a WebAssembly component with its grants. Add-ons are loaded in the order listed,
-after every native plugin above.
+after every extension above.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `name` | string | required | The name it is loaded under. It owns its events, its state and its place as a caller under this name; no two plugins can share one. |
-| `path` | string | required | The `.wasm` file: absolute, or found on the plugin path (below). |
+| `path` | string | required | The `.wasm` file: absolute, or found on the add-on path (below). |
 | `config` | any TOML value | none | Its configuration, handed to its `activate` as JSON. |
 | `grants` | table | none | Each capability it is granted, with its scope (below). |
 | `replaces` | list of strings | none | The tools it offers in the place of tools an add-on listed before it registered, by name. Without it, the second add-on to offer a name does not start. With it, each tool named takes the name over, and only if it can be taken for the tool it replaces: the same input schema (as JSON, spacing aside) and the same word on whether a call may be made again after a crash. A tool that differs, a name nothing has registered, or a name this add-on does not offer stops the add-on from starting, and says which. What it replaced is called again once this add-on is unloaded. See [Replace a shipped tool](../how-to/replace-a-shipped-tool.md). |
 | `wait_seconds` | integer | `120` | How long each of its `llm` and `http` calls waits for an answer before the call fails. Raise it for an add-on that asks a slow model, such as `summarize` or `compact` asking one served on the same machine: the provider's own `timeout_seconds` does not apply to an add-on's request, and the shorter of the two ends it. 0 is refused. An add-on this one loads waits the usual time. |
 | `enabled` | boolean | `true` | `false` keeps the entry without loading it. |
 
-**The plugin path.** A relative `path` is looked for, in order, in each directory in
-`CORDUROY_PLUGIN_PATH`, the `plugins` directory beside the `corduroy` program (symbolic links
+**The add-on path.** A relative `path` is looked for, in order, in each directory in
+`CORDUROY_ADD_ON_PATH`, the `plugins` directory beside the `corduroy` program (symbolic links
 followed; where a [ready-made build](../how-to/install-a-build.md) keeps its add-ons), the
-`plugins/target` directories of the source tree the command was built from (where
-`cargo plugins` and `scripts/guests.sh` put the add-ons), and last the agent file's
+`add-ons/target` directories of the source tree the command was built from (where
+`cargo add-ons` and `scripts/guests.sh` put the add-ons), and last the agent file's
 directory. That is why the default agent can say `path = "pi_tools.wasm"`. The add-ons that
 ship with the command come before anything beside the agent file, so a repository's own
 `approval.wasm` never stands in for the shipped one; give an add-on of your own another file
@@ -237,7 +237,7 @@ name, or a path from `{workspace}`.
 `grants` maps a [capability](capabilities.md) to a scope, written in one of three ways:
 
 ```toml
-[plugins.grants]
+[add-ons.grants]
 kernel = "shell"                                   # one pattern
 fs-read = ["{workspace}", "{workspace}/*"]         # any of these patterns
 fs-write = { allow = ["{workspace}/*"], deny = ["{workspace}/.git/*"] }   # deny wins
@@ -327,16 +327,16 @@ env = "GITHUB_TOKEN"
 command = "uvx"
 args = ["mcp-server-fetch"]
 
-[[plugins]]
+[[add-ons]]
 name = "pi-tools"
 path = "pi_tools.wasm"
 config = { kernel = "shell" }
-[plugins.grants]
+[add-ons.grants]
 fs-read = ["{workspace}", "{workspace}/*"]
 fs-write = { allow = ["{workspace}", "{workspace}/*"], deny = ["{workspace}/.git/*"] }
 kernel = "shell"
 
-[[plugins]]
+[[add-ons]]
 name = "approval"
 path = "approval.wasm"
 config = { mode = "smart", allow = ["todo_write"] }

@@ -10,7 +10,7 @@
 //! | The client | Another harness connected as a plugin: an extension that starts an agent through a kernel, hands it a task from a tool call that waits for a signal, shows its progress as events, passes a stop on, and puts what it asks permission for to the gates here. | [`connected()`] |
 //!
 //! `docs/prototypes.md` says what each found (X20 and X21), and which open questions each
-//! is for: what a program that drives the command reads (H16), how a native plugin emits
+//! is for: what a program that drives the command reads (H16), how an extension emits
 //! an event for a session (B16), and the second of the four proofs the freeze waits on.
 //!
 //! The protocol is JSON-RPC 2.0, a message to a line, over the standard input and output

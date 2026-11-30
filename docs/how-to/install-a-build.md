@@ -48,7 +48,7 @@ nix profile install github:AJayClauGermany/corduroy-harness
 In a NixOS or home-manager configuration, add the flake as an input and put
 `inputs.corduroy.packages.${pkgs.system}.default` in `environment.systemPackages` or
 `home.packages`. The package is laid out like a build:
-`libexec/corduroy/` holds the command and its `plugins/`, and `bin/corduroy` is a link to
+`libexec/corduroy/` holds the command and its `add-ons/`, and `bin/corduroy` is a link to
 the command. `nix flake check` runs `init` and `check` on the built command, and
 `nix develop` gives the toolchain [`scripts/check.sh`](develop-corduroy.md) needs.
 
@@ -57,23 +57,23 @@ the command. `nix flake check` runs `init` and `check` on the built command, and
 ```text
 corduroy-<platform>/
   corduroy            the command, with every extension compiled in
-  plugins/*.wasm      the add-ons it ships with (pi_tools.wasm, approval.wasm, ...)
+  add-ons/*.wasm      the add-ons it ships with (pi_tools.wasm, approval.wasm, ...)
   COMMIT              the commit it was built from
   LICENSE, README.md
 ```
 
-The command looks for an add-on's `path` in `CORDUROY_PLUGIN_PATH`, then the `plugins`
+The command looks for an add-on's `path` in `CORDUROY_ADD_ON_PATH`, then the `plugins`
 directory beside itself (a link to the command is followed first), then the agent file's
 directory, so the default agent finds its add-ons wherever the folder is unpacked. Keep the
 two together. Add-ons of your own go beside your agent file, under a file name no shipped
-add-on has, or on `CORDUROY_PLUGIN_PATH`; see the
-[plugin path](../reference/agent-file.md#plugins).
+add-on has, or on `CORDUROY_ADD_ON_PATH`; see the
+[add-on path](../reference/agent-file.md#plugins).
 
 ## The add-ons alone
 
-`corduroy-addons.tar.gz` in each release holds only `plugins/*.wasm`. WebAssembly is the same
+`corduroy-add-ons.tar.gz` in each release holds only `add-ons/*.wasm`. WebAssembly is the same
 on every platform, so one archive serves a command you built from source or embedded in your
-own program: unpack it and point `CORDUROY_PLUGIN_PATH` at its `plugins` directory.
+own program: unpack it and point `CORDUROY_ADD_ON_PATH` at its `plugins` directory.
 
 ## Next
 

@@ -35,10 +35,10 @@ whatever the account running `corduroy` can. A kernel is not a sandbox.
 
 ### confined shell
 
-**Planned.** A shell kernel the operating system holds to the files, hosts and variables
-listed for it, as an add-on is held to its grants. It is to be the default agent's shell
-at 1.0, with the plain shell chosen by name. *No silent downgrade*: where a shell cannot be
-confined it does not start.
+**Planned.** A shell kernel the operating system holds to the files, host names and
+variables listed for it, as an add-on is held to its grants. It is to be the default agent's
+shell at 1.0, with the plain shell chosen by name. *No silent downgrade*: where a shell
+cannot be confined it does not start.
 
 ### sandbox
 
@@ -46,7 +46,7 @@ Three different things go by the name, and they land in different places.
 
 | Layer | Answers | Where |
 | --- | --- | --- |
-| Plugin isolation | What can an add-on's code do? | the core tier: no WASI, granted interfaces only, scope checks, fuel and memory limits |
+| Add-on isolation | What can an add-on's code do? | the core tier: no WASI, granted interfaces only, scope checks, fuel and memory limits |
 | Execution sandbox | What can a command the model runs do? | a kernel. The shipped shell is not one |
 | Policy | Should this call happen at all? | a gate. Policy is not a sandbox |
 

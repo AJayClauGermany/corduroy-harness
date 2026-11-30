@@ -20,7 +20,7 @@ struct FromSecret {
     secrets: Arc<Secrets>,
     name: String,
     scheme: Scheme,
-    /// The host the provider's requests go to, where its address names one.
+    /// The host name the provider's requests go to, where its address names one.
     host: Option<String>,
 }
 
@@ -35,7 +35,7 @@ impl AuthProvider for FromSecret {
             self.name.clone(),
             self.host.clone(),
         );
-        // A secret that names the hosts it may go to is not written into a request to
+        // A secret that names the host names it may go to is not written into a request to
         // another: an agent file cannot point a key somewhere its owner did not say.
         // The value is had first, so that a secret that cannot be read says why itself.
         let reveal = move || {

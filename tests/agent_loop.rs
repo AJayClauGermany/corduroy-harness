@@ -1,4 +1,4 @@
-//! The loop through the public API, with native plugins only. No WebAssembly, network or LLM.
+//! The loop through the public API, with extensions only. No WebAssembly, network or LLM.
 
 use std::sync::Arc;
 
@@ -15,7 +15,7 @@ use corduroy_harness::{
 };
 use serde_json::json;
 
-/// A native plugin contributing `add`, which sums the numbers in `{"terms": [...]}`.
+/// An extension contributing `add`, which sums the numbers in `{"terms": [...]}`.
 fn calculator(ctx: &mut Context<'_>) -> Result<(), PluginError> {
     let spec = ToolSpec::new(
         "add",
@@ -244,7 +244,7 @@ async fn a_custom_operation_can_step_in_before_tools_run() {
 }
 
 #[tokio::test]
-async fn a_native_plugin_contributes_a_step_that_leaves_with_it() {
+async fn an_extension_contributes_a_step_that_leaves_with_it() {
     let script = [
         call("c1", "add", &json!({"terms": [1, 1]})),
         say("refused"),

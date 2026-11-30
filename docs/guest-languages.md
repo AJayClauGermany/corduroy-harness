@@ -33,7 +33,7 @@ For comparison, the Rust plugins are about 95 KB each and compile in well under 
 ## What is settled
 
 **The WASI question: build without it; the host does not change.** Both toolchains can emit
-a component whose only imports are `corduroy:plugin/*`. Built with their defaults, both import
+a component whose only imports are `corduroy:add-on/*`. Built with their defaults, both import
 WASI (JavaScript 18 interfaces, Python 25, sockets included) and the host refuses them at load
 with ``it imports `wasi:io/poll@…`, which no capability provides``, which is the behaviour we
 want. The alternative of linking WASI interfaces that refuse everything is not needed and is
@@ -114,7 +114,7 @@ processes. Instantiating an already compiled component is milliseconds.
   and stays enforced, but for these languages the author chooses the list by choosing a
   world. The WIT keeps `plugin` (everything) and the SDKs generate a world from a list of
   capabilities, since a world per combination does not scale past the four we have. Every
-  capability added to `plugin` is from then on required by every guest plugin built against
+  capability added to `plugin` is from then on required by every add-on built against
   it, which is one more reason for the SDK to generate the world.
 - **The script host is granted everything it imports**, with `Scope::none()` for what an
   automation may not use. That is the existing meaning of an empty scope and needs no new
@@ -123,7 +123,7 @@ processes. Instantiating an already compiled component is milliseconds.
 - **A restart policy for trapped plugins matters more.** In Rust a trap is a bug. In Python
   it is one stray `print`. The restart limit planned for the plugin tree should count traps,
   and a trapped plugin should be re-instantiated on its next use rather than stay dead until
-  someone reloads it. *Done* for WebAssembly plugins (`Limits::restarts`).
+  someone reloads it. *Done* for add-ons (`Limits::restarts`).
 - **Memory is per instance.** Each JavaScript or Python instance holds 9 to 13 MB before it
   does anything, so twenty automations are a few hundred megabytes. Acceptable; worth
   knowing before sub-agents multiply instances.
@@ -133,7 +133,7 @@ processes. Instantiating an already compiled component is milliseconds.
 Checked in November 2026, before the export was fixed, as step 4 of the order of work asks:
 the world gained `export gate: func(point: string, request: string) -> verdict`, the
 `verdict` variant (`allow`, `ask(string)`, `deny(string)`), `read-only` in `tool-spec` and
-`gates` in `plugin-info`. One JavaScript and one Python plugin, built WASI-free with the
+`gates` in `add-on-info`. One JavaScript and one Python plugin, built WASI-free with the
 toolchains and flags above, were loaded by the host, registered as gates, and gave each
 verdict correctly; their `echo` tool's `read-only` came through.
 
@@ -165,7 +165,7 @@ consecutive calls drew different bytes (unlike the build-time seed of the WASI-f
 
 | | JavaScript | Python |
 | --- | --- | --- |
-| Import | `import { write } from 'corduroy:plugin/log@0.1.0'` | `from wit_world.imports import log, clock, random` |
+| Import | `import { write } from 'corduroy:add-on/log@0.1.0'` | `from wit_world.imports import log, clock, random` |
 | A `level` | `'info'` | `log.Level.INFO` |
 | `now()` | `{seconds: bigint, nanoseconds: number}` | `clock.Datetime(seconds, nanoseconds)` |
 | `monotonic()` | `bigint` | `int` |
@@ -301,7 +301,7 @@ What came up building them:
   compiles once per change (about 6 seconds) and then loads in well under one.
 - **The script host is the JavaScript SDK's own plugin.** `sdk/js/script-host` imports every
   capability; its configuration carries the automation's script, the body of a function
-  given `host` that returns a plugin object. The runtime reads the plugin's parts on every
+  given `host` that returns a add-on object. The runtime reads the plugin's parts on every
   call, so `activate` can fill them in.
 
 ## Not tested
@@ -315,4 +315,4 @@ What came up building them:
 
 The spike's own sources predated half the world and are superseded by the SDKs: see
 `sdk/js/README.md`, `sdk/python/README.md`, and `scripts/guests.sh`, which installs both
-toolchains on first use and builds every guest plugin in the repository.
+toolchains on first use and builds every add-on in the repository.

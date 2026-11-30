@@ -3,7 +3,7 @@
 //! Whatever asks a model fills in the same [`ModelRequest`] and reads the same
 //! [`ModelReply`]: the agent loop through the harness's provider, and a plugin through the
 //! [`Models`] registry, which the host provides as the service named [`MODELS`] and the `llm`
-//! capability of WebAssembly plugins reaches. A reply says what the model answered, what the
+//! capability of add-ons reaches. A reply says what the model answered, what the
 //! request cost ([`Usage`]) and why the model stopped ([`StopReason`]), each as far as the
 //! model's provider says.
 //!

@@ -1,14 +1,14 @@
-//! Plugins written in JavaScript and Python with the SDKs in `sdk/`, loaded by the host like
-//! any other. Built by `scripts/guests.sh` from `examples/`; each test skips when its plugin
+//! Add-ons written in JavaScript and Python with the SDKs in `sdk/`, loaded by the add-on host like
+//! any other. Built by `scripts/guests.sh` from `examples/`; each test skips when its add-on
 //! is not built, unless `CORDUROY_REQUIRE_GUESTS` is set (CI sets it).
 //!
-//! Both languages implement the same `notes` plugin, so the same checks run against each:
-//! tools work, a tool's error reaches the host as the right kind, notes are kept in `state`,
+//! Both languages implement the same `notes` add-on, so the same checks run against each:
+//! tools work, a tool's error reaches the add-on host as the right kind, notes are kept in `state`,
 //! and the SDK routes `console.log`/`print`, the clock and the random source to host calls.
 //!
-//! Both SDKs also let a tool return content blocks, images included, and hand a plugin the
+//! Both SDKs also let a tool return content blocks, images included, and hand an add-on the
 //! blocks of a tool it calls. JavaScript is checked through the script host and Python
-//! through the SDK's own test plugin (`sdk/python/tests/blocks.py`).
+//! through the SDK's own test add-on (`sdk/python/tests/blocks.py`).
 
 use std::error::Error;
 use std::path::Path;
@@ -21,7 +21,7 @@ use corduroy_core::{
     Services, Source, TOOLS, ToolError, ToolOutput, ToolSpec, Tools, tool_fn,
 };
 use corduroy_test_support::{compile_cache, guest, scratch};
-use corduroy_wasm::{CAPABILITIES, WasmPlugin, WasmRuntime};
+use corduroy_wasm::{CAPABILITIES, WasmAddOn, WasmRuntime};
 use serde_json::{Value, json};
 
 struct Host {
@@ -49,8 +49,8 @@ fn host(events: Arc<EventStream>) -> Result<Host, Box<dyn Error>> {
     })
 }
 
-/// The notes plugin built from `component`, with the capabilities it was built with.
-fn notes(dir: &Path, component: &Path) -> Result<WasmPlugin, Box<dyn Error>> {
+/// The notes add-on built from `component`, with the capabilities it was built with.
+fn notes(dir: &Path, component: &Path) -> Result<WasmAddOn, Box<dyn Error>> {
     Ok(WasmRuntime::cached(compile_cache())?
         .with_root(dir)
         .load(component)?
@@ -80,10 +80,10 @@ fn listed(host: &Host) -> Result<Vec<Value>, Box<dyn Error>> {
     Ok(serde_json::from_str(&call(host, "note_list", &json!({}))?)?)
 }
 
-/// A test that the notes plugin built as `$guest` passes the checks every language must:
-/// its tools and their flags, errors of the right kind, host randomness and time, its log
-/// lines on the stream, and notes kept in `state` across a reload.
-macro_rules! notes_plugin_works {
+/// A test that the notes add-on built as `$guest` passes the checks every language must: its tools
+/// and their flags, errors of the right kind, the add-on host's randomness and time, its log lines
+/// on the stream, and notes kept in `state` across a reload.
+macro_rules! notes_add_on_works {
     ($test:ident, $guest:literal) => {
         #[test]
         fn $test() {
@@ -116,7 +116,7 @@ macro_rules! notes_plugin_works {
             assert_eq!((listing.tokens, listing.keep), (4096, Keep::Head));
             assert!(host.prompts.render().is_empty(), "no notes, no prompt part");
 
-            // Ids come from the host's random source, so two differ; times from its clock.
+            // Ids come from the add-on host's random source, so two differ; times from its clock.
             let first = call(&host, "note_add", &json!({"text": "buy milk"})).unwrap();
             let second = call(&host, "note_add", &json!({"text": "call home"})).unwrap();
             assert_eq!(first.len(), 8);
@@ -143,7 +143,7 @@ macro_rules! notes_plugin_works {
             let removed = call(&host, "note_remove", &json!({"id": first})).unwrap();
             assert_eq!(removed, format!("removed {first}"));
 
-            // The prompt part counts what is left, and the plugin's own log line was recorded.
+            // The prompt part counts what is left, and the add-on's own log line was recorded.
             let rendered = host.prompts.render();
             assert!(rendered[0].1.contains("1 saved note"), "{rendered:?}");
             let logs = events.matching(&Pattern::new("plugin/log"));
@@ -152,7 +152,7 @@ macro_rules! notes_plugin_works {
                 "{logs:?}"
             );
 
-            // Notes are in `state`, so the plugin loaded again finds them.
+            // Notes are in `state`, so the add-on loaded again finds them.
             host.app.dispose(id).unwrap();
             let again = host.app.plugin(notes(&dir, &component).unwrap());
             assert_eq!(host.app.state(again), Some(&FiberState::Active));
@@ -161,29 +161,29 @@ macro_rules! notes_plugin_works {
     };
 }
 
-notes_plugin_works!(
-    a_javascript_plugin_built_with_the_sdk_works_in_the_host,
+notes_add_on_works!(
+    a_javascript_add_on_built_with_the_sdk_works_in_the_host,
     "notes_js"
 );
-notes_plugin_works!(
-    a_python_plugin_built_with_the_sdk_works_in_the_host,
+notes_add_on_works!(
+    a_python_add_on_built_with_the_sdk_works_in_the_host,
     "notes_py"
 );
 
-/// A plugin is instantiated only with every capability its world imports, and the world is
+/// An add-on is instantiated only with every capability its world imports, and the world is
 /// what the SDK generated from the capability list: nothing more.
 #[test]
-fn a_guest_plugin_imports_only_the_capabilities_it_was_built_with() {
+fn a_guest_add_on_imports_only_the_capabilities_it_was_built_with() {
     for name in ["notes_js", "notes_py"] {
         let Some(component) = guest(name) else {
             continue;
         };
-        let plugin = WasmRuntime::cached(compile_cache())
+        let add_on = WasmRuntime::cached(compile_cache())
             .unwrap()
             .load(component)
             .unwrap();
         assert_eq!(
-            plugin.requires(),
+            add_on.requires(),
             ["log", "clock", "random", "state"],
             "{name}"
         );
@@ -197,22 +197,22 @@ fn automation(
     name: &str,
     script: &str,
     grants: &[(&str, Scope)],
-) -> Result<Option<WasmPlugin>, Box<dyn Error>> {
+) -> Result<Option<WasmAddOn>, Box<dyn Error>> {
     let Some(component) = guest("script_host_js") else {
         return Ok(None);
     };
-    let mut plugin = WasmRuntime::cached(compile_cache())?
+    let mut add_on = WasmRuntime::cached(compile_cache())?
         .with_root(dir)
         .load(component)?
         .named(name)
         .config(json!({"name": name, "script": script}).to_string());
     for capability in CAPABILITIES {
-        plugin = plugin.grant(capability, Scope::none());
+        add_on = add_on.grant(capability, Scope::none());
     }
     for (capability, scope) in grants {
-        plugin = plugin.grant(*capability, scope.clone());
+        add_on = add_on.grant(*capability, scope.clone());
     }
-    Ok(Some(plugin))
+    Ok(Some(add_on))
 }
 
 const SAVE: &str = r"
@@ -248,7 +248,7 @@ fn the_script_host_runs_automations_each_within_its_own_grants() {
     let input = json!({"path": path, "text": "hi"});
     assert_eq!(call(&host, "save", &input).unwrap(), "saved");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "hi");
-    // The same script, granted nothing: the host refuses the write.
+    // The same script, granted nothing: the add-on host refuses the write.
     assert!(matches!(
         call(&host, "keep", &input),
         Err(ToolError::Denied(_))
@@ -297,7 +297,7 @@ fn snap(host: &Host) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// What the content tools of a plugin return, in every SDK: `picture`, given bytes of every
+/// What the content tools of an add-on return, in every SDK: `picture`, given bytes of every
 /// value, a caption and those bytes as an image; `image` one image on its own; `numbers` a
 /// list that is not blocks; and `relay` the text of what `snap` returned followed by its
 /// blocks. `numbers` is JSON, read and written again here so that a language's spacing does
@@ -330,7 +330,7 @@ fn expected_content() -> [ToolOutput; 4] {
         ToolOutput::from(Content::image("image/gif", *b"GIF89a")),
         // A list of anything but blocks is what it always was: JSON, as one block of text.
         ToolOutput::text("[1,2,3]"),
-        // The plugin was handed the blocks of the tool it called, and passed the image on.
+        // The add-on was handed the blocks of the tool it called, and passed the image on.
         ToolOutput::new(vec![
             Content::text("the view\n[image: image/png, 8 bytes]"),
             Content::text("the view"),

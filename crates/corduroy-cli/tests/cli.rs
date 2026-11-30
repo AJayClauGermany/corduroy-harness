@@ -12,7 +12,7 @@ use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use std::thread;
 
-use corduroy_test_support::{plugin, scratch};
+use corduroy_test_support::{add_on, scratch};
 use serde_json::{Value, json};
 
 use crate::chat::{agent_file, answer, completion, model, tool_call};
@@ -60,7 +60,7 @@ fn text(bytes: &[u8]) -> String {
 #[test]
 fn a_prompt_runs_through_a_real_provider_tools_and_a_person_answering_the_gate() {
     let workspace = scratch("cli-run");
-    let plugins = plugin("pi-tools").parent().unwrap().to_owned();
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
     let target = workspace.join("hello.txt");
     let (address, seen) = model(vec![
         tool_call("write", &json!({"path": target, "content": "hi\n"})),
@@ -69,7 +69,7 @@ fn a_prompt_runs_through_a_real_provider_tools_and_a_person_answering_the_gate()
     .unwrap();
     fs::write(
         workspace.join("corduroy.toml"),
-        agent_file(address, &plugins),
+        agent_file(address, &add_ons),
     )
     .unwrap();
 
@@ -193,7 +193,7 @@ fn said_until(
 #[test]
 fn a_prompt_typed_on_the_page_runs_in_the_conversation_and_a_stop_ends_what_waits() {
     let workspace = scratch("cli-page-say");
-    let plugins = plugin("pi-tools").parent().unwrap().to_owned();
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
     let target = workspace.join("hello.txt");
     let (address, _seen) = model(vec![
         answer("hello from the model"),
@@ -202,7 +202,7 @@ fn a_prompt_typed_on_the_page_runs_in_the_conversation_and_a_stop_ends_what_wait
     .unwrap();
     let agent = format!(
         "{}\n[extensions.page]\nkind = \"page\"\n",
-        agent_file(address, &plugins)
+        agent_file(address, &add_ons)
     );
     fs::write(workspace.join("corduroy.toml"), agent).unwrap();
     // A conversation, with somebody at the terminal who types nothing.
@@ -254,7 +254,7 @@ fn a_prompt_typed_on_the_page_runs_in_the_conversation_and_a_stop_ends_what_wait
 #[test]
 fn a_gates_question_is_answered_on_the_page_while_the_terminal_waits() {
     let workspace = scratch("cli-page");
-    let plugins = plugin("pi-tools").parent().unwrap().to_owned();
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
     let target = workspace.join("hello.txt");
     let (address, _seen) = model(vec![
         tool_call("write", &json!({"path": target, "content": "hi\n"})),
@@ -263,7 +263,7 @@ fn a_gates_question_is_answered_on_the_page_while_the_terminal_waits() {
     .unwrap();
     let agent = format!(
         "{}\n[extensions.page]\nkind = \"page\"\n",
-        agent_file(address, &plugins)
+        agent_file(address, &add_ons)
     );
     fs::write(workspace.join("corduroy.toml"), agent).unwrap();
     let mut child = attended(&workspace, &["run", "say", "hi", "in", "a", "file"]).unwrap();
@@ -307,7 +307,7 @@ fn a_gates_question_is_answered_on_the_page_while_the_terminal_waits() {
 #[test]
 fn a_report_says_what_a_run_waited_on_and_a_session_has_its_part_of_the_log() {
     let workspace = scratch("cli-report");
-    let plugins = plugin("pi-tools").parent().unwrap().to_owned();
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
     let target = workspace.join("hello.txt");
     let (address, _seen) = model(vec![
         tool_call("write", &json!({"path": target, "content": "hi\n"})),
@@ -316,7 +316,7 @@ fn a_report_says_what_a_run_waited_on_and_a_session_has_its_part_of_the_log() {
     .unwrap();
     fs::write(
         workspace.join("corduroy.toml"),
-        agent_file(address, &plugins),
+        agent_file(address, &add_ons),
     )
     .unwrap();
     let run = corduroy(&workspace, &["run", "write", "it"], "y\n").unwrap();
@@ -356,9 +356,9 @@ fn a_report_says_what_a_run_waited_on_and_a_session_has_its_part_of_the_log() {
 #[test]
 fn the_providers_settings_reach_the_model() {
     let workspace = scratch("cli-settings");
-    let plugins = plugin("pi-tools").parent().unwrap().to_owned();
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
     let (address, seen) = model(vec![answer("Hello.")]).unwrap();
-    let agent = agent_file(address, &plugins).replace(
+    let agent = agent_file(address, &add_ons).replace(
         "streaming = false\n",
         "streaming = false\nmax_tokens = 1234\ntemperature = 0.25\n",
     );
@@ -380,7 +380,7 @@ fn the_providers_settings_reach_the_model() {
 #[test]
 fn a_run_waits_across_processes_for_its_answer() {
     let workspace = scratch("cli-wait");
-    let plugins = plugin("pi-tools").parent().unwrap().to_owned();
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
     let target = workspace.join("later.txt");
     let (address, _seen) = model(vec![
         tool_call("write", &json!({"path": target, "content": "later"})),
@@ -389,7 +389,7 @@ fn a_run_waits_across_processes_for_its_answer() {
     .unwrap();
     fs::write(
         workspace.join("corduroy.toml"),
-        agent_file(address, &plugins),
+        agent_file(address, &add_ons),
     )
     .unwrap();
 
@@ -418,7 +418,7 @@ fn a_run_waits_across_processes_for_its_answer() {
 #[test]
 fn a_program_reads_the_answer_alone_and_answers_a_question_by_its_id() {
     let workspace = scratch("cli-driven");
-    let plugins = plugin("pi-tools").parent().unwrap().to_owned();
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
     let target = workspace.join("later.txt");
     let (address, _seen) = model(vec![
         tool_call("write", &json!({"path": target, "content": "later"})),
@@ -427,7 +427,7 @@ fn a_program_reads_the_answer_alone_and_answers_a_question_by_its_id() {
     .unwrap();
     fs::write(
         workspace.join("corduroy.toml"),
-        agent_file(address, &plugins),
+        agent_file(address, &add_ons),
     )
     .unwrap();
     // Standard output is a pipe here, so progress is kept apart without being asked.
@@ -468,7 +468,7 @@ fn a_program_reads_the_answer_alone_and_answers_a_question_by_its_id() {
 #[test]
 fn progress_goes_to_standard_error_when_the_output_is_piped() {
     let workspace = scratch("cli-piped");
-    let plugins = plugin("pi-tools").parent().unwrap().to_owned();
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
     let (address, _seen) = model(vec![
         tool_call("read", &json!({"path": "notes.txt"})),
         answer("It says hello."),
@@ -477,7 +477,7 @@ fn progress_goes_to_standard_error_when_the_output_is_piped() {
     fs::write(workspace.join("notes.txt"), "hello").unwrap();
     fs::write(
         workspace.join("corduroy.toml"),
-        agent_file(address, &plugins),
+        agent_file(address, &add_ons),
     )
     .unwrap();
 
@@ -501,7 +501,7 @@ fn progress_goes_to_standard_error_when_the_output_is_piped() {
 #[test]
 fn a_run_left_waiting_can_be_stopped_from_another_process() {
     let workspace = scratch("cli-stop");
-    let plugins = plugin("pi-tools").parent().unwrap().to_owned();
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
     let target = workspace.join("never.txt");
     let (address, _seen) = model(vec![
         tool_call("write", &json!({"path": target, "content": "never"})),
@@ -510,7 +510,7 @@ fn a_run_left_waiting_can_be_stopped_from_another_process() {
     .unwrap();
     fs::write(
         workspace.join("corduroy.toml"),
-        agent_file(address, &plugins),
+        agent_file(address, &add_ons),
     )
     .unwrap();
     let waiting = corduroy(&workspace, &["run", "write", "it"], "").unwrap();
@@ -535,7 +535,7 @@ fn a_run_left_waiting_can_be_stopped_from_another_process() {
 #[test]
 fn a_declined_call_goes_back_to_the_model_with_the_reason() {
     let workspace = scratch("cli-decline");
-    let plugins = plugin("pi-tools").parent().unwrap().to_owned();
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
     let target = workspace.join("nope.txt");
     let (address, seen) = model(vec![
         tool_call("write", &json!({"path": target, "content": "x"})),
@@ -544,7 +544,7 @@ fn a_declined_call_goes_back_to_the_model_with_the_reason() {
     .unwrap();
     fs::write(
         workspace.join("corduroy.toml"),
-        agent_file(address, &plugins),
+        agent_file(address, &add_ons),
     )
     .unwrap();
 
@@ -559,11 +559,11 @@ fn a_declined_call_goes_back_to_the_model_with_the_reason() {
 #[test]
 fn each_process_records_what_it_runs_as_before_anything_else() {
     let workspace = scratch("cli-process");
-    let plugins = plugin("pi-tools").parent().unwrap().to_owned();
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
     let (address, _seen) = model(Vec::new()).unwrap();
     fs::write(
         workspace.join("corduroy.toml"),
-        agent_file(address, &plugins),
+        agent_file(address, &add_ons),
     )
     .unwrap();
 
@@ -586,7 +586,7 @@ fn each_process_records_what_it_runs_as_before_anything_else() {
     let version = format!(r#""version":"{}""#, env!("CARGO_PKG_VERSION"));
     for field in [
         r#""program":"corduroy""#,
-        r#""world":"corduroy:plugin@0.1.0""#,
+        r#""world":"corduroy:add-on@0.1.0""#,
         &version,
     ] {
         assert!(
@@ -600,11 +600,11 @@ fn each_process_records_what_it_runs_as_before_anything_else() {
 #[test]
 fn a_session_is_removed_with_those_it_started_and_leaves_a_marker() {
     let workspace = scratch("cli-remove");
-    let plugins = plugin("pi-tools").parent().unwrap().to_owned();
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
     let (address, _seen) = model(Vec::new()).unwrap();
     fs::write(
         workspace.join("corduroy.toml"),
-        agent_file(address, &plugins),
+        agent_file(address, &add_ons),
     )
     .unwrap();
     // `side`, and `kid` started from it at the prompt.
@@ -640,16 +640,16 @@ fn a_session_is_removed_with_those_it_started_and_leaves_a_marker() {
 }
 
 #[test]
-fn check_says_what_the_agent_has_and_a_plugin_cannot_read_the_agent_file() {
+fn check_says_what_the_agent_has_and_an_add_on_cannot_read_the_agent_file() {
     let workspace = scratch("cli-check");
-    let plugins = plugin("pi-tools").parent().unwrap().to_owned();
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
     let agent = workspace.join("corduroy.toml");
     let (address, _seen) = model(vec![
         tool_call("read", &json!({"path": agent})),
         answer("I could not read it."),
     ])
     .unwrap();
-    fs::write(&agent, agent_file(address, &plugins)).unwrap();
+    fs::write(&agent, agent_file(address, &add_ons)).unwrap();
 
     let check = corduroy(&workspace, &["check"], "").unwrap();
     let report = text(&check.stdout);
@@ -675,15 +675,15 @@ fn check_says_what_the_agent_has_and_a_plugin_cannot_read_the_agent_file() {
     // With the page turned on, `check` says so, and serves nothing to say it.
     let with_page = format!(
         "{}\n[extensions.page]\nkind = \"page\"\n",
-        agent_file(address, &plugins)
+        agent_file(address, &add_ons)
     );
     fs::write(&agent, with_page).unwrap();
     let report = text(&corduroy(&workspace, &["check"], "").unwrap().stdout);
     assert!(report.contains("fronts    page"), "{report}");
     assert!(!report.contains("http://"), "{report}");
-    fs::write(&agent, agent_file(address, &plugins)).unwrap();
+    fs::write(&agent, agent_file(address, &add_ons)).unwrap();
 
-    // `read` only reads, so smart mode lets it run; the host still refuses the agent file.
+    // `read` only reads, so smart mode lets it run; the add-on host still refuses the agent file.
     let output = corduroy(&workspace, &["run", "read", "your", "grants"], "").unwrap();
     let stdout = text(&output.stdout);
     assert!(
@@ -695,11 +695,11 @@ fn check_says_what_the_agent_has_and_a_plugin_cannot_read_the_agent_file() {
 #[test]
 fn certificates_that_cannot_be_read_stop_a_request_and_not_the_command() {
     let workspace = scratch("cli-certificates");
-    let plugins = plugin("pi-tools").parent().unwrap().to_owned();
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
     let (address, _seen) = model(vec![answer("never asked")]).unwrap();
     fs::write(
         workspace.join("corduroy.toml"),
-        agent_file(address, &plugins),
+        agent_file(address, &add_ons),
     )
     .unwrap();
     let missing = workspace.join("no-such-certificates.pem");
@@ -745,7 +745,7 @@ fn a_broken_agent_file_is_reported_with_where() {
 #[test]
 fn an_mcp_server_in_the_agent_file_gives_the_model_its_tools() {
     let workspace = scratch("cli-mcp");
-    let plugins = plugin("pi-tools").parent().unwrap().to_owned();
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
     let server =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../corduroy-mcp/tests/fixtures/server.py");
     let (address, seen) = model(vec![
@@ -755,7 +755,7 @@ fn an_mcp_server_in_the_agent_file_gives_the_model_its_tools() {
     .unwrap();
     let agent = format!(
         "{}\n[mcp.fixture]\ncommand = \"python3\"\nargs = [\"{}\"]\n",
-        agent_file(address, &plugins),
+        agent_file(address, &add_ons),
         server.display()
     );
     fs::write(workspace.join("corduroy.toml"), agent).unwrap();
@@ -778,7 +778,7 @@ fn an_mcp_server_in_the_agent_file_gives_the_model_its_tools() {
 #[test]
 fn a_delegated_task_is_shown_under_its_sub_agent() {
     let workspace = scratch("cli-subagent");
-    let plugins = plugin("pi-tools").parent().unwrap().to_owned();
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
     let (address, seen) = model(vec![
         tool_call("delegate", &json!({"task": "List the workspace."})),
         tool_call("tree", &json!({})),
@@ -787,9 +787,9 @@ fn a_delegated_task_is_shown_under_its_sub_agent() {
     ])
     .unwrap();
     let agent = format!(
-        "{}\n[[plugins]]\nname = \"subagents\"\npath = \"{}\"\ngrants = {{ service = \"sessions\" }}\n",
-        agent_file(address, &plugins),
-        plugins.join("subagents.wasm").display()
+        "{}\n[[add-ons]]\nname = \"subagents\"\npath = \"{}\"\ngrants = {{ service = \"sessions\" }}\n",
+        agent_file(address, &add_ons),
+        add_ons.join("subagents.wasm").display()
     );
     fs::write(workspace.join("corduroy.toml"), agent).unwrap();
 
@@ -822,11 +822,11 @@ fn a_delegated_task_is_shown_under_its_sub_agent() {
 #[test]
 fn a_spare_provider_without_its_key_does_not_stop_the_agent() {
     let workspace = scratch("cli-spare");
-    let plugins = plugin("pi-tools").parent().unwrap().to_owned();
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
     let (address, _seen) = model(vec![answer("Still here.")]).unwrap();
     let agent = format!(
         "{}\n[providers.spare]\nkind = \"anthropic\"\napi_key_env = \"CORDUROY_TEST_UNSET_KEY\"\n",
-        agent_file(address, &plugins)
+        agent_file(address, &add_ons)
     );
     fs::write(workspace.join("corduroy.toml"), agent).unwrap();
 
@@ -851,14 +851,14 @@ fn a_spare_provider_without_its_key_does_not_stop_the_agent() {
 #[test]
 fn a_part_that_did_not_start_keeps_every_run_from_starting() {
     let workspace = scratch("cli-unstarted");
-    let plugins = plugin("pi-tools").parent().unwrap().to_owned();
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
     let target = workspace.join("unasked.txt");
     let (address, seen) = model(vec![
         tool_call("write", &json!({"path": target, "content": "unasked"})),
         answer("Written."),
     ])
     .unwrap();
-    let agent = agent_file(address, &plugins).replace("mode = \"smart\"", "mode = \"yolo\"");
+    let agent = agent_file(address, &add_ons).replace("mode = \"smart\"", "mode = \"yolo\"");
     fs::write(workspace.join("corduroy.toml"), agent).unwrap();
 
     for args in [&["run", "write", "it"][..], &["continue"], &[]] {
@@ -882,7 +882,7 @@ fn a_part_that_did_not_start_keeps_every_run_from_starting() {
 #[test]
 fn a_prompt_for_a_session_that_waits_is_not_run_and_says_so() {
     let workspace = scratch("cli-not-run");
-    let plugins = plugin("pi-tools").parent().unwrap().to_owned();
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
     let target = workspace.join("later.txt");
     let (address, seen) = model(vec![
         tool_call("write", &json!({"path": target, "content": "later"})),
@@ -891,7 +891,7 @@ fn a_prompt_for_a_session_that_waits_is_not_run_and_says_so() {
     .unwrap();
     fs::write(
         workspace.join("corduroy.toml"),
-        agent_file(address, &plugins),
+        agent_file(address, &add_ons),
     )
     .unwrap();
     let first = corduroy(&workspace, &["run", "write", "later"], "").unwrap();
@@ -959,11 +959,11 @@ fn help_is_on_standard_output_and_a_command_has_its_part() {
 #[test]
 fn the_log_is_read_while_another_corduroy_holds_it() {
     let workspace = scratch("cli-alongside");
-    let plugins = plugin("pi-tools").parent().unwrap().to_owned();
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
     let (address, _seen) = model(vec![answer("First answer.")]).unwrap();
     fs::write(
         workspace.join("corduroy.toml"),
-        agent_file(address, &plugins),
+        agent_file(address, &add_ons),
     )
     .unwrap();
     let first = corduroy(&workspace, &["run", "first", "prompt"], "").unwrap();
@@ -1019,14 +1019,14 @@ fn the_log_is_read_while_another_corduroy_holds_it() {
 #[test]
 fn the_shell_sees_the_variables_the_agent_file_lists_and_not_the_providers_key() {
     let workspace = scratch("cli-shell-env");
-    let plugins = plugin("pi-tools").parent().unwrap().to_owned();
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
     let shown = "echo \"key=[$FAKE_MODEL_KEY] set=[$GREETING] passed=[$PASSED] not=[$NOT_PASSED]\"";
     let (address, _seen) = model(vec![
         tool_call("bash", &json!({"command": shown})),
         answer("Looked."),
     ])
     .unwrap();
-    let agent = agent_file(address, &plugins)
+    let agent = agent_file(address, &add_ons)
         .replace(
             "streaming = false\n",
             "streaming = false\napi_key_env = \"FAKE_MODEL_KEY\"\n",
@@ -1121,7 +1121,7 @@ fn ends(workspace: &Path) -> Vec<String> {
 /// codes` explains, so a program that started the command can tell them apart.
 #[test]
 fn a_run_cut_short_exits_with_the_code_of_what_cut_it() {
-    let plugins = plugin("pi-tools").parent().unwrap().to_owned();
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
     let reads = || tool_call("tree", &json!({}));
     let cut = completion(
         &json!({"role": "assistant", "content": "Half of"}),
@@ -1155,7 +1155,7 @@ fn a_run_cut_short_exits_with_the_code_of_what_cut_it() {
     for (name, limit, replies, code, status) in cases {
         let workspace = scratch(&format!("cli-code-{name}"));
         let (address, seen) = model(replies).unwrap();
-        let file = format!("{limit}{}", agent_file(address, &plugins).trim_start());
+        let file = format!("{limit}{}", agent_file(address, &add_ons).trim_start());
         fs::write(workspace.join("corduroy.toml"), file).unwrap();
 
         let ran = corduroy(&workspace, &["run", "look", "around"], "").unwrap();

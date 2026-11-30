@@ -1,5 +1,5 @@
-// Types for corduroy plugins written in TypeScript. `corduroy-js build` bundles `.ts`
-// entries as they are; these declarations let an editor check a plugin's shape.
+// Types for corduroy add-ons written in TypeScript. `corduroy-js build` bundles `.ts`
+// entries as they are; these declarations let an editor check an add-on's shape.
 
 /** One entry of the harness event stream. */
 export interface Event {
@@ -14,7 +14,7 @@ export interface Event {
   payload: string;
 }
 
-/** A call to one of this plugin's services. */
+/** A call to one of this add-on's services. */
 export interface ServiceCall {
   caller: string;
   service: string;
@@ -66,14 +66,14 @@ export interface Tool<Input = any> {
   description: string;
   /** JSON Schema for the input object. Defaults to `{ "type": "object" }`. */
   input?: object;
-  /** Calling twice is the same as calling once, so the host may repeat it after a crash. */
+  /** Calling twice is the same as calling once, so the harness may repeat it after a crash. */
   replaySafe?: boolean;
   /** The tool only looks and changes nothing. */
   readOnly?: boolean;
   /**
    * The most one result should take of the model's context, in tokens counted as three
    * bytes of text, and which part of a longer one is kept: the start (`head`), the end
-   * (`tail`) or both with the middle left out (`ends`, the default). The host cuts a longer
+   * (`tail`) or both with the middle left out (`ends`, the default). The harness cuts a longer
    * result, and holds a call to less for a model that holds little.
    */
   result?: { tokens: number; keep?: 'head' | 'tail' | 'ends' };
@@ -83,10 +83,10 @@ export interface Tool<Input = any> {
 /** A gate's answer: run it, ask a person first, or refuse. */
 export type Verdict = 'allow' | { allow: true } | { ask: string } | { deny: string };
 
-export interface Plugin {
+export interface AddOn {
   name: string;
   version?: string;
-  /** Called with the parsed configuration when the plugin starts, and again after a trap. */
+  /** Called with the parsed configuration when the add-on starts, and again after a trap. */
   activate?(config: any): void;
   tools?: Record<string, Tool>;
   /** Topic globs to receive in `onEvent`. */
@@ -100,8 +100,8 @@ export interface Plugin {
   services?: Record<string, Record<string, (payload: any, call: ServiceCall) => TextOutput>>;
 }
 
-/** Returns `plugin` unchanged, typed. */
-export function definePlugin<P extends Plugin>(plugin: P): P;
+/** Returns `addOn` unchanged, typed. */
+export function defineAddOn<P extends AddOn>(addOn: P): P;
 
 export class ToolError extends Error {
   constructor(kind: 'invalid-input' | 'failed' | 'denied' | 'unknown-tool', message: string);

@@ -15,13 +15,13 @@ There are three tiers, from what changes least to what changes most:
 
 | Tier | What | Gets in by | Trust |
 | --- | --- | --- | --- |
-| **Core** | The plugin tree, capabilities, the event log, the registries, the loop and the [plugin world](wit/corduroy.wit). The contract everything else is written against. | always there | the trusted base |
-| **Extensions** | Native plugins that extend what the core can do: a kernel, an HTTP client, a model provider, MCP, a step of the loop, a decision point, a service for add-ons to call. | compiled into the command; a new one needs it rebuilt | the host's authority |
-| **Add-ons** | WebAssembly plugins that add onto what is there: tools, prompt text, gates, automations. | a `.wasm` file, plugged in at start or while the agent runs; no rebuild | none beyond what they are granted |
+| **Core** | The plugin tree, capabilities, the event log, the registries, the loop and the [add-on world](wit/corduroy.wit). The contract everything else is written against. | always there | the trusted base |
+| **Extensions** | Extensions that extend what the core can do: a kernel, an HTTP client, a model provider, MCP, a step of the loop, a decision point, a service for add-ons to call. | compiled into the command; a new one needs it rebuilt | the host's authority |
+| **Add-ons** | add-ons that add onto what is there: tools, prompt text, gates, automations. | a `.wasm` file, plugged in at start or while the agent runs; no rebuild | none beyond what they are granted |
 
 Add-ons are **WebAssembly components** typed with [WIT](wit/corduroy.wit), so they can be
 written in Rust, JavaScript/TypeScript or Python, each with an SDK
-([`plugins/guest`](plugins/guest), [`sdk/js`](sdk/js), [`sdk/python`](sdk/python)), or any
+([`add-ons/guest`](add-ons/guest), [`sdk/js`](sdk/js), [`sdk/python`](sdk/python)), or any
 other language that compiles to a component. An add-on starts with no authority at all and
 is granted scoped **capabilities**, in the spirit of Deno's permissions and Tauri's
 capabilities:
@@ -30,7 +30,7 @@ capabilities:
 let runtime = WasmRuntime::new()?.with_root(&workspace);
 harness.plugin(
     runtime
-        .load("plugins/target/wasm32-unknown-unknown/release/pi_tools.wasm")?
+        .load("add-ons/target/wasm32-unknown-unknown/release/pi_tools.wasm")?
         .grant("fs-read", Scope::subtree("/work"))          // may read below /work
         .grant("fs-write", Scope::subtree("/work/out"))     // may write below /work/out only
         .grant("kernel", Scope::none().allow("shell")),     // may use the kernel named `shell`
@@ -57,7 +57,7 @@ is repeated only if its tool says that is safe; otherwise the model is told and 
 the strictest answer wins, and an "ask" makes the run wait, across restarts, for a person:
 
 ```rust
-harness.plugin(runtime.load("plugins/…/approval.wasm")?.config(r#"{"mode":"smart"}"#));
+harness.plugin(runtime.load("add-ons/…/approval.wasm")?.config(r#"{"mode":"smart"}"#));
 if let Status::Waiting { asks, .. } = harness.run("tidy the repo").await?.status {
     harness.answer(&asks[0].session, &asks[0].call, Answer::Allow).await?;   // run the write
 }
@@ -85,7 +85,7 @@ nix run github:AJayClauGermany/corduroy-harness -- --version
 Or from a checkout:
 
 ```bash
-cargo plugins                                   # build the add-ons (WebAssembly plugins)
+cargo add-ons                                   # build the add-ons (add-ons)
 ```
 
 ```bash
@@ -117,14 +117,14 @@ the process instead and `corduroy continue` picks the run up, or `corduroy stop`
 
 Write an **add-on** when the code should be sandboxed: anything from a third party, anything
 the agent writes for itself, anything that only needs the capabilities in
-[`wit/corduroy.wit`](wit/corduroy.wit). Use `plugins/guest` (Rust), `sdk/js` or
-`sdk/python`, build it to a `.wasm` file, and list it under `[[plugins]]` in the agent file
-with its grants; the agent can also load one while it runs (`plugin-manager`). Nothing but
+[`wit/corduroy.wit`](wit/corduroy.wit). Use `add-ons/guest` (Rust), `sdk/js` or
+`sdk/python`, build it to a `.wasm` file, and list it under `[[add-ons]]` in the agent file
+with its grants; the agent can also load one while it runs (`add-on-manager`). Nothing but
 the add-on is rebuilt.
 
 Write an **extension** when the code needs the host's authority or a native library: a
 kernel that runs in a container, a database behind a service, a step of the loop. An
-extension is an ordinary native plugin (`corduroy_core::Plugin`), so everything it
+extension is an ordinary extension (`corduroy_core::Plugin`), so everything it
 registers goes away when it is unloaded. The agent file asks for one by kind:
 
 ```toml
@@ -163,7 +163,7 @@ reasoning, and [what is meant to stay stable](docs/design.md#what-is-stable).
 | --- | --- | --- |
 | [Cordis](https://github.com/cordiverse/cordis) (behind DeepSeek Harness) | Spatio-temporal composability: a plugin's effects revert when it unloads, and plugins follow the services they depend on | `corduroy-core::context` |
 | [Prime Agent](https://github.com/PrimeIntellect-ai/prime-agent) | Long-lived kernels that keep state between tool calls | `corduroy-core::kernel` |
-| [Hermes Agent](https://github.com/NousResearch/hermes-agent) | Skills the agent writes and repairs for itself | `plugins/skills` |
+| [Hermes Agent](https://github.com/NousResearch/hermes-agent) | Skills the agent writes and repairs for itself | `add-ons/skills` |
 | [Pi](https://github.com/earendil-works/pi) (Pi Durable) | Durability in the loop and the log: each step one commit, a tool call's intent stored before it runs and repeated after a crash only if safe, waits and restarts in the log | `src/session.rs`, `src/harness.rs`, `corduroy-jsonl` |
 | [OpenHands](https://github.com/OpenHands/software-agent-sdk) | An append-only event stream as the source of truth, the conversation a view of it | `corduroy-core::event`, `src/session.rs` |
 | [Goose](https://github.com/aaif-goose/goose) | A loop of steps, each reading the persisted conversation and returning effects; and its oi-kit providers, a dependency kept behind our own `Provider` | `src/loops.rs`, `crates/corduroy-providers` |
@@ -175,7 +175,7 @@ research behind each, what was borrowed, and what is deliberately left for later
 ## Quick start
 
 ```bash
-cargo plugins     # build the guest plugins to WebAssembly
+cargo add-ons     # build the add-ons to WebAssembly
 ```
 
 ```bash
@@ -238,16 +238,16 @@ connects another such harness to this one, to be handed tasks
 | `crates/corduroy-jsonl` | A JSON Lines file as the durable log behind an event stream |
 | `crates/corduroy-wasm` | wasmtime host that loads components as capability-gated plugins |
 | `src/` | `corduroy-harness`: the agent loop (`no_std`, any executor; the loop itself swappable through the `Loops` registry), journaled to the event stream one commit per step; stopping a run; sessions, continuing an interrupted run, waiting for a person, and the model as a service |
-| `wit/corduroy.wit` | The plugin world: host capabilities in, tools / event handlers / prompt text out |
+| `wit/corduroy.wit` | The add-on world: host capabilities in, tools / event handlers / prompt text out |
 | `sdk/js`, `sdk/python` | SDKs for plugins in JavaScript/TypeScript and Python, and the script host for automations written as scripts |
 | `examples/` | The same `notes` plugin in JavaScript and Python |
-| `plugins/guest` | `corduroy-guest`: write a plugin in Rust by implementing one trait |
-| `plugins/pi-tools` | read, write, edit, bash on a persistent kernel, and tree |
-| `plugins/skills` | Agent-written `SKILL.md` files with a prompt index and a review nudge |
-| `plugins/approval` | A gate: permission modes with allow and deny lists |
-| `plugins/{hints,todo,memory,recall,summarize,compact,subagents,inspect,plugin-manager}` | The rest of the Goose baseline: context files, a todo list, memories, searching earlier sessions, summaries by a second model, auto-compaction, sub-agents, a gate inspecting calls, loading plugins at run time |
-| `plugins/{search,fetch,today,viewer}` | For work in a real workspace: `grep` and `find` without a shell, a web page as text, today's date in the prompt, and the log as a page in a browser |
-| `plugins/testbed` | For the host's own tests: makes host calls, loads plugins, echoes events and traps on demand |
+| `add-ons/guest` | `corduroy-guest`: write a plugin in Rust by implementing one trait |
+| `add-ons/pi-tools` | read, write, edit, bash on a persistent kernel, and tree |
+| `add-ons/skills` | Agent-written `SKILL.md` files with a prompt index and a review nudge |
+| `add-ons/approval` | A gate: permission modes with allow and deny lists |
+| `add-ons/{hints,todo,memory,recall,summarize,compact,subagents,inspect,add-on-manager}` | The rest of the Goose baseline: context files, a todo list, memories, searching earlier sessions, summaries by a second model, auto-compaction, sub-agents, a gate inspecting calls, loading plugins at run time |
+| `add-ons/{search,fetch,today,viewer}` | For work in a real workspace: `grep` and `find` without a shell, a web page as text, today's date in the prompt, and the log as a page in a browser |
+| `add-ons/testbed` | For the host's own tests: makes host calls, loads plugins, echoes events and traps on demand |
 | `crates/corduroy-test-support` | Test-only helpers: finds the built plugins, makes scratch directories |
 | `tests/`, `crates/*/tests/` | Integration tests through the public API |
 

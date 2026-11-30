@@ -19,7 +19,7 @@ For the JavaScript and Python plugins and their tests, Node.js 20+ and Python 3.
 
 | Command | Builds |
 | --- | --- |
-| `cargo plugins` | the Rust add-ons in `plugins/` to WebAssembly. **Run it after changing `plugins/` or `wit/`**: the host's tests load the result |
+| `cargo add-ons` | the Rust add-ons in `add-ons/` to WebAssembly. **Run it after changing `add-ons/` or `wit/`**: the host's tests load the result |
 | `scripts/guests.sh` | the JavaScript and Python plugins. Run it after changing `sdk/`, `examples/` or `wit/` |
 | `cargo build` | the host workspace, the `corduroy` command included |
 | `cargo corduroy <args>` | build and run the command from this tree |
@@ -31,7 +31,7 @@ For the JavaScript and Python plugins and their tests, Node.js 20+ and Python 3.
 | --- | --- |
 | `cargo t` | every host test (nextest). Fails with instructions if the add-ons are missing or stale |
 | `cargo test --doc` | doctests, which nextest skips |
-| `cargo test --manifest-path plugins/Cargo.toml` | the add-ons' own logic, natively |
+| `cargo test --manifest-path add-ons/Cargo.toml` | the add-ons' own logic, natively |
 | `cargo eval` | the agent doing real small tasks against a local model (`scripts/local-model.sh start` first); minutes, not run in CI |
 
 Tests never need a network or a model: they drive the loop with `ScriptedProvider`. A test
@@ -76,27 +76,27 @@ every test, doctests and the API docs. A change is done when it passes.
 Every commit on `main` that passes CI is built and published as a release named after it,
 `build-<short sha>`, by [`release.yml`](../../.github/workflows/release.yml): the add-ons
 once (WebAssembly is the same everywhere), the command on each platform, each packaged by
-`scripts/package.sh` with the add-ons in `plugins/` beside it, then unpacked away from the
+`scripts/package.sh` with the add-ons in `add-ons/` beside it, then unpacked away from the
 checkout and tried with `corduroy init` and `corduroy check` before anything is published.
 After publishing, it deletes all but the newest ten `build-*` releases (`KEEP` in the
 workflow); other releases are never touched.
 `CORDUROY_COMMIT`, set at build time, is what `corduroy --version` prints. A pull request that
-changes the workflow, the scripts or the plugin path runs everything but the publishing.
+changes the workflow, the scripts or the add-on path runs everything but the publishing.
 [Install a ready-made build](install-a-build.md) is the user's side.
 
 To make the same archive locally:
 
 ```bash
-cargo plugins && cargo build --release -p corduroy-cli
+cargo add-ons && cargo build --release -p corduroy-cli
 ```
 
 ```bash
-scripts/package.sh target/release/corduroy plugins/target/wasm32-unknown-unknown/release corduroy-local
+scripts/package.sh target/release/corduroy add-ons/target/wasm32-unknown-unknown/release corduroy-local
 ```
 
 ## Where things go
 
-- A new **tool, prompt, gate or reaction** is an add-on in `plugins/` (or a guest-language
+- A new **tool, prompt, gate or reaction** is an add-on in `add-ons/` (or a guest-language
   example), never code in the core or the loop.
 - A new **kind of ability** that needs native code is an extension, in its own crate or in
   `corduroy-std`.

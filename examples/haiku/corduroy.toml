@@ -33,42 +33,42 @@ kind = "shell"
 [extensions.nudges]
 kind = "nudges"
 
-[[plugins]]
+[[add-ons]]
 name = "pi-tools"
 path = "pi_tools.wasm"
 config = { kernel = "shell" }
-[plugins.grants]
+[add-ons.grants]
 fs-read = ["{workspace}", "{workspace}/*"]
 fs-write = { allow = ["{workspace}", "{workspace}/*"], deny = ["{workspace}/.git/*"] }
 kernel = "shell"
 
-[[plugins]]
+[[add-ons]]
 name = "search"
 path = "search.wasm"
 grants = { fs-read = ["{workspace}", "{workspace}/*"] }
 
 # Asks you before any tool that changes something. `auto` lets every tool through.
-[[plugins]]
+[[add-ons]]
 name = "approval"
 path = "approval.wasm"
 config = { mode = "smart" }
 
-[[plugins]]
+[[add-ons]]
 name = "inspect"
 path = "inspect.wasm"
 
-[[plugins]]
+[[add-ons]]
 name = "hints"
 path = "hints.wasm"
 config = { files = ["{workspace}/AGENTS.md", "{workspace}/.goosehints", "{workspace}/CLAUDE.md"] }
 grants = { fs-read = ["{workspace}/AGENTS.md", "{workspace}/.goosehints", "{workspace}/CLAUDE.md"] }
 
-[[plugins]]
+[[add-ons]]
 name = "today"
 path = "today.wasm"
 grants = { clock = "wall" }
 
-[[plugins]]
+[[add-ons]]
 name = "compact"
 path = "compact.wasm"
 config = { model = "main/claude-haiku-5-5" }

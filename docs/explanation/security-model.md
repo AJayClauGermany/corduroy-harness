@@ -49,7 +49,7 @@ gate asking you first. If you switch `approval` to `auto`, `bash` is unconfined.
 - **Processes start only through kernels.** No capability starts a process another way, so a
   sandboxed kernel also sandboxes MCP servers started through it.
 - **No amplification.** An add-on that loads another grants it at most what it holds itself,
-  and every load is asked of the gates at `plugin/load`, with the component's hash.
+  and every load is asked of the gates at `add-on/load`, with the component's hash.
 - **No impersonation.** A name belongs to one plugin at a time, and its state and its place as
   a caller go by name, so a child cannot take over another plugin's identity.
 - **Secrets never reach an add-on or the log.** `secret` hands out an opaque handle; the host

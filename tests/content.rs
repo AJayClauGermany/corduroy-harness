@@ -1,5 +1,5 @@
 //! Tool results as content blocks: an image a tool returns reaches the model's conversation
-//! and the log, and a result of text is recorded as it always was. Native plugins only: no
+//! and the log, and a result of text is recorded as it always was. Extensions only: no
 //! WebAssembly, network or LLM.
 
 use std::sync::Arc;
@@ -18,7 +18,7 @@ const PNG: [u8; 8] = [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n'];
 /// `PNG` in base64, worked out by hand so the test does not lean on the code it checks.
 const PNG_BASE64: &str = "iVBORw0KGgo=";
 
-/// A native plugin contributing `snap`, which returns a caption and an image; `label`, which
+/// An extension contributing `snap`, which returns a caption and an image; `label`, which
 /// returns text; `lines`, which returns two blocks of text; `nothing`, which returns no
 /// blocks at all; and `broken`, which fails.
 fn camera(ctx: &mut Context<'_>) -> Result<(), PluginError> {

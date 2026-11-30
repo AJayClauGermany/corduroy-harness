@@ -32,7 +32,7 @@ mkdir -p ~/corduroy-trials && cd ~/corduroy-trials
 ```
 
 From a checkout, `corduroy` below is `cargo corduroy --workspace ~/corduroy-trials` (run
-`cargo plugins` once first). To start a trial over, remove `corduroy.toml`.
+`cargo add-ons` once first). To start a trial over, remove `corduroy.toml`.
 
 Two commands answer "is it working" for every trial:
 

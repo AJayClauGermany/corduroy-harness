@@ -1,7 +1,7 @@
-//! What a plugin is allowed to do.
+//! What an add-on is allowed to do.
 //!
-//! A *capability* is the name of something the host can do on a plugin's behalf, such as
-//! `fs-read` or `kernel`. A plugin starts with none. The host hands each plugin a set of
+//! A *capability* is the name of something the add-on host can do on an add-on's behalf, such
+//! as `fs-read` or `kernel`. An add-on starts with none. The host hands each add-on a set of
 //! [`Grants`]: the capabilities it may use, each narrowed by a [`Scope`] that says which
 //! resources (paths, kernel names, topics) the capability reaches.
 //!
@@ -62,8 +62,8 @@ impl Scope {
     }
 
     /// Narrow this scope to what `outer` also reaches: the result never reaches further
-    /// than either. This is how a plugin passes on part of a capability without passing on
-    /// more than it holds.
+    /// than either. This is how an add-on passes on part of a capability without passing
+    /// on more than it holds.
     #[must_use]
     pub fn within(mut self, outer: &Self) -> Self {
         self.within.push(outer.clone());
@@ -113,14 +113,14 @@ impl Scope {
     }
 }
 
-/// The capabilities one plugin has been given.
+/// The capabilities one add-on has been given.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Grants {
     scopes: BTreeMap<String, Scope>,
 }
 
 impl Grants {
-    /// No capabilities at all: the starting point for every plugin.
+    /// No capabilities at all: the starting point for every add-on.
     #[must_use]
     pub fn none() -> Self {
         Self::default()
@@ -199,7 +199,7 @@ impl Grants {
 pub struct Denied {
     /// The capability that was needed.
     pub capability: String,
-    /// The resource the plugin tried to reach.
+    /// The resource the add-on tried to reach.
     pub resource: String,
 }
 

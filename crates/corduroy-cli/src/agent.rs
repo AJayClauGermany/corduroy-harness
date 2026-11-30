@@ -1,8 +1,8 @@
 //! The agent file: which plugins an agent has and what each may do.
 //!
 //! An agent is described by a TOML file, `corduroy.toml` in the workspace by default. It names
-//! the model, the providers, the kernels, the secrets plugins may use without seeing, and the
-//! WebAssembly plugins with their grants. It is the first form of the grant files the design
+//! the model, the providers, the kernels, the secrets add-ons may use without seeing, and the
+//! add-ons with their grants. It is the first form of the grant files the design
 //! calls for: one place to read, and edit, everything an agent can do.
 //!
 //! ```toml
@@ -18,7 +18,7 @@
 //! [kernels.shell]
 //! kind = "shell"                         # a persistent shell in the workspace
 //!
-//! [[plugins]]
+//! [[add-ons]]
 //! name = "pi-tools"
 //! path = "pi_tools.wasm"
 //! config = { kernel = "shell" }
@@ -35,7 +35,7 @@
 //! env = { GITHUB_PERSONAL_ACCESS_TOKEN = "..." }
 //! ```
 //!
-//! Extensions (native plugins of a kind this command was built with, see
+//! Extensions (plugins compiled into this command, each of a kind it was built with, see
 //! [`extension`](crate::extension)) go under `[extensions.<name>]`; `kind` names the kind and
 //! every other key is the extension's own configuration. Kernels, MCP servers and secrets are
 //! extensions too, built from kinds the same way: `[kernels.<name>]` with `kind = "shell"`
@@ -52,7 +52,7 @@
 //!
 //! Strings may use `{workspace}` (where the agent works), `{data}` (its `.corduroy`
 //! directory) and `{home}`. A grant is a pattern, a list of patterns, or
-//! `{ allow = [..], deny = [..] }`; `*` matches any run of characters, `/` included. A plugin
+//! `{ allow = [..], deny = [..] }`; `*` matches any run of characters, `/` included. An add-on
 //! is linked only to the capabilities it imports, and is not started at all if one of them
 //! is not granted here.
 
@@ -107,25 +107,25 @@ pub struct AgentFile {
     /// Kernels, by name.
     #[serde(default)]
     pub kernels: BTreeMap<String, KernelEntry>,
-    /// Secrets WebAssembly plugins may use through the `secret` capability, by name.
+    /// Secrets add-ons may use through the `secret` capability, by name.
     #[serde(default)]
     pub secrets: BTreeMap<String, SecretEntry>,
     /// MCP servers, by the name their tools are prefixed with.
     #[serde(default)]
     pub mcp: BTreeMap<String, McpEntry>,
-    /// Extensions: native plugins of a kind this command was built with, by name. Loaded
-    /// after the kernels, providers and MCP servers and before the WebAssembly plugins.
+    /// Extensions, each of a kind this command was built with, by name. Loaded after the
+    /// kernels, providers and MCP servers and before the add-ons.
     #[serde(default)]
     pub extensions: BTreeMap<String, ExtensionEntry>,
-    /// WebAssembly plugins, loaded in order.
-    #[serde(default)]
-    pub plugins: Vec<PluginEntry>,
+    /// Add-ons, loaded in order.
+    #[serde(default, rename = "add-ons")]
+    pub add_ons: Vec<AddOnEntry>,
     /// Prototypes switched on, a key each: promised to nobody. Left out, nothing is on.
     #[serde(default)]
     pub experimental: Experimental,
 }
 
-/// An extension: a native plugin of one of the kinds the command was built with.
+/// An extension, of one of the kinds the command was built with.
 #[derive(Debug, Clone, Deserialize)]
 pub struct ExtensionEntry {
     /// Which kind of extension to build.
@@ -287,13 +287,13 @@ pub struct McpEntry {
     pub timeout_seconds: Option<u64>,
 }
 
-/// A WebAssembly plugin and what it may do.
+/// An add-on and what it may do.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct PluginEntry {
+pub struct AddOnEntry {
     /// The name it is loaded under.
     pub name: String,
-    /// The component: absolute, or found on the plugin path, which ends with the agent
+    /// The component: absolute, or found on the add-on path, which ends with the agent
     /// file's directory.
     pub path: String,
     /// Its configuration, passed to `activate` as JSON.
@@ -310,7 +310,7 @@ pub struct PluginEntry {
     /// the two minutes every add-on gets.
     #[serde(default)]
     pub wait_seconds: Option<u64>,
-    /// Set to `false` to keep the entry without loading the plugin.
+    /// Set to `false` to keep the entry without loading the add-on.
     #[serde(default = "yes")]
     pub enabled: bool,
 }
@@ -397,16 +397,16 @@ impl AgentFile {
                 self.provider, self.provider
             )));
         }
-        let unknown = self.plugins.iter().find_map(|plugin| {
-            plugin
+        let unknown = self.add_ons.iter().find_map(|add_on| {
+            add_on
                 .grants
                 .keys()
                 .find(|capability| !CAPABILITIES.contains(&capability.as_str()))
-                .map(|capability| (&plugin.name, capability))
+                .map(|capability| (&add_on.name, capability))
         });
-        if let Some((plugin, capability)) = unknown {
+        if let Some((add_on, capability)) = unknown {
             return Err(AgentError::new(format!(
-                "plugin `{plugin}` is granted `{capability}`, which is not a capability (known: {})",
+                "add-on `{add_on}` is granted `{capability}`, which is not a capability (known: {})",
                 CAPABILITIES.join(", ")
             )));
         }
@@ -441,7 +441,7 @@ impl AgentFile {
     /// The default agent for a workspace with no agent file: a model served on this machine
     /// by Ollama, which needs no key, the Pi toolset on a shell in the workspace (PowerShell
     /// on Windows, told to the model, `sh` elsewhere), `search` and `fetch`, the approval and
-    /// inspect gates, the Goose-baseline plugins (skills, hints, todo, memory, recall,
+    /// inspect gates, the Goose-baseline add-ons (skills, hints, todo, memory, recall,
     /// summarize, compact, subagents), `today`, `review` and the `viewer` page.
     ///
     /// It reads nothing from the environment: no key is looked for, and none decides whose
@@ -845,11 +845,11 @@ kind = "{{shell}}"      # a persistent shell in {workspace}: shell (sh) or power
 
 # read, write, edit and bash, within the workspace. The agent file and the log are out of
 # reach whatever this says.
-[[plugins]]
+[[add-ons]]
 name = "pi-tools"
 path = "pi_tools.wasm"
 config = { kernel = "shell" }
-[plugins.grants]
+[add-ons.grants]
 fs-read = ["{workspace}", "{workspace}/*"]
 fs-write = { allow = ["{workspace}", "{workspace}/*"], deny = ["{workspace}/.git/*"] }
 kernel = "shell"
@@ -859,7 +859,7 @@ kernel = "shell"
 # when it is not). A tool's name belongs to one add-on, and `replaces` says this one takes
 # bash over: it is let to only because its bash takes what pi-tools' takes. To turn it on,
 # take the # off these lines.
-# [[plugins]]
+# [[add-ons]]
 # name = "lean-shell"
 # path = "lean_shell.wasm"
 # replaces = ["bash"]
@@ -868,45 +868,45 @@ kernel = "shell"
 
 # grep and find: searching the workspace without a command. They only look, so the approval
 # gate below does not ask about them as it does about a grep run in the shell.
-[[plugins]]
+[[add-ons]]
 name = "search"
 path = "search.wasm"
 grants = { fs-read = ["{workspace}", "{workspace}/*"] }
 
-# web_fetch: a page on the web, as text. It may ask any host, and the approval gate asks you
+# web_fetch: a page on the web, as text. It may ask any host name, and the approval gate asks you
 # about each fetch, since an address is something sent out. To stop the asking, add
-# "web_fetch" to approval's allow list; to keep it to some hosts, name them here in place
+# "web_fetch" to approval's allow list; to keep it to some host names, name them here in place
 # of "*" (http = ["docs.rs", "github.com"]).
-[[plugins]]
+[[add-ons]]
 name = "fetch"
 path = "fetch.wasm"
 grants = { http = "*" }
 
 # Procedures the agent saves for itself.
-[[plugins]]
+[[add-ons]]
 name = "skills"
 path = "skills.wasm"
 config = { dir = "{data}/skills" }
-[plugins.grants]
+[add-ons.grants]
 fs-read = ["{data}/skills", "{data}/skills/*"]
 fs-write = ["{data}/skills", "{data}/skills/*"]
 events = "skills/*"
 
 # Asks you before any tool that changes something: auto, smart, approve or chat. Tools that
 # only change the agent's own notes are allowed.
-[[plugins]]
+[[add-ons]]
 name = "approval"
 path = "approval.wasm"
 config = { mode = "smart", allow = ["todo_write", "memory_save", "skill_manage", "delegate"] }
 
 # Asks you about destructive commands and credentials in a call, stops a model repeating
 # itself, and warns it when a tool's output tries to give it instructions.
-[[plugins]]
+[[add-ons]]
 name = "inspect"
 path = "inspect.wasm"
 
 # AGENTS.md, .goosehints and CLAUDE.md in the workspace, in the system prompt.
-[[plugins]]
+[[add-ons]]
 name = "hints"
 path = "hints.wasm"
 config = { files = ["{workspace}/AGENTS.md", "{workspace}/.goosehints", "{workspace}/CLAUDE.md"] }
@@ -915,33 +915,33 @@ grants = { fs-read = ["{workspace}/AGENTS.md", "{workspace}/.goosehints", "{work
 # Today's date in the system prompt, which a model otherwise takes from its training. It is
 # the date in UTC unless you say how far your clock is from it:
 # config = { utc_offset = "+01:00" }.
-[[plugins]]
+[[add-ons]]
 name = "today"
 path = "today.wasm"
 grants = { clock = "wall" }
 
 # A todo list for each session, kept across turns and restarts.
-[[plugins]]
+[[add-ons]]
 name = "todo"
 path = "todo.wasm"
 grants = { state = "*", session = "*" }
 
 # Memories by category, as Markdown files you can read and edit.
-[[plugins]]
+[[add-ons]]
 name = "memory"
 path = "memory.wasm"
 config = { dir = "{data}/memory" }
 grants = { fs-read = ["{data}/memory", "{data}/memory/*"], fs-write = ["{data}/memory", "{data}/memory/*"] }
 
 # Search earlier sessions in the log.
-[[plugins]]
+[[add-ons]]
 name = "recall"
 path = "recall.wasm"
 grants = { log-read = ["*:message", "*:session/start"] }
 
 # Files read and summarized by a model of its own. An add-on names a model as
 # <provider>/<model>, and its llm grant says which models it may ask.
-[[plugins]]
+[[add-ons]]
 name = "summarize"
 path = "summarize.wasm"
 config = { model = "main/{{model}}" }
@@ -950,7 +950,7 @@ grants = { fs-read = ["{workspace}", "{workspace}/*"], llm = "main/{{model}}" }
 # {{review_said}} the changes in the workspace (git diff and new files) and says
 # what is wrong, for the agent to fix before it reports the work done. To have another model
 # review, name it here and in the llm grant, as <provider>/<model>.
-[[plugins]]
+[[add-ons]]
 name = "review"
 path = "review.wasm"
 config = { model = "{{review_model}}", kernel = "shell", dir = "{workspace}" }
@@ -958,7 +958,7 @@ grants = { fs-read = ["{workspace}", "{workspace}/*"], kernel = "shell", llm = "
 
 # Hands a task to a sub-agent with the same tools and its own conversation, and waits for
 # its answer. The sub-agent's own tool calls pass the same gates.
-[[plugins]]
+[[add-ons]]
 name = "subagents"
 path = "subagents.wasm"
 grants = { service = "sessions" }
@@ -966,7 +966,7 @@ grants = { service = "sessions" }
 # Condenses the start of a long conversation into a summary once a request passes three
 # quarters of what the model holds (100000 tokens if the model does not say; set max_tokens
 # to choose). The messages stay in the log.
-[[plugins]]
+[[add-ons]]
 name = "compact"
 path = "compact.wasm"
 config = { model = "main/{{model}}" }
@@ -976,24 +976,24 @@ grants = { llm = "main/{{model}}" }
 # each session's conversation, tool calls, timings, tokens and what went wrong, following a
 # run as it goes. It shows and cannot be answered on: for that, turn on the page above. The
 # directory holds a copy of the log, so set enabled = false if nothing should hold one.
-[[plugins]]
+[[add-ons]]
 name = "viewer"
 path = "viewer.wasm"
 config = { dir = "{data}/viewer" }
-[plugins.grants]
+[add-ons.grants]
 log-read = "*"
 fs-read = ["{data}/viewer", "{data}/viewer/*"]
 fs-write = ["{data}/viewer", "{data}/viewer/*"]
 log = "*"
 
-# Lets the model load more plugins from the plugin directory, never granting more than this
+# Lets the model load more add-ons from the add-on directory, never granting more than this
 # entry holds. Off by default.
-[[plugins]]
-name = "plugin-manager"
-path = "plugin_manager.wasm"
+[[add-ons]]
+name = "add-on-manager"
+path = "add_on_manager.wasm"
 enabled = false
-config = { dirs = ["{data}/plugins"] }
-grants = { fs-read = ["{data}/plugins", "{data}/plugins/*"], plugins = "*", state = "*", session = "*" }
+config = { dirs = ["{data}/add-ons"] }
+grants = { fs-read = ["{data}/add-ons", "{data}/add-ons/*"], add-ons = "*", state = "*", session = "*" }
 
 # Prototypes of answers that are still open, a key each: promised to nobody, and off unless
 # you take the # off. `corduroy experiments` lists them and says which are on.
@@ -1098,15 +1098,15 @@ pub fn assemble_with(
 /// Put the agent `file` describes together in `places`, from the parts in `standard`.
 ///
 /// Opens its log, loads the extensions every agent gets, builds its providers and kernels,
-/// registers its secrets, and loads its extensions and then its plugins with their grants.
-/// The log, the agent file and the compiled-code cache are out of reach of every plugin's
-/// `fs-read` and `fs-write`, so a plugin cannot change its own grants or rewrite the record.
+/// registers its secrets, and loads its extensions and then its add-ons with their grants.
+/// The log, the agent file and the compiled-code cache are out of reach of every add-on's
+/// `fs-read` and `fs-write`, so an add-on cannot change its own grants or rewrite the record.
 ///
 /// # Errors
 ///
 /// Returns an [`AgentError`] if the log cannot be opened, a provider cannot be built, a
-/// kernel or extension is of a kind `standard` does not have or cannot be built, a plugin is
-/// listed while `standard` loads no add-ons, or a plugin cannot be found or compiled. A
+/// kernel or extension is of a kind `standard` does not have or cannot be built, an add-on is
+/// listed while `standard` loads no add-ons, or an add-on cannot be found or compiled. A
 /// plugin that is loaded but does not start is reported in [`Agent::failed`] instead.
 pub fn assemble_from(
     file: &AgentFile,
@@ -1126,7 +1126,7 @@ pub fn assemble_from(
     let platform = format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS);
     let mut process =
         ProcessInfo::new("corduroy", env!("CARGO_PKG_VERSION"), platform).pid(std::process::id());
-    if standard.addons() {
+    if standard.add_ons() {
         process = process.world(WORLD);
     }
     events
@@ -1152,7 +1152,7 @@ pub fn assemble_from(
     let mut failed = natives(&harness, file, places, standard)?;
     failed.extend(extend(&harness, file, places, standard)?);
     failed.extend(tried(&harness, file, places, standard)?);
-    failed.extend(plugins(&harness, file, places, standard, &log)?);
+    failed.extend(add_ons(&harness, file, places, standard, &log)?);
     file.experimental.settle(&harness)?;
     Ok(Agent {
         harness,
@@ -1210,8 +1210,8 @@ fn load(
     Ok(harness.plugin(plugin))
 }
 
-/// The native plugins: the extensions every agent gets, the providers, the secrets, the
-/// kernels and the MCP servers, in that order. Returns those that did not start, and the
+/// The extensions: those every agent gets, the providers, the secrets, the kernels and the
+/// MCP servers, in that order. Returns those that did not start, and the
 /// providers that could not be built but that the agent can do without.
 fn natives(
     harness: &Harness,
@@ -1393,19 +1393,19 @@ fn unstarted(harness: &Harness, loaded: Vec<(String, FiberId)>) -> Vec<Unstarted
         .collect()
 }
 
-/// The WebAssembly plugins, each with its grants. Returns those that did not start.
-fn plugins(
+/// The add-ons, each with its grants. Returns those that did not start.
+fn add_ons(
     harness: &Harness,
     file: &AgentFile,
     places: &Places,
     standard: &Standard,
     log: &Path,
 ) -> Result<Vec<Unstarted>, AgentError> {
-    let mut enabled = file.plugins.iter().filter(|entry| entry.enabled).peekable();
+    let mut enabled = file.add_ons.iter().filter(|entry| entry.enabled).peekable();
     if enabled.peek().is_none() {
         return Ok(Vec::new());
     }
-    if !standard.addons() {
+    if !standard.add_ons() {
         let names: Vec<&str> = enabled.map(|entry| entry.name.as_str()).collect();
         return Err(AgentError::new(format!(
             "this command loads no add-ons, and the agent file lists {}; set `enabled = false` \
@@ -1427,7 +1427,7 @@ fn plugins(
     let mut loaded = Vec::new();
     for entry in enabled {
         let failed =
-            |error: &dyn fmt::Display| AgentError::new(format!("plugin `{}`: {error}", entry.name));
+            |error: &dyn fmt::Display| AgentError::new(format!("add-on `{}`: {error}", entry.name));
         let component = places.find(&entry.path).map_err(AgentError::new)?;
         let config = match &entry.config {
             Some(config) => {
@@ -1435,7 +1435,7 @@ fn plugins(
             }
             None => Value::Object(serde_json::Map::new()),
         };
-        let mut plugin = runtime
+        let mut add_on = runtime
             .load(&component)
             .map_err(|error| failed(&error))?
             .named(entry.name.clone())
@@ -1449,12 +1449,12 @@ fn plugins(
                       no time at all; leave it out for the usual two minutes",
                 ));
             }
-            Some(seconds) => plugin = plugin.waiting(Duration::from_secs(seconds)),
+            Some(seconds) => add_on = add_on.waiting(Duration::from_secs(seconds)),
         }
         for (capability, grant) in &entry.grants {
-            plugin = plugin.grant(capability.clone(), grant.scope(places));
+            add_on = add_on.grant(capability.clone(), grant.scope(places));
         }
-        loaded.push((entry.name.clone(), harness.plugin(plugin)));
+        loaded.push((entry.name.clone(), harness.plugin(add_on)));
     }
     Ok(unstarted(harness, loaded))
 }
@@ -1470,19 +1470,19 @@ mod tests {
     fn the_default_agent_parses() {
         let file = AgentFile::parse(&AgentFile::default_text()).unwrap();
         assert_eq!(file.provider, "main");
-        assert_eq!(file.plugins.len(), 17);
+        assert_eq!(file.add_ons.len(), 17);
         assert_eq!(
-            file.plugins.iter().filter(|plugin| plugin.enabled).count(),
+            file.add_ons.iter().filter(|add_on| add_on.enabled).count(),
             16
         );
-        assert!(file.plugins[0].grants.contains_key("kernel"));
+        assert!(file.add_ons[0].grants.contains_key("kernel"));
     }
 
     /// The model the default agent's `review` asks, and the providers it has.
     fn reviewing(anthropic: bool, openai: bool) -> (String, String, Vec<String>) {
         let starter = Starter::choose(None, anthropic, openai, Keys::Keychain);
         let file = AgentFile::parse(&starter.text()).unwrap();
-        let review = file.plugins.iter().find(|p| p.name == "review").unwrap();
+        let review = file.add_ons.iter().find(|p| p.name == "review").unwrap();
         let model = review.config.as_ref().unwrap()["model"]
             .as_str()
             .unwrap()
@@ -1705,7 +1705,7 @@ mod tests {
                 .contains("[providers.x]")
         );
         let bad_grant = "provider = \"p\"\nmodel = \"m\"\n[providers.p]\nkind = \"ollama\"\n\
-                         [[plugins]]\nname = \"a\"\npath = \"a.wasm\"\ngrants = { fs = \"*\" }\n";
+                         [[add-ons]]\nname = \"a\"\npath = \"a.wasm\"\ngrants = { fs = \"*\" }\n";
         let error = AgentFile::parse(bad_grant).unwrap_err().to_string();
         assert!(error.contains("`fs`, which is not a capability"), "{error}");
         let typo =
@@ -1832,11 +1832,11 @@ mod tests {
         assert!(!agent.log.exists());
 
         // A command without add-ons refuses an agent that lists one.
-        let listed = format!("{BARE}[[plugins]]\nname = \"a\"\npath = \"a.wasm\"\n");
+        let listed = format!("{BARE}[[add-ons]]\nname = \"a\"\npath = \"a.wasm\"\n");
         let error = assemble_from(
             &AgentFile::parse(&listed).unwrap(),
             &places,
-            &Standard::new().without_addons(),
+            &Standard::new().without_add_ons(),
         )
         .unwrap_err()
         .to_string();
@@ -1912,7 +1912,7 @@ mod tests {
         keychain.set("token", "t0ken").unwrap();
         let standard = Standard::new().with_keychain(Arc::<Memory>::clone(&keychain));
         let agent = assemble_from(&AgentFile::parse(&kept).unwrap(), &places, &standard).unwrap();
-        // Read twice: the value, and then the hosts it may go to, kept beside it.
+        // Read twice: the value, and then the host names it may go to, kept beside it.
         assert_eq!(keychain.reads(), 2);
         let [unstarted] = agent.failed.as_slice() else {
             panic!(
@@ -1924,7 +1924,7 @@ mod tests {
         assert!(!unstarted.reason.contains("secret"), "{}", unstarted.reason);
         assert!(!unstarted.reason.contains("t0ken"), "{}", unstarted.reason);
 
-        // Put in for another host, the token is not sent to this one, and that is why the
+        // Put in for another host name, the token is not sent to this one, and that is why the
         // server does not start.
         // The log has one writer at a time.
         drop(agent);

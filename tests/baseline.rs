@@ -1,6 +1,6 @@
-//! The Goose-baseline plugins in `plugins/`, each through the loop with a scripted model:
+//! The Goose-baseline add-ons in `add-ons/`, each through the loop with a scripted model:
 //! `tree` in `pi-tools`, `hints`, `todo`, `memory`, `recall`, `summarize`, `inspect` and
-//! `plugin-manager`. Build them first with `cargo plugins`. No network or LLM.
+//! `add-on-manager`. Build them first with `cargo add-ons`. No network or LLM.
 
 use std::error::Error;
 use std::fs;
@@ -10,9 +10,9 @@ use std::sync::Arc;
 use corduroy_harness::core::Message;
 use corduroy_harness::core::{Pattern, Scope};
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
-use corduroy_harness::wasm::{WasmPlugin, WasmRuntime};
+use corduroy_harness::wasm::{WasmAddOn, WasmRuntime};
 use corduroy_harness::{Harness, Status, provider};
-use corduroy_test_support::{plugin, scratch};
+use corduroy_test_support::{add_on, scratch};
 use serde_json::{Value, json};
 
 /// A harness and the scripted model it asks.
@@ -28,9 +28,9 @@ fn agent(replies: impl IntoIterator<Item = Message>) -> Result<Agent, Box<dyn Er
     Ok(Agent { harness, model })
 }
 
-/// The plugin `name`, with every capability it imports linked but empty, then `grants`.
-fn load(work: &Path, name: &str, grants: &[(&str, Scope)]) -> Result<WasmPlugin, Box<dyn Error>> {
-    let mut loaded = WasmRuntime::new()?.with_root(work).load(plugin(name))?;
+/// The add-on `name`, with every capability it imports linked but empty, then `grants`.
+fn load(work: &Path, name: &str, grants: &[(&str, Scope)]) -> Result<WasmAddOn, Box<dyn Error>> {
+    let mut loaded = WasmRuntime::new()?.with_root(work).load(add_on(name))?;
     for capability in loaded.requires().to_vec() {
         loaded = loaded.grant(capability, Scope::none());
     }
@@ -352,29 +352,29 @@ async fn inspect_asks_about_danger_stops_loops_and_warns_of_injected_instruction
 }
 
 #[tokio::test]
-async fn the_plugin_manager_loads_a_plugin_the_model_then_uses() {
+async fn the_add_on_manager_loads_an_add_on_the_model_then_uses() {
     let work = scratch("baseline-manager");
-    let components = plugin("todo").parent().unwrap().to_owned();
-    let todo = plugin("todo").to_string_lossy().into_owned();
+    let components = add_on("todo").parent().unwrap().to_owned();
+    let todo = add_on("todo").to_string_lossy().into_owned();
     let Agent { harness, model } = agent([
-        call("1", "plugin_search", &json!({})),
+        call("1", "add_on_search", &json!({})),
         call(
             "2",
-            "plugin_load",
+            "add_on_load",
             &json!({"name": "todo", "path": todo, "grants": {"state": "*", "session": "*"}}),
         ),
         call("3", "todo_write", &json!({"content": "- [ ] ship it"})),
-        call("4", "plugin_list", &json!({})),
+        call("4", "add_on_list", &json!({})),
         say("loaded and used"),
     ])
     .unwrap();
     harness.plugin(
         load(
             &work,
-            "plugin-manager",
+            "add-on-manager",
             &[
                 ("fs-read", within(&components)),
-                ("plugins", Scope::none().allow("todo")),
+                ("add-ons", Scope::none().allow("todo")),
                 ("state", Scope::any()),
                 ("session", Scope::any()),
             ],

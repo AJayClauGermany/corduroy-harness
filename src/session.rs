@@ -320,7 +320,7 @@ pub struct ProcessInfo {
     pub program: String,
     /// The program's version.
     pub version: String,
-    /// The plugin world it hosts add-ons against, such as `corduroy:plugin@0.1.0`; none for
+    /// The add-on world it hosts add-ons against, such as `corduroy:add-on@0.1.0`; none for
     /// a process without add-ons.
     pub world: Option<String>,
     /// What it runs on, as `<architecture>-<operating system>`, such as `x86_64-linux`.
@@ -355,7 +355,7 @@ impl ProcessInfo {
         self
     }
 
-    /// Record that the process hosts add-ons built against the plugin world `world`.
+    /// Record that the process hosts add-ons built against the add-on world `world`.
     #[must_use]
     pub fn world(mut self, world: impl Into<String>) -> Self {
         self.world = Some(world.into());

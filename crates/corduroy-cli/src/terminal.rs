@@ -205,7 +205,7 @@ pub fn describe(event: &Event) -> Option<String> {
             }
         }
         // A call of the agent's that a gate denied gets a `tool/result` saying so, which is
-        // shown; a plugin's own call and a load get none, so the decision is their line.
+        // shown; an add-on's own call and a load get none, so the decision is their line.
         "gate/decision"
             if field(&payload, "verdict") == "deny" && field(&payload, "caller") != "agent" =>
         {
@@ -217,7 +217,7 @@ pub fn describe(event: &Event) -> Option<String> {
         }
         "capability/denied" => Some(format!(
             "  ! {} was refused `{}` on {}",
-            field(&payload, "plugin"),
+            field(&payload, "add-on"),
             field(&payload, "capability"),
             field(&payload, "resource")
         )),
@@ -226,14 +226,25 @@ pub fn describe(event: &Event) -> Option<String> {
             event.source,
             short(field(&payload, "message"), 200)
         )),
-        "plugin/failed" | "plugin/stopped" => Some(format!(
-            "  ! plugin {} {}: {}",
-            field(&payload, "plugin"),
-            event.topic.trim_start_matches("plugin/"),
-            field(&payload, "reason")
-        )),
         "run/restart" => Some("  ↻ picking up a run that was cut short".to_owned()),
         "usage" => stopped(field(&payload, "stop")).map(str::to_owned),
+        topic => trouble(topic, &payload),
+    }
+}
+
+/// What went wrong with a plugin, if `topic` says something did: one that could not start,
+/// or an add-on that was stopped after trapping too often.
+fn trouble(topic: &str, payload: &Value) -> Option<String> {
+    match topic {
+        "plugin/failed" => Some(format!(
+            "  ! plugin {} failed: {}",
+            field(payload, "plugin"),
+            field(payload, "reason")
+        )),
+        "add-on/stopped" => Some(format!(
+            "  ! add-on {} stopped: it trapped too often",
+            field(payload, "add-on")
+        )),
         _ => None,
     }
 }
@@ -1082,7 +1093,7 @@ mod tests {
             shown(Source::Environment, "tool/result", result).as_deref(),
             Some("  ✗ denied by gate `approval`: no shell")
         );
-        // A plugin's call has no result on the stream, so the decision is shown.
+        // An add-on's call has no result on the stream, so the decision is shown.
         let plugins = r#"{"point":"tool/call","id":"1","tool":"bash","verdict":"deny","gate":"approval","reason":"no shell","caller":"plugin:todo"}"#;
         assert_eq!(
             shown(Source::Host, "gate/decision", plugins).as_deref(),

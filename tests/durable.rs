@@ -17,7 +17,7 @@ use corduroy_jsonl as jsonl;
 use corduroy_test_support::scratch;
 use serde_json::{Value, json};
 
-/// A native plugin contributing `echo`, which returns its input.
+/// An extension contributing `echo`, which returns its input.
 fn echo(ctx: &mut Context<'_>) -> Result<(), PluginError> {
     let spec = ToolSpec::new("echo", "Return the input.", r#"{"type":"object"}"#)
         .replay_safe(true)

@@ -61,8 +61,8 @@ replacement* means an add-on that does this.
 
 A program or an HTTP endpoint that speaks MCP, the Model Context Protocol: the standard by
 which other programs offer tools, so a tool is as welcome from a server as from an add-on.
-The `mcp` extension registers each of a server's tools as `<server>__<tool>`, as one native
-plugin for each server, named `mcp-<server>`. A server over standard input and output is
+The `mcp` extension registers each of a server's tools as `<server>__<tool>`, as one plugin
+for each server, named `mcp-<server>`. A server over standard input and output is
 started through a kernel.
 
 - A server is something an extension reaches, outside the harness. Capability grants do not
@@ -73,7 +73,7 @@ started through a kernel.
 ### tool call
 
 One request to run a tool with an input, made by the model or, through the `tools`
-capability, by a plugin. It has an id, passes the gates, and leaves a
+capability, by an add-on. It has an id, passes the gates, and leaves a
 [trail](#trail) in the log. A tool that fails gives an error result,
 which goes back to the model: it is data, not a failure of the run.
 

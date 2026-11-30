@@ -328,7 +328,7 @@ pub fn build_with(
     assemble(name, spec, Some(secrets))
 }
 
-/// The path of `url`: what follows its host, without the query.
+/// The path of `url`: what follows its host name, without the query.
 fn path_of(url: &str) -> &str {
     let after_scheme = url.split_once("://").map_or(url, |(_, rest)| rest);
     let path = after_scheme
@@ -414,7 +414,7 @@ fn oi_kit(
 ) -> Result<Arc<dyn OiKitProvider>, Refused> {
     let refused = |error: anyhow::Error| refusal(name, &error);
     let protocol = engine(kind).map(|engine| engine.protocol);
-    // Where the requests go, for a secret that names the hosts it may be sent to.
+    // Where the requests go, for a secret that names the host names it may be sent to.
     let host = config
         .get("base_url")
         .and_then(Value::as_str)

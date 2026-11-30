@@ -6,9 +6,9 @@ compiled for an automation: the same component is loaded once for each, with tha
 automation's script as its configuration and its own grants.
 
 A script depends on three things, and this page is the list of them: the configuration the
-component takes, the `host` object the script is handed, and the plugin object it returns.
+component takes, the `host` object the script is handed, and the add-on object it returns.
 Their names and shapes are meant to hold for all of 1.x, as the world they mirror does
-([How the plugin world grows](../design.md#how-the-plugin-world-grows)). `host` is not a
+([How the add-on world grows](../design.md#how-the-add-on-world-grows)). `host` is not a
 capability and grants nothing: each call through it is checked against the automation's own
 grants, like any add-on's.
 
@@ -16,9 +16,9 @@ grants, like any add-on's.
 
 | Key | What it is |
 | --- | --- |
-| `script` | Required. The body of a function, as text. It is called once at activation with `host`, `ToolError`, `CallError` and `Content` in reach, and returns the plugin object. |
+| `script` | Required. The body of a function, as text. It is called once at activation with `host`, `ToolError`, `CallError` and `Content` in reach, and returns the add-on object. |
 | `name` | The name the automation's tools, events and state go under (`script` when absent). |
-| `config` | Handed to the plugin object's `activate`, if it has one (`{}` when absent). |
+| `config` | Handed to the add-on object's `activate`, if it has one (`{}` when absent). |
 
 An instance that trapped is activated again with the same configuration, so the script runs
 again from the top: keep what must last in `host.state`.
@@ -31,7 +31,7 @@ each one it may not use: that links the capability and lets nothing through. A c
 a grant is refused as `denied`.
 
 ```toml
-[[plugins]]
+[[add-ons]]
 name = "stamp"
 path = "script_host_js.wasm"
 config = { name = "stamp", script = """
@@ -48,7 +48,7 @@ return {
   },
 };
 """ }
-[plugins.grants]
+[add-ons.grants]
 fs-write = ["{workspace}/*"]
 clock = "wall"
 fs-read = []
@@ -68,7 +68,7 @@ session = []
 ```
 
 Because it imports `tools` and `plugins`, an automation cannot be a gate at `tool/call` or
-`plugin/load`: the host refuses to start one that registers there.
+`add-on/load`: the host refuses to start one that registers there.
 
 ## What the script is handed
 
@@ -86,7 +86,7 @@ is dropped instead); `fetch` always throws.
 
 ## `host`
 
-Each member is one capability of [the plugin world](capabilities.md), with its functions
+Each member is one capability of [the add-on world](capabilities.md), with its functions
 under their names in camel case. A function the world gives a `result` returns the value
 and throws the error. Records are objects with camel-case keys; a list of bytes is a
 `Uint8Array`; a 64-bit number is a `BigInt`; an option is the value or `undefined`.
@@ -114,7 +114,7 @@ What each function does, its limits and how its grant is scoped are in
 [Capabilities](capabilities.md) and in [`wit/corduroy.wit`](../../wit/corduroy.wit), which
 is the contract.
 
-## The plugin object
+## The add-on object
 
 What the script returns. Every field is optional.
 
@@ -124,7 +124,7 @@ What the script returns. Every field is optional.
 | `tools: { name: { description, input, readOnly, replaySafe, result, run(input) } }` | Tools for the model. `input` is a JSON Schema (any object when absent); `result: { tokens, keep }` says the most one result should take and which part of a longer one is kept (`head`, `tail` or `ends`); `run` returns text, anything else as JSON, or `Content` blocks. |
 | `subscriptions`, `onEvent(event)` | Events whose topic matches one of the globs. An event is `{ id, session, source, cause, topic, payload }`, `payload` as JSON text. |
 | `prompt()` | Text for the system prompt of the next request, or `undefined`. |
-| `gates: { point: (request) => 'allow' \| { ask } \| { deny } }` | A gate at a decision point other than `tool/call` and `plugin/load`. One that throws denies. |
+| `gates: { point: (request) => 'allow' \| { ask } \| { deny } }` | A gate at a decision point other than `tool/call` and `add-on/load`. One that throws denies. |
 | `services: { name: { method(payload, call) } }` | Services other plugins call; `call` says who is calling. |
 
 A `name` the object carries is ignored: an automation's name is its configuration's. The

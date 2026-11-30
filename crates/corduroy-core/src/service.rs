@@ -1,9 +1,9 @@
 //! Services: calls from one plugin to another, in JSON text.
 //!
-//! The plugin tree already lets native plugins share typed values: one plugin provides a
+//! The plugin tree already lets extensions share typed values: one plugin provides a
 //! value under a name and others inject it. That cannot cross the WebAssembly boundary. A
 //! [`Service`] can: it is called by name, with a method and a payload that are text (JSON by
-//! convention), and it is told which plugin is calling. Native and WebAssembly plugins both
+//! convention), and it is told which plugin is calling. Extensions and add-ons both
 //! register services in the [`Services`] registry and both call them, so a plugin can offer
 //! an extension point of its own (an MCP plugin accepting server definitions, say) without
 //! the core knowing about it.

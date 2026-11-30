@@ -6,7 +6,7 @@
 //! * [`context`]: the plugin tree. Everything a plugin sets up is an effect that is reverted
 //!   when the plugin is unloaded, and plugins are activated and suspended as the services
 //!   they depend on come and go. A plugin's name is its identity, and is its alone.
-//! * [`capability`]: what a plugin may do. Plugins start with no authority and are granted
+//! * [`capability`]: what an add-on may do. Add-ons start with no authority and are granted
 //!   scoped capabilities.
 //! * [`event`]: the append-only event stream that records a run and connects plugins. Events
 //!   are committed in batches to a [`Log`] before anyone sees them, carry the time they were
@@ -17,7 +17,7 @@
 //!   something may happen, services that other plugins call across the WebAssembly boundary,
 //!   and models plugins may ask for a completion of their own.
 //! * [`secret`], [`http`]: credentials plugins use without seeing, and the clients the `http`
-//!   capability sends through. The core checks and records; native plugins do the work.
+//!   capability sends through. The core checks and records; extensions do the work.
 //! * [`message`]: what a conversation is made of: messages of text, images, thinking, tool
 //!   calls and their results. The harness's own shape, which providers convert to.
 //! * [`call`]: the tool call a thread is serving, so that what it calls in turn knows the
@@ -95,7 +95,7 @@ pub use event::{
     Draft, Event, EventId, EventStream, ListenerId, Log, LogError, Query, SessionId, Source,
 };
 pub use gate::{
-    Asked, Asks, Decision, GATES, Gate, Gates, PLUGIN_LOAD, POINTS, TOOL_CALL, UNDECLARED, Verdict,
+    ADD_ON_LOAD, Asked, Asks, Decision, GATES, Gate, Gates, POINTS, TOOL_CALL, UNDECLARED, Verdict,
 };
 pub use http::{HTTP, HttpClient, HttpClients, HttpRequest, HttpResponse};
 #[cfg(feature = "std")]

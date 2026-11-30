@@ -1,4 +1,4 @@
-//! The one list of event topics, checked: every topic the host's code raises is in the
+//! The one list of event topics, checked: every topic the root workspace's code raises is in the
 //! events reference, and the reference names none the code does not raise.
 //!
 //! A prototype of the check C11 in `docs/open-questions.md` asks for (see
@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 /// What the topics of the core, the loop and the standard extensions begin with. An
 /// add-on's own topics (`skills/…`) are its own, and are not looked for.
-const PREFIXES: [&str; 15] = [
+const PREFIXES: [&str; 16] = [
     "session",
     "tool",
     "gate",
@@ -23,6 +23,7 @@ const PREFIXES: [&str; 15] = [
     "run",
     "turn",
     "plugin",
+    "add-on",
     "capability",
     "state",
     "llm",
@@ -33,11 +34,11 @@ const PREFIXES: [&str; 15] = [
     "connected",
 ];
 
-/// Literals of a topic's form that are something else: `plugin/load` is a decision point
+/// Literals of a topic's form that are something else: `add-on/load` is a decision point
 /// that no event is named after, and the rest are methods of the Agent Client Protocol,
 /// which `corduroy-acp` speaks and whose names begin as some topics do.
 const NOT_TOPICS: [&str; 8] = [
-    "plugin/load",
+    "add-on/load",
     "session/new",
     "session/update",
     "session/load",
@@ -91,7 +92,7 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// The topics the host's code raises.
+/// The topics the code of the root workspace raises.
 fn raised() -> Result<Topics, Box<dyn Error>> {
     let mut files = Vec::new();
     sources(&root().join("src"), &mut files)?;
@@ -122,7 +123,12 @@ fn the_events_reference_names_every_topic_the_code_raises_and_no_other() {
     let (raised, named) = (raised().unwrap(), named().unwrap());
 
     // The scan found the code: a topic of each layer is among what it read.
-    for known in ["tool/start", "plugin/activated", "model/request"] {
+    for known in [
+        "tool/start",
+        "plugin/activated",
+        "add-on/trapped",
+        "model/request",
+    ] {
         assert!(
             raised.contains(known),
             "{known} was not found in the sources"

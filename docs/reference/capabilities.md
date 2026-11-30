@@ -1,6 +1,6 @@
-# Capabilities and the plugin world
+# Capabilities and the add-on world
 
-An add-on is a WebAssembly component built against the world `corduroy:plugin/plugin` in
+An add-on is a WebAssembly component built against the world `corduroy:add-on/plugin` in
 [`wit/corduroy.wit`](../../wit/corduroy.wit). The world has sixteen **imports**, each a
 capability the host may grant, and six **exports**, the functions the add-on provides. There
 is no WASI: an add-on has no clock, filesystem, network, environment or randomness except
@@ -61,7 +61,7 @@ Every add-on exports all six; the SDKs supply a default for each but `activate`.
 
 | Export | Called | Returns |
 | --- | --- | --- |
-| `activate(config)` | when the add-on starts, and again on a fresh instance after a trap | `plugin-info`: its name and version, tools, event subscriptions, whether it has prompt text, the decision points it gates, the services it provides; or an error, and it does not start |
+| `activate(config)` | when the add-on starts, and again on a fresh instance after a trap | `add-on-info`: its name and version, tools, event subscriptions, whether it has prompt text, the decision points it gates, the services it provides; or an error, and it does not start |
 | `call-tool(name, input)` | for each call of one of its tools; `input` is JSON | a list of content blocks (text, images), or a `tool-error`: `unknown-tool`, `invalid-input`, `failed`, `denied`; either way the model sees it |
 | `on-event(event)` | for each event whose topic matches one of its subscriptions, after the event is stored | nothing: events never return values |
 | `prompt-part()` | before each model request, if it said it has prompt text | text for the system prompt, or none |
@@ -69,12 +69,12 @@ Every add-on exports all six; the SDKs supply a default for each but `activate`.
 | `handle-call(call)` | for a call to a service it provides, with the caller's name | JSON text, or a `call-error`: `unknown`, `invalid-input`, `failed`, `denied` |
 
 Two rules are checked from the component's imports at activation: an add-on that gates
-`tool/call` may not import `tools`, and one that gates `plugin/load` may not import
+`tool/call` may not import `tools`, and one that gates `add-on/load` may not import
 `plugins` (each would be asked about its own calls).
 
 ## Tool specs
 
-Each tool an add-on lists in `plugin-info` has:
+Each tool an add-on lists in `add-on-info` has:
 
 | Field | Meaning |
 | --- | --- |
@@ -91,23 +91,23 @@ extension may declare more (`corduroy check` lists them under `points`).
 | Point | Asked | Request |
 | --- | --- | --- |
 | `tool/call` | before each tool call, the model's or a plugin's | `{"session", "id", "tool", "input", "read-only", "caller"}`; `caller` is `agent` or `plugin:<name>` |
-| `plugin/load` | before an add-on loads another | the loader, the child's name, the SHA-256 of its component, the capabilities it imports and the grants requested |
+| `add-on/load` | before an add-on loads another | the loader, the child's name, the SHA-256 of its component, the capabilities it imports and the grants requested |
 | `session/start` | before the `sessions` service starts a child session | `{"session", "parent", "starter", "task"}`: the id the session would have, the session whose tool call starts it, who asks (`plugin:<name>`) and what it is for. A [prototype](../prototypes.md#x5-the-decision-point-before-a-session-starts): the request gains what a session is started with as that is built |
 
-An ask from a plugin's own tool call, at `plugin/load` or at `session/start` is a denial:
+An ask from a plugin's own tool call, at `add-on/load` or at `session/start` is a denial:
 nobody is there to answer it. A host that embeds the harness can take a person's answers
 at the last two ([a prototype](../prototypes.md#x9-an-ask-that-reaches-a-person-anywhere));
 the `corduroy` command does not yet.
 
 ## Versioning
 
-The package is `corduroy:plugin@0.1.0`. Before 1.0 a host loads only add-ons built for its
+The package is `corduroy:add-on@0.1.0`. Before 1.0 a host loads only add-ons built for its
 own version of the world. It reads the version from what an add-on imports and refuses one
 built for another when it is loaded, naming both:
 
 ```text
-not a valid plugin: it was built for the plugin world corduroy:plugin@0.2.0 and this host's
-is corduroy:plugin@0.1.0: before 1.0 a host loads only add-ons built for its own version.
+not a valid plugin: it was built for the add-on world corduroy:add-on@0.2.0 and this host's
+is corduroy:add-on@0.1.0: before 1.0 a host loads only add-ons built for its own version.
 Build it again, against this host's world
 ```
 
@@ -119,4 +119,4 @@ neither breaks an existing add-on. Changing an export, a shared type or a functi
 exists is a new major version. A newer add-on on an older host loads only if everything it
 imports is there, and is otherwise refused at load with the version it was built for, the
 host's and what is missing. See
-[How the plugin world grows](../design.md#how-the-plugin-world-grows).
+[How the add-on world grows](../design.md#how-the-add-on-world-grows).

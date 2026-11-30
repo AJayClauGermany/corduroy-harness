@@ -1,11 +1,11 @@
-//! Extension kinds: the native plugins an agent file can ask for.
+//! Extension kinds: the extensions an agent file can ask for.
 //!
-//! An *extension* is a native plugin: Rust compiled into the command, trusted with the host's
+//! An *extension* is a plugin compiled into the command: native Rust, trusted with the host's
 //! authority, and loaded into the same plugin tree as everything else. It is how an agent
 //! gets what the core deliberately does not have: a kernel that runs in a container, a step
 //! of the loop, a decision point of its own, a service add-ons call. Being compiled in, the
 //! extensions an agent file can ask for are the *kinds* its command was built with, and a
-//! new kind means rebuilding the command; an add-on (a WebAssembly plugin) needs no rebuild:
+//! new kind means rebuilding the command; an add-on (a WebAssembly component) needs no rebuild:
 //!
 //! ```toml
 //! [extensions.scratch]
@@ -272,7 +272,7 @@ fn mcp_server_in(asked: &Asked<'_>) -> Built {
 }
 
 /// The secret `[secrets.<name>]` describes, read from the environment variable `env` each
-/// time a plugin's request needs it.
+/// time a request needs it.
 fn env_secret_in(asked: &Asked<'_>) -> Built {
     let variable = env_variable(asked)?.to_owned();
     let hosts = hosts_said(asked)?;
@@ -308,13 +308,13 @@ pub fn env_variable<'a>(asked: &'a Asked<'_>) -> Result<&'a str, String> {
         .ok_or_else(|| "`env` is required".to_owned())
 }
 
-/// The key by which a `[secrets.<name>]` entry names the hosts its value may be sent to.
+/// The key by which a `[secrets.<name>]` entry names the host names its value may be sent to.
 ///
 /// A prototype, for a secret read from the environment: the meaning is decided and the
 /// form is not (B9 in `docs/open-questions.md`; see `docs/prototypes.md`).
 pub const HOSTS: &str = "hosts";
 
-/// The hosts a `[secrets.<name>]` entry names under [`HOSTS`], if it has the key: a list of
+/// The host names a `[secrets.<name>]` entry names under [`HOSTS`], if it has the key: a list of
 /// host names, each a pattern as an `http` grant's are. An empty list names none, and the
 /// secret then goes nowhere.
 ///
@@ -328,14 +328,14 @@ pub fn hosts_said(asked: &Asked<'_>) -> Result<Option<Scope>, String> {
     let hosts = asked.texts(HOSTS)?;
     if let Some(bad) = hosts.iter().find(|host| !host_pattern(host)) {
         return Err(format!(
-            "`{HOSTS}` names `{bad}`, which is no host: a host is a name such as \
+            "`{HOSTS}` names `{bad}`, which is no host name: a host name is one such as \
              api.example.com, without a scheme, a port or a path"
         ));
     }
     Ok(Some(hosts.into_iter().fold(Scope::none(), Scope::allow)))
 }
 
-/// Whether `host` can name a host, or a pattern over hosts: lowercase letters, digits, `.`,
+/// Whether `host` can be a host name, or a pattern over host names: lowercase letters, digits, `.`,
 /// `-`, `:` (in an IPv6 address) and `*`.
 #[must_use]
 pub fn host_pattern(host: &str) -> bool {
@@ -456,7 +456,7 @@ impl Extensions {
     /// | `page` | `port` (any free one by default) | the agent's page in a browser, served on `127.0.0.1` at an address the command says when it is about to run the agent: the record as it grows, a gate's question answered there, a prompt typed and a run stopped |
     /// | `nudges` | `empty_answer` (`true`), `repeats` (3; 0 for no limit) | two steps of the loop for a model that has lost its way: a reply with no words and no tool call is answered once with a request for the answer, and a call made `repeats` times in a row with the same input and the same result (or that begins a cycle of two or three calls come round `repeats` times, each the same each time) is answered with why instead of being run again |
     /// | `mcp` | `command` (with `args`, `env` and `kernel`, `shell` by default) or `url` (with `secret` or `bearer_token_env`), and `timeout_seconds` | the tools of one MCP server, as `<name>__<tool>`; what `[mcp.<name>]` builds |
-    /// | `env-secret` | `env`, and `hosts` (a prototype: the hosts the value may be sent to) | the secret named like the entry, read from that environment variable when it is used; what `[secrets.<name>]` builds |
+    /// | `env-secret` | `env`, and `hosts` (a prototype: the host names the value may be sent to) | the secret named like the entry, read from that environment variable when it is used; what `[secrets.<name>]` builds |
     /// | `keychain-secret` | none | the secret named like the entry, read from the system's keychain (the macOS Keychain, the Windows Credential Manager, the Secret Service) when it is first used; what `[secrets.<name>]` with `kind = "keychain"` builds |
     /// | `chatgpt-secret` | `keep` (`keychain`, the default, or `file`) | the secret named like the entry: the access token of a `ChatGPT` sign-in (`corduroy login`), renewed as it runs out; what `[secrets.<name>]` with `kind = "chatgpt"` builds |
     ///

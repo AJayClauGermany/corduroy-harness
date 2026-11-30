@@ -1,17 +1,19 @@
-package corduroy:plugin@0.1.0;
+package corduroy:add-on@0.1.0;
 
-/// Types shared by the host interfaces and the plugin world.
+/// Types shared by the host interfaces and the add-on world. Throughout this file *the
+/// add-on host* is whatever implements these interfaces and calls the world's exports
+/// (`corduroy-wasm` here); a *host call* is a call to one of its functions.
 interface types {
     /// Why a host call did not succeed.
     variant host-error {
-        /// The plugin's capability does not cover the resource it asked for.
+        /// The add-on's capability does not cover the resource it asked for.
         denied(string),
         /// The capability covers it, but the operation itself failed.
         failed(string),
     }
 
-    /// Something more said about a tool or a plugin, by name. The names a host knows are
-    /// listed where the list is used; a host ignores a name it does not know, so a later
+    /// Something more said about a tool or an add-on, by name. The names an add-on host knows
+    /// are listed where the list is used; it ignores a name it does not know, so a later
     /// world says more here without changing a record.
     record named-value {
         name: string,
@@ -25,7 +27,7 @@ interface types {
         description: string,
         /// JSON Schema for the tool's input object, as JSON text.
         input-schema: string,
-        /// Whether a call may simply be made again when the host cannot tell if it already
+        /// Whether a call may simply be made again when the harness cannot tell if it already
         /// ran, as after a crash. Say yes only if twice is the same as once.
         replay-safe: bool,
         /// Whether the tool only looks and never changes anything. Gates may let such a
@@ -34,7 +36,7 @@ interface types {
         /// Whatever else the tool says about itself. Known names:
         ///
         /// * `result-tokens`: the most one result should take of the model's context, in
-        ///   tokens, counted as three bytes of text to a token. The host cuts a longer
+        ///   tokens, counted as three bytes of text to a token. The harness cuts a longer
         ///   result to it, and to less for a model that holds little.
         /// * `result-keep`: which part of a result too long is kept: `head` (the start),
         ///   `tail` (the end) or `ends` (both, with the middle left out). `ends` if unsaid.
@@ -92,7 +94,7 @@ interface types {
         deny(string),
     }
 
-    /// Why a call to another plugin's service failed.
+    /// Why a call to a service failed.
     variant call-error {
         /// No plugin provides the service, or the service has no such method.
         unknown(string),
@@ -109,14 +111,14 @@ interface types {
     record service-call {
         /// The name of the calling plugin.
         caller: string,
-        /// The service called, one of those the provider listed in `plugin-info.provides`.
+        /// The service called, one of those the provider listed in `add-on-info.provides`.
         service: string,
         method: string,
         /// JSON text by convention.
         payload: string,
     }
 
-    /// A credential the plugin may use without seeing it, from the `secret` capability. Host
+    /// A credential the add-on may use without seeing it, from the `secret` capability. Host
     /// functions that take one, such as `http.send`, write its value into what they send and
     /// record only its name.
     resource credential {
@@ -124,21 +126,22 @@ interface types {
         name: func() -> string;
     }
 
-    /// What a plugin contributes, returned from `activate`.
-    record plugin-info {
+    /// What an add-on contributes, returned from `activate`.
+    record add-on-info {
         name: string,
         version: string,
         tools: list<tool-spec>,
-        /// Topic globs (`*` matches any run of characters) the plugin wants `on-event` for.
+        /// Topic globs (`*` matches any run of characters) the add-on wants `on-event` for.
         subscriptions: list<string>,
-        /// Whether the host should call `prompt-part` for each model request.
+        /// Whether the add-on host should call `prompt-part` for each model request.
         prompt: bool,
-        /// Decision points (such as `tool/call`) at which the host should call `gate`. A plugin
-        /// that gates `tool/call` may not import `tools`: it would be asked about its own calls.
+        /// Decision points (such as `tool/call`) at which the add-on host should call `gate`. An
+        /// add-on that gates `tool/call` may not import `tools`: it would be asked about its own
+        /// calls.
         gates: list<string>,
-        /// Services this plugin answers through `handle-call`, by name.
+        /// Services this add-on answers through `handle-call`, by name.
         provides: list<string>,
-        /// Whatever else the plugin says about itself. No name is known yet.
+        /// Whatever else the add-on says about itself. No name is known yet.
         more: list<named-value>,
     }
 }
@@ -172,7 +175,7 @@ interface kernel {
         /// Standard output and standard error, interleaved.
         output: string,
         status: s32,
-        /// Whether the host dropped output beyond its limit.
+        /// Whether the kernel dropped output beyond its limit.
         truncated: bool,
     }
 
@@ -183,13 +186,13 @@ interface kernel {
 interface events {
     use types.{host-error};
 
-    /// Queue an event. It is delivered once the current call into the plugin returns.
+    /// Queue an event. It is delivered once the current call into the add-on returns.
     /// `state/*` topics are refused: the `state` store is rebuilt from them.
     emit: func(topic: string, payload: string) -> result<_, host-error>;
 }
 
 /// Capability `log`: diagnostic output, recorded on the event stream as `plugin/log` under the
-/// plugin's name. Scoped by level: `debug`, `info`, `warn`, `error`. This is where a guest
+/// add-on's name. Scoped by level: `debug`, `info`, `warn`, `error`. This is where a guest
 /// language's `print` and `console.log` belong.
 interface log {
     use types.{host-error};
@@ -202,7 +205,7 @@ interface log {
     }
 
     /// Record `message` at `level`. Messages longer than 16 KiB are cut short. Delivered once
-    /// the current call into the plugin returns.
+    /// the current call into the add-on returns.
     write: func(level: level, message: string) -> result<_, host-error>;
 }
 
@@ -225,7 +228,8 @@ interface clock {
     monotonic: func() -> result<u64, host-error>;
 }
 
-/// Capability `random`: random bytes from the host's cryptographically secure generator.
+/// Capability `random`: random bytes from the add-on host's cryptographically secure
+/// generator.
 /// Scoped by source: `secure`.
 interface random {
     use types.{host-error};
@@ -235,20 +239,20 @@ interface random {
 }
 
 /// Capability `tools`: call tools other plugins registered, as the model does. Scoped by tool
-/// name. Each call passes the gates first, with the plugin as its caller.
+/// name. Each call passes the gates first, with the add-on as its caller.
 interface tools {
     use types.{tool-spec, tool-error, content};
 
-    /// The tools the plugin's scope reaches, by name.
+    /// The tools the add-on's scope reaches, by name.
     %list: func() -> list<tool-spec>;
     /// Call `name` with `input`, a JSON object, and get the blocks of its result. A gate's
-    /// deny, and a gate's ask (a plugin's call cannot wait for a person), come back as
+    /// deny, and a gate's ask (an add-on's call cannot wait for a person), come back as
     /// `denied`.
     call: func(name: string, input: string) -> result<list<content>, tool-error>;
 }
 
-/// Capability `state`: a durable key-value store of the plugin's own. Scoped by key. Values
-/// survive restarts of the plugin and of the process, because they are kept on the event
+/// Capability `state`: a durable key-value store of the add-on's own. Scoped by key. Values
+/// survive restarts of the add-on and of the process, because they are kept on the event
 /// stream; writes made during a call are stored when the call returns, and dropped if it
 /// traps.
 interface state {
@@ -273,17 +277,17 @@ interface service {
     call: func(service: string, method: string, payload: string) -> result<string, call-error>;
 }
 
-/// Capability `plugins`: load and unload WebAssembly plugins as children of this one. Scoped by
-/// the name a loaded plugin gets.
+/// Capability `add-ons`: load and unload add-ons as children of this one. Scoped by
+/// the name a loaded add-on gets.
 ///
-/// A plugin grants only what it holds: each requested scope is narrowed to the loader's own
+/// An add-on grants only what it holds: each requested scope is narrowed to the loader's own
 /// grant of that capability, and a capability the loader does not hold can be granted only
-/// with an empty scope. Every load is asked of the gates at `plugin/load` first; a gate's ask
+/// with an empty scope. Every load is asked of the gates at `add-on/load` first; a gate's ask
 /// comes back as `denied`, since the call cannot wait for a person.
-interface plugins {
+interface add-ons {
     use types.{host-error};
 
-    /// One capability for the plugin being loaded, with the patterns of its scope.
+    /// One capability for the add-on being loaded, with the patterns of its scope.
     record grant {
         capability: string,
         allow: list<string>,
@@ -291,24 +295,24 @@ interface plugins {
     }
 
     record load-request {
-        /// The name the plugin is loaded under. The loader's scope must reach it.
+        /// The name the add-on is loaded under. The loader's scope must reach it.
         name: string,
         /// Where the component (or a core module with component type information) is. The
-        /// loader's `fs-read` scope must reach it, so a plugin loads only what it could read.
+        /// loader's `fs-read` scope must reach it, so an add-on loads only what it could read.
         path: string,
-        /// Passed to the plugin's `activate`, as JSON text.
+        /// Passed to the add-on's `activate`, as JSON text.
         config: string,
         grants: list<grant>,
     }
 
-    /// Load a plugin as a child of this one, unloaded with it. Returns the SHA-256 of the
-    /// component in hex. The plugin starts once the host next settles its plugins (before the
-    /// next step of the loop); `plugin/activated` or `plugin/failed` on the event stream says
+    /// Load an add-on as a child of this one, unloaded with it. Returns the SHA-256 of the
+    /// component in hex. The add-on starts once the plugin tree next settles (before the next
+    /// step of the loop); `plugin/activated` or `plugin/failed` on the event stream says
     /// how that went.
     load: func(request: load-request) -> result<string, host-error>;
-    /// Unload a plugin this plugin loaded.
+    /// Unload an add-on this add-on loaded.
     unload: func(name: string) -> result<_, host-error>;
-    /// The plugins this plugin has loaded and not unloaded, by name.
+    /// The add-ons this add-on has loaded and not unloaded, by name.
     loaded: func() -> list<string>;
 }
 
@@ -332,7 +336,7 @@ interface llm {
         messages: list<turn>,
     }
 
-    /// The text of `model`'s answer to `request`. The call waits for it, up to a limit the
+    /// The text of `model`'s answer to `request`. The call waits for it, up to a limit the add-on
     /// host sets; the request and the answer are recorded as `llm/request` and `llm/response`.
     complete: func(model: string, request: completion) -> result<string, host-error>;
 }
@@ -341,7 +345,7 @@ interface llm {
 interface secret {
     use types.{host-error, credential};
 
-    /// The credential registered as `name`. Its value stays in the host.
+    /// The credential registered as `name`. Its value never crosses to the add-on.
     get: func(name: string) -> result<credential, host-error>;
 }
 
@@ -351,7 +355,7 @@ interface http {
 
     variant header-value {
         text(string),
-        /// The credential's value, written in by the host. Needs no `secret` grant beyond
+        /// The credential's value, written in by the add-on host. Needs no `secret` grant beyond
         /// the one the credential was opened with.
         secret(borrow<credential>),
     }
@@ -377,7 +381,7 @@ interface http {
         body: list<u8>,
     }
 
-    /// Send `request` and wait for the whole response, up to a limit the host sets. A
+    /// Send `request` and wait for the whole response, up to a limit the add-on host sets. A
     /// response with an error status is a response. Recorded as `http/request` and
     /// `http/response`, with secrets named and never shown, and bodies left out.
     send: func(request: request) -> result<response, host-error>;
@@ -395,20 +399,20 @@ interface log-read {
     read: func(session: option<string>, topic: string, after: u64, limit: u32) -> result<list<event>, host-error>;
 }
 
-/// Capability `session`: which session the plugin is being called for. Scoped by session id.
+/// Capability `session`: which session the add-on is being called for. Scoped by session id.
 ///
-/// A harness holds many sessions (a sub-agent is a session of its own), and one plugin serves
-/// all of them. A plugin that keeps something per session (a list, a count, notes) keys it by
+/// A harness holds many sessions (a sub-agent is a session of its own), and one add-on serves
+/// all of them. An add-on that keeps something per session (a list, a count, notes) keys it by
 /// the session this says it is serving.
 interface session {
     use types.{host-error};
 
-    /// The session the current call into the plugin serves: the tool call, prompt part,
+    /// The session the current call into the add-on serves: the tool call, prompt part,
     /// gate request or event it is handling. `none` when it serves the harness itself (on
     /// `activate`, or for an event that belongs to no session). `denied` if the grant does
     /// not reach that session.
     current: func() -> result<option<string>, host-error>;
-    /// The id of the tool call being served, if the plugin is serving one. Checked against
+    /// The id of the tool call being served, if the add-on is serving one. Checked against
     /// the grant like `current`.
     call: func() -> result<option<string>, host-error>;
     /// Whether the run being served was asked to stop. A tool that takes long looks now and
@@ -417,15 +421,15 @@ interface session {
     /// The most the result of the tool call being served should take of the model's
     /// context, in tokens counted as three bytes of text to a token: the tool's own
     /// `result-tokens`, or less for a model that holds little. `none` when no call is
-    /// served or nothing bounds it. The host cuts a longer result itself; a tool that asks
+    /// served or nothing bounds it. The harness cuts a longer result itself; a tool that asks
     /// can choose what to leave out.
     result-budget: func() -> option<u32>;
 }
 
-/// A plugin. Every import is a capability the host must grant before the plugin is
-/// instantiated; a plugin that imports nothing can only compute.
-world plugin {
-    use types.{plugin-info, tool-error, content, event, verdict, call-error, service-call};
+/// An add-on. Every import is a capability the add-on must be granted before it is
+/// instantiated; an add-on that imports nothing can only compute.
+world add-on {
+    use types.{add-on-info, tool-error, content, event, verdict, call-error, service-call};
 
     import fs-read;
     import fs-write;
@@ -437,27 +441,27 @@ world plugin {
     import tools;
     import state;
     import service;
-    import plugins;
+    import add-ons;
     import llm;
     import secret;
     import http;
     import log-read;
     import session;
 
-    /// Called once per instantiation with the plugin's configuration as JSON text.
-    export activate: func(config: string) -> result<plugin-info, string>;
+    /// Called once per instantiation with the add-on's configuration as JSON text.
+    export activate: func(config: string) -> result<add-on-info, string>;
     /// Run one of the tools listed by `activate`. `input` is a JSON object. The result is a
     /// list of content blocks; text is a list of one `text`.
     export call-tool: func(name: string, input: string) -> result<list<content>, tool-error>;
-    /// Called for each event matching the plugin's subscriptions.
+    /// Called for each event matching the add-on's subscriptions.
     export on-event: func(event: event);
     /// Text to add to the system prompt for the next model request.
     export prompt-part: func() -> option<string>;
     /// Decide whether something may happen at `point`, one of the points listed in
-    /// `plugin-info.gates`. `request` is JSON text describing it; for `tool/call` it is
+    /// `add-on-info.gates`. `request` is JSON text describing it; for `tool/call` it is
     /// `{"session", "id", "tool", "input", "read-only", "caller"}`, where `caller` is `agent`
-    /// for the model and `plugin:<name>` for a plugin using `tools`.
+    /// for the model and `plugin:<name>` for an add-on using `tools`.
     export gate: func(point: string, request: string) -> verdict;
-    /// Answer a call to one of the services listed in `plugin-info.provides`.
+    /// Answer a call to one of the services listed in `add-on-info.provides`.
     export handle-call: func(call: service-call) -> result<string, call-error>;
 }

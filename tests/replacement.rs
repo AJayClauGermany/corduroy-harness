@@ -3,7 +3,7 @@
 //! each, and the model, the gates and the log are shown not to tell them apart. The
 //! replacement is said (`replacing`) and checked: a tool that could not be taken for the
 //! one it replaces is refused, and the name goes back when the replacement is unloaded.
-//! Build the add-ons first with `cargo plugins`. No network or LLM.
+//! Build the add-ons first with `cargo add-ons`. No network or LLM.
 #![cfg(unix)]
 
 use std::error::Error;
@@ -19,7 +19,7 @@ use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::wasm::WasmRuntime;
 use corduroy_harness::{Answer, Harness, MAIN, Status};
 use corduroy_shell::shell_kernel;
-use corduroy_test_support::{plugin, scratch};
+use corduroy_test_support::{add_on, scratch};
 use serde_json::{Value, json};
 
 /// Which add-on offers `bash`.
@@ -91,7 +91,7 @@ fn agent_with(
     let kernel = Scope::none().allow("shell");
     harness.plugin(shell_kernel("shell", &place.work));
     let files = runtime
-        .load(plugin("pi-tools"))?
+        .load(add_on("pi-tools"))?
         .grant("fs-read", workspace.clone())
         .grant("fs-write", workspace)
         .grant("kernel", kernel.clone());
@@ -105,7 +105,7 @@ fn agent_with(
         return Ok((harness, None));
     }
     let lean = runtime
-        .load(plugin("lean-shell"))?
+        .load(add_on("lean-shell"))?
         .grant("kernel", kernel)
         .config(json!({"prefix": place.program}).to_string());
     let lean = harness.plugin(match shell {
@@ -330,7 +330,7 @@ async fn a_tool_that_cannot_be_taken_for_the_one_it_replaces_is_refused() {
     let runtime = WasmRuntime::new().unwrap().with_root(&place.work);
     let lean = || {
         runtime
-            .load(plugin("lean-shell"))
+            .load(add_on("lean-shell"))
             .unwrap()
             .grant("kernel", Scope::none().allow("shell"))
     };
@@ -360,7 +360,7 @@ async fn a_tool_that_cannot_be_taken_for_the_one_it_replaces_is_refused() {
             ),
             (
                 "no-such-tool".to_owned(),
-                "plugin `no-such-tool` is to replace the tool `read`, and offers no tool of \
+                "add-on `no-such-tool` is to replace the tool `read`, and offers no tool of \
                  that name"
                     .to_owned()
             ),
@@ -389,7 +389,7 @@ async fn a_gate_asks_and_refuses_a_replacement_as_it_would_the_original() {
         harness.plugin(
             WasmRuntime::new()
                 .unwrap()
-                .load(plugin("approval"))
+                .load(add_on("approval"))
                 .unwrap()
                 .config(json!({"mode": "smart"}).to_string()),
         );
@@ -469,7 +469,7 @@ async fn a_tool_left_to_another_add_on_is_not_offered_and_an_unknown_one_is_refu
     let runtime = WasmRuntime::new().unwrap().with_root(&place.work);
     let load = |config: Value| {
         runtime
-            .load(plugin("pi-tools"))
+            .load(add_on("pi-tools"))
             .unwrap()
             .grant("fs-read", Scope::none())
             .grant("fs-write", Scope::none())
@@ -493,7 +493,7 @@ async fn a_tool_left_to_another_add_on_is_not_offered_and_an_unknown_one_is_refu
     assert_eq!(failed[0].1["plugin"], "wrong");
     assert_eq!(
         failed[0].1["reason"],
-        "plugin `wrong` refused to start: bad config: `tools` names `grep`, and the tools are read, write, edit, bash, tree"
+        "add-on `wrong` refused to start: bad config: `tools` names `grep`, and the tools are read, write, edit, bash, tree"
     );
 }
 

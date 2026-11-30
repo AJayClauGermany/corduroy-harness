@@ -1,9 +1,9 @@
-"""A notes plugin in Python: the model keeps short notes that outlive the process.
+"""A notes add-on in Python: the model keeps short notes that outlive the process.
 
 Built with: corduroy-py build examples/notes-py/notes.py --out notes_py.wasm \
               --capabilities state,log,clock,random
 
-Notes live in the plugin's `state` store, so they survive a restart of the plugin and of the
+Notes live in the add-on's `state` store, so they survive a restart of the add-on and of the
 harness. `print`, `datetime.now()` and `random` work as usual: the SDK routes them to the
 `log`, `clock` and `random` capabilities.
 """
@@ -12,19 +12,19 @@ import json
 import random
 from datetime import datetime, timezone
 
-from corduroy_plugin import Plugin, ToolError
+from corduroy_add_on import AddOn, ToolError
 from wit_world.imports import state
 
 PREFIX = "note/"
 
-plugin = Plugin("notes-py", "0.1.0")
+add_on = AddOn("notes-py", "0.1.0")
 
 
 def note_keys() -> list[str]:
     return [key for key in state.keys() if key.startswith(PREFIX)]
 
 
-@plugin.tool(
+@add_on.tool(
     description="Save a short note for later. Returns its id.",
     input={"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]},
 )
@@ -40,7 +40,7 @@ def note_add(input):
 
 
 # A long list is cut from its end: the oldest notes are the ones shown.
-@plugin.tool(
+@add_on.tool(
     description="List every saved note, oldest first.",
     read_only=True,
     replay_safe=True,
@@ -55,7 +55,7 @@ def note_list(_input):
     return sorted(notes, key=lambda note: note["at"])
 
 
-@plugin.tool(
+@add_on.tool(
     description="Remove a note by id.",
     input={"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]},
 )
@@ -67,7 +67,7 @@ def note_remove(input):
     return f"removed {note_id}"
 
 
-@plugin.prompt
+@add_on.prompt
 def prompt():
     count = len(note_keys())
     return None if count == 0 else f"You have {count} saved note(s); note_list shows them."

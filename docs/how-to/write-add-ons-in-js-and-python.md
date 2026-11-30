@@ -13,10 +13,10 @@ command caches the compiled result, so later starts are fast.
 Write the plugin as an object:
 
 ```js
-import { get, set } from 'corduroy:plugin/state@0.1.0';
-import { ToolError, definePlugin } from 'corduroy-plugin';
+import { get, set } from 'corduroy:add-on/state@0.1.0';
+import { ToolError, defineAddOn } from 'corduroy-add-on';
 
-export default definePlugin({
+export default defineAddOn({
   name: 'counter',
   version: '0.1.0',
   tools: {
@@ -50,7 +50,7 @@ node bin/corduroy-js.js build /path/to/counter.js --out /path/to/counter.wasm --
 Write the plugin as decorated functions:
 
 ```python
-from corduroy_plugin import Plugin, ToolError
+from corduroy_add_on import Plugin, ToolError
 from wit_world.imports import state
 
 plugin = Plugin("counter", "0.1.0")
@@ -100,13 +100,13 @@ none of these at the top level of a module: they work only once the add-on runs.
 ## Plug it in
 
 ```toml
-[[plugins]]
+[[add-ons]]
 name = "counter"
 path = "/path/to/counter.wasm"
 grants = { state = "*", log = "*" }
 ```
 
-then `corduroy check`. A relative `path` is also looked for in `CORDUROY_PLUGIN_PATH`. See
+then `corduroy check`. A relative `path` is also looked for in `CORDUROY_ADD_ON_PATH`. See
 [Grant an add-on what it needs](grant-capabilities.md).
 
 ## Beyond tools

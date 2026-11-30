@@ -429,8 +429,8 @@ impl fmt::Debug for ProviderPlugin {
 /// With the `tokio` feature the provider's models are also there for plugins to ask, in the
 /// core's [`Models`] registry, each as `<name>/<model>`. A plugin asks a model synchronously
 /// and the provider answers asynchronously, so each such request runs on a thread and tokio
-/// runtime of its own. Nothing here lists the models: a WebAssembly plugin's `llm` grant is
-/// what says which of them it may ask.
+/// runtime of its own. Nothing here lists the models: an add-on's `llm` grant is what
+/// says which of them it may ask.
 pub fn provider(name: impl Into<String>, provider: Arc<dyn Provider>) -> ProviderPlugin {
     let registered_as = name.into();
     ProviderPlugin {

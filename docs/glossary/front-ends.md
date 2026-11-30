@@ -65,8 +65,8 @@ wait, records an answer to one, records a message said to a session that is doin
 asks a run to stop, and lets a front end watch what a model is writing. As prototypes it
 also lets a person begin a session at a front end, lists the calls that wait for a signal,
 and raises a signal under the plugin's own name. What it does to a
-run it only records: it returns, and the host takes the run on. It is handed to native
-plugins by name and is not in the `Services` registry, so no add-on reaches it: a gate's
+run it only records: it returns, and the host takes the run on. It is handed to
+extensions by name and is not in the `Services` registry, so no add-on reaches it: a gate's
 question is the person's to answer. The design calls it *the handle an extension drives
 through*.
 

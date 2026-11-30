@@ -30,7 +30,7 @@ Two ways of asking over the one description.
 | Trait | Where | Asked by | How |
 | --- | --- | --- | --- |
 | `Provider` | the loop, registered in `Providers` | the loop, looked up on every request | asynchronously |
-| `Model` | the core, registered in `Models` | a plugin, through the `llm` capability | called and waited for |
+| `Model` | the core, registered in `Models` | an add-on, through the `llm` capability | called and waited for |
 
 A `provider` plugin registers its provider in `Providers` and, with the `tokio` feature, in
 `Models` too, where one entry answers for every model of that provider.

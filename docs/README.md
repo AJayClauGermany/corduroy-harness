@@ -78,13 +78,13 @@ Working on corduroy itself:
 - [The `corduroy` command](reference/cli.md): commands, options, chat commands, files, exit
   codes, environment variables.
 - [The agent file](reference/agent-file.md): every key of `corduroy.toml`.
-- [Capabilities and the plugin world](reference/capabilities.md): what an add-on can import,
+- [Capabilities and the add-on world](reference/capabilities.md): what an add-on can import,
   how each is scoped, and what it exports.
 - [Shipped add-ons](reference/shipped-add-ons.md): tools, configuration and grants of each.
 - [Events](reference/events.md): the topics on the log and what each payload holds.
 - [The script host](reference/script-host.md): what a script is handed, the `host` object and
-  the plugin object it returns.
-- [`wit/corduroy.wit`](../wit/corduroy.wit), the plugin world itself, and the API docs
+  the add-on object it returns.
+- [`wit/corduroy.wit`](../wit/corduroy.wit), the add-on world itself, and the API docs
   (`cargo doc --open`) for the Rust crates.
 
 ## Explanation

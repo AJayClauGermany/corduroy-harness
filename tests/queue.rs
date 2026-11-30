@@ -3,7 +3,7 @@
 //! **A prototype** (see X14 in `docs/prototypes.md`). That such a message waits in the log
 //! and starts the next run is decided in `docs/design.md` ("What an extension can reach");
 //! saying it before the model's next request is the other way, which the design names and
-//! does not promise. Native plugins only; no network or LLM.
+//! does not promise. Extensions only; no network or LLM.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};

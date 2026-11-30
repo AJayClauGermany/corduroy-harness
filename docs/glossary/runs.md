@@ -31,7 +31,7 @@ process, so it survives any number of restarts and costs nothing. It is not an
 exits with 7.
 
 - **Not** `nested_wait` or `outbound_wait`, which are bounded waits inside one host call:
-  see [limits](add-ons.md#limits-of-the-webassembly-host).
+  see [limits](add-ons.md#limits-of-the-add-on-host).
 - **Not** a [pending](plugins.md#pending-active-failed) fiber.
 
 ### ending
@@ -73,7 +73,7 @@ The docs also call these a run's *budgets*.
 
 - **Not** a provider's `max_tokens`, the most *one answer* may take. Reaching that gives
   the ending `cut-off`.
-- **Not** the WebAssembly host's [limits](add-ons.md#limits-of-the-webassembly-host), the
+- **Not** the add-on host's [limits](add-ons.md#limits-of-the-add-on-host), the
   [restart limit](#restart-of-a-run), or the [stop reason](models.md#stop-reason) `limit`.
 - **Planned:** cost as a fourth, limits a session is started with, and a child's nested in
   its starter's.

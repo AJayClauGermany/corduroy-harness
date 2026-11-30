@@ -1,5 +1,5 @@
 //! Stopping a run: while a tool runs, while the model is asked, while it waits for a person,
-//! after a crash, and with a sub-agent under it. Native plugins only: no WebAssembly,
+//! after a crash, and with a sub-agent under it. Extensions only: no WebAssembly,
 //! network or LLM.
 
 use std::sync::Arc;

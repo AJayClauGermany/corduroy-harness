@@ -22,16 +22,16 @@ command -v cargo >/dev/null 2>&1 || exit 0
 
 max_lines=120
 
-# The guest plugins are their own workspace, built for WebAssembly. The WIT world is
+# The add-ons are their own workspace, built for WebAssembly. The WIT world is
 # compiled into both sides, so a change to it is checked against both.
 lint_host() { cargo -q lint 2>&1; }
-lint_plugins() {
-  cargo -q clippy --manifest-path plugins/Cargo.toml --target wasm32-unknown-unknown -- -D warnings 2>&1
+lint_add_ons() {
+  cargo -q clippy --manifest-path add-ons/Cargo.toml --target wasm32-unknown-unknown -- -D warnings 2>&1
 }
 
 case "$file" in
-  *.wit) command="cargo lint and the plugin lint"; lint() { lint_host && lint_plugins; } ;;
-  */plugins/* | plugins/*) command="the plugin lint (see scripts/check.sh)"; lint() { lint_plugins; } ;;
+  *.wit) command="cargo lint and the add-on lint"; lint() { lint_host && lint_add_ons; } ;;
+  */add-ons/* | add-ons/*) command="the add-on lint (see scripts/check.sh)"; lint() { lint_add_ons; } ;;
   *) command="cargo lint"; lint() { lint_host; } ;;
 esac
 

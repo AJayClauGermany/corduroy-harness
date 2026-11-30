@@ -52,15 +52,15 @@ let response = http::send(&Request {
 let body = String::from_utf8_lossy(&response.body);
 ```
 
-In JavaScript and Python the same functions are imported from `corduroy:plugin/secret@0.1.0`
-and `corduroy:plugin/http@0.1.0` (JavaScript), or `wit_world.imports.secret` and
+In JavaScript and Python the same functions are imported from `corduroy:add-on/secret@0.1.0`
+and `corduroy:add-on/http@0.1.0` (JavaScript), or `wit_world.imports.secret` and
 `wit_world.imports.http` (Python); build with `--capabilities secret,http`. JavaScript's
 `fetch` is not available in an add-on.
 
 ## 3. Grant both, narrowly
 
 ```toml
-[[plugins]]
+[[add-ons]]
 name = "gh-issues"
 path = "gh_issues.wasm"
 grants = { secret = "github", http = "api.github.com" }

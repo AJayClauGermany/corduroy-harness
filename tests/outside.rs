@@ -2,7 +2,7 @@
 //! session, say more than text, raise a plugin's signal, and be taken on by the host.
 //!
 //! **Prototypes**, each the least a front end driven by a program and an extension that
-//! connects another harness needed (X20 and X21 in `docs/prototypes.md`). Native plugins
+//! connects another harness needed (X20 and X21 in `docs/prototypes.md`). Extensions
 //! and a scripted model; no network or LLM.
 
 use std::sync::mpsc;

@@ -9,7 +9,7 @@
 //!
 //! A host that will show a person the asks and take their answers says so
 //! ([`Harness::answers_asks`](crate::Harness::answers_asks)). From then on, when a gate
-//! asks at `plugin/load` or `session/start`:
+//! asks at `add-on/load` or `session/start`:
 //!
 //! 1. The ask is recorded as a `gate/decision` with the verdict `ask` and an `ask` id, and
 //!    what was asked about is refused, with a reason that says a person was asked.

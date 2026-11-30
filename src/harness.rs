@@ -46,7 +46,7 @@ use crate::tools::{NOT_RUN, PluginTools};
 /// Name of the service under which the harness provides the [`Operations`] registry.
 pub const OPERATIONS: &str = "operations";
 
-/// Steps of the loop that native plugins contribute.
+/// Steps of the loop that extensions contribute.
 ///
 /// A step is an [`Operation`]: it looks at the session at the start of a step of the loop
 /// and either passes or returns [`Effect`]s for the journal to store. Registered steps are
@@ -54,8 +54,8 @@ pub const OPERATIONS: &str = "operations";
 /// ahead of the built-in ones, so one can act before tools run or the model is asked. A step
 /// registered through a plugin's context leaves with the plugin.
 ///
-/// Operations are native code and run with the host's authority; a WebAssembly plugin
-/// shapes the loop through gates, tools and events instead.
+/// Operations are native code and run with the host's authority; an add-on shapes the loop
+/// through gates, tools and events instead.
 pub type Operations = Registry<dyn Operation>;
 
 /// Why the harness could not be set up or a run could not complete.
@@ -640,7 +640,7 @@ impl Harness {
     /// first that does something wins, so an operation added here can act before tools run
     /// or the model is called: approve calls, compact history, answer a command.
     ///
-    /// This is for the host. A native plugin registers its steps in [`Operations`] instead
+    /// This is for the host. An extension registers its steps in [`Operations`] instead
     /// ([`operations`](Self::operations)), so that they leave with it.
     #[must_use]
     pub fn with_operation(mut self, operation: Arc<dyn Operation>) -> Self {
@@ -760,7 +760,7 @@ impl Harness {
         self.outside.queue(queueing);
     }
 
-    /// Say that this host shows a person what a gate asks at `plugin/load` and
+    /// Say that this host shows a person what a gate asks at `add-on/load` and
     /// `session/start`, and takes their answers ([`open_asks`](Self::open_asks),
     /// [`answer_ask`](Self::answer_ask)). Until a host says so, an ask there reaches nobody
     /// and is a denial. A prototype: see [`crate::asks`].

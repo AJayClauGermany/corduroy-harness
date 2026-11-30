@@ -45,7 +45,7 @@ use crate::sync::Lock;
 /// a caller of services, are written.
 pub const RESERVED_NAMES: [&str; 4] = ["host", "agent", "user", "environment"];
 
-/// Identifies one loaded plugin instance within an [`App`].
+/// Identifies one loaded plugin's fiber within an [`App`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FiberId(u64);
 
@@ -55,7 +55,7 @@ impl fmt::Display for FiberId {
     }
 }
 
-/// Where a plugin instance is in its lifecycle. A disposed plugin has no state at all.
+/// Where a fiber is in its lifecycle. A disposed plugin has no state at all.
 ///
 /// More states may be added, so match with a wildcard arm.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -185,7 +185,7 @@ impl From<ContextError> for PluginError {
 /// A misuse of an [`App`] or [`Context`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ContextError {
-    /// No plugin instance has this id; it may already have been disposed.
+    /// No fiber has this id; its plugin may already have been disposed.
     UnknownFiber(FiberId),
     /// Another plugin already provides a service with this name.
     ServiceTaken(String),
@@ -219,17 +219,17 @@ impl fmt::Display for ContextError {
 
 impl Error for ContextError {}
 
-/// A snapshot of one plugin instance, from [`App::fibers`].
+/// A snapshot of one fiber, from [`App::fibers`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct FiberInfo {
-    /// The instance's id.
+    /// The fiber's id.
     pub id: FiberId,
     /// The plugin's name.
     pub name: String,
-    /// The instance that loaded this one, if it is not a top-level plugin.
+    /// The fiber of the plugin that loaded this one, if it is not a top-level plugin.
     pub parent: Option<FiberId>,
-    /// Where the instance is in its lifecycle.
+    /// Where the fiber is in its lifecycle.
     pub state: FiberState,
 }
 
@@ -459,13 +459,13 @@ impl App {
         Ok(())
     }
 
-    /// The lifecycle state of a plugin instance, or `None` once it has been disposed.
+    /// The lifecycle state of a fiber, or `None` once its plugin has been disposed.
     #[must_use]
     pub fn state(&self, id: FiberId) -> Option<&FiberState> {
         self.fibers.get(&id).map(|fiber| &fiber.state)
     }
 
-    /// Every loaded plugin instance, in load order.
+    /// The fiber of every loaded plugin, in load order.
     #[must_use]
     pub fn fibers(&self) -> Vec<FiberInfo> {
         self.fibers
@@ -741,14 +741,14 @@ impl App {
     }
 }
 
-/// What a native plugin emits events through once `apply` has returned.
+/// What an extension emits events through once `apply` has returned.
 ///
 /// It is bound to the plugin's name, so every event it raises says who raised it, and it
 /// takes the session from what the thread serves ([`call::current`](crate::call::current)),
 /// or from what it is told where nothing is served, as on a thread of the plugin's own.
 ///
-/// **A prototype** of the direction of B16 in `docs/open-questions.md`: without it a native
-/// plugin holds the stream, names its own [`Source`] and attaches the session by hand, each
+/// **A prototype** of the direction of B16 in `docs/open-questions.md`: without it an
+/// extension holds the stream, names its own [`Source`] and attaches the session by hand, each
 /// its own way. Its name and its two methods are not promised; `docs/prototypes.md` says
 /// what it found.
 #[derive(Clone)]
@@ -832,7 +832,7 @@ impl fmt::Debug for Context<'_> {
 }
 
 impl Context<'_> {
-    /// The id of the plugin instance this context belongs to.
+    /// The id of the fiber this context belongs to.
     #[must_use]
     pub const fn fiber(&self) -> FiberId {
         self.fiber

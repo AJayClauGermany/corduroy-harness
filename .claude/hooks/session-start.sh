@@ -23,7 +23,7 @@ if command -v rustup >/dev/null 2>&1; then
   done
 fi
 
-# The WebAssembly target the guest plugins in plugins/ are built for, and the microcontroller
+# The WebAssembly target the add-ons in add-ons/ are built for, and the microcontroller
 # target scripts/check.sh lints the core for without the standard library.
 if command -v rustup >/dev/null 2>&1; then
   installed_targets=$(rustup target list --installed)
@@ -41,10 +41,10 @@ if ! cargo nextest --version >/dev/null 2>&1; then
   cargo install cargo-nextest --locked >&2
 fi
 
-# Build the guest plugins so the tests that load them pass straight away (~30s cold).
-cargo plugins >&2
+# Build the add-ons so the tests that load them pass straight away (~30s cold).
+cargo add-ons >&2
 
-# The JavaScript and Python plugins, so their tests run instead of skipping (~40s the first
+# The JavaScript and Python add-ons, so their tests run instead of skipping (~40s the first
 # time: installs componentize-js and componentize-py). A failure here does not block the
 # session; those tests then skip.
 if command -v node >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then

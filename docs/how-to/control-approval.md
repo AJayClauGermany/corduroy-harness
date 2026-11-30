@@ -7,7 +7,7 @@ strictest wins: deny over ask over allow.
 ## Pick a mode
 
 ```toml
-[[plugins]]
+[[add-ons]]
 name = "approval"
 path = "approval.wasm"
 config = { mode = "smart" }
@@ -53,7 +53,7 @@ asks about destructive commands; with nobody to answer, the run waits (below).
 `inspect` takes extra substrings to look for in a call's input:
 
 ```toml
-[[plugins]]
+[[add-ons]]
 name = "inspect"
 path = "inspect.wasm"
 config = { ask = ["kubectl delete", "DROP TABLE"], deny = ["terraform destroy"], max_repeats = 3 }

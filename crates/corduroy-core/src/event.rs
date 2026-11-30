@@ -167,7 +167,7 @@ pub struct Event {
     pub cause: Option<EventId>,
     /// What kind of event this is, as a `/`-separated path such as `tool/result`.
     pub topic: String,
-    /// The event body. By convention JSON, so it can cross the plugin boundary unchanged.
+    /// The event body. By convention JSON, so it can cross the add-on boundary unchanged.
     pub payload: String,
 }
 

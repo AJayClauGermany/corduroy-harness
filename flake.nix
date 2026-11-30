@@ -6,14 +6,14 @@
   #   nix develop            # the toolchain `scripts/check.sh` needs
   #
   # The package is laid out the way a downloaded build is (scripts/package.sh): the command
-  # in `libexec/corduroy/` with the add-ons in `plugins/` beside it, and `bin/corduroy` a
+  # in `libexec/corduroy/` with the add-ons in `add-ons/` beside it, and `bin/corduroy` a
   # link to it. The command finds its add-ons beside the file the link points to.
   description = "corduroy: a plugin-first agent harness";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
     # The toolchain `rust-toolchain.toml` names, with the WebAssembly target the add-ons
-    # are built for; nixpkgs' own Rust builds for the host alone.
+    # are built for; nixpkgs' own Rust builds for this platform alone.
     rust-overlay = {
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -70,34 +70,34 @@
               ./tests
               ./examples
               ./wit
-              ./plugins
+              ./add-ons
               ./README.md
               ./LICENSE
             ];
           };
 
-          # The add-ons: WebAssembly, the same on every system. `testbed` is for the host's
-          # tests only and is left out, as scripts/package.sh leaves it out.
-          addons = rustPlatform.buildRustPackage {
-            pname = "corduroy-addons";
+          # The add-ons: WebAssembly, the same on every system. `testbed` is for the tests
+          # only and is left out, as scripts/package.sh leaves it out.
+          add-ons = rustPlatform.buildRustPackage {
+            pname = "corduroy-add-ons";
             inherit version src;
-            cargoRoot = "plugins";
-            buildAndTestSubdir = "plugins";
-            cargoLock.lockFile = ./plugins/Cargo.lock;
+            cargoRoot = "add-ons";
+            buildAndTestSubdir = "add-ons";
+            cargoLock.lockFile = ./add-ons/Cargo.lock;
             dontCargoBuild = true;
             buildPhase = ''
               runHook preBuild
               cargo build --offline --locked --release \
-                --manifest-path plugins/Cargo.toml --target wasm32-unknown-unknown
+                --manifest-path add-ons/Cargo.toml --target wasm32-unknown-unknown
               runHook postBuild
             '';
-            # The plugins' unit tests run natively in CI (`cargo test --manifest-path ...`).
+            # The add-ons' unit tests run natively in CI (`cargo test --manifest-path ...`).
             doCheck = false;
             installPhase = ''
               runHook preInstall
               mkdir -p $out
-              for addon in plugins/target/wasm32-unknown-unknown/release/*.wasm; do
-                [ "$(basename "$addon")" = testbed.wasm ] || cp "$addon" $out/
+              for add_on in add-ons/target/wasm32-unknown-unknown/release/*.wasm; do
+                [ "$(basename "$add_on")" = testbed.wasm ] || cp "$add_on" $out/
               done
               runHook postInstall
             '';
@@ -120,19 +120,19 @@
               pkgs.zstd
             ];
             env.CORDUROY_COMMIT = commit;
-            # The host's tests need the add-ons built into the source tree, nextest and a
+            # The root workspace's tests need the add-ons built into the source tree, nextest and a
             # Python fixture server; `scripts/check.sh` runs them. `checks` below tries the
             # installed command instead.
             doCheck = false;
             postInstall = ''
               mkdir -p $out/libexec/corduroy
               mv $out/bin/corduroy $out/libexec/corduroy/corduroy
-              ln -s ${addons} $out/libexec/corduroy/plugins
+              ln -s ${add-ons} $out/libexec/corduroy/add-ons
               ln -s ../libexec/corduroy/corduroy $out/bin/corduroy
             '';
-            passthru = { inherit addons; };
+            passthru = { inherit add-ons; };
             meta = {
-              description = "A plugin-first agent harness: capability-gated WebAssembly plugins around a small core";
+              description = "A plugin-first agent harness: capability-gated add-ons around a small core";
               homepage = "https://github.com/AJayClauGermany/corduroy-harness";
               license = lib.licenses.boost;
               mainProgram = "corduroy";
@@ -140,7 +140,7 @@
           };
         in
         {
-          inherit corduroy addons;
+          inherit corduroy add-ons;
           default = corduroy;
         }
       );

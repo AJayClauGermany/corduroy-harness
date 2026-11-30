@@ -7,13 +7,13 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 step() { printf '\n==> %s\n' "$*"; }
 
-# The guest plugins are a separate workspace that targets WebAssembly.
-plugins=(--manifest-path plugins/Cargo.toml)
+# The add-ons are a separate workspace that targets WebAssembly.
+add_ons=(--manifest-path add-ons/Cargo.toml)
 wasm=(--target wasm32-unknown-unknown)
 
 step "rustfmt"
 cargo fmt --all -- --check
-cargo fmt "${plugins[@]}" --all -- --check
+cargo fmt "${add_ons[@]}" --all -- --check
 
 step "clippy (warnings are errors)"
 cargo clippy --all-targets --all-features -- -D warnings
@@ -27,19 +27,19 @@ cargo clippy -p corduroy-harness --all-targets --no-default-features --features 
 # The command on its own features: across the workspace, one member's features hide another's
 # missing ones.
 cargo check -p corduroy-cli
-cargo clippy "${plugins[@]}" "${wasm[@]}" -- -D warnings
+cargo clippy "${add_ons[@]}" "${wasm[@]}" -- -D warnings
 
-# The host tests load these, so they are built first.
-step "plugins (wasm32)"
-cargo plugins
+# The tests of the root workspace load these, so they are built first.
+step "add-ons (wasm32)"
+cargo add-ons
 
-# JavaScript and Python plugins, if Node.js and Python are here; their tests skip otherwise.
+# JavaScript and Python add-ons, if Node.js and Python are here; their tests skip otherwise.
 if command -v node >/dev/null && command -v python3 >/dev/null; then
-  step "guest-language plugins"
+  step "guest-language add-ons"
   scripts/guests.sh
   export CORDUROY_REQUIRE_GUESTS=1
 else
-  step "guest-language plugins: skipped (needs node and python3; their tests will skip)"
+  step "guest-language add-ons: skipped (needs node and python3; their tests will skip)"
 fi
 
 # The extension written in C, if a C compiler is here; its tests are left out otherwise.
@@ -50,8 +50,8 @@ fi
 step "tests (nextest)"
 cargo nextest run --all-features
 
-step "plugin unit tests"
-cargo test "${plugins[@]}"
+step "add-on unit tests"
+cargo test "${add_ons[@]}"
 
 # nextest does not run doctests.
 step "doctests"

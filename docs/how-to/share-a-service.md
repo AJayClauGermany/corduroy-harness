@@ -1,7 +1,7 @@
 # Share a service between plugins
 
 A **service** is how one plugin offers something to others: a name, methods, JSON in and
-out, and the caller's name passed along. Native and WebAssembly plugins can both provide and
+out, and the caller's name passed along. Native and add-ons can both provide and
 call services. Use one when an add-on needs something no capability gives (an extension can
 offer it as a service), or when several add-ons should share one piece of logic or state.
 
@@ -10,13 +10,13 @@ offer it as a service), or when several add-ons should share one piece of logic 
 In Rust, list the service in `activate` and answer in `handle_call`:
 
 ```rust
-use corduroy_guest::{CallError, Plugin, PluginInfo, ServiceCall};
+use corduroy_guest::{CallError, Plugin, AddOnInfo, ServiceCall};
 
 struct Greeter;
 
 impl Plugin for Greeter {
-    fn activate(_config: String) -> Result<PluginInfo, String> {
-        Ok(PluginInfo::new("greeter", env!("CARGO_PKG_VERSION")).provide("greetings"))
+    fn activate(_config: String) -> Result<AddOnInfo, String> {
+        Ok(AddOnInfo::new("greeter", env!("CARGO_PKG_VERSION")).provide("greetings"))
     }
 
     fn handle_call(call: ServiceCall) -> Result<String, CallError> {
@@ -76,7 +76,7 @@ method `delegate` uses, and stays that when the service gains others).
 
 ## From an extension
 
-A native plugin implements `corduroy_core::Service` and registers it in the core's `Services`
+An extension implements `corduroy_core::Service` and registers it in the core's `Services`
 registry; WebAssembly callers cannot tell the difference. This is the way to give add-ons a
 database, a browser or a queue without adding a capability. See
 [Three tiers](../design.md#three-tiers-core-extensions-add-ons) and

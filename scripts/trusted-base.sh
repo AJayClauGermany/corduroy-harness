@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Measure the trusted base: the code that enforces the rules whatever the plugins become.
+# Measure the trusted base: the code that enforces the rules whatever the add-ons become.
 #
 # A prototype of the measure A4 in docs/open-questions.md asks for (see docs/prototypes.md).
 # That the trusted base is kept to a budget is decided; its figures and the check that holds
@@ -9,8 +9,8 @@
 #        scripts/trusted-base.sh --budget   compare them with scripts/trusted-base.budget,
 #                                           and fail if one is over
 #
-# The trusted base is taken as the design's core tier: corduroy-core, the plugin world
-# (wit/corduroy.wit), the WebAssembly host (corduroy-wasm) and the loop (corduroy-harness).
+# The trusted base is taken as the design's core tier: corduroy-core, the add-on world
+# (wit/corduroy.wit), the add-on host (corduroy-wasm) and the loop (corduroy-harness).
 # Lines are lines of code: not blank, not a comment, and not a file's unit tests. Crates are
 # what those three need to build for this machine, their own and others' counted apart, with
 # the WebAssembly engine among them.
@@ -36,17 +36,17 @@ crates() {
 }
 
 core_lines=$(lines crates/corduroy-core/src)
-wasm_lines=$(lines crates/corduroy-wasm/src)
+add_on_host_lines=$(lines crates/corduroy-wasm/src)
 loop_lines=$(lines src)
 wit_lines=$(grep -cv -e '^[[:space:]]*$' -e '^[[:space:]]*//' wit/corduroy.wit)
-total_lines=$((core_lines + wasm_lines + loop_lines + wit_lines))
+total_lines=$((core_lines + add_on_host_lines + loop_lines + wit_lines))
 core_crates=$(crates -p corduroy-core)
 loop_crates=$(crates -p corduroy-harness --no-default-features --features std,tokio)
 all_crates=$(crates -p corduroy-harness -p corduroy-wasm)
 
 figures=$(cat <<FIGURES
 lines.core $core_lines
-lines.wasm-host $wasm_lines
+lines.add-on-host $add_on_host_lines
 lines.loop $loop_lines
 lines.world $wit_lines
 lines.total $total_lines

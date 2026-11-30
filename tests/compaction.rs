@@ -12,7 +12,7 @@ use corduroy_harness::core::{
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::wasm::WasmRuntime;
 use corduroy_harness::{COMPACTION, Harness, MAIN, Provider, ProviderError, Status, provider};
-use corduroy_test_support::plugin;
+use corduroy_test_support::add_on;
 use serde_json::{Value, json};
 
 /// A harness whose model gives `replies`, with an `echo` tool.
@@ -133,7 +133,7 @@ async fn without_a_compaction_service_nothing_is_condensed() {
 }
 
 #[tokio::test]
-async fn the_compact_plugin_summarises_with_a_model_of_its_own() {
+async fn the_compact_add_on_summarises_with_a_model_of_its_own() {
     let model = Arc::new(ScriptedProvider::new([
         say("one"),
         say("two"),
@@ -145,7 +145,7 @@ async fn the_compact_plugin_summarises_with_a_model_of_its_own() {
     harness.plugin(
         WasmRuntime::new()
             .unwrap()
-            .load(plugin("compact"))
+            .load(add_on("compact"))
             .unwrap()
             .grant("llm", Scope::none().allow("writer/small"))
             .config(json!({"model": "writer/small", "max_messages": 4}).to_string()),
@@ -187,17 +187,17 @@ impl Provider for Small {
 }
 
 #[tokio::test]
-async fn the_compact_plugin_is_due_at_a_share_of_what_the_model_says_it_holds() {
+async fn the_compact_add_on_is_due_at_a_share_of_what_the_model_says_it_holds() {
     let model = Small(ScriptedProvider::new([say("one"), say("two")]));
     let harness = Harness::new(Arc::new(model)).unwrap();
     let writer = Arc::new(ScriptedProvider::new([say("We talked about one.")]));
     harness.plugin(provider("writer", Arc::<ScriptedProvider>::clone(&writer)));
-    // No `max_tokens`: the plugin starts from the context the harness passes on, where the
+    // No `max_tokens`: the add-on starts from the context the harness passes on, where the
     // 100 000 tokens it falls back on would never be reached here.
     harness.plugin(
         WasmRuntime::new()
             .unwrap()
-            .load(plugin("compact"))
+            .load(add_on("compact"))
             .unwrap()
             .grant("llm", Scope::none().allow("writer/*"))
             .config(json!({"model": "writer/small"}).to_string()),

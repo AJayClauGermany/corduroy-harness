@@ -13,8 +13,8 @@
 //! | --- | --- | --- |
 //! | Cordis | Plugins whose effects revert on unload and which follow their dependencies | [`corduroy_core::context`] |
 //! | Prime Intellect | Long-lived kernels that keep state between calls | [`corduroy_core::kernel`] |
-//! | Hermes | Skills the agent writes and repairs for itself | the `skills` plugin |
-//! | Pi | A minimal toolset: read, write, edit, bash | the `pi-tools` plugin |
+//! | Hermes | Skills the agent writes and repairs for itself | the `skills` add-on |
+//! | Pi | A minimal toolset: read, write, edit, bash | the `pi-tools` add-on |
 //! | `OpenHands` | An append-only event stream as the source of truth | [`corduroy_core::event`], [`session`] |
 //! | Goose | A loop of steps that each look at the persisted conversation and return effects to store | [`harness`] |
 //!
@@ -63,7 +63,7 @@
 //! ]);
 //! let mut harness = Harness::new(Arc::new(model))?;
 //!
-//! // A native plugin that contributes the tool. Unloading it would take the tool away.
+//! // An extension that contributes the tool. Unloading it would take the tool away.
 //! harness.plugin(plugin_fn("shouter", &[TOOLS], |ctx| {
 //!     let spec = ToolSpec::new("shout", "Upper-case the input.", r#"{"type":"object"}"#)
 //!         .replay_safe(true);

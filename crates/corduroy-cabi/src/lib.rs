@@ -3,7 +3,7 @@
 //! question is (G23 in `docs/open-questions.md`; what was found is in
 //! `docs/c-extensions.md`).
 //!
-//! An extension is a native plugin: trusted, in the process, holding the host's authority.
+//! An extension is a plugin compiled in: trusted, in the process, holding the host's authority.
 //! Until now that meant Rust. Here a foreign library exports one function, which describes
 //! the extension in a table; [`CExtension`] wraps the table as a [`Plugin`], and hands the
 //! foreign code a table of the host's functions (`include/corduroy.h`) through which it

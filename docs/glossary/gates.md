@@ -15,7 +15,7 @@ subscription: the emitter gets nothing back. Deciding whether something may happ
 
 ### decision point
 
-A named place where the gates are asked: `tool/call` and `plugin/load` (the core's),
+A named place where the gates are asked: `tool/call` and `add-on/load` (the core's),
 `session/start` (the loop's), and any an extension
 [declares](#declare). *Point* for short. Asking at a point nobody
 declared is denied.
@@ -26,7 +26,7 @@ declared is denied.
 ### declare
 
 To bring a decision point into being (`Gates::declare`, an effect like any other, with a
-description of the request sent there). The core declares `tool/call` and `plugin/load`,
+description of the request sent there). The core declares `tool/call` and `add-on/load`,
 the loop declares `session/start`, and an extension declares the points it asks at. A point
 nobody declared does not exist: asking at one is denied, and an add-on that lists one is
 refused at activation.
@@ -42,8 +42,8 @@ happen. At `tool/call` it is `{"session", "id", "tool", "input", "read-only", "c
 ### caller
 
 Who is making a tool call, as a gate is told and a `gate/decision` records: `agent` for the
-model's calls, `plugin:<name>` for a call a plugin makes through the `tools` capability. It
-lets a policy treat plugins differently from the model.
+model's calls, `plugin:<name>` for a call an add-on makes through the `tools` capability. It
+lets a policy treat add-ons differently from the model.
 
 - A service is also told its *caller*: the name of the plugin that called it.
 
@@ -79,7 +79,7 @@ one exception.
 ### a gate does not make tool calls
 
 An add-on that gates `tool/call` and imports `tools` is refused at activation, as is one
-that gates `plugin/load` and imports `plugins`. Each would be asked about its own call
+that gates `add-on/load` and imports `add-ons`. Each would be asked about its own call
 while making it. The rule is checked from the component's imports.
 
 ## A person's part
@@ -94,7 +94,7 @@ Three things, close together.
    [waiting](runs.md#waiting).
 3. The ordinary verb: the loop *asks the model*, something *asks the gates*.
 
-An ask from a plugin's own tool call, at `plugin/load` or at `session/start` is a denial in
+An ask from an add-on's own tool call, at `add-on/load` or at `session/start` is a denial in
 the command today, since nobody is there to answer it.
 
 ### answer (a person's)
@@ -111,7 +111,7 @@ a plugin raised is not a person's.
 
 ### ask at any point
 
-**Prototype (X9), and the form that lost.** An ask at `plugin/load` or `session/start` that
+**Prototype (X9), and the form that lost.** An ask at `add-on/load` or `session/start` that
 reaches a person: it is recorded, the thing asked about is refused for now, and asking
 again finds the answer (`Asks`, `Gates::settle`, `src/asks.rs`). What is decided is the
 other form: the thing asked for waits as a request, and the person's answer carries it
@@ -126,7 +126,7 @@ reach. Policy is a gate's work and is not a sandbox: `inspect` is a heuristic, a
 ### guard
 
 A plugin that gates a decision point, seen as something that stands in for the person
-(`approval`, `inspect`). `PluginInfo::guard("tool/call")` is how a Rust add-on says it
+(`approval`, `inspect`). `AddOnInfo::guard("tool/call")` is how a Rust add-on says it
 gates a point.
 
 - **Planned:** adding a guard is free, since it only narrows. Removing or replacing one is

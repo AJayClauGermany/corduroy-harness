@@ -1,4 +1,4 @@
-//! WebAssembly plugins under different capability grants, through the public API only.
+//! Add-ons under different capability grants, through the public API only.
 
 use std::error::Error;
 use std::fs;
@@ -6,13 +6,13 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use corduroy_core::{
-    App, FiberState, GATES, Gates, HTTP, HttpClients, KERNELS, Kernels, MODELS, Models,
-    PLUGIN_LOAD, PROMPTS, Pattern, Prompts, SECRETS, SERVICES, Scope, Secrets, Services, TOOL_CALL,
+    ADD_ON_LOAD, App, FiberState, GATES, Gates, HTTP, HttpClients, KERNELS, Kernels, MODELS,
+    Models, PROMPTS, Pattern, Prompts, SECRETS, SERVICES, Scope, Secrets, Services, TOOL_CALL,
     TOOLS, ToolError, Tools, Verdict,
 };
 use corduroy_shell::ShellKernel;
-use corduroy_test_support::{plugin, scratch};
-use corduroy_wasm::{Limits, WasmError, WasmPlugin, WasmRuntime};
+use corduroy_test_support::{add_on, scratch};
+use corduroy_wasm::{Limits, WasmAddOn, WasmError, WasmRuntime};
 
 struct Host {
     app: App,
@@ -21,7 +21,7 @@ struct Host {
     gates: Arc<Gates>,
 }
 
-/// An app providing the services WebAssembly plugins inject, with a shell kernel in `dir`.
+/// An app providing the services add-ons inject, with a shell kernel in `dir`.
 fn host(dir: &Path) -> Result<Host, Box<dyn Error>> {
     let tools = Arc::new(Tools::new());
     let prompts = Arc::new(Prompts::new());
@@ -48,8 +48,8 @@ fn host(dir: &Path) -> Result<Host, Box<dyn Error>> {
     })
 }
 
-fn load(name: &str, dir: &Path) -> Result<WasmPlugin, WasmError> {
-    WasmRuntime::new()?.with_root(dir).load(plugin(name))
+fn load(name: &str, dir: &Path) -> Result<WasmAddOn, WasmError> {
+    WasmRuntime::new()?.with_root(dir).load(add_on(name))
 }
 
 fn topics(app: &App, pattern: &str) -> Vec<String> {
@@ -61,7 +61,7 @@ fn topics(app: &App, pattern: &str) -> Vec<String> {
 }
 
 #[test]
-fn a_plugin_declares_its_capabilities_through_its_imports() {
+fn an_add_on_declares_its_capabilities_through_its_imports() {
     let dir = scratch("imports");
 
     assert_eq!(
@@ -71,7 +71,7 @@ fn a_plugin_declares_its_capabilities_through_its_imports() {
 }
 
 #[test]
-fn a_plugin_without_its_capabilities_is_never_instantiated() {
+fn an_add_on_without_its_capabilities_is_never_instantiated() {
     let dir = scratch("ungranted");
     let mut host = host(&dir).unwrap();
 
@@ -84,7 +84,7 @@ fn a_plugin_without_its_capabilities_is_never_instantiated() {
     assert_eq!(
         host.app.state(id),
         Some(&FiberState::Failed(
-            "plugin `pi_tools` was not granted: fs-write, kernel".into()
+            "add-on `pi_tools` was not granted: fs-write, kernel".into()
         ))
     );
     assert_eq!(host.tools.names(), Vec::<String>::new());
@@ -264,7 +264,7 @@ fn calls_outside_the_scope_are_denied_and_logged() {
     assert_eq!(denied.len(), 4);
     assert_eq!(
         denied[3],
-        r#"{"plugin":"pi-tools","capability":"kernel","resource":"shell"}"#
+        r#"{"add-on":"pi-tools","capability":"kernel","resource":"shell"}"#
     );
 }
 
@@ -290,7 +290,7 @@ fn a_symbolic_link_does_not_widen_a_scope() {
 }
 
 #[test]
-fn unloading_a_plugin_removes_everything_it_registered() {
+fn unloading_an_add_on_removes_everything_it_registered() {
     let dir = scratch("unload");
     let mut host = host(&dir).unwrap();
     let skills = load("skills", &dir)
@@ -313,7 +313,7 @@ fn unloading_a_plugin_removes_everything_it_registered() {
 }
 
 #[test]
-fn a_gate_answers_at_its_point_and_leaves_with_its_plugin() {
+fn a_gate_answers_at_its_point_and_leaves_with_its_add_on() {
     let dir = scratch("gate");
     let mut host = host(&dir).unwrap();
     let approval = load("approval", &dir)
@@ -341,7 +341,7 @@ fn a_gate_answers_at_its_point_and_leaves_with_its_plugin() {
         Some(Verdict::Deny("`bash` is on the deny list".into()))
     );
     // It is asked only at the point it named, and nobody is asked at a point never declared.
-    assert_eq!(host.gates.decide(PLUGIN_LOAD, "{}"), None);
+    assert_eq!(host.gates.decide(ADD_ON_LOAD, "{}"), None);
     let undeclared = host.gates.decide("model/request", "{}");
     assert_eq!(
         undeclared.map(|decision| decision.gate),
@@ -365,7 +365,7 @@ fn a_gate_that_cannot_be_configured_does_not_start() {
 }
 
 #[test]
-fn a_runaway_plugin_runs_out_of_fuel() {
+fn a_runaway_add_on_runs_out_of_fuel() {
     let dir = scratch("fuel");
     let mut host = host(&dir).unwrap();
     let starved = WasmRuntime::new()
@@ -374,7 +374,7 @@ fn a_runaway_plugin_runs_out_of_fuel() {
             fuel_per_call: 1_000,
             ..Limits::default()
         })
-        .load(plugin("skills"))
+        .load(add_on("skills"))
         .unwrap()
         .grant("fs-read", Scope::any())
         .grant("fs-write", Scope::any())
@@ -383,23 +383,23 @@ fn a_runaway_plugin_runs_out_of_fuel() {
     let id = host.app.plugin(starved);
 
     let Some(FiberState::Failed(reason)) = host.app.state(id) else {
-        panic!("the plugin should have failed to activate");
+        panic!("the add-on should have failed to activate");
     };
     assert!(reason.contains("fuel"), "{reason}");
-    assert_eq!(topics(&host.app, "plugin/trapped").len(), 1);
+    assert_eq!(topics(&host.app, "add-on/trapped").len(), 1);
 }
 
 #[test]
-fn bytes_that_are_not_a_plugin_are_rejected() {
+fn bytes_that_are_not_an_add_on_are_rejected() {
     let runtime = WasmRuntime::new().unwrap();
 
     assert!(runtime.load_bytes("junk", b"not wasm").is_err());
     assert!(
         runtime
-            .load("/no/such/plugin.wasm")
+            .load("/no/such/add-on.wasm")
             .unwrap_err()
             .to_string()
-            .starts_with("cannot read `/no/such/plugin.wasm`")
+            .starts_with("cannot read `/no/such/add-on.wasm`")
     );
 }
 
@@ -423,7 +423,7 @@ fn log_clock_and_random_answer_within_their_grants() {
         .grant("state", Scope::none())
         .grant("service", Scope::none())
         .grant("events", Scope::none())
-        .grant("plugins", Scope::none())
+        .grant("add-ons", Scope::none())
         .grant("llm", Scope::none())
         .grant("secret", Scope::none())
         .grant("http", Scope::none())
@@ -432,7 +432,7 @@ fn log_clock_and_random_answer_within_their_grants() {
     assert_eq!(
         testbed.requires(),
         [
-            "events", "log", "clock", "random", "tools", "state", "service", "plugins", "llm",
+            "events", "log", "clock", "random", "tools", "state", "service", "add-ons", "llm",
             "secret", "http", "log-read", "session"
         ]
     );
@@ -452,7 +452,7 @@ fn log_clock_and_random_answer_within_their_grants() {
     let random = first["random"].as_str().unwrap();
     assert_eq!(random.len(), 32);
     assert_ne!(first["random"], second["random"]);
-    // The log line is on the stream under the plugin's name.
+    // The log line is on the stream under the add-on's name.
     let logged = host.app.events().matching(&Pattern::new("plugin/log"));
     assert_eq!(logged.len(), 2);
     assert_eq!(logged[0].source.to_string(), "plugin:testbed");
@@ -475,7 +475,7 @@ fn log_clock_and_random_are_scoped_like_any_capability() {
         .grant("state", Scope::none())
         .grant("service", Scope::none())
         .grant("events", Scope::none())
-        .grant("plugins", Scope::none())
+        .grant("add-ons", Scope::none())
         .grant("llm", Scope::none())
         .grant("secret", Scope::none())
         .grant("http", Scope::none())
@@ -502,14 +502,14 @@ fn log_clock_and_random_are_scoped_like_any_capability() {
     assert_eq!(topics(&host.app, "capability/denied").len(), 3);
 }
 
-fn restartable(dir: &Path, restarts: u32) -> Result<WasmPlugin, WasmError> {
+fn restartable(dir: &Path, restarts: u32) -> Result<WasmAddOn, WasmError> {
     Ok(WasmRuntime::new()?
         .with_root(dir)
         .with_limits(Limits {
             restarts,
             ..Limits::default()
         })
-        .load(plugin("testbed"))?
+        .load(add_on("testbed"))?
         .grant("log", Scope::any())
         .grant("clock", Scope::any())
         .grant("random", Scope::any())
@@ -517,7 +517,7 @@ fn restartable(dir: &Path, restarts: u32) -> Result<WasmPlugin, WasmError> {
         .grant("state", Scope::none())
         .grant("service", Scope::none())
         .grant("events", Scope::none())
-        .grant("plugins", Scope::none())
+        .grant("add-ons", Scope::none())
         .grant("llm", Scope::none())
         .grant("secret", Scope::none())
         .grant("http", Scope::none())
@@ -526,7 +526,7 @@ fn restartable(dir: &Path, restarts: u32) -> Result<WasmPlugin, WasmError> {
 }
 
 #[test]
-fn a_trapped_plugin_starts_again_from_fresh_memory_on_its_next_call() {
+fn a_trapped_add_on_starts_again_from_fresh_memory_on_its_next_call() {
     let dir = scratch("restart");
     let mut host = host(&dir).unwrap();
     host.app.plugin(restartable(&dir, 3).unwrap());
@@ -539,23 +539,23 @@ fn a_trapped_plugin_starts_again_from_fresh_memory_on_its_next_call() {
         matches!(&trapped, Err(ToolError::Failed(reason)) if reason.contains("trapped")),
         "{trapped:?}"
     );
-    assert_eq!(topics(&host.app, "plugin/restarted").len(), 0);
+    assert_eq!(topics(&host.app, "add-on/restarted").len(), 0);
     // The next call finds a new instance, with its registrations intact and its memory new.
     assert_eq!(host.tools.call("count", "{}").unwrap().to_text(), "1");
     assert_eq!(
-        topics(&host.app, "plugin/restarted"),
-        [r#"{"plugin":"testbed","attempt":1}"#]
+        topics(&host.app, "add-on/restarted"),
+        [r#"{"add-on":"testbed","attempt":1}"#]
     );
     assert_eq!(
-        topics(&host.app, "plugin/trapped").len(),
+        topics(&host.app, "add-on/trapped").len(),
         1,
         "{:?}",
-        topics(&host.app, "plugin/trapped")
+        topics(&host.app, "add-on/trapped")
     );
 }
 
 #[test]
-fn a_plugin_that_keeps_trapping_is_stopped_until_reloaded() {
+fn an_add_on_that_keeps_trapping_is_stopped_until_reloaded() {
     let dir = scratch("restart-limit");
     let mut host = host(&dir).unwrap();
     let id = host.app.plugin(restartable(&dir, 1).unwrap());
@@ -566,15 +566,15 @@ fn a_plugin_that_keeps_trapping_is_stopped_until_reloaded() {
 
     assert_eq!(
         stopped.to_string(),
-        "tool failed: plugin `testbed` was stopped after trapping 2 times and must be reloaded"
+        "tool failed: add-on `testbed` was stopped after trapping 2 times and must be reloaded"
     );
-    assert_eq!(topics(&host.app, "plugin/restarted").len(), 1);
+    assert_eq!(topics(&host.app, "add-on/restarted").len(), 1);
     assert_eq!(
-        topics(&host.app, "plugin/stopped"),
-        [r#"{"plugin":"testbed","traps":2}"#]
+        topics(&host.app, "add-on/stopped"),
+        [r#"{"add-on":"testbed","traps":2}"#]
     );
 
-    // Reloading applies the plugin afresh, with a new count of traps.
+    // Reloading applies the add-on afresh, with a new count of traps.
     host.app.reload(id).unwrap();
     assert_eq!(host.tools.call("count", "{}").unwrap().to_text(), "1");
 }

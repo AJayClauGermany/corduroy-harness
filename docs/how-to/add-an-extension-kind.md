@@ -1,6 +1,6 @@
 # Add an extension kind
 
-An extension is a native plugin: Rust compiled into the command, with the host's authority.
+An extension is an extension: Rust compiled into the command, with the host's authority.
 Write one when an add-on cannot do the job: it needs to start processes, open sockets, use a
 native library, add a step to the loop or declare a decision point of its own. Otherwise
 write an [add-on](../tutorials/first-add-on.md); it needs no rebuild and is sandboxed.
@@ -79,7 +79,7 @@ A misspelt kind is refused with the list of kinds this command has.
 | `without_kind("mcp")` | take a kind away |
 | `always("audit")` | load an extension of that kind for every agent, with no configuration |
 | `with_log(open)` | keep the log somewhere other than a JSON Lines file |
-| `without_addons()` | refuse agent files that list add-ons |
+| `without_add_ons()` | refuse agent files that list add-ons |
 
 A sandboxed kernel, for example, is a kind registered as `<name>-kernel`; then
 `[kernels.x] kind = "<name>"` builds it, and MCP servers started through it are sandboxed

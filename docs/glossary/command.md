@@ -84,9 +84,9 @@ and a new ending takes a new number. `corduroy codes` prints the table.
 ### entry
 
 One named table of the agent file: `[providers.main]`, `[kernels.shell]`,
-`[secrets.github]`, `[mcp.fetch]`, `[extensions.<name>]`, or one `[[plugins]]` item. Every
+`[secrets.github]`, `[mcp.fetch]`, `[extensions.<name>]`, or one `[[add-ons]]` item. Every
 entry but a provider is built from an [extension kind](plugins.md#extension-kind), and a
-`[[plugins]]` entry is an add-on with its grants.
+`[[add-ons]]` entry is an add-on with its grants.
 
 - A registry also has *entries*: what is registered under each name.
 
@@ -108,9 +108,10 @@ A word with several uses, each a closed or growing list of names.
 
 ### key
 
-Two things: a key of an entry in the agent file (`kind`, `base_url`), which is only ever
-added and never renamed, and an API key, which is a [credential](secrets.md#credential). An unknown
-key of the first sort is an error, so a misspelt grant is never silently ignored.
+Two things: a key of an entry in the agent file (`kind`, `base_url`), which from 1.0 is only
+ever added and never renamed, and an API key, which is a
+[credential](secrets.md#credential). An unknown key of the first sort is an error, so a
+misspelt grant is never silently ignored.
 
 ### placeholder
 

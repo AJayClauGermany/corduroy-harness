@@ -14,7 +14,7 @@ version, with the research dates.
 | --- | --- | --- |
 | [Cordis](#cordis-plugins-that-clean-up-after-themselves) | every registration is an effect that unloading reverts; plugins follow the services they depend on | `corduroy-core::context` |
 | [Prime Intellect](#prime-intellect-a-kernel-that-remembers) | a long-lived kernel the model computes in, keeping state between calls | `corduroy-core::kernel`, `corduroy-shell` |
-| [Hermes](#hermes-skills-the-agent-writes-for-itself) | skills the agent writes, loads and repairs for itself | `plugins/skills` |
+| [Hermes](#hermes-skills-the-agent-writes-for-itself) | skills the agent writes, loads and repairs for itself | `add-ons/skills` |
 | [Pi](#pi-a-run-that-survives-a-crash) | from Pi Durable: durability as a property of the loop and the log, each step one commit and each tool call's intent stored before it runs | `src/session.rs`, `src/harness.rs`, `corduroy-core::event`, `corduroy-jsonl` |
 | [OpenHands](#openhands-the-log-is-the-truth) | an append-only event stream as the source of truth; the conversation as a view of it | `corduroy-core::event`, `src/session.rs` |
 | [Goose](#goose-a-loop-of-steps) | the loop as a list of steps, each reading the persisted conversation and returning effects; its providers, as a dependency | `src/loops.rs`, `crates/corduroy-providers` |
@@ -83,7 +83,7 @@ Three things are stricter here than in Cordis, because the plugins may be untrus
   (`host`, `agent`, `user`, `environment`). A plugin cannot impersonate another.
 - **The tree changes only when it settles.** A plugin's own call cannot reshape the tree it is
   part of; loads it asks for are queued (`Requests`) and applied before the next step.
-- **WebAssembly plugins get the same guarantees.** An add-on's tools, prompt part, gate and
+- **add-ons get the same guarantees.** An add-on's tools, prompt part, gate and
   subscriptions are effects of its fiber, so unloading an add-on, or the plugin that loaded
   it, takes all of it away.
 
@@ -146,7 +146,7 @@ Two things here go beyond Prime Agent's REPL:
   to start a process: MCP servers over stdio start through `Kernel::spawn`. A sandboxed
   kernel (a container, bubblewrap) therefore sandboxes everything that runs code, with no
   other path around it.
-- **An add-on is a small kernel too.** A WebAssembly plugin's memory lives as long as it stays
+- **An add-on is a small kernel too.** An add-on's memory lives as long as it stays
   loaded, so a plugin can hold state between calls the same way, within its sandbox.
 
 **Left behind, for now.** A Python kernel (any interpreter can be one; a shell came first
@@ -187,7 +187,7 @@ fix itself, and disclose them progressively:
   background review of the conversation that asks whether anything learned should become or
   improve a skill. A curator later ages out skills nobody uses.
 
-**How it works here.** `plugins/skills` is an add-on that holds `fs-read` and `fs-write` on
+**How it works here.** `add-ons/skills` is an add-on that holds `fs-read` and `fs-write` on
 its own skills directory (`.corduroy/skills` in the default agent) and `events` on
 `skills/*`, and nothing else. It offers `skills_list`, `skill_view` and `skill_manage`
 (`create`, `patch` by one unique string or by whole content, `delete`), validates names and
@@ -361,7 +361,7 @@ crate, and was undone.
   one's crate says so ("after Goose"): `approval` keeps Goose's four permission modes (here `auto`,
   `smart`, `approve`, `chat`), `inspect` its security and repetition inspectors, `hints`
   reads `.goosehints`, `subagents` is its summon, and so on through `compact`, `todo`,
-  `memory`, `recall`, `summarize` and `plugin-manager`.
+  `memory`, `recall`, `summarize` and `add-on-manager`.
 - **A yardstick.** What a person gets from Goose out of the box should be reachable here
   with shipped plugins alone ([the baseline table](../design.md#shipped-plugins-the-goose-baseline)).
   That tests whether the plugin system can express enough. It is not an idea taken: any

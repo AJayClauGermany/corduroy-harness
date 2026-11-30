@@ -1,5 +1,5 @@
 //! What ends a run besides its turns: the time it is driven for, what the model writes in
-//! it, and an answer the model could not finish. Native plugins only; no network or LLM.
+//! it, and an answer the model could not finish. Extensions only; no network or LLM.
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};

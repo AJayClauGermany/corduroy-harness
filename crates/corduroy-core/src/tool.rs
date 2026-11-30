@@ -89,7 +89,7 @@ pub enum Keep {
 
 impl Keep {
     /// The word for this in a tool's own description of itself (`result-keep` in the
-    /// plugin world): `head`, `tail` or `ends`.
+    /// add-on world): `head`, `tail` or `ends`.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -335,7 +335,7 @@ pub enum ToolError {
     InvalidInput(String),
     /// The tool accepted its input but could not complete.
     Failed(String),
-    /// The plugin behind the tool lacks a capability the call needed.
+    /// The add-on behind the tool lacks a capability the call needed.
     Denied(String),
 }
 

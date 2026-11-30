@@ -8,7 +8,7 @@ grant, narrowing it, and finding out why an add-on was refused.
 Add the entry with no grants and run `check`:
 
 ```toml
-[[plugins]]
+[[add-ons]]
 name = "notes-js"
 path = "notes_js.wasm"
 ```
@@ -31,7 +31,7 @@ Each capability is scoped by its own kind of resource (see the
 [table](../reference/capabilities.md#the-imports)):
 
 ```toml
-[plugins.grants]
+[add-ons.grants]
 fs-read = ["{workspace}/docs", "{workspace}/docs/*"]   # a directory and everything below it
 fs-write = ["{workspace}/docs/*"]                      # files below it, not the directory itself
 kernel = "shell"                                       # one kernel, by name

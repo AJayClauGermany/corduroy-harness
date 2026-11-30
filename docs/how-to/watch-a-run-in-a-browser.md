@@ -119,11 +119,11 @@ Opened this way the page shows and cannot be answered on: a run that waits says 
 `corduroy continue` asks its question again. The directory holds a copy of the log:
 
 ```toml
-[[plugins]]
+[[add-ons]]
 name = "viewer"
 path = "viewer.wasm"
 config = { dir = "{data}/viewer" }
-[plugins.grants]
+[add-ons.grants]
 log-read = "*"
 fs-read = ["{data}/viewer", "{data}/viewer/*"]
 fs-write = ["{data}/viewer", "{data}/viewer/*"]

@@ -182,7 +182,7 @@ impl ChatGpt {
     }
 
     /// Sign out: revoke the refresh token, then forget the tokens. Returns whether anyone
-    /// was signed in. The host's ID and the registration with the service stay.
+    /// was signed in. The host ID and the registration with the service stay.
     ///
     /// # Errors
     ///

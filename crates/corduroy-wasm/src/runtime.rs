@@ -1,4 +1,4 @@
-//! The engine plugins are compiled with, and the limits they run under.
+//! The engine add-ons are compiled with, and the limits they run under.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -13,31 +13,31 @@ use wasmtime::component::Component;
 use wasmtime::{Cache, CacheConfig, Config, Engine};
 use wit_component::ComponentEncoder;
 
-use crate::plugin::WasmPlugin;
+use crate::add_on::WasmAddOn;
 
-/// Resource limits applied to every plugin instance.
+/// Resource limits applied to every add-on instance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
-    /// Fuel available to each call into a plugin. One unit is roughly one WebAssembly
+    /// Fuel available to each call into an add-on. One unit is roughly one WebAssembly
     /// instruction; a call that runs out traps instead of spinning forever.
     pub fuel_per_call: u64,
     /// Most linear memory an instance may grow to, in bytes.
     pub memory_bytes: usize,
-    /// How many times a plugin is started again after a call traps. The trap after the last
-    /// restart stops it until it is reloaded. Counted from when the plugin was applied.
+    /// How many times an add-on is started again after a call traps. The trap after the last
+    /// restart stops it until it is reloaded. Counted from when the add-on was applied.
     pub restarts: u32,
-    /// How long a call made from inside another plugin's call waits for the plugin it calls
+    /// How long a call made from inside another add-on's call waits for the add-on it calls
     /// to finish a call on another thread. Bounding it means two chains of calls that wait on
     /// each other give up instead of deadlocking.
     pub nested_wait: Duration,
-    /// How long a chain of causes may lead up to an event a plugin is called for. Plugins
+    /// How long a chain of causes may lead up to an event an add-on is called for. Add-ons
     /// that react to each other's events (automations, say) are stopped at this depth rather
-    /// than going on forever; `plugin/cascade` records where.
+    /// than going on forever; `add-on/cascade` records where.
     pub cascade: usize,
     /// How long `llm` and `http` wait for an answer before the call fails.
     pub outbound_wait: Duration,
-    /// How many events are kept for a plugin while it is in a call, to be handed over when
-    /// the call returns. One more and the oldest goes; `plugin/missed` records which.
+    /// How many events are kept for an add-on while it is in a call, to be handed over when
+    /// the call returns. One more and the oldest goes; `add-on/missed` records which.
     pub missed_events: usize,
 }
 
@@ -55,12 +55,12 @@ impl Default for Limits {
     }
 }
 
-/// Why a plugin could not be loaded.
+/// Why an add-on could not be loaded.
 #[derive(Debug)]
 pub enum WasmError {
     /// The engine could not be created.
     Engine(String),
-    /// The plugin file could not be read.
+    /// The add-on file could not be read.
     Io {
         /// The file that was being read.
         path: PathBuf,
@@ -77,20 +77,20 @@ impl fmt::Display for WasmError {
         match self {
             Self::Engine(reason) => write!(f, "cannot start the WebAssembly engine: {reason}"),
             Self::Io { path, reason } => write!(f, "cannot read `{}`: {reason}", path.display()),
-            Self::Invalid(reason) => write!(f, "not a valid plugin: {reason}"),
+            Self::Invalid(reason) => write!(f, "not a valid add-on: {reason}"),
         }
     }
 }
 
 impl Error for WasmError {}
 
-/// Compiles WebAssembly plugins. Cheap to clone; clones share compiled code caches.
+/// Compiles add-ons. Cheap to clone; clones share compiled code caches.
 ///
 /// A component is compiled once per runtime and kept by the SHA-256 of its bytes, so loading
-/// the same plugin twice (a script host for two automations, say) compiles it once. With
+/// the same add-on twice (a script host for two automations, say) compiles it once. With
 /// [`cached`](Self::cached), compiled code is also kept on disk for later processes.
 ///
-/// Some paths are *protected*: no plugin loaded through this runtime can read or write them
+/// Some paths are *protected*: no add-on loaded through this runtime can read or write them
 /// through `fs-read` or `fs-write`, whatever its grant says. The host binary and the disk
 /// cache are protected from the start; the host adds the rest (the event log, grant files)
 /// with [`protect`](Self::protect).
@@ -114,7 +114,7 @@ impl fmt::Debug for WasmRuntime {
 }
 
 impl WasmRuntime {
-    /// A runtime with the default [`Limits`], resolving relative plugin paths against the
+    /// A runtime with the default [`Limits`], resolving relative add-on paths against the
     /// current directory.
     ///
     /// # Errors
@@ -126,7 +126,7 @@ impl WasmRuntime {
 
     /// A runtime that also keeps compiled code in `dir`, so that a later process loading the
     /// same component skips compiling it. The directory holds machine code the host will run,
-    /// so it is protected from plugins. It is the host's to choose; nothing is cached on disk
+    /// so it is protected from add-ons. It is the host's to choose; nothing is cached on disk
     /// unless asked.
     ///
     /// # Errors
@@ -154,14 +154,14 @@ impl WasmRuntime {
             compiled: Arc::default(),
             protected: Arc::default(),
         };
-        // A plugin must not be able to replace the program that enforces its grants.
+        // An add-on must not be able to replace the program that enforces its grants.
         Ok(match std::env::current_exe() {
             Ok(host) => runtime.protect(host),
             Err(_) => runtime,
         })
     }
 
-    /// Put `path`, and everything below it, out of reach of every plugin loaded from now on.
+    /// Put `path`, and everything below it, out of reach of every add-on loaded from now on.
     #[must_use]
     pub fn protect(mut self, path: impl Into<PathBuf>) -> Self {
         let path = path.into();
@@ -181,20 +181,20 @@ impl WasmRuntime {
             .len()
     }
 
-    /// The paths no plugin may read or write.
+    /// The paths no add-on may read or write.
     #[must_use]
     pub fn protected(&self) -> &[PathBuf] {
         &self.protected
     }
 
-    /// Replace the limits applied to plugins loaded from now on.
+    /// Replace the limits applied to add-ons loaded from now on.
     #[must_use]
     pub const fn with_limits(mut self, limits: Limits) -> Self {
         self.limits = limits;
         self
     }
 
-    /// Resolve the relative paths plugins pass to `fs-read` and `fs-write` against `root`
+    /// Resolve the relative paths add-ons pass to `fs-read` and `fs-write` against `root`
     /// instead of the current directory.
     #[must_use]
     pub fn with_root(mut self, root: impl Into<PathBuf>) -> Self {
@@ -202,27 +202,27 @@ impl WasmRuntime {
         self
     }
 
-    /// Load a plugin from a `.wasm` file. The plugin has no capabilities until they are
-    /// granted with [`WasmPlugin::grant`].
+    /// Load an add-on from a `.wasm` file. The add-on has no capabilities until they are
+    /// granted with [`WasmAddOn::grant`].
     ///
     /// # Errors
     ///
     /// Returns [`WasmError::Io`] if the file cannot be read, or [`WasmError::Invalid`] if it
-    /// is not a plugin.
-    pub fn load(&self, path: impl AsRef<Path>) -> Result<WasmPlugin, WasmError> {
+    /// is not an add-on.
+    pub fn load(&self, path: impl AsRef<Path>) -> Result<WasmAddOn, WasmError> {
         let path = path.as_ref();
         let bytes = fs::read(path).map_err(|error| WasmError::Io {
             path: path.to_owned(),
             reason: error.to_string(),
         })?;
         let name = path.file_stem().map_or_else(
-            || "plugin".into(),
+            || "add-on".into(),
             |stem| stem.to_string_lossy().into_owned(),
         );
         self.load_bytes(name, &bytes)
     }
 
-    /// Load a plugin from bytes already in memory. `name` is used until the plugin reports
+    /// Load an add-on from bytes already in memory. `name` is used until the add-on reports
     /// its own.
     ///
     /// Accepts a component, or a core module carrying component type information, which is
@@ -236,7 +236,7 @@ impl WasmRuntime {
         &self,
         name: impl Into<String>,
         bytes: &[u8],
-    ) -> Result<WasmPlugin, WasmError> {
+    ) -> Result<WasmAddOn, WasmError> {
         let hash = hash(bytes);
         let known = self
             .compiled
@@ -245,7 +245,7 @@ impl WasmRuntime {
             .get(&hash)
             .cloned();
         if let Some(component) = known {
-            return WasmPlugin::new(self.clone(), name.into(), component, hash);
+            return WasmAddOn::new(self.clone(), name.into(), component, hash);
         }
         let invalid = |error: wasmtime::Error| WasmError::Invalid(format!("{error:#}"));
         let component = if wasmparser_is_component(bytes) {
@@ -262,7 +262,7 @@ impl WasmRuntime {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(hash.clone(), component.clone());
-        WasmPlugin::new(self.clone(), name.into(), component, hash)
+        WasmAddOn::new(self.clone(), name.into(), component, hash)
     }
 
     pub(crate) const fn engine(&self) -> &Engine {

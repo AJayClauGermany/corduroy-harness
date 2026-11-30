@@ -49,7 +49,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let workspace = Scope::subtree(&work.to_string_lossy());
     harness.plugin(
         runtime
-            .load("plugins/target/wasm32-unknown-unknown/release/pi_tools.wasm")?
+            .load("add-ons/target/wasm32-unknown-unknown/release/pi_tools.wasm")?
             .named("pi-tools")
             .grant("fs-read", workspace.clone())
             .grant("fs-write", workspace)
@@ -71,7 +71,7 @@ What to know:
 - `Harness::new(provider)` keeps the log in memory; `Harness::resume(provider, events)` uses
   the one you give it. `Harness::open(events)` has no model at all until a `provider` plugin
   is loaded.
-- `harness.plugin(..)` loads any plugin, native or WebAssembly. A WebAssembly plugin that
+- `harness.plugin(..)` loads any plugin, native or WebAssembly. An add-on that
   imports something not granted does not start; `plugin/failed` on the stream says why.
 - `run` uses the `main` session; `run_in(&session, prompt)` another. `continue_run(&session)`
   finishes an interrupted run, `answer(..)` answers a gate, `stop(&session)` stops one.

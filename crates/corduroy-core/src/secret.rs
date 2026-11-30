@@ -1,13 +1,13 @@
 //! Secrets: credentials plugins may use without seeing.
 //!
 //! A secret is registered by name in the [`Secrets`] registry, which the host provides as the
-//! service named [`SECRETS`]. Native plugins (a keychain, an environment variable, a vault
-//! client) register them; a WebAssembly plugin granted the `secret` capability gets only an
+//! service named [`SECRETS`]. Extensions (a keychain, an environment variable, a vault client)
+//! register them; an add-on granted the `secret` capability gets only an
 //! opaque handle, which host functions such as `http` write into a request. The value never
 //! enters the event stream: what is recorded is that the secret was used, by name.
 //!
-//! **A secret may name the hosts it goes to.** That a secret names its hosts, and that one
-//! naming none goes nowhere, is decided; the form is not (B9 in `docs/open-questions.md`),
+//! **A secret may list the host names it goes to.** That a secret lists them, and that one
+//! listing none goes nowhere, is decided; the form is not (B9 in `docs/open-questions.md`),
 //! and what is here is a prototype of one: [`Secret::hosts`], a scope over host names as an
 //! `http` grant is, checked by whatever writes a value into a request
 //! ([`Secrets::may_go`]). Until the form is chosen a secret that says nothing is sent as
@@ -35,7 +35,7 @@ pub trait Secret: Send + Sync {
     /// Returns why the value could not be had, without the value.
     fn reveal(&self) -> Result<String, String>;
 
-    /// The hosts this credential may be sent to, if it says: a scope over host names, in
+    /// The host names this credential may be sent to, if it says: a scope over host names, in
     /// lowercase and without a port. `None`, the default, is a secret that does not say.
     ///
     /// A prototype (see [the module](self)): a secret that does not say is sent as it was
@@ -45,7 +45,7 @@ pub trait Secret: Send + Sync {
     }
 }
 
-/// A secret held to the hosts it names: `secret`, going only to `hosts`.
+/// A secret held to the host names it lists: `secret`, going only to `hosts`.
 ///
 /// # Example
 ///
@@ -82,7 +82,7 @@ impl Secret for ToHosts {
     }
 }
 
-/// The host an absolute URL names, in lowercase and without its port, as a secret's
+/// The host name an absolute URL names, in lowercase and without its port, as a secret's
 /// [`hosts`](Secret::hosts) are written. `None` for anything else, a URL with a user name
 /// included.
 #[must_use]
@@ -121,13 +121,13 @@ impl Registry<dyn Secret> {
             .reveal()
     }
 
-    /// Whether the secret registered as `name` may be sent to `host`: it names the host
+    /// Whether the secret registered as `name` may be sent to `host`: it lists that host name
     /// among its [`hosts`](Secret::hosts), or does not say where it goes. Whatever writes a
-    /// secret's value into a request asks this first, with the host the request goes to.
+    /// secret's value into a request asks this first, with the host name the request goes to.
     ///
     /// # Errors
     ///
-    /// Returns why not: no such secret, or the secret names its hosts and `host` is not one.
+    /// Returns why not: no such secret, or the secret lists its host names and `host` is not one.
     pub fn may_go(&self, name: &str, host: &str) -> Result<(), String> {
         let secret = self
             .get(name)

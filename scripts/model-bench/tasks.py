@@ -266,7 +266,7 @@ def grep(t):
     t.note(f"peak input {peak} tokens; tools {sorted({c['tool'] for c in t.calls()})}")
 
 
-@task(1, "`today`: the date comes from the host, not the weights")
+@task(1, "`today`: the date comes from the clock, not the weights")
 def today(t):
     finished(t, t.run("What is today's date?"))
     now = datetime.datetime.now(datetime.timezone.utc)

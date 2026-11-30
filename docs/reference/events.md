@@ -103,7 +103,7 @@ These belong to no session.
 
 | Topic | Source | Payload |
 | --- | --- | --- |
-| `process/start` | host | `{"program", "version", "world", "platform", "pid"}`: what the process that opened the log runs as, recorded before anything else it writes; `world` (the plugin world, such as `corduroy:plugin@0.1.0`) only if it hosts add-ons; `pid` is the process's id, which the signal that stops a run it is working on is sent to ([a prototype](../prototypes.md#x23-the-process-that-holds-the-log-is-named)) |
+| `process/start` | host | `{"program", "version", "world", "platform", "pid"}`: what the process that opened the log runs as, recorded before anything else it writes; `world` (the add-on world, such as `corduroy:add-on@0.1.0`) only if it hosts add-ons; `pid` is the process's id, which the signal that stops a run it is working on is sent to ([a prototype](../prototypes.md#x23-the-process-that-holds-the-log-is-named)) |
 | `session/removed` | user | `{"session"}`: a person removed that session from the log (`corduroy sessions remove`), with the sessions it started, each leaving one of these |
 
 ## Plugins
@@ -115,10 +115,10 @@ These belong to no session.
 | `plugin/disposed` | host | a plugin was unloaded |
 | `plugin/suspended` | host | a plugin was stopped because a service it needs went away; it starts again when the service is back |
 | `plugin/dropped` | host | `{"plugin", "reason"}`: a plugin another asked to load was not loaded, because the one that asked was unloaded first |
-| `plugin/requested` | host | an add-on asked to load another (with the component's hash) |
-| `plugin/trapped`, `plugin/restarted`, `plugin/stopped` | host | an add-on's instance trapped; it was restarted; it trapped too often and is stopped until reloaded |
-| `plugin/cascade` | host | an event was not delivered because it was too many causes deep |
-| `plugin/missed` | host | `{"plugin", "event"}`, caused by that event: an add-on did not hear the event, because it was in a call and as many events were already kept for it as the host keeps (1024 unless the host says otherwise). An event that arrives while an add-on is in a call is otherwise kept, and heard when the call returns |
+| `add-on/requested` | host | an add-on asked to load another (with the component's hash) |
+| `add-on/trapped`, `add-on/restarted`, `add-on/stopped` | host | an add-on's instance trapped; it was restarted; it trapped too often and is stopped until reloaded |
+| `add-on/cascade` | host | an event was not delivered because it was too many causes deep |
+| `add-on/missed` | host | `{"plugin", "event"}`, caused by that event: an add-on did not hear the event, because it was in a call and as many events were already kept for it as the host keeps (1024 unless the host says otherwise). An event that arrives while an add-on is in a call is otherwise kept, and heard when the call returns |
 | `plugin/log` | the plugin | `{"level", "message", "truncated"}`: a line an add-on wrote with the `log` capability, or an extension noted as itself (a front end whose client left, say) |
 | `capability/denied` | host | `{"plugin", "capability", "resource"}`, and `"call"`, the id of the tool call the plugin was serving, where it was serving one: a call outside a grant. For `service` the resource is `<service>:<method>` |
 | `secret/refused` | host | `{"plugin", "secret", "host"}`, and `"call"` as above: a secret was not written into an add-on's request, because it names the hosts it may be sent to and the request's was not one. A [prototype](../prototypes.md#x1-a-secret-names-the-hosts-it-may-go-to) |
@@ -127,7 +127,7 @@ These belong to no session.
 | `http/request`, `http/response` | the plugin | a request through `http`; secrets named, never shown; bodies left out |
 
 Add-ons may emit topics of their own through the `events` capability (`skills/changed`,
-`skills/review-due`) and subscribe to any topic by glob in their `plugin-info`.
+`skills/review-due`) and subscribe to any topic by glob in their `add-on-info`.
 
 ## A connected harness
 

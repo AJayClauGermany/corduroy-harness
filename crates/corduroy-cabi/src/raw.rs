@@ -517,7 +517,7 @@ impl Error for LoadError {}
 
 /// An extension written against `include/corduroy.h`, as a [`Plugin`].
 ///
-/// It is a native plugin like any other: what the foreign code registers goes through this
+/// It is an extension like any other: what the foreign code registers goes through this
 /// plugin's [`Context`], so unloading it takes all of it back.
 pub struct CExtension {
     name: String,

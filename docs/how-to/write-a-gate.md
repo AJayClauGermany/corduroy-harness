@@ -22,7 +22,7 @@ plugin's call becomes a denial, since nobody is waiting to answer it.
 ```rust
 //! Refuse force-pushes, ask about anything that touches `deploy/`.
 
-use corduroy_guest::{Plugin, PluginInfo, Verdict};
+use corduroy_guest::{Plugin, AddOnInfo, Verdict};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -34,8 +34,8 @@ struct Call {
 struct NoForce;
 
 impl Plugin for NoForce {
-    fn activate(_config: String) -> Result<PluginInfo, String> {
-        Ok(PluginInfo::new("no-force", env!("CARGO_PKG_VERSION")).guard("tool/call"))
+    fn activate(_config: String) -> Result<AddOnInfo, String> {
+        Ok(AddOnInfo::new("no-force", env!("CARGO_PKG_VERSION")).guard("tool/call"))
     }
 
     fn gate(_point: String, request: String) -> Verdict {
@@ -62,9 +62,9 @@ Add `serde_json = "1"` to the crate's dependencies, next to `corduroy-guest` and
 ## In JavaScript
 
 ```js
-import { definePlugin } from 'corduroy-plugin';
+import { defineAddOn } from 'corduroy-add-on';
 
-export default definePlugin({
+export default defineAddOn({
   name: 'no-force',
   gates: {
     'tool/call': ({ tool, input }) => {
@@ -83,7 +83,7 @@ export default definePlugin({
 
 ```python
 import json
-from corduroy_plugin import Plugin, allow, ask, deny
+from corduroy_add_on import Plugin, allow, ask, deny
 
 plugin = Plugin("no-force", "0.1.0")
 
@@ -100,7 +100,7 @@ def no_force(request):
 ## Plug it in
 
 ```toml
-[[plugins]]
+[[add-ons]]
 name = "no-force"
 path = "no_force.wasm"
 ```
@@ -113,7 +113,7 @@ A gate that only reads its request needs no grants. `corduroy check` lists it un
   denies anyway.
 - **A gate makes no tool calls.** An add-on that gates `tool/call` and imports `tools` is
   refused at activation, since it would be asked about its own calls.
-- **Only declared points.** `tool/call`, `plugin/load` and `session/start` always exist;
+- **Only declared points.** `tool/call`, `add-on/load` and `session/start` always exist;
   others exist only if an extension declares them. Gating an undeclared point is refused at activation.
 - **Remembering answers** ("always allow this") is up to your gate: subscribe to
   `gate/answer` events and keep what you learn in `state`.

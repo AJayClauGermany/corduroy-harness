@@ -18,7 +18,7 @@
 //! being told of), and an extension does not record there. A listener wakes something, and
 //! that acts.
 //!
-//! Both are for extensions only. They are provided to native plugins by name ([`OUTSIDE`],
+//! Both are for extensions only. They are provided by name ([`OUTSIDE`],
 //! [`FRONTS`]) and are not in the [`Services`](corduroy_core::Services) registry, so no
 //! add-on reaches them: a gate's question is the person's to answer, and an add-on that
 //! could answer one would hold more than it was granted.
@@ -120,10 +120,10 @@ pub(crate) fn said_by_a_person(message: &Message) -> bool {
             .all(|part| matches!(part, Part::Text(_) | Part::Image { .. }))
 }
 
-/// Name under which the harness provides [`Outside`] to native plugins.
+/// Name under which the harness provides [`Outside`] to extensions.
 pub const OUTSIDE: &str = "outside";
 
-/// Name under which the harness provides the [`Fronts`] registry to native plugins.
+/// Name under which the harness provides the [`Fronts`] registry to extensions.
 pub const FRONTS: &str = "fronts";
 
 /// What becomes of a message said to a session that is working or waiting.

@@ -13,7 +13,7 @@
 //! | Models | [`providers`] | Anthropic, OpenAI-compatible, Ollama and others |
 //! | MCP | [`mcp`] | MCP servers' tools, over standard input and output or HTTP |
 //! | Secrets | [`extension::KEYCHAIN_SECRET`], [`extension::ENV_SECRET`], [`extension::CHATGPT_SECRET`] | credentials kept in the system's keychain ([`keychain`], put there with a [`Keep`]), read from the environment, or a `ChatGPT` plan signed in to through the browser ([`chatgpt`], [`sign_in`]); never handed to a plugin |
-//! | Add-ons | [`wasm`] | WebAssembly plugins, each holding only the capabilities it was granted |
+//! | Add-ons | [`wasm`] | WebAssembly components plugged in as files, each holding only the capabilities it was granted |
 //!
 //! [`Standard`] is that set as one value, made of parts that can each be swapped: the
 //! extension kinds an agent file can ask for (kernels among them), the extensions every agent
@@ -26,10 +26,10 @@
 //! use corduroy_std::{Extensions, Standard};
 //!
 //! // The standard set, without add-ons and with a kernel kind of one's own.
-//! let standard = Standard::new().without_addons().with_kinds(
+//! let standard = Standard::new().without_add_ons().with_kinds(
 //!     &Extensions::none().kind("sandbox-kernel", |_asked| Err("not built here".into())),
 //! );
-//! assert!(!standard.addons());
+//! assert!(!standard.add_ons());
 //! assert_eq!(standard.kinds().kernel_kinds(), ["powershell", "sandbox", "shell"]);
 //! ```
 
@@ -91,7 +91,7 @@ pub struct Standard {
     keeps: BTreeMap<String, Arc<dyn Keep>>,
     states: BTreeMap<String, Arc<secrets::Stand>>,
     keychain: Arc<dyn Keychain>,
-    addons: bool,
+    add_ons: bool,
 }
 
 impl fmt::Debug for Standard {
@@ -100,7 +100,7 @@ impl fmt::Debug for Standard {
             .field("kinds", &self.kinds)
             .field("defaults", &self.defaults)
             .field("keychain", &self.keychain.name())
-            .field("addons", &self.addons)
+            .field("add_ons", &self.add_ons)
             .finish_non_exhaustive()
     }
 }
@@ -136,7 +136,7 @@ impl Standard {
             keeps: BTreeMap::new(),
             states: BTreeMap::from([(ENV_SECRET.to_owned(), env)]),
             keychain: Arc::new(keychain::Missing::new("none was named")),
-            addons: true,
+            add_ons: true,
         };
         bare.with_kinds(&Extensions::builtin())
             .with_keychain(keychain::Os::new())
@@ -291,10 +291,10 @@ impl Standard {
         self
     }
 
-    /// Load no add-ons: an agent file that lists an enabled `[[plugins]]` entry is refused.
+    /// Load no add-ons: an agent file that lists an enabled `[[add-ons]]` entry is refused.
     #[must_use]
-    pub const fn without_addons(mut self) -> Self {
-        self.addons = false;
+    pub const fn without_add_ons(mut self) -> Self {
+        self.add_ons = false;
         self
     }
 
@@ -312,8 +312,8 @@ impl Standard {
 
     /// Whether add-ons are loaded.
     #[must_use]
-    pub const fn addons(&self) -> bool {
-        self.addons
+    pub const fn add_ons(&self) -> bool {
+        self.add_ons
     }
 
     /// Open the event log at `path`.
