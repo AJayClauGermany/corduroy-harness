@@ -191,6 +191,20 @@ impl State {
         (answered, refused)
     }
 
+    /// The sessions with a prompt not yet answered, but for those a question of `asked`
+    /// (the sessions gates asked about, their own or ones they started) keeps waiting.
+    fn prompted_and_not(&self, asked: &[SessionId]) -> Vec<SessionId> {
+        let waiting: BTreeSet<SessionId> = asked
+            .iter()
+            .filter_map(|session| self.root_of(session))
+            .collect();
+        self.prompts
+            .iter()
+            .filter(|(session, prompts)| !prompts.is_empty() && !waiting.contains(*session))
+            .map(|(session, _)| session.clone())
+            .collect()
+    }
+
     /// Begin the next answer of `session`, and say what was told of the one that is now
     /// whole, with the id to tell the rest of it under.
     fn finish_answer(&mut self, session: &SessionId) -> (String, Answering) {
@@ -596,23 +610,27 @@ impl Serving {
         );
     }
 
-    /// The client is gone: stop the runs it began and was waiting for, and say so in the
-    /// record, which is how the host hears of it.
+    /// The client is gone: stop the runs it had prompted that are still working, and say
+    /// so in the record, which is how the host hears of it. A run that waits for a
+    /// person's answer is left waiting, in the log: whoever takes its session up next is
+    /// put the question.
     pub(super) fn gone(&self) {
-        let working: Vec<SessionId> = self
-            .state()
-            .prompts
-            .iter()
-            .filter(|(_, prompts)| !prompts.is_empty())
-            .map(|(session, _)| session.clone())
+        let asked: Vec<SessionId> = self
+            .parts
+            .outside
+            .asks()
+            .into_iter()
+            .map(|ask| ask.session)
             .collect();
+        let working = self.state().prompted_and_not(&asked);
         self.close();
         for session in working {
             drop(self.parts.outside.stop(&self.parts.name, &session));
         }
         let line = json!({
             "level": "info",
-            "message": "the client closed the connection: the runs it waited for were asked to stop",
+            "message": "the client closed the connection: what it had prompted and was still \
+                        working was asked to stop",
             "truncated": false,
         });
         drop(self.parts.emitter.emit("plugin/log", line.to_string()));

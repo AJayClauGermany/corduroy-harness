@@ -135,7 +135,7 @@ impl Operation for GateOperation {
             effects.push(Effect::from(refusals));
         }
         Ok(if waiting {
-            Next::Stop(effects)
+            Next::Wait(effects)
         } else if effects.is_empty() {
             Next::Pass
         } else {

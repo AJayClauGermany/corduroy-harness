@@ -1331,6 +1331,10 @@ impl Harness {
                     journal.apply(effects)?;
                     return Ok(Some(Self::halted(journal)));
                 }
+                Next::Wait(effects) => {
+                    journal.apply(effects)?;
+                    return Ok(Some(Self::waited(journal, operation.name())));
+                }
             }
         }
         Ok(None)
@@ -1351,6 +1355,17 @@ impl Harness {
         let results = tools.run(journal, calls, stop).await?;
         journal.apply(vec![Effect::from(results)])?;
         Ok(Step::Applied("tools".to_owned()))
+    }
+
+    /// How a run stands once the step `name` has stopped it to wait: waiting, unless what
+    /// it waits for came while that was recorded, in which case the step did something and
+    /// the run goes on.
+    fn waited(journal: &Journal, name: &str) -> Step {
+        if journal.waiting().is_empty() && journal.awaiting().is_empty() {
+            Step::Applied(name.to_owned())
+        } else {
+            Step::Wait
+        }
     }
 
     /// How a run whose last step stopped it stands: waiting, if a call waits for a person

@@ -161,7 +161,8 @@ const ENTRIES: &[Entry] = &[
                (`session/cancel`). A session works in the workspace the command was started \
                for, and one that names another directory is refused: start the command with \
                --workspace DIR there. It stays until its input ends, and exits 0; a run the \
-               client was waiting for is stopped then.",
+               client had prompted is stopped then, unless it waits for an answer to a \
+               gate's question, which stays in the log for whoever comes next.",
     },
     Entry {
         word: "secrets",

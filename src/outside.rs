@@ -220,13 +220,25 @@ impl Outside {
     }
 
     /// The tool calls a gate asked about that nobody has answered yet, in every session.
+    ///
+    /// Each session is read once its journal holds everything it has stored, so a question
+    /// heard a moment ago is among them. Like everything here that reads or records, it is
+    /// not to be called from a listener, which runs before that and would wait for itself.
     #[must_use]
     pub fn asks(&self) -> Vec<Ask> {
+        self.journals()
+            .into_iter()
+            .flat_map(|journal| journal.waiting())
+            .collect()
+    }
+
+    /// The journal of every session, each caught up with what it has stored.
+    fn journals(&self) -> Vec<Arc<Journal>> {
         self.sessions
             .list()
             .into_iter()
             .filter_map(|info| self.sessions.journal(&info.id).ok())
-            .flat_map(|journal| journal.waiting())
+            .inspect(|journal| journal.caught_up())
             .collect()
     }
 
@@ -373,10 +385,8 @@ impl Outside {
     /// find the waits that are its own to answer.
     #[must_use]
     pub fn waits(&self) -> Vec<Wait> {
-        self.sessions
-            .list()
+        self.journals()
             .into_iter()
-            .filter_map(|info| self.sessions.journal(&info.id).ok())
             .flat_map(|journal| journal.awaiting())
             .collect()
     }

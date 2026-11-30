@@ -583,3 +583,40 @@ async fn a_client_that_leaves_stops_the_run_it_waited_for_and_the_host_can_tell(
     assert!(ended.payload.contains(r#""status":"stopped""#), "{ended}");
     assert!(!harness.journal(&session).unwrap().unfinished());
 }
+
+#[tokio::test]
+async fn a_client_that_leaves_a_question_unanswered_leaves_the_run_waiting_for_it() {
+    let runs = Arc::new(AtomicUsize::new(0));
+    let model = ScriptedProvider::new([call("c1", "poke", &json!({})), say("done")]);
+    let Connected {
+        harness,
+        front,
+        mut client,
+    } = connect(model, &runs, true).unwrap();
+
+    hosting(&harness, move || {
+        let session = client.begin()?;
+        client.prompt(&session, "poke it")?;
+        client.until(|message| at(message, "/method") == "session/request_permission")?;
+        // The person closes the program with the question still open.
+        drop(client);
+        Ok::<_, Failed>(())
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    let waited = Instant::now();
+    while !front.closed() && waited.elapsed() < Duration::from_secs(5) {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(front.closed());
+
+    // The question waits in the log, for whoever takes the session up next: the run is
+    // not stopped, and the call was not run.
+    let journal = harness.journal(&SessionId::new("acp-1")).unwrap();
+    assert_eq!(journal.waiting().len(), 1);
+    assert!(journal.unfinished());
+    assert_eq!(runs.load(Ordering::SeqCst), 0);
+    let stops = harness.events().matching(&"run/stop".into());
+    assert_eq!(stops.len(), 0, "{stops:?}");
+}

@@ -1487,8 +1487,12 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol
    answer found nothing waiting and was dropped, with the run left waiting for good. The
    same held for a signal raised the moment its `tool/wait` was heard
    ([X21](#x21-another-harness-connected-as-a-plugin)). Mended in the loop: a journal
-   says when it has caught up, and what records from outside waits for that
-   (`tests/outside.rs` answers at once, forty times).
+   says when it has caught up, and what reads or records from outside waits for that
+   (`tests/outside.rs` answers at once, forty times). An answer that came quicker still
+   met a second fault: the gates step had stopped the run, the loop then found nothing
+   waiting, and took the run for one with nothing left to do, ending it as `yielded`
+   with the call never run. A step that stops to wait now says so (`Next::Wait`, beside
+   `Next::Stop`), and where the answer has come the run goes on.
 2. *A workspace is the process's, and a session's directory is the protocol's.* Every
    `session/new` names a `cwd`. An agent here is one workspace, with its log and its
    grants, so a session for another directory is refused, with where this agent works and
@@ -1908,7 +1912,8 @@ possible.
 - *The loop goes on by itself where what a run waited for came meanwhile.* A step that
   finds a run waiting and a driver that then finds nothing waiting takes another step,
   three times at most, so that a loop which says it waits and records nothing is not
-  asked for ever.
+  asked for ever. And an operation that stops a run to wait answers `Next::Wait`, which
+  never ends the run, where `Next::Stop` ends one that nothing waits in.
 
 ## What waits on a decision
 

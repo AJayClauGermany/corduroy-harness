@@ -26,6 +26,13 @@ pub enum Next {
     /// conversation then ends with the model's answer, and otherwise as yielded, unless a
     /// call waits for a person or a signal, in which case it waits.
     Stop(Vec<Effect>),
+    /// Record these effects as one commit, and wait: a call of the run waits for a person's
+    /// answer or a signal, and the run goes no further until that has come. Where it has
+    /// come by the time the effects are recorded, as it may from another thread, the run
+    /// goes on with the next step. It differs from [`Stop`](Self::Stop) in never ending
+    /// the run: a step that stops to wait says so, so that an answer which overtakes it is
+    /// not taken for a run with nothing left to do.
+    Wait(Vec<Effect>),
 }
 
 /// A step of the loop.
