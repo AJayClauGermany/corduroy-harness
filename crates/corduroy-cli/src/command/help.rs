@@ -134,6 +134,23 @@ const ENTRIES: &[Entry] = &[
         more: "",
     },
     Entry {
+        word: "acp",
+        usage: "acp",
+        does: "be driven by a program that speaks the Agent Client Protocol (a prototype)",
+        more: "For an editor or another agent harness that starts corduroy as its agent. It \
+               sends JSON-RPC, a message a line, on standard input and reads standard \
+               output; whatever else corduroy says goes to standard error. The client \
+               starts a session (`session/new`; they are named acp-1, acp-2 and so on) or \
+               takes up one the log holds (`session/load`, `session/list`), prompts it \
+               (`session/prompt`, answered when the run ends, with why), is told what the \
+               model writes and what each tool call does (`session/update`), is asked what \
+               a gate asks (`session/request_permission`) and stops a run \
+               (`session/cancel`). A session works in the workspace the command was started \
+               for, and one that names another directory is refused: start the command with \
+               --workspace DIR there. It stays until its input ends, and exits 0; a run the \
+               client was waiting for is stopped then.",
+    },
+    Entry {
         word: "secrets",
         usage: "secrets",
         does: "list the agent's secrets and how each stands",
@@ -225,7 +242,8 @@ const DRIVEN: &str = "driven by a program:
   exits 130; `stop` ends only a run that waits or was cut short. Everything a run does is
   in the log (`corduroy help log`), which `log`, `sessions` and `report` read even while
   another corduroy runs in the workspace. Only one corduroy at a time drives runs in a
-  workspace: two at once are two workspaces.";
+  workspace: two at once are two workspaces. A program that speaks the Agent Client
+  Protocol drives it through `corduroy acp` instead (a prototype), and parses none of this.";
 
 /// The lines of `entry`: how it is written and what it does.
 fn line(entry: &Entry) -> String {

@@ -18,7 +18,7 @@ use std::time::Duration;
 use corduroy_harness::core::{Event, ListenerId, Pattern, SessionId, Source};
 use corduroy_harness::message::decode;
 use corduroy_harness::{
-    Answer, Ask, Harness, HarnessError, Outcome, Piece, Seen, Status, Watch as Pieces,
+    Answer, Arrivals, Ask, Harness, HarnessError, Outcome, Piece, Seen, Status, Watch as Pieces,
 };
 use serde_json::Value;
 use tokio::sync::Notify;
@@ -508,11 +508,91 @@ pub async fn settle(
             .events()
             .subscribe(topic, move |_| heard.notify_one())
     });
-    let settled = ask_each(harness, outcome, input, out, &answered).await;
+    let arrivals = harness.arrivals();
+    let settled = stay(harness, outcome, (input, out), &answered, &arrivals).await;
     for listener in listeners {
         harness.events().unsubscribe(listener);
     }
     settled
+}
+
+/// Whether the run that stands as `status` waits only for what a plugin of this agent, or
+/// a session it started, will bring: a signal, and no person's answer. A wait for a plugin
+/// the agent does not have is said, since nothing will ever bring it.
+fn stays_for(harness: &Harness, status: &Status, out: &Out) -> bool {
+    let Status::Waiting { asks, waits } = status else {
+        return false;
+    };
+    if !asks.is_empty() || waits.is_empty() {
+        return false;
+    }
+    let loaded: Vec<String> = harness
+        .app()
+        .fibers()
+        .into_iter()
+        .map(|fiber| fiber.name)
+        .collect();
+    let absent = waits.iter().find_map(|wait| {
+        let (plugin, _) = wait.signal.split_once('/')?;
+        // A session's end is the harness's own to bring.
+        (plugin != "session" && !loaded.iter().any(|name| name == plugin)).then_some(plugin)
+    });
+    if let Some(plugin) = absent {
+        say(
+            out,
+            &format!(
+                "  ! the run waits for the plugin `{plugin}`, which this agent does not \
+                 have: nothing will bring what it waits for"
+            ),
+        );
+    }
+    absent.is_none()
+}
+
+/// Answer what the gates ask about `outcome`'s run, and stay with it while it waits for a
+/// signal a plugin will bring: leaving would end the process, and with it whatever
+/// connection the signal is to come on. Ctrl-C while it only waits leaves the run waiting,
+/// in the log.
+async fn stay(
+    harness: &Harness,
+    mut outcome: Outcome,
+    (input, out): (&mut Lines, &Out),
+    answered: &Notify,
+    arrivals: &Arrivals,
+) -> Result<Outcome, HarnessError> {
+    let mut told = false;
+    // Without a way to hear Ctrl-C, there is nothing to wait for it with.
+    let mut interruptible = true;
+    loop {
+        outcome = ask_each(harness, outcome, input, out, answered).await?;
+        if !stays_for(harness, &outcome.status, out) {
+            return Ok(outcome);
+        }
+        let session = outcome.session.id().clone();
+        // What it waits for may have come before anyone listened here.
+        let stands = harness.take_on(&session).await?;
+        if stands.status != outcome.status {
+            outcome = stands;
+            continue;
+        }
+        if !std::mem::replace(&mut told, true) {
+            let waiting = ending(&outcome.status).unwrap_or_default();
+            say(out, &format!("  … {waiting} (Ctrl-C leaves it waiting)"));
+        }
+        let arrived = tokio::select! {
+            arrived = arrivals.next() => arrived,
+            pressed = tokio::signal::ctrl_c(), if interruptible => {
+                if pressed.is_ok() {
+                    return Ok(outcome);
+                }
+                interruptible = false;
+                continue;
+            }
+        };
+        stoppable(harness, &arrived, harness.take_on(&arrived)).await?;
+        // How the session asked about stands now, whichever session that was for.
+        outcome = harness.take_on(&session).await?;
+    }
 }
 
 /// What a line typed at a question says: whether the call is allowed, and which question

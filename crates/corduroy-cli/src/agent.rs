@@ -1569,8 +1569,8 @@ mod tests {
             error,
             "extension `box`: this command has no extension kind `docker-kernel` (it has: \
              chatgpt-secret, env-secret, http-client, keychain-secret, mcp, nudges, \
-             page, powershell-kernel, shell-kernel, x-fallback, x-go-on, x-short-tools, \
-             x-tool-input, x-trim-results)"
+             page, powershell-kernel, shell-kernel, x-acp-agent, x-acp-client, x-fallback, \
+             x-go-on, x-short-tools, x-tool-input, x-trim-results)"
         );
 
         let refusing = Extensions::none().kind("picky", |_| Err("`image` is required".into()));

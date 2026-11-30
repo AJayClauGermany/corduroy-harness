@@ -15,6 +15,10 @@
 //! queue = "after"               # a message for a working session waits: "after" or "steer"
 //! store = "folder"              # the log as a folder, a file for each session
 //! loop = "default"              # the loop that takes each step, by name
+//!
+//! [experimental.harnesses.other]    # another harness, handed tasks over the Agent Client Protocol
+//! command = "corduroy"
+//! args = ["--workspace", "/other/work", "acp"]
 //! ```
 //!
 //! **Nothing in the table is promised.** A key may change or go, and each is listed in
@@ -23,17 +27,20 @@
 //! turns it off, so a line can stay in the file while it is tried both ways.
 //! [`SWITCHES`] is the one list of them; `corduroy experiments` prints it.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use corduroy_harness::core::LogError;
 use corduroy_harness::core::model::split_name;
 use corduroy_harness::{Harness, Queueing};
 use corduroy_std::Standard;
-use corduroy_std::experimental::{FALLBACK, GO_ON, SHORT_TOOLS, TOOL_INPUT, TRIM_RESULTS};
-use serde::Deserialize;
+use corduroy_std::experimental::{
+    ACP_AGENT, ACP_CLIENT, FALLBACK, GO_ON, SHORT_TOOLS, TOOL_INPUT, TRIM_RESULTS,
+};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::agent::{AgentError, AgentFile};
+use crate::agent::{AgentError, AgentFile, ExtensionEntry};
 
 /// The `[experimental]` table, as written. See the [module](self).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -73,6 +80,40 @@ pub struct Experimental {
     /// The loop that takes each step, by the name it is registered under.
     #[serde(default, rename = "loop")]
     pub looping: Option<String>,
+    /// Other harnesses connected to this agent over the Agent Client Protocol, by the name
+    /// each one's tool is prefixed with. None, or left out, connects none.
+    #[serde(default)]
+    pub harnesses: BTreeMap<String, HarnessEntry>,
+}
+
+/// One `[experimental.harnesses.<name>]` entry: another harness this agent hands tasks to.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct HarnessEntry {
+    /// The program that speaks the protocol as the agent, such as `corduroy`.
+    pub command: String,
+    /// Its arguments, such as `["--workspace", "/other", "acp"]`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub args: Vec<String>,
+    /// Variables set for it, on top of the plain ones a kernel gives every process.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub env: BTreeMap<String, String>,
+    /// The kernel that starts it: `shell` unless this names another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kernel: Option<String>,
+    /// The directory its sessions are started for: `{workspace}` unless this says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
+    /// What its requests for permission are answered with where no gate says: `gated`
+    /// (refused, the default) or `allowed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permissions: Option<String>,
+    /// Seconds it has to start, and to start a session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout_seconds: Option<u64>,
+    /// What it is for, as the model is told.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub purpose: Option<String>,
 }
 
 /// One switch of the `[experimental]` table.
@@ -89,7 +130,7 @@ pub struct Switch {
 }
 
 /// Every switch, in the order `corduroy experiments` lists them.
-pub const SWITCHES: [Switch; 9] = [
+pub const SWITCHES: [Switch; 10] = [
     Switch {
         key: "tool_seconds",
         question: "G15",
@@ -151,7 +192,58 @@ pub const SWITCHES: [Switch; 9] = [
         does: "each step is taken by the loop registered under that name, which an \
                extension brings; \"default\" is the standard loop",
     },
+    Switch {
+        key: "harnesses",
+        question: "the connected harness",
+        takes: "a table for each, [experimental.harnesses.NAME]: command, args, env, \
+                kernel, cwd, permissions, timeout_seconds, purpose; none is off",
+        does: "another harness that speaks the Agent Client Protocol (corduroy itself, as \
+               `corduroy acp`) is started through a kernel when the model first hands it \
+               a task with the tool NAME__prompt; the run waits for its answer, its \
+               progress is in the log, and a stop reaches it",
+    },
 ];
+
+/// The name of the front end `corduroy acp` loads, where the agent file has none of its
+/// kind.
+pub const ACP_FRONT: &str = "acp";
+
+/// The name of the extension of `file` that speaks the Agent Client Protocol as the agent.
+pub(crate) fn acp_front_of(file: &AgentFile) -> String {
+    file.extensions
+        .iter()
+        .find(|(_, entry)| entry.kind == ACP_AGENT)
+        .map_or_else(|| ACP_FRONT.to_owned(), |(name, _)| name.clone())
+}
+
+/// Give `file` the front end that speaks the Agent Client Protocol as the agent, unless
+/// it names one itself: an `[extensions.<name>]` entry of the kind `x-acp-agent`. A
+/// prototype, which `corduroy acp` turns on (H16 in `docs/open-questions.md`).
+///
+/// # Errors
+///
+/// If the file has an extension named [`ACP_FRONT`] that is something else.
+pub(crate) fn acp_front(file: &mut AgentFile) -> Result<(), AgentError> {
+    if file
+        .extensions
+        .values()
+        .any(|entry| entry.kind == ACP_AGENT)
+    {
+        return Ok(());
+    }
+    if file.extensions.contains_key(ACP_FRONT) {
+        return Err(AgentError::new(format!(
+            "`corduroy acp` loads an extension named `{ACP_FRONT}`, and the agent file has \
+             one of that name already: name it otherwise, or give it `kind = \"{ACP_AGENT}\"`"
+        )));
+    }
+    let entry = ExtensionEntry {
+        kind: ACP_AGENT.to_owned(),
+        config: BTreeMap::new(),
+    };
+    file.extensions.insert(ACP_FRONT.to_owned(), entry);
+    Ok(())
+}
 
 /// An extension a switch turns on: the name its plugin goes by, its kind, and its
 /// configuration.
@@ -181,6 +273,10 @@ impl Experimental {
             word(&self.queue, "off"),
             word(&self.store, "file"),
             word(&self.looping, ""),
+            (!self.harnesses.is_empty()).then(|| {
+                let names: Vec<&str> = self.harnesses.keys().map(String::as_str).collect();
+                format!("[{}]", names.join(", "))
+            }),
         ];
         SWITCHES
             .iter()
@@ -325,6 +421,11 @@ impl Experimental {
             let config = json!({"first": file.provider, "second": second, "model": model});
             part(&Self::fallback_name(file), FALLBACK, config);
         }
+        for (name, harness) in &self.harnesses {
+            // An entry is strings, lists and tables of them, which always have a JSON form.
+            let config = serde_json::to_value(harness).unwrap_or(Value::Null);
+            part(name, ACP_CLIENT, config);
+        }
         parts
     }
 
@@ -399,7 +500,8 @@ mod tests {
         let file = agent(
             "[experimental]\ntool_seconds = 120\ntool_input = true\ntrim_results = 4\n\
              tool_descriptions = \"short\"\ngo_on = 2\nfallback = \"other/small\"\n\
-             queue = \"steer\"\nstore = \"folder\"\nloop = \"default\"\n",
+             queue = \"steer\"\nstore = \"folder\"\nloop = \"default\"\n\
+             [experimental.harnesses.other]\ncommand = \"corduroy\"\nargs = [\"acp\"]\n",
         )
         .unwrap();
 
@@ -424,8 +526,15 @@ mod tests {
                 "x-trim-results",
                 "x-short-tools",
                 "x-go-on",
-                "x-fallback"
+                "x-fallback",
+                "x-acp-client"
             ]
+        );
+        let harness = file.experimental.parts(&file).pop().unwrap();
+        assert_eq!(harness.name, "other");
+        assert_eq!(
+            harness.config,
+            json!({"command": "corduroy", "args": ["acp"]})
         );
         assert_eq!(file.experimental.log_name(), "log");
         assert_eq!(file.experimental.queueing(), Queueing::NextRequest);
@@ -436,7 +545,7 @@ mod tests {
         let file = agent(
             "[experimental]\ntool_seconds = 0\ntool_input = false\ntrim_results = 0\n\
              tool_descriptions = \"full\"\ngo_on = 0\nfallback = \"\"\nqueue = \"off\"\n\
-             store = \"file\"\nloop = \"\"\n",
+             store = \"file\"\nloop = \"\"\nharnesses = {}\n",
         )
         .unwrap();
 
@@ -458,6 +567,8 @@ mod tests {
         assert!(error.contains("there is no [providers.nobody]"), "{error}");
         let error = wrong("[experimental]\nfallback = \"small\"\n");
         assert!(error.contains("`<provider>/<model>`"), "{error}");
+        let error = wrong("[experimental.harnesses.other]\nprogram = \"corduroy\"\n");
+        assert!(error.contains("unknown field `program`"), "{error}");
         let error = wrong("[experimental]\ntool_second = 5\n");
         assert!(error.contains("unknown field `tool_second`"), "{error}");
     }
