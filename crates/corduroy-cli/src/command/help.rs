@@ -89,6 +89,19 @@ const ENTRIES: &[Entry] = &[
                a name is wrong.",
     },
     Entry {
+        word: "init",
+        usage: "init --url URL --model NAME [--kind KIND] [--key-env VAR | --key keychain]",
+        does: "write the default agent for a model served at URL, in one go (a prototype)",
+        more: "For whoever already knows where the model is: URL is the provider's \
+               base_url (http://HOST:PORT/v1), NAME what the server calls the model, and \
+               KIND one of openai-compatible (the default: llama.cpp, vLLM, LM Studio, a \
+               gateway), anthropic-compatible, openai, anthropic or ollama. NAME is written \
+               everywhere the agent names a model, so nothing is left to change by hand. A \
+               key is read from the variable VAR, or from the keychain, where `secrets set \
+               main` puts it; with neither, the server is asked without one. `doctor` then \
+               tries it.",
+    },
+    Entry {
         word: "sessions",
         usage: "sessions",
         does: "list the sessions in the log, each with the one it was started from",

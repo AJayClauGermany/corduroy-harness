@@ -18,6 +18,8 @@
 //! corduroy [options] doctor          try the agent for real: its secrets, kernels and models
 //! corduroy init [vendor] [--secrets keychain|env]
 //!                                    write the default agent file to edit
+//! corduroy init --url URL --model NAME [--kind KIND] [--key-env VAR | --key keychain]
+//!                                    write it for a model served at URL (a prototype)
 //! corduroy [options] secrets         list the agent's secrets and how each stands
 //! corduroy [options] secrets set [name] [--hosts a,b]
 //!                                    put a secret's value in the keychain, typed without showing
@@ -74,6 +76,7 @@ const USAGE: &str = "usage: corduroy [--agent FILE] [--workspace DIR] [--session
                      [--model NAME] [--provider NAME] [--progress stdout|stderr] [--attach IMAGE] [--version] [run PROMPT | continue | stop | check | sessions | \
                      sessions remove NAME | sessions branch NAME [EVENT] | experiments | acp | log | report [N] | doctor | \
                      init [anthropic|openai|chatgpt|ollama] [--secrets keychain|env] | \
+                     init --url URL --model NAME [--kind KIND] [--key-env VAR | --key keychain] | \
                      secrets | secrets set [SECRET] [--hosts HOSTS] | secrets remove [SECRET] | \
                      login [SECRET] | logout [SECRET] | codes [CODE] | help [COMMAND]]\n\
                      `corduroy help` says what each does";

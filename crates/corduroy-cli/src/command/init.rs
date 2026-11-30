@@ -6,19 +6,89 @@ use std::process::ExitCode;
 use corduroy_std::Standard;
 
 use super::Done;
-use crate::agent::{AGENT_FILE, Keys, Starter, Vendor};
+use crate::agent::{AGENT_FILE, KeyFrom, Keys, Served, Starter, Vendor};
 use crate::terminal::{Out, say};
 
 /// What the words after `init` ask for: whose model, and where the keys come from. Either
-/// may be left to the command.
+/// may be left to the command. Or a model the command is told of, and does not know
+/// (`told`, a prototype).
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Wanted {
     vendor: Option<Vendor>,
     keys: Option<Keys>,
+    told: Told,
+}
+
+/// What `init` is told of a model served somewhere: the options `--url`, `--model`,
+/// `--kind`, `--key-env` and `--key`. A prototype (H18 in `docs/open-questions.md`).
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Told {
+    url: Option<String>,
+    model: Option<String>,
+    kind: Option<String>,
+    key: Option<KeyFrom>,
+}
+
+impl Told {
+    /// Take in the option `word` with what follows it, if it is one of these.
+    fn take(&mut self, word: &str, value: Option<&str>) -> Result<bool, String> {
+        let said = || {
+            value
+                .map(str::to_owned)
+                .ok_or_else(|| format!("{word} needs a value"))
+        };
+        match word {
+            "--url" => self.url = Some(said()?),
+            "--model" => self.model = Some(said()?),
+            "--kind" => self.kind = Some(said()?),
+            "--key-env" => self.key = Some(KeyFrom::Environment(said()?)),
+            "--key" if value == Some("keychain") => self.key = Some(KeyFrom::Keychain),
+            "--key" => {
+                return Err("--key takes `keychain`: `--key-env VAR` names a variable".into());
+            }
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    /// The model told of, if one was: it takes an address and a name, and the kind is
+    /// that of whatever speaks `OpenAI`'s chat completions unless another is said.
+    fn served(self, vendor: Option<Vendor>) -> Result<Option<Served>, String> {
+        let Self {
+            url,
+            model,
+            kind,
+            key,
+        } = self;
+        let any = url.is_some() || model.is_some() || kind.is_some() || key.is_some();
+        match (url, model) {
+            _ if !any => Ok(None),
+            (Some(_), Some(_)) if vendor.is_some() => Err(
+                "a vendor is an agent init knows, and --url and --model one it is told: \
+                 give one or the other"
+                    .to_owned(),
+            ),
+            (Some(url), Some(model)) => {
+                let kind = kind.unwrap_or_else(|| "openai-compatible".to_owned());
+                let served = Served {
+                    kind,
+                    url,
+                    model,
+                    key,
+                };
+                served.check().map(|()| Some(served))
+            }
+            _ => Err(
+                "a model init is told of takes --url (where it is served) and --model (its \
+                 name there); --kind and --key-env or --key say what else is known of it"
+                    .to_owned(),
+            ),
+        }
+    }
 }
 
 fn asked(words: &[&str]) -> Result<Wanted, String> {
-    let (mut vendor, mut keys) = (None, None);
+    let (mut vendor, mut keys, mut told) = (None, None, Told::default());
     let mut words = words.iter();
     while let Some(word) = words.next() {
         if *word == "--secrets" {
@@ -27,6 +97,12 @@ fn asked(words: &[&str]) -> Result<Wanted, String> {
                 Some(&"env") => Keys::Environment,
                 _ => return Err("--secrets takes `keychain` or `env`".to_owned()),
             });
+        } else if word.starts_with("--") {
+            let value = words.clone().next().copied();
+            if !told.take(word, value)? {
+                return Err(format!("init has no option `{word}`"));
+            }
+            words.next();
         } else {
             vendor = Some(Vendor::named(word).ok_or_else(|| {
                 format!(
@@ -36,7 +112,43 @@ fn asked(words: &[&str]) -> Result<Wanted, String> {
             })?);
         }
     }
-    Ok(Wanted { vendor, keys })
+    Ok(Wanted { vendor, keys, told })
+}
+
+/// Write the agent for a model the command was told of, and say what is left to do: where
+/// its key is put, if it has one, and the command that tries the agent for real.
+fn init_told(served: &Served, path: &Path, standard: &Standard, out: &Out) -> Done {
+    std::fs::write(path, served.text())?;
+    say(
+        out,
+        &format!(
+            "wrote {}: every model the agent asks is `{}` at {}",
+            path.display(),
+            served.model,
+            served.url
+        ),
+    );
+    let name = Served::SECRET;
+    match &served.key {
+        Some(KeyFrom::Environment(variable)) => {
+            let set = std::env::var_os(variable).is_some_and(|value| !value.is_empty());
+            let stands = if set { "set" } else { "not set" };
+            say(
+                out,
+                &format!("the key `{name}` is read from ${variable}, which is {stands} here"),
+            );
+        }
+        Some(KeyFrom::Keychain) => say(
+            out,
+            &format!(
+                "put the key `{name}` in {}:  corduroy secrets set {name}",
+                standard.keychain().name()
+            ),
+        ),
+        None => {}
+    }
+    say(out, "then try it for real:  corduroy doctor");
+    Ok(ExitCode::SUCCESS)
 }
 
 /// What the person does next about `vendor`'s key, kept as `keys` says.
@@ -82,7 +194,10 @@ pub(super) fn init(words: &[&str], workspace: &Path, standard: &Standard, out: &
     if path.exists() {
         return Err(format!("{} already exists", path.display()).into());
     }
-    let Wanted { vendor, keys } = asked(words)?;
+    let Wanted { vendor, keys, told } = asked(words)?;
+    if let Some(served) = told.served(vendor)? {
+        return init_told(&served, &path, standard, out);
+    }
     let reachable = standard.keychain().reachable();
     let (keys, why_not) = match (keys, reachable) {
         // Asked for and not there: nothing else is chosen in its place.
@@ -129,14 +244,16 @@ mod tests {
             asked(&["chatgpt", "--secrets", "keychain"]),
             Ok(Wanted {
                 vendor: Some(Vendor::ChatGpt),
-                keys: Some(Keys::Keychain)
+                keys: Some(Keys::Keychain),
+                told: Told::default(),
             })
         );
         assert_eq!(
             asked(&["--secrets", "env", "openai"]),
             Ok(Wanted {
                 vendor: Some(Vendor::OpenAi),
-                keys: Some(Keys::Environment)
+                keys: Some(Keys::Environment),
+                told: Told::default(),
             })
         );
         assert!(
@@ -150,5 +267,60 @@ mod tests {
             unknown.contains("anthropic, openai, chatgpt, ollama"),
             "{unknown}"
         );
+        assert!(asked(&["--frobnicate"]).unwrap_err().contains("no option"));
+    }
+
+    #[test]
+    fn a_model_init_is_told_of_takes_an_address_and_a_name() {
+        let told =
+            |words: &[&str]| asked(words).and_then(|wanted| wanted.told.served(wanted.vendor));
+        assert_eq!(told(&[]), Ok(None));
+        let url = "http://127.0.0.1:8080/v1";
+        let served = told(&["--url", url, "--model", "lfm3"]).unwrap().unwrap();
+        assert_eq!(
+            served,
+            Served {
+                kind: "openai-compatible".to_owned(),
+                url: url.to_owned(),
+                model: "lfm3".to_owned(),
+                key: None,
+            }
+        );
+        let kept = told(&[
+            "--model",
+            "m",
+            "--url",
+            url,
+            "--kind",
+            "anthropic-compatible",
+            "--key-env",
+            "KEY",
+        ]);
+        let kept = kept.unwrap().unwrap();
+        assert_eq!(kept.kind, "anthropic-compatible");
+        assert_eq!(kept.key, Some(KeyFrom::Environment("KEY".to_owned())));
+        let kept = told(&["--url", url, "--model", "m", "--key", "keychain"]).unwrap();
+        assert_eq!(kept.unwrap().key, Some(KeyFrom::Keychain));
+        // Half of it, a vendor beside it, or a kind that is none, says what it takes.
+        for (words, why) in [
+            (&["--url", url][..], "takes --url"),
+            (&["--model", "m"][..], "takes --url"),
+            (
+                &["ollama", "--url", url, "--model", "m"][..],
+                "one or the other",
+            ),
+            (
+                &["--url", url, "--model", "m", "--kind", "gemini"][..],
+                "not a kind of provider",
+            ),
+            (&["--url", url, "--model"][..], "--model needs a value"),
+            (
+                &["--url", url, "--model", "m", "--key", "file"][..],
+                "--key takes `keychain`",
+            ),
+        ] {
+            let error = told(words).unwrap_err();
+            assert!(error.contains(why), "{error}");
+        }
     }
 }
