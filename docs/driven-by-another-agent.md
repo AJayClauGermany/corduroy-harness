@@ -26,7 +26,13 @@ with nobody at a terminal; see the failures; and whatever else a caller needs (l
 stopping, workspaces). It made 38 calls in about an hour.
 
 To repeat it, start the model, put a build where the driver can reach it, and hand an agent
-those goals with the same rule: nothing but the command.
+those goals with the same rule: nothing but the command. The briefs each driver was given
+and the reports each wrote are kept as they were, in the driver's own words (which are not
+this project's): [first brief](driven-by-another-agent/first-brief.md) and
+[report](driven-by-another-agent/first-report.md), against `d4e32e4`;
+[second brief](driven-by-another-agent/second-brief.md) and
+[report](driven-by-another-agent/second-report.md), against `b8f534b`. Paths in them
+(`/opt/corduroy`, `/tmp/trial`) are the trial machine's.
 
 ## What it found
 
