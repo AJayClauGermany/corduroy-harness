@@ -1269,6 +1269,12 @@ switched on with `queue` (`after` or `steer`). The decided form needed one topic
 `Operation` is handed, that a steered message begins the turn's counts again, and that a
 stop and a queue pull opposite ways.
 
+*Found by use.* The command meets the same question: `corduroy run <prompt>` for a session
+whose run still waits for an answer. It did not run the prompt and said nothing, so a
+program that gave it took the wait for its own; it now says the prompt was not run and
+exits 7 ([Driven by another agent](driven-by-another-agent.md)). With the decided queue it
+could keep the prompt instead. Say which `run` does.
+
 ## H. The standard set, the command and the agent file
 
 ### H3. What of the harness can the agent file set?
@@ -1285,6 +1291,14 @@ by side is a setting with nowhere to be written yet.
 *Direction.* Add the loop and the number of sessions run at once. Decide which of the rest
 become keys and which are a `Standard` part, and which of them the command line may also
 say for a new session.
+
+*Found by use.* An agent driving the command with no documentation
+([Driven by another agent](driven-by-another-agent.md)) wanted to set, for one run, the
+turn limit, the time limit and how much the approval gate asks, and had to write an agent
+file for each. The first two are keys the command line could also take. The third is an
+add-on's configuration, which the command cannot name without knowing the add-on: it is
+either a general way to set an entry's key from the command line, or a setting of the
+harness's own (an unattended run, say) that a gate reads.
 
 *Prototype.* [X19](prototypes.md#x19-prototypes-switched-on-from-the-agent-file): an
 `[experimental]` table in the agent file, a key to a prototype, with the loop (`loop`),
@@ -1385,6 +1399,73 @@ five provider kinds, two of them for whatever else speaks OpenAI's or Anthropic'
 
 *Direction.* Name the others that are part of the promise, and the version of each, the
 two API shapes included: which of OpenAI's (chat completions, responses) a kind speaks.
+
+### H16. What does a program that drives the command read until it speaks ACP?
+
+Another agent drives the command today as it would any: its standard output, its exit code
+and the files it writes. The answer alone is on standard output when that is not a
+terminal, the exit codes are a contract (`corduroy codes`), and the rest (the tools called,
+what a gate asked, the tokens used, why a run failed) is in the log. A program that wants
+the rest parses `.corduroy/log.jsonl`, whose shape it has to work out ([Driven by another
+agent](driven-by-another-agent.md): it was, from the file alone, and that was the main cost
+of driving it). A `--json` of the command's own would be a format of our own, which the
+design rules out for connected harnesses: they speak the Agent Client Protocol
+([What the freeze waits on](design.md#what-the-freeze-waits-on)), and corduroy speaking it
+as the agent is a front end not yet built (P14).
+
+*Direction.* Add no output format of the command's own. Make the log the thing a program
+reads, which C9 and C11 already ask (the frozen thing, the frozen topics): name in the
+events reference the few topics a caller needs (`message`, `tool/call`, `tool/result`,
+`gate/decision`, `turn/end`) as the ones it may rely on. Then decide whether corduroy as an
+ACP agent is built before 1.0, since an agent that drives it through that protocol needs
+none of this.
+
+### H17. What reaches a run that another process drives?
+
+One process writes a workspace's log (decided), and `log`, `sessions` and `report` read it
+alongside. A run that waits can be stopped from another process (`corduroy stop`), because
+nothing holds the log meanwhile. A run that is working cannot: the second process may not
+write the log, so the stop is a signal to the first (Ctrl-C, SIGINT), which records it and
+exits 130. A program that started the run can send that; one that only knows the workspace
+cannot, since the log does not say which process holds it. SIGTERM, which most supervisors
+send, ends the process without a recorded stop, and the run is unfinished.
+
+*Direction.* Keep the signal as the way for 1.0, and treat SIGTERM as SIGINT. Record which
+process holds the log (its id, in `process/start`, a field added) so that the refusal can
+name it, as the decision on one writer says it should. A stop from a connected harness is
+the protocol's (`session/cancel`); something to stop runs from outside the process,
+without one, is a front end.
+
+### H18. How does another agent set corduroy up for a person?
+
+A person with agents of their own set up wants one of them to install and configure
+corduroy, not to learn its file. From the command alone that works today
+([Driven by another agent](driven-by-another-agent.md)): `init` writes a file to edit, and
+the errors name the keys. But `init` knows four vendors, a model served behind an
+OpenAI-compatible endpoint (llama.cpp, vLLM, LM Studio, the person's own gateway) is
+reached only by editing the provider entry by hand, and every agent written has every
+add-on, with secrets for vendors that are not used.
+
+*Direction.* Let `init` take what an agent already knows: the provider kind, its address,
+the model and where its key comes from, so that one command writes a working agent and
+`doctor` proves it. Say whether `init` may read another harness's configuration (the
+models and keys a person has set up elsewhere) or only be told it, keeping to "a
+credential's source is written in the agent file". The help is written for an agent that
+has nothing else to read; keep it so as commands are added.
+
+### H19. May a run go on without a part that did not start?
+
+A part of the agent that does not start (an add-on, an extension, a kernel, a secret, an
+MCP server) keeps every run from starting: it may have been a gate, and an approval gate
+given a mode it does not know otherwise left an agent that wrote files without asking.
+A provider the loop does not ask is the one exception. That is safe and strict: an MCP
+server that is down, or an add-on that only adds a tool, stops the agent as a missing gate
+does.
+
+*Direction.* Keep the refusal the default. If a part is to be let go, the agent file says
+so on its entry (as `enabled` takes it out), and a part that gates is never one: what an
+add-on gates is known once it has started, so a part that declares nothing it gates could
+be let go where its entry says it may.
 
 ## I. Add-ons and the guest SDKs
 

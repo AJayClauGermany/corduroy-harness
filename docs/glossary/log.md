@@ -160,3 +160,11 @@ log, and while a program runs the log only grows. Each removed session leaves a 
 `process/start`: what each process that opens a log records first: the program, its
 version, the plugin world's version and the platform. It lets a reader tell a resume on the
 same build from one on another.
+
+### read alongside
+
+Reading the log while another process writes it, without the lock and without writing
+anything: every commit stored whole, a half-written last one left out. One process writes a
+workspace's log; `corduroy log`, `sessions` and `report` read alongside it, where the system
+allows (not on Windows, where the writer's lock keeps readers out). Built for the JSON Lines
+store (`corduroy_jsonl::read`, `Standard::read_log`).
