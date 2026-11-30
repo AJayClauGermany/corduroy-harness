@@ -308,7 +308,7 @@ pub fn env_variable<'a>(asked: &'a Asked<'_>) -> Result<&'a str, String> {
         .ok_or_else(|| "`env` is required".to_owned())
 }
 
-/// The key by which a `[secrets.<name>]` entry names the host names its value may be sent to.
+/// The key by which a `[secrets.<name>]` entry lists the host names its value may be sent to.
 ///
 /// A prototype, for a secret read from the environment: the meaning is decided and the
 /// form is not (B9 in `docs/open-questions.md`; see `docs/prototypes.md`).

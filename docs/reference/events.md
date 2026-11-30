@@ -11,7 +11,7 @@ The conversation the model sees is rebuilt from these events alone.
 | `id` | its place in the stream, from 1 |
 | `time` | when its commit was stored, in milliseconds since the Unix epoch; never decreases |
 | `session` | the session it belongs to; none for events about the harness itself |
-| `source` | `user`, `agent` (the model), `environment` (tool results), `host` (the harness), or `plugin:<name>` |
+| `source` | `user`, `agent` (the model), `environment` (tool results), `host` (the harness itself, not a plugin), or `plugin:<name>` (an extension or an add-on) |
 | `cause` | the id of the earlier event it answers, if any |
 | `topic` | what kind of event it is (below) |
 | `payload` | text, which is JSON for every topic on this page (see [The payload](#the-payload)) |
@@ -33,7 +33,7 @@ An event's payload is text. For every topic the core and the loop define, which 
 topic on this page, that text is JSON, by contract: an object, to which fields are added and
 from which none is taken away. A reader ignores a field it does not know.
 
-An add-on's own topics (`<plugin>/…`, raised through the `events` capability) may hold any
+An add-on's own topics (`<add-on>/…`, raised through the `events` capability) may hold any
 text. JSON is the convention there too, and what other readers expect, but nothing checks
 it.
 
@@ -52,8 +52,8 @@ JSON that is itself a string. It is also how every payload was held before schem
 Version 1 had no `time`. A log begun by an older version is still read, and the first
 commit made to it marks it as version 3.
 
-A store other than the file (`corduroy_core::Log`) keeps the text however it likes; what a
-plugin reads through `log-read`, and what `corduroy log` prints, is the text in every case.
+A store other than the file (`corduroy_core::Log`) keeps the text however it likes; what an
+add-on reads through `log-read`, and what `corduroy log` prints, is the text in every case.
 
 ## The run
 
@@ -108,23 +108,35 @@ These belong to no session.
 
 ## Plugins
 
+What the plugin tree records of any plugin, an extension or an add-on. Each names the
+plugin under `"plugin"`.
+
 | Topic | Source | When |
 | --- | --- | --- |
-| `plugin/activated` | host | a plugin started |
-| `plugin/failed` | host | a plugin could not start (an ungranted import, an error from `activate`, a name already taken) |
-| `plugin/disposed` | host | a plugin was unloaded |
-| `plugin/suspended` | host | a plugin was stopped because a service it needs went away; it starts again when the service is back |
+| `plugin/activated` | host | `{"plugin"}`: a plugin started |
+| `plugin/failed` | host | `{"plugin", "reason"}`: a plugin could not start (an ungranted import, an error from `activate`, a name already taken) |
+| `plugin/disposed` | host | `{"plugin"}`: a plugin was unloaded |
+| `plugin/suspended` | host | `{"plugin"}`: a plugin was stopped because a service it needs went away; it starts again when the service is back |
 | `plugin/dropped` | host | `{"plugin", "reason"}`: a plugin another asked to load was not loaded, because the one that asked was unloaded first |
-| `add-on/requested` | host | an add-on asked to load another (with the component's hash) |
-| `add-on/trapped`, `add-on/restarted`, `add-on/stopped` | host | an add-on's instance trapped; it was restarted; it trapped too often and is stopped until reloaded |
-| `add-on/cascade` | host | an event was not delivered because it was too many causes deep |
-| `add-on/missed` | host | `{"plugin", "event"}`, caused by that event: an add-on did not hear the event, because it was in a call and as many events were already kept for it as the host keeps (1024 unless the host says otherwise). An event that arrives while an add-on is in a call is otherwise kept, and heard when the call returns |
 | `plugin/log` | the plugin | `{"level", "message", "truncated"}`: a line an add-on wrote with the `log` capability, or an extension noted as itself (a front end whose client left, say) |
-| `capability/denied` | host | `{"plugin", "capability", "resource"}`, and `"call"`, the id of the tool call the plugin was serving, where it was serving one: a call outside a grant. For `service` the resource is `<service>:<method>` |
-| `secret/refused` | host | `{"plugin", "secret", "host"}`, and `"call"` as above: a secret was not written into an add-on's request, because it names the hosts it may be sent to and the request's was not one. A [prototype](../prototypes.md#x1-a-secret-names-the-hosts-it-may-go-to) |
-| `state/set`, `state/remove` | the plugin | a write to its `state` store; the store is rebuilt from these |
-| `llm/request`, `llm/response` | the plugin | a completion through `llm`: `{"model", "system", "messages"}`, then `{"model", "ok", "output"}` with the counts and `stop` of a `usage` event, as far as the provider gave them. The model is named `<provider>/<model>` |
-| `http/request`, `http/response` | the plugin | a request through `http`; secrets named, never shown; bodies left out |
+
+## Add-ons
+
+What can happen only to an add-on. Those whose source is `host` are recorded by the add-on
+host and name the add-on under `"add-on"`; the rest are the add-on's own, under its source
+`plugin:<name>`.
+
+| Topic | Source | When |
+| --- | --- | --- |
+| `add-on/requested` | host | `{"loader", "name", "hash", "requires", "grants"}`: an add-on asked to load another, in the words the gates were asked in before the load ([Decision points](capabilities.md#decision-points)); `hash` is the SHA-256 of the component |
+| `add-on/trapped`, `add-on/restarted`, `add-on/stopped` | host | an add-on's instance trapped (`{"add-on", "reason", "traps"}`); it was restarted (`{"add-on", "attempt"}`); it trapped too often and is stopped until reloaded (`{"add-on", "traps"}`) |
+| `add-on/cascade` | host | `{"add-on", "event"}`, caused by that event: the add-on was not called for the event, because it was too many causes deep |
+| `add-on/missed` | host | `{"add-on", "event"}`, caused by that event: an add-on did not hear the event, because it was in a call and as many events were already kept for it as the add-on host keeps (1024 unless the host says otherwise). An event that arrives while an add-on is in a call is otherwise kept, and heard when the call returns |
+| `capability/denied` | host | `{"add-on", "capability", "resource"}`, and `"call"`, the id of the tool call the add-on was serving, where it was serving one: a call outside a grant. For `service` the resource is `<service>:<method>` |
+| `secret/refused` | host | `{"add-on", "secret", "host"}`, and `"call"` as above: a secret was not written into an add-on's request, because it lists the host names it may be sent to and the request's (`host`) was not one. A [prototype](../prototypes.md#x1-a-secret-lists-the-host-names-it-may-go-to) |
+| `state/set`, `state/remove` | the add-on | a write to its `state` store; the store is rebuilt from these |
+| `llm/request`, `llm/response` | the add-on | a completion through `llm`: `{"model", "system", "messages"}`, then `{"model", "ok", "output"}` with the counts and `stop` of a `usage` event, as far as the provider gave them. The model is named `<provider>/<model>` |
+| `http/request`, `http/response` | the add-on | a request through `http`; secrets named, never shown; bodies left out |
 
 Add-ons may emit topics of their own through the `events` capability (`skills/changed`,
 `skills/review-due`) and subscribe to any topic by glob in their `add-on-info`.

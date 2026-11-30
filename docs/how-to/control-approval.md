@@ -33,8 +33,8 @@ config = { mode = "smart", allow = ["todo_write", "memory_save"], deny = ["bash"
 
 Names are exact tool names (`corduroy check` lists them; MCP tools are `<server>__<tool>`).
 `deny` wins over `allow`, and both win over the mode. To have pages fetched without a
-question each time, allow `web_fetch`, and consider keeping its `http` grant to the hosts
-you mean ([fetch](../reference/shipped-add-ons.md#fetch)).
+question each time, allow `web_fetch`, and consider keeping its `http` grant to the host
+names you mean ([fetch](../reference/shipped-add-ons.md#fetch)).
 
 ## Run unattended
 

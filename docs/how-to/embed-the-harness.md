@@ -71,7 +71,7 @@ What to know:
 - `Harness::new(provider)` keeps the log in memory; `Harness::resume(provider, events)` uses
   the one you give it. `Harness::open(events)` has no model at all until a `provider` plugin
   is loaded.
-- `harness.plugin(..)` loads any plugin, native or WebAssembly. An add-on that
+- `harness.plugin(..)` loads any plugin, an extension or an add-on. An add-on that
   imports something not granted does not start; `plugin/failed` on the stream says why.
 - `run` uses the `main` session; `run_in(&session, prompt)` another. `continue_run(&session)`
   finishes an interrupted run, `answer(..)` answers a gate, `stop(&session)` stops one.

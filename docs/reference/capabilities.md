@@ -1,25 +1,26 @@
 # Capabilities and the add-on world
 
-An add-on is a WebAssembly component built against the world `corduroy:add-on/plugin` in
+An add-on is a WebAssembly component built against the world `corduroy:add-on/add-on` in
 [`wit/corduroy.wit`](../../wit/corduroy.wit). The world has sixteen **imports**, each a
-capability the host may grant, and six **exports**, the functions the add-on provides. There
-is no WASI: an add-on has no clock, filesystem, network, environment or randomness except
-through these imports.
+capability an add-on may be granted, and six **exports**, the functions the add-on provides.
+There is no WASI: an add-on has no clock, filesystem, network, environment or randomness
+except through these imports.
 
 ## How a grant is applied
 
 1. **At load.** Only the interfaces the add-on was granted are linked. An add-on that imports
    one it was not granted does not start (`plugin/failed`, and `corduroy check` names it).
-2. **At each call.** The host resolves the resource (paths are made absolute and symbolic
-   links followed) and checks it against the scope. A refusal comes back to the add-on as
-   `denied` and is recorded as `capability/denied`. A refused path says where paths are
-   relative to (the add-on's working directory) and nothing of what the grant covers: a
-   model that made up an absolute path is told where to start from, and the relative path
-   it most likely meant where there is one it may reach: a file there whose path ends as
-   the refused one does, or, refused `fs-write`, the place under the working directory the
-   new file would go (`compute.py` for `/tmp/compute.py`, `src/new.py` for
+2. **At each call.** The add-on host resolves the resource (paths are made absolute and
+   symbolic links followed) and checks it against the scope. A refusal comes back to the
+   add-on as `denied` and is recorded as `capability/denied`. A refused path says where
+   paths are relative to (the add-on's working directory) and nothing of what the grant
+   covers: a model that made up an absolute path is told where to start from, and the
+   relative path it most likely meant where there is one it may reach: a file there whose
+   path ends as the refused one does, or, refused `fs-write`, the place under the working
+   directory the new file would go (`compute.py` for `/tmp/compute.py`, `src/new.py` for
    `/workspace/src/new.py` where `src` is there). Calls that list (`tools.list`,
-   `state.keys`, `log-read.read`) leave out what the scope does not reach rather than refuse.
+   `state.keys`, `log-read.read`) leave out what the scope does not reach rather than
+   refuse.
 
 A scope is a set of allow patterns and deny patterns; deny wins. `*` matches any run of
 characters, `/` included. A scope with no allow patterns links the interface but lets nothing
@@ -35,11 +36,11 @@ through. See [Grants](agent-file.md#grants) for how to write one in the agent fi
 | `events` | publish an event (`emit`); `state/*` topics are refused | topic | `"skills/*"` |
 | `log` | write a diagnostic line, recorded as `plugin/log` (16 KiB each) | level: `debug`, `info`, `warn`, `error` | `"*"` |
 | `clock` | wall-clock time (`now`), and a monotonic clock starting with the instance | `wall`, `monotonic` | `"*"` |
-| `random` | bytes from the host's secure generator (64 KiB per call) | `secure` | `"secure"` |
+| `random` | bytes from the add-on host's secure generator (64 KiB per call) | `secure` | `"secure"` |
 | `tools` | list and call other plugins' tools, through the gates | tool name | `["read", "tree"]` |
 | `state` | a durable key-value store of its own (`get`, `set`, `remove`, `keys`), kept on the log | key | `"*"` |
 | `service` | call a service another plugin provides | `<service>:<method>`; a service's name alone is every method of it | `"sessions"`, `"sessions:start"` |
-| `plugins` | load and unload add-ons as its children, granting no more than it holds | the loaded plugin's name | `"*"` |
+| `add-ons` | load and unload add-ons as its children, granting no more than it holds | the loaded add-on's name | `"*"` |
 | `llm` | one completion from a model of a [provider](agent-file.md#providersname), recorded as `llm/request` and `llm/response` with what it cost | model, as `<provider>/<model>` | `"main/claude-haiku-5-5"`, `"main/*"` |
 | `secret` | an opaque handle to a named credential, never its value | secret name | `"github"` |
 | `http` | an HTTP request through the host's client, which writes credentials in and follows no redirects | host name | `"api.github.com"` |
@@ -52,8 +53,8 @@ Whatever a grant says:
   command, the agent file and the log) are refused to `fs-read` and `fs-write`.
 - **Cascades end.** An add-on is not called for an event more than 16 causes deep.
 - **Each call is metered:** a fuel budget per call, and capped memory per instance.
-- **Outbound waits are bounded:** `llm` and `http` give up after a limit the host sets
-  (two minutes, or the add-on's [`wait_seconds`](agent-file.md#plugins)).
+- **Outbound waits are bounded:** `llm` and `http` give up after a limit the add-on host
+  sets (two minutes, or the add-on's [`wait_seconds`](agent-file.md#add-ons)).
 
 ## The exports
 
@@ -70,7 +71,7 @@ Every add-on exports all six; the SDKs supply a default for each but `activate`.
 
 Two rules are checked from the component's imports at activation: an add-on that gates
 `tool/call` may not import `tools`, and one that gates `add-on/load` may not import
-`plugins` (each would be asked about its own calls).
+`add-ons` (each would be asked about its own calls).
 
 ## Tool specs
 
@@ -90,33 +91,34 @@ extension may declare more (`corduroy check` lists them under `points`).
 
 | Point | Asked | Request |
 | --- | --- | --- |
-| `tool/call` | before each tool call, the model's or a plugin's | `{"session", "id", "tool", "input", "read-only", "caller"}`; `caller` is `agent` or `plugin:<name>` |
+| `tool/call` | before each tool call, the model's or an add-on's | `{"session", "id", "tool", "input", "read-only", "caller"}`; `caller` is `agent` or `plugin:<name>` |
 | `add-on/load` | before an add-on loads another | the loader, the child's name, the SHA-256 of its component, the capabilities it imports and the grants requested |
 | `session/start` | before the `sessions` service starts a child session | `{"session", "parent", "starter", "task"}`: the id the session would have, the session whose tool call starts it, who asks (`plugin:<name>`) and what it is for. A [prototype](../prototypes.md#x5-the-decision-point-before-a-session-starts): the request gains what a session is started with as that is built |
 
-An ask from a plugin's own tool call, at `add-on/load` or at `session/start` is a denial:
-nobody is there to answer it. A host that embeds the harness can take a person's answers
-at the last two ([a prototype](../prototypes.md#x9-an-ask-that-reaches-a-person-anywhere));
-the `corduroy` command does not yet.
+An ask from an add-on's own tool call, at `add-on/load` or at `session/start` is a denial:
+nobody is there to answer it. A host other than the command, a program that embeds the
+harness, can take a person's answers at the last two ([a
+prototype](../prototypes.md#x9-an-ask-that-reaches-a-person-anywhere)); the `corduroy`
+command does not yet.
 
 ## Versioning
 
-The package is `corduroy:add-on@0.1.0`. Before 1.0 a host loads only add-ons built for its
-own version of the world. It reads the version from what an add-on imports and refuses one
-built for another when it is loaded, naming both:
+The package is `corduroy:add-on@0.1.0`. Before 1.0 an add-on host loads only add-ons built
+for its own version of the world. It reads the version from what an add-on imports and
+refuses one built for another when it is loaded, naming both:
 
 ```text
-not a valid plugin: it was built for the add-on world corduroy:add-on@0.2.0 and this host's
-is corduroy:add-on@0.1.0: before 1.0 a host loads only add-ons built for its own version.
-Build it again, against this host's world
+not a valid add-on: it was built for the add-on world corduroy:add-on@0.2.0 and this add-on
+host's is corduroy:add-on@0.1.0: before 1.0 an add-on host loads only add-ons built for its
+own version. Build it again, against this add-on host's world
 ```
 
 A patch version (`0.1.1`) changes wording and no shape, so it loads.
 
-From 1.0, an add-on that is already built loads on every 1.x host. A minor version adds a
-capability, or a function to one where its grant already covers what the function does;
-neither breaks an existing add-on. Changing an export, a shared type or a function that
-exists is a new major version. A newer add-on on an older host loads only if everything it
-imports is there, and is otherwise refused at load with the version it was built for, the
-host's and what is missing. See
-[How the add-on world grows](../design.md#how-the-add-on-world-grows).
+From 1.0, an add-on that is already built loads on every 1.x add-on host. A minor version
+adds a capability, or a function to one where its grant already covers what the function
+does; neither breaks an existing add-on. Changing an export, a shared type or a function
+that exists is a new major version. A newer add-on on an older add-on host loads only if
+everything it imports is there, and is otherwise refused at load with the version it was
+built for, the add-on host's and what is missing. See [How the add-on world
+grows](../design.md#how-the-add-on-world-grows).

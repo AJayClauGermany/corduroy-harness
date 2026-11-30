@@ -62,18 +62,18 @@ corduroy-<platform>/
   LICENSE, README.md
 ```
 
-The command looks for an add-on's `path` in `CORDUROY_ADD_ON_PATH`, then the `plugins`
+The command looks for an add-on's `path` in `CORDUROY_ADD_ON_PATH`, then the `add-ons`
 directory beside itself (a link to the command is followed first), then the agent file's
 directory, so the default agent finds its add-ons wherever the folder is unpacked. Keep the
 two together. Add-ons of your own go beside your agent file, under a file name no shipped
 add-on has, or on `CORDUROY_ADD_ON_PATH`; see the
-[add-on path](../reference/agent-file.md#plugins).
+[add-on path](../reference/agent-file.md#add-ons).
 
 ## The add-ons alone
 
 `corduroy-add-ons.tar.gz` in each release holds only `add-ons/*.wasm`. WebAssembly is the same
 on every platform, so one archive serves a command you built from source or embedded in your
-own program: unpack it and point `CORDUROY_ADD_ON_PATH` at its `plugins` directory.
+own program: unpack it and point `CORDUROY_ADD_ON_PATH` at its `add-ons` directory.
 
 ## Next
 

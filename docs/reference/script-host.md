@@ -59,7 +59,7 @@ random = []
 tools = []
 state = []
 service = []
-plugins = []
+add-ons = []
 llm = []
 secret = []
 http = []
@@ -67,8 +67,8 @@ log-read = []
 session = []
 ```
 
-Because it imports `tools` and `plugins`, an automation cannot be a gate at `tool/call` or
-`add-on/load`: the host refuses to start one that registers there.
+Because it imports `tools` and `add-ons`, an automation cannot be a gate at `tool/call` or
+`add-on/load`: the add-on host refuses to start one that registers there.
 
 ## What the script is handed
 
@@ -103,9 +103,9 @@ and throws the error. Records are objects with camel-case keys; a list of bytes 
 | `host.tools` | `tools` | `list()`: the tools the grant reaches. `call(name, input)`: the result's blocks, `input` as JSON text. |
 | `host.state` | `state` | `get(key)`, `set(key, value)`, `remove(key)`, `keys()`. |
 | `host.service` | `service` | `call(service, method, payload)`: the reply's text. |
-| `host.plugins` | `plugins` | `load({ name, path, config, grants })`: the component's SHA-256. `unload(name)`, `loaded()`. |
+| `host.addOns` | `add-ons` | `load({ name, path, config, grants })`: the component's SHA-256. `unload(name)`, `loaded()`. |
 | `host.llm` | `llm` | `complete(model, { system, messages })`, each message `{ role, text }` with `role` `user` or `assistant`: the answer's text. |
-| `host.secret` | `secret` | `get(name)`: a credential, whose value stays in the host. |
+| `host.secret` | `secret` | `get(name)`: a credential, whose value never reaches the script. |
 | `host.http` | `http` | `send({ method, url, headers, body })`: `{ status, headers, body }`. A header's value is `{ tag: 'text', val }` or `{ tag: 'secret', val: credential }`. |
 | `host.logRead` | `log-read` | `read(session, topic, after, limit)`: events, oldest first. |
 | `host.session` | `session` | `current()`, `call()`, `stopping()`, `resultBudget()`. |
@@ -128,6 +128,6 @@ What the script returns. Every field is optional.
 | `services: { name: { method(payload, call) } }` | Services other plugins call; `call` says who is calling. |
 
 A `name` the object carries is ignored: an automation's name is its configuration's. The
-fields are the same as those of a plugin built with the
+fields are the same as those of an add-on built with the
 [JavaScript SDK](../how-to/write-add-ons-in-js-and-python.md), which is what to use when an
 add-on should import only the capabilities it needs.

@@ -983,7 +983,7 @@ fn authority(url: &str) -> Result<(String, String), String> {
         )
         .unwrap_or_default();
     if host.is_empty() {
-        return Err(format!("`{url}` names no host name"));
+        return Err(format!("`{url}` has no host name"));
     }
     Ok((scheme, host.to_ascii_lowercase()))
 }
@@ -1004,7 +1004,7 @@ impl HostState {
         Ok((name.to_owned(), value))
     }
 
-    /// Refuse `credential` for a request to `host`, if its secret names the host names it may
+    /// Refuse `credential` for a request to `host`, if its secret lists the host names it may
     /// go to and `host` is not one. The refusal is recorded, with the tool call it was for.
     fn bound_for(
         &mut self,

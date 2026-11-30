@@ -113,9 +113,9 @@ corduroy secrets          # already there: the first workspace put it in
 key (a work account): today that is a second name, `[secrets.work-anthropic]`. And the
 other side of sharing: any agent file that names `anthropic` gets the key, a file someone
 else wrote included, wherever its provider's `base_url` points. That part is answered: the
-hosts a key may go to are said when it is put in, and kept beside it
+host names a key may go to are said when it is put in, and kept beside it
 ([What is safe by default](design.md#what-is-safe-by-default)). One form of it can be
-tried, as a [prototype](prototypes.md#x1-a-secret-names-the-hosts-it-may-go-to):
+tried, as a [prototype](prototypes.md#x1-a-secret-lists-the-host-names-it-may-go-to):
 `corduroy secrets set anthropic --hosts api.anthropic.com`, after which a file that points
 the provider elsewhere is refused the key. A key put in without `--hosts` still follows
 the file.
@@ -141,7 +141,7 @@ every request?
 ## T7. A token for an MCP server
 
 *Answers:* the key's name on an MCP entry
-([H7](open-questions.md#h7-are-the-agent-files-older-names-final)).
+([H7](open-questions.md#h7-which-names-are-still-to-choose)).
 
 **A.** `secret = "docs-mcp"` with a `[secrets.docs-mcp]` entry (`kind = "keychain"`, or
 `env`). **B.** `bearer_token_env = "DOCS_MCP_TOKEN"`, as before.

@@ -5,8 +5,8 @@
 //! registry, looked up on every request, so loading or unloading a provider plugin swaps the
 //! model between one step and the next. [`provider`] is such a plugin; with the `tokio`
 //! feature it also offers the provider's models to plugins through the core's [`Models`]
-//! registry, as `<provider>/<model>`, which is what the `llm` capability of WebAssembly
-//! plugins reaches. Which of them a plugin may ask is its grant's to say.
+//! registry, as `<provider>/<model>`, which is what the `llm` capability of add-ons
+//! reaches. Which of them a plugin may ask is its grant's to say.
 //!
 //! A request and its reply are the core's ([`ModelRequest`], [`ModelReply`]): the loop and a
 //! plugin fill in the same one. Two ways of asking stay over that one description: a

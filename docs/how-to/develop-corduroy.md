@@ -13,15 +13,15 @@ install themselves from `rust-toolchain.toml` on the first `cargo` command. Then
 cargo install cargo-nextest --locked
 ```
 
-For the JavaScript and Python plugins and their tests, Node.js 20+ and Python 3.11+.
+For the JavaScript and Python add-ons and their tests, Node.js 20+ and Python 3.11+.
 
 ## Build
 
 | Command | Builds |
 | --- | --- |
-| `cargo add-ons` | the Rust add-ons in `add-ons/` to WebAssembly. **Run it after changing `add-ons/` or `wit/`**: the host's tests load the result |
-| `scripts/guests.sh` | the JavaScript and Python plugins. Run it after changing `sdk/`, `examples/` or `wit/` |
-| `cargo build` | the host workspace, the `corduroy` command included |
+| `cargo add-ons` | the Rust add-ons in `add-ons/` to WebAssembly. **Run it after changing `add-ons/` or `wit/`**: the tests load the result |
+| `scripts/guests.sh` | the JavaScript and Python add-ons. Run it after changing `sdk/`, `examples/` or `wit/` |
+| `cargo build` | the root workspace, the `corduroy` command included |
 | `cargo corduroy <args>` | build and run the command from this tree |
 | `cargo demo` | a scripted agent through two add-ons, printing the event stream |
 
@@ -29,7 +29,7 @@ For the JavaScript and Python plugins and their tests, Node.js 20+ and Python 3.
 
 | Command | Runs |
 | --- | --- |
-| `cargo t` | every host test (nextest). Fails with instructions if the add-ons are missing or stale |
+| `cargo t` | every test of the root workspace (nextest). Fails with instructions if the add-ons are missing or stale |
 | `cargo test --doc` | doctests, which nextest skips |
 | `cargo test --manifest-path add-ons/Cargo.toml` | the add-ons' own logic, natively |
 | `cargo eval` | the agent doing real small tasks against a local model (`scripts/local-model.sh start` first); minutes, not run in CI |
@@ -82,7 +82,7 @@ After publishing, it deletes all but the newest ten `build-*` releases (`KEEP` i
 workflow); other releases are never touched.
 `CORDUROY_COMMIT`, set at build time, is what `corduroy --version` prints. A pull request that
 changes the workflow, the scripts or the add-on path runs everything but the publishing.
-[Install a ready-made build](install-a-build.md) is the user's side.
+[Install a ready-made build](install-a-build.md) is the side of the person who uses one.
 
 To make the same archive locally:
 
@@ -100,8 +100,8 @@ scripts/package.sh target/release/corduroy add-ons/target/wasm32-unknown-unknown
   example), never code in the core or the loop.
 - A new **kind of ability** that needs native code is an extension, in its own crate or in
   `corduroy-std`.
-- A new **capability** is a new interface in `wit/corduroy.wit`, a host implementation in
-  `crates/corduroy-wasm/src/plugin/host.rs` and an entry in `CAPABILITIES`; and an addition
+- A new **capability** is a new interface in `wit/corduroy.wit`, an implementation in
+  `crates/corduroy-wasm/src/add_on/host.rs` and an entry in `CAPABILITIES`; and an addition
   to [the capabilities reference](../reference/capabilities.md).
 - The four stable contracts (the WIT world, the core's traits, the log, the agent file) change
   only by adding. See [What is stable](../design.md#what-is-stable).

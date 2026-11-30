@@ -256,6 +256,15 @@ fewest tools, and the bench's `--lean`.
 rules of the trait it implements, each returning the rules found broken
 (`corduroy-conformance`).
 
+### root workspace
+
+The Cargo workspace at the root of the repository: the core, the loop, the command and the
+extension crates, built for the machine they run on. The add-ons are a second workspace,
+`add-ons/`, built for WebAssembly, with a lint table of its own. The docs say *the root
+workspace* and *the add-ons' workspace*, never "the host workspace".
+
+- **Not** the [workspace](../../GLOSSARY.md#an-agent-on-disk) an agent works in.
+
 ### definition of done
 
 `scripts/check.sh` passes: formatting, the strictest clippy, the add-ons built, the tests,

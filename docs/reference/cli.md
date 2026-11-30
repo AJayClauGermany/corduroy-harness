@@ -105,7 +105,7 @@ did not.
   `check` serves nothing; the page opens when a run is about to go.
 - `tool` lists each tool by name, with `(read-only)` for one that only looks and
   `(replaces another add-on's)` for one an add-on offers in another's place
-  ([`replaces`](agent-file.md#plugins)).
+  ([`replaces`](agent-file.md#add-ons)).
 
 **`sessions`** List the sessions in the log, each with the session it was started from. Like
 `log` and `report`, it reads the log [alongside](#reading-the-log-alongside-a-run) whatever
@@ -161,12 +161,13 @@ is in the log with that name as `via`.
 on, the open question it is one answer to, what the key takes and what it does. The agent
 is not put together for this. Nothing it lists is promised.
 
-**`sessions remove <name>`** Take the session out of the log, with every session started from
-it (sub-agents and sessions switched to from it), and say which went. The log is written
-again without their events and with a `session/removed` marker for each, then put in place of
-the old one in one step, so a crash leaves one or the other. Nothing else in the log changes:
-plugin state, other sessions and the events about the agent itself stay. The agent is not put
-together for this, and no other `corduroy` may have the log open. It cannot be undone.
+**`sessions remove <name>`** Take the session out of the log, with every session started
+from it (sub-agents and sessions switched to from it), and say which went. The log is
+written again without their events and with a `session/removed` marker for each, then put in
+place of the old one in one step, so a crash leaves one or the other. Nothing else in the
+log changes: add-ons' state, other sessions and the events about the agent itself stay. The
+agent is not put together for this, and no other `corduroy` may have the log open. It cannot
+be undone.
 
 **`log`** Print every event in the log, one per line, with the time it was stored (UTC, to
 the millisecond). With `--session <name>`, only that session's events and those of the
@@ -293,13 +294,13 @@ another kind is refused, with where its value goes instead. The keychain is your
 the workspace's: every agent of yours that names a secret alike reads the same item
 (service `corduroy`, account the secret's name).
 
-With `--hosts`, the hosts the value may be sent to are kept beside it, separated by commas,
-each a host name or a pattern over them (`--hosts api.anthropic.com`, `--hosts
-"*.example.org,api.example.com"`); `--hosts ""` names none. A provider, an MCP server or
-an add-on's request is then refused the secret for any other host, whatever the agent file
+With `--hosts`, the host names the value may be sent to are kept beside it, separated by
+commas, each a host name or a pattern over them (`--hosts api.anthropic.com`, `--hosts
+"*.example.org,api.example.com"`); `--hosts ""` names none. A provider, an MCP server or an
+add-on's request is then refused the secret for any other host name, whatever the agent file
 that names it says, and `corduroy secrets` lists where it goes. A value put in without
 `--hosts` is sent as before. This is a
-[prototype](../prototypes.md#x1-a-secret-names-the-hosts-it-may-go-to) of a decision whose
+[prototype](../prototypes.md#x1-a-secret-lists-the-host-names-it-may-go-to) of a decision whose
 form is still open, and may change.
 
 **`secrets remove [name]`** Take that value out of the keychain, and say whether there was
@@ -334,9 +335,10 @@ whole, once it is finished.
 | `  … kept until its time comes: prompt`, later `› prompt` | with [`queue`](agent-file.md#experimental) on (a prototype): a prompt was typed on the page while a run was under way, and was kept; then its time came and it was said |
 | `■ stopping, as asked on <page>` | the run was stopped on the page |
 | `  ✗ denied by <gate>: reason` | a gate refused the call |
-| `  ! <plugin> was refused <capability> on <resource>` | an add-on asked for something its grant does not reach |
+| `  ! <add-on> was refused <capability> on <resource>` | an add-on asked for something its grant does not reach |
 | `  [plugin:<name>] message` | an add-on wrote to its log |
-| `  ! plugin <name> failed/stopped: reason` | an add-on could not start, or trapped too often |
+| `  ! plugin <name> failed: reason` | a plugin could not start |
+| `  ! add-on <name> stopped: it trapped too often` | an add-on trapped more often than it is restarted, and is stopped until reloaded |
 | `  ↻ picking up a run that was cut short` | a restart |
 | `! the prompt was not run: …` | `run` was given a prompt for a session whose run still waits for an answer: the prompt was not run, and is not in the log |
 | `  [<session>] …` | a line from a sub-agent's session |
@@ -448,5 +450,5 @@ every add-on's `fs-read` and `fs-write`, whatever its grants say.
 | Variable | Used for |
 | --- | --- |
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` | `init`'s choice of model, and the key of an `anthropic` or `openai` provider in an agent file that names no `secret` for it. Never read without an agent file. |
-| `CORDUROY_ADD_ON_PATH` | more directories to find add-ons in, separated as `PATH` is, searched before the `plugins` directory beside the program |
+| `CORDUROY_ADD_ON_PATH` | more directories to find add-ons in, separated as `PATH` is, searched before the `add-ons` directory beside the program |
 | whatever `api_key_env`, `[secrets.*] env` and `bearer_token_env` name | keys and secrets the agent file refers to |

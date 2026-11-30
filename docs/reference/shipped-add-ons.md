@@ -98,17 +98,17 @@ are; anything else as its kind and size. An answer of 400 or more is an error wi
 status. Scripts are not run, so a page built by them has little to read. One call returns at
 most `max_bytes` and says the `offset` to read on from.
 
-The host's client follows no redirect. The add-on follows up to five itself, each a request
-of its own, so a redirect to a host outside the grant is refused like any request there.
+The HTTP client follows no redirect. The add-on follows up to five itself, each a request of
+its own, so a redirect to a host name outside the grant is refused like any request there.
 
 It is **not** marked read-only: an address is something sent out, and a model that has read
 a hostile page can be told to put what it knows in one. So `approval` in `smart` mode asks
 about each fetch. Add `web_fetch` to its `allow` list to stop that, or keep the grant to the
-hosts you mean (`http = ["docs.rs", "github.com"]`). Every request is on the log as
+host names you mean (`http = ["docs.rs", "github.com"]`). Every request is on the log as
 `http/request` and `http/response`.
 
-Config: `max_bytes` (50 000), `user_agent`. Grants: `http`, by host; the default agent
-grants every host.
+Config: `max_bytes` (50 000), `user_agent`. Grants: `http`, by host name; the default
+agent grants every one.
 
 ## skills
 
@@ -161,8 +161,8 @@ does not reach is skipped.
 
 ## today
 
-Today's date in the system prompt, read from the host's clock. A model otherwise takes the
-date from its training, and is a year or two behind.
+Today's date in the system prompt, read through the `clock` capability. A model otherwise
+takes the date from its training, and is a year or two behind.
 
 Tool: `now` (the date and the time; read-only). Config: `utc_offset`, how far your clock is
 from UTC, as `+01:00` or `-08:00`. An add-on cannot see the machine's time zone, so without
@@ -280,12 +280,12 @@ at `add-on/load`, and each grant is narrowed to what `add-on-manager` itself hol
 default agent (`enabled = false`).
 
 Tools: `add_on_search`, `add_on_list`, `add_on_load`, `add_on_unload`. Config: `dirs`, where
-to look. Grants: `fs-read` on `dirs`, `plugins`, and whatever it should be able to pass on.
+to look. Grants: `fs-read` on `dirs`, `add-ons`, and whatever it should be able to pass on.
 
-## Examples and test plugins
+## Examples and test add-ons
 
 | Where | What |
 | --- | --- |
-| [`examples/notes-js`](../../examples/notes-js/plugin.js), [`examples/notes-py`](../../examples/notes-py/notes.py) | the same notes plugin in JavaScript and Python (`note_add`, `note_list`, `note_remove`), built by `scripts/guests.sh` to `notes_js.wasm` and `notes_py.wasm`; grants `state`, `log`, `clock`, `random` |
+| [`examples/notes-js`](../../examples/notes-js/notes.js), [`examples/notes-py`](../../examples/notes-py/notes.py) | the same notes add-on in JavaScript and Python (`note_add`, `note_list`, `note_remove`), built by `scripts/guests.sh` to `notes_js.wasm` and `notes_py.wasm`; grants `state`, `log`, `clock`, `random` |
 | [`sdk/js/script-host`](../../sdk/js/script-host) | one interpreter component that runs automations written as scripts, each with its own grants; see [The script host](script-host.md) |
-| [`add-ons/testbed`](../../add-ons/testbed) | for the host's own tests only |
+| [`add-ons/testbed`](../../add-ons/testbed) | for the tests only |

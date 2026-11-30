@@ -133,7 +133,7 @@ impl McpPlugin {
 
 impl McpPlugin {
     /// The value of `secret`, to send as the bearer token of the server at `url`. A secret
-    /// that names the host names it may go to is sent to no other; the value is had first, so
+    /// that lists the host names it may go to is sent to no other; the value is had first, so
     /// that a secret that cannot be read says why itself.
     fn token(&self, ctx: &Context<'_>, secret: &str, url: &str) -> Result<String, PluginError> {
         let secrets = ctx.service::<Secrets>(SECRETS)?;

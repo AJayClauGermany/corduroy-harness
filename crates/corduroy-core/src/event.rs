@@ -1,6 +1,6 @@
 //! The event stream: an append-only log that is also a publish/subscribe bus.
 //!
-//! Everything that happens in a run is an [`Event`]: a message from the user, an action the
+//! Everything that happens in a run is an [`Event`]: a message from the person, an action the
 //! agent took, an observation from a tool, a plugin being loaded. Each event records who
 //! produced it ([`Source`]) and, where it applies, which earlier event it answers (`cause`).
 //! The log is the single source of truth: the conversation shown to a model is a projection of

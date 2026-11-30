@@ -1,7 +1,7 @@
 //! Helpers shared by the integration tests of the corduroy workspace.
 //!
 //! The add-ons under `add-ons/` are built separately, with `cargo add-ons`. Tests find
-//! the results through [`add-on`], which refuses to hand out an artifact that is missing or
+//! the results through [`add_on`], which refuses to hand out an artifact that is missing or
 //! older than its sources, so a test never silently runs against a stale add-on.
 //!
 //! Add-ons written in JavaScript and Python are built with `scripts/guests.sh`, which needs

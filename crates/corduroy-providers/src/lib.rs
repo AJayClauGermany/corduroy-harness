@@ -414,7 +414,7 @@ fn oi_kit(
 ) -> Result<Arc<dyn OiKitProvider>, Refused> {
     let refused = |error: anyhow::Error| refusal(name, &error);
     let protocol = engine(kind).map(|engine| engine.protocol);
-    // Where the requests go, for a secret that names the host names it may be sent to.
+    // Where the requests go, for a secret that lists the host names it may be sent to.
     let host = config
         .get("base_url")
         .and_then(Value::as_str)

@@ -46,7 +46,7 @@ node bin/corduroy-js.js build counter.js --out counter.wasm --capabilities state
 | `subscriptions`, `onEvent(event)` | events whose topic matches one of the globs |
 | `prompt()` | text for the system prompt, or `undefined` |
 | `gates: { 'tool/call': (request) => 'allow' \| { ask } \| { deny } }` | a gate; one that throws denies |
-| `services: { name: { method(payload, call) } }` | services other add-ons call |
+| `services: { name: { method(payload, call) } }` | services other plugins call |
 
 Throw `ToolError(kind, message)` (`invalid-input`, `failed`, `denied`, `unknown-tool`) or
 `CallError(kind, message)` to choose the error; any other exception becomes `failed`, and a
@@ -84,10 +84,11 @@ calls another tool through the `tools` capability gets its blocks, as
 
 Each `corduroy:add-on/<capability>@0.1.0` module is one capability: `fs-read`, `fs-write`,
 `kernel`, `events`, `log`, `clock`, `random`, `tools`, `state`, `service`, `add-ons`, `llm`,
-`secret`, `http`, `log-read`, `session`. A JavaScript component imports every interface of the world it
-is built against, so `--capabilities` is the add-on's declaration of what it needs: the
-build generates a world with exactly those imports, and the host instantiates the add-on
-only if it granted all of them. Importing a module not on the list fails the build.
+`secret`, `http`, `log-read`, `session`. A JavaScript component imports every interface of
+the world it is built against, so `--capabilities` is the add-on's declaration of what it
+needs: the build generates a world with exactly those imports, and the add-on host
+instantiates the add-on only if it granted all of them. Importing a module not on the list
+fails the build.
 
 ## What the SDK routes for you
 

@@ -1,6 +1,6 @@
 # Add an extension kind
 
-An extension is an extension: Rust compiled into the command, with the host's authority.
+An extension is a plugin compiled into the command: native Rust, with the host's authority.
 Write one when an add-on cannot do the job: it needs to start processes, open sockets, use a
 native library, add a step to the loop or declare a decision point of its own. Otherwise
 write an [add-on](../tutorials/first-add-on.md); it needs no rebuild and is sandboxed.

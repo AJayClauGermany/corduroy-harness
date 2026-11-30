@@ -30,8 +30,8 @@ not by what it does. Trust follows from that.
 | Tier | What it is | Gets in by | Trusted with | Examples |
 | --- | --- | --- | --- | --- |
 | **Core** | the contract and the rule-keeper | always there | everything | `corduroy-core`, the add-on world (`wit/corduroy.wit`), the add-on host, the loop |
-| **Extension** | a native Rust plugin | rebuilding the command; the agent file turns it on by *kind* | the host's full authority; checked by nothing | shell kernel, model providers, MCP, HTTP client, keychain secrets, the page |
-| **Add-on** | an add-on | dropping in a `.wasm` file, at start or mid-run | only its grants | `pi-tools` (read, write, edit, bash), `approval`, `skills`, `todo`, `memory`, `compact`, `subagents` |
+| **Extension** | a plugin compiled into the command, in Rust | rebuilding the command; the agent file turns it on by *kind* | the host's full authority; checked by nothing | shell kernel, model providers, MCP, HTTP client, keychain secrets, the page |
+| **Add-on** | a plugin that is a WebAssembly component | dropping in a `.wasm` file, at start or mid-run | only its grants | `pi-tools` (read, write, edit, bash), `approval`, `skills`, `todo`, `memory`, `compact`, `subagents` |
 
 *Plugin* means either of the last two. Rules of thumb:
 
@@ -40,8 +40,9 @@ not by what it does. Trust follows from that.
   holding a secret's value.
 - An extension never widens the sandbox. It gives add-ons **something to ask** (a
   service), never more authority.
-- Old names (`[[add-ons]]`, `add-on/load`, the `add-ons` capability) say *plugin* and mean
-  add-ons only.
+- A name says which it means: *plugin* where either sort does (`plugin/activated`,
+  `plugin:<name>`), *add-on* where only an add-on does (`[[add-ons]]`, `add-on/load`, the
+  `add-ons` capability).
 
 Some things are in none of the tiers: the **host** (the `corduroy` command, which
 assembles an agent from the agent file and drives its runs), the log's **store**, and data
@@ -95,7 +96,7 @@ them on every step; everything that happens is written to the log before anyone 
 | --- | --- |
 | **the person** | The human. Never "the user": `user` is an event source and a message role. |
 | **agent** | The whole configured thing one agent file describes. Not just the model. |
-| **host** | The program holding the harness (the command). Also the add-on host, an event source and a network host name: check which. |
+| **host** | The program holding the harness (the command), and only that. `corduroy-wasm` is *the add-on host*, a name on a network is a *host name*, and the event source `host` is the harness itself. |
 | **core** | Either the crate `corduroy-core` (the thing that *freezes*) or the core tier (crate + add-on world + add-on host + loop: the trusted base). |
 | **capability / grant / scope** | A capability is one host interface an add-on may import (sixteen today). A grant gives one to an add-on. The scope is its allow and deny patterns; deny wins. Add-ons only. |
 | **effect** | Something a plugin registered, with its undo. Unloading runs them backwards. |
@@ -154,7 +155,7 @@ These are settled. An open question is answered *inside* them, not against them.
 ## Reading an open question
 
 Each entry in [Open questions](open-questions.md) has a letter for the part it touches
-(P purpose, A the freeze, B core types, C the log, D gates and capabilities, E the plugin
+(P purpose, A the freeze, B core types, C the log, D gates and capabilities, E the add-on
 world, F the add-on host, G the loop and extensions, H the command and agent file,
 I add-ons and SDKs). It says what must be decided, why it cannot wait, where the code
 stands, and a *direction*: a recommendation to argue with, not a decision.

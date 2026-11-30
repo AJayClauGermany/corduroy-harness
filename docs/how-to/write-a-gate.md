@@ -15,14 +15,14 @@ At `tool/call` a gate receives JSON:
 ```
 
 `caller` is `agent` for the model's calls and `plugin:<name>` for an add-on's. An ask from a
-plugin's call becomes a denial, since nobody is waiting to answer it.
+add-on's call becomes a denial, since nobody is waiting to answer it.
 
 ## In Rust
 
 ```rust
 //! Refuse force-pushes, ask about anything that touches `deploy/`.
 
-use corduroy_guest::{Plugin, AddOnInfo, Verdict};
+use corduroy_guest::{AddOn, AddOnInfo, Verdict};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -33,7 +33,7 @@ struct Call {
 
 struct NoForce;
 
-impl Plugin for NoForce {
+impl AddOn for NoForce {
     fn activate(_config: String) -> Result<AddOnInfo, String> {
         Ok(AddOnInfo::new("no-force", env!("CARGO_PKG_VERSION")).guard("tool/call"))
     }
@@ -83,11 +83,11 @@ export default defineAddOn({
 
 ```python
 import json
-from corduroy_add_on import Plugin, allow, ask, deny
+from corduroy_add_on import AddOn, allow, ask, deny
 
-plugin = Plugin("no-force", "0.1.0")
+add_on = AddOn("no-force", "0.1.0")
 
-@plugin.gate("tool/call")
+@add_on.gate("tool/call")
 def no_force(request):
     text = json.dumps(request["input"])
     if request["tool"] == "bash" and "push --force" in text:

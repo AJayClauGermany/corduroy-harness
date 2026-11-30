@@ -43,8 +43,8 @@ runs, including plugins it wrote itself.
 - **In time ("temporal").** A plugin never touches shared state directly. It is handed a
   *context*, and everything it registers through that context (a listener, a service, a
   child plugin) is recorded as an *effect* with a disposer, owned by the plugin's *fiber*
-  (its loaded instance). Unloading the plugin runs the disposers in reverse order. Cleanup is
-  not something the author writes; it falls out of how registration works.
+  (its place in the tree). Unloading the plugin runs the disposers in reverse order. Cleanup
+  is not something the author writes; it falls out of how registration works.
 - **In space ("spatial").** A plugin declares the services it needs (`inject`). It is not
   applied until they all exist. If one goes away, the plugin is suspended (its effects
   reverted) before the service goes, and applied again when the service returns. Plugins
@@ -83,8 +83,8 @@ Three things are stricter here than in Cordis, because the plugins may be untrus
   (`host`, `agent`, `user`, `environment`). A plugin cannot impersonate another.
 - **The tree changes only when it settles.** A plugin's own call cannot reshape the tree it is
   part of; loads it asks for are queued (`Requests`) and applied before the next step.
-- **add-ons get the same guarantees.** An add-on's tools, prompt part, gate and
-  subscriptions are effects of its fiber, so unloading an add-on, or the plugin that loaded
+- **Add-ons get the same guarantees.** An add-on's tools, prompt part, gate and
+  subscriptions are effects of its fiber, so unloading an add-on, or the add-on that loaded
   it, takes all of it away.
 
 **Left behind.** `ctx.isolate` (a separate instance of a service for one subtree),
@@ -115,10 +115,10 @@ intermediate results back into its own context, which is the most expensive memo
 persists from one call (a *cell*) to the next, like a notebook. In Prime Agent the REPL is a
 Python subprocess speaking newline-delimited JSON
 ([protocol](https://github.com/PrimeIntellect-ai/prime-agent/blob/main/prime-agent-runtime/src/rlm/repl.md)),
-running every cell in one persistent namespace, with interrupts, caps on output, snapshot and
-restore of the namespace, and a bridge that lets code in the kernel make requests back to the
-host. The model builds up a computation over many steps instead of starting over each time,
-and keeps large data in the kernel rather than in its context.
+running every cell in one persistent namespace, with interrupts, caps on output, snapshot
+and restore of the namespace, and a bridge that lets code in the kernel make requests back
+to the harness that runs it. The model builds up a computation over many steps instead of
+starting over each time, and keeps large data in the kernel rather than in its context.
 
 **How it works here.** A kernel is a core trait, `corduroy_core::Kernel`: run a cell with a
 timeout, get back its output, its status and whether the output was cut short (past 1 MiB).
@@ -147,14 +147,14 @@ Two things here go beyond Prime Agent's REPL:
   kernel (a container, bubblewrap) therefore sandboxes everything that runs code, with no
   other path around it.
 - **An add-on is a small kernel too.** An add-on's memory lives as long as it stays
-  loaded, so a plugin can hold state between calls the same way, within its sandbox.
+  loaded, so an add-on can hold state between calls the same way, within its sandbox.
 
 **Left behind, for now.** A Python kernel (any interpreter can be one; a shell came first
-because every machine has one), snapshot and restore (planned as optional `Kernel` methods so
-a kernel's state can survive a crash), and the kernel-to-host bridge, which would let code in
-a cell call the harness's tools directly ("code mode"). Prime Agent's sub-agents run through
-its REPL; here they are child sessions (the `subagents` add-on), so that they are logged,
-gated and resumable like any other run.
+because every machine has one), snapshot and restore (planned as optional `Kernel` methods
+so a kernel's state can survive a crash), and the bridge from a kernel back to the harness,
+which would let code in a cell call the harness's tools directly ("code mode"). Prime
+Agent's sub-agents run through its REPL; here they are child sessions (the `subagents`
+add-on), so that they are logged, gated and resumable like any other run.
 
 ---
 
@@ -207,7 +207,7 @@ saved, it emits `skills/review-due` and adds a `<skill_review>` reminder to the 
 one is. The event is the hook a separate reviewer could attach to.
 
 What corduroy adds is the sandbox around the idea. Skills are text the model *reads*; the
-plugin that writes them is confined by its grants to one directory, and the same approach
+add-on that writes them is confined by its grants to one directory, and the same approach
 extends to code the harness *runs*: an agent can write an [add-on](../tutorials/first-add-on.md)
 or a script-host automation, and it runs with only what it is granted. See
 [Automations](../design.md#automations).
@@ -265,10 +265,10 @@ remembers to be is not durable.
 - **Crash loops end.** Each `continue_run` of an unfinished run is a `run/restart` event;
   past `Harness::with_restart_limit` (5 by default) the run ends as failed, and the session
   takes prompts again.
-- **Stores are plugins of the log.** The core holds the `Log` trait and touches no disk.
+- **Stores live outside the core.** The core holds the `Log` trait and touches no disk.
   `corduroy-jsonl` is the store that ships: one synced line per commit, an unfinished last
   line cut off on opening, the file locked to one writer.
-- **Plugin state survives too.** An add-on's durable state goes through the `state`
+- **An add-on's state survives too.** Its durable state goes through the `state`
   capability as `state/set` and `state/remove` events, so it is rebuilt from the log with
   everything else.
 
@@ -336,7 +336,7 @@ cannot be picked up from the record, a new kind of step means editing the loop, 
 stored when is whatever the loop happened to save.
 
 **The idea taken.** The loop as a list of steps over the persisted conversation. Each step
-reads only what is stored, and what it does is effects the host persists, so the
+reads only what is stored, and what it does is effects the harness persists, so the
 conversation *is* the loop's state and there is nothing else to save or restore. That is
 what lets one step be one commit, which is what [Pi Durable's lesson](#pi-a-run-that-survives-a-crash)
 needs of the loop.
@@ -363,9 +363,10 @@ crate, and was undone.
   reads `.goosehints`, `subagents` is its summon, and so on through `compact`, `todo`,
   `memory`, `recall`, `summarize` and `add-on-manager`.
 - **A yardstick.** What a person gets from Goose out of the box should be reachable here
-  with shipped plugins alone ([the baseline table](../design.md#shipped-plugins-the-goose-baseline)).
-  That tests whether the plugin system can express enough. It is not an idea taken: any
-  full-featured harness would serve as the measure.
+  with shipped add-ons alone ([the baseline
+  table](../design.md#shipped-add-ons-the-goose-baseline)). That tests whether the plugin
+  system can express enough. It is not an idea taken: any full-featured harness would serve
+  as the measure.
 
 **Left behind.** oi-kit's own MCP, compaction and sub-agent operations, in favour of plugins
 over the core's primitives that are logged, gated and unloadable like everything else; and

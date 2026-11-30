@@ -97,9 +97,9 @@ that reads the variable; there is then nothing to copy. With the local model the
 key at all.)
 
 Open `corduroy.toml`. Everything this agent can do is in it: which model it asks, the shell
-it runs commands in, and a list of `[[add-ons]]`, each with exactly what it is
-**granted**. Look at the first plugin, `pi-tools`, which gives the model its `read`, `write`,
-`edit`, `bash` and `tree` tools:
+it runs commands in, and a list of `[[add-ons]]`, each with exactly what it is **granted**.
+Look at the first add-on, `pi-tools`, which gives the model its `read`, `write`, `edit`,
+`bash` and `tree` tools:
 
 ```toml
 [add-ons.grants]
@@ -146,10 +146,10 @@ tool      grep (read-only)
 tool      write
 ```
 
-`check` loads every plugin without asking the model anything. Two plugins are **gates**:
-`approval` and `inspect` are asked before every tool call (`tool/call` is the decision
-point). Tools marked `read-only` said they change nothing, and `approval`, in its default
-`smart` mode, lets those through without asking you.
+`check` loads every plugin without asking the model anything. Two of the add-ons are
+**gates**: `approval` and `inspect` are asked before every tool call (`tool/call` is the
+decision point). Tools marked `read-only` said they change nothing, and `approval`, in its
+default `smart` mode, lets those through without asking you.
 
 ## 6. Give it a task
 

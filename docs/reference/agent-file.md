@@ -89,7 +89,7 @@ it holds. Every key is optional, and what is left out stays as the provider repo
 ## `[kernels.<name>]`
 
 A kernel: a long-lived process the agent runs code in, keeping its state between calls. The
-name is what a `kernel` grant and a plugin's configuration refer to.
+name is what a `kernel` grant and an add-on's configuration refer to.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
@@ -108,10 +108,9 @@ as you have it, and beyond those only what `env` sets and `pass` names. Whatever
 this way is in the open: a command can print it, and what it prints is in the log. So
 `pass` a credential only when a command needs the value itself.
 
-A shell kernel without a sandbox launcher can do whatever the user running `corduroy` can.
-`prefix` can put its processes under an OS sandbox; it does not constrain the host or its
-provider clients. See
-[Security model](../explanation/security-model.md).
+A shell kernel without a sandbox launcher can do whatever the account running `corduroy`
+can. `prefix` can put its processes under an OS sandbox; it does not constrain the host or
+its provider clients. See [Security model](../explanation/security-model.md).
 
 ## `[secrets.<name>]`
 
@@ -122,7 +121,7 @@ add-on may use through the `secret` capability without ever seeing its value.
 | --- | --- | --- |
 | `kind` | string | Where the value comes from: `keychain`, `env` or `chatgpt`, unless the command brings other kinds. Left out, it is `keychain`, unless the entry has an `env` key: then it is `env`. The entry's other keys are that kind's. |
 | `env` | string | For `env`: the environment variable holding the value, read when a request needs it. |
-| `hosts` | list of strings | For `env`, and a [prototype](../prototypes.md#x1-a-secret-names-the-hosts-it-may-go-to): the hosts the value may be sent to, each a host name or a pattern over them as an [`http` grant's](capabilities.md) are (`["api.github.com"]`, `["*.example.org"]`). A provider or an MCP server that names the secret, or an add-on's request that carries it, is refused it for any other host. An empty list names none, and the secret goes nowhere. Left out, the secret is sent as before, wherever what uses it sends it. |
+| `hosts` | list of strings | For `env`, and a [prototype](../prototypes.md#x1-a-secret-lists-the-host-names-it-may-go-to): the host names the value may be sent to, each one or a pattern over them as an [`http` grant's](capabilities.md) are (`["api.github.com"]`, `["*.example.org"]`). A provider or an MCP server that names the secret, or an add-on's request that carries it, is refused it for any other host. An empty list names none, and the secret goes nowhere. Left out, the secret is sent as before, wherever what uses it sends it. |
 | `keep` | string | For `chatgpt`: where the sign-in is kept, `keychain` (the default) or `file`. |
 
 The keychain is where a secret is kept unless the entry says otherwise, so the safer source
@@ -142,11 +141,11 @@ a secret alike reads the same item. There is no fallback: on a machine without a
 (a server nobody is logged in to, a container) revealing it fails and says so, and the
 entry has to name another source. [`corduroy secrets`](cli.md) says how each secret stands.
 
-The hosts a `keychain` secret may be sent to are not said in the agent file but beside the
-value, by whoever puts it in (`corduroy secrets set <name> --hosts api.anthropic.com`), so
-that an agent file somebody else wrote cannot name your key and send it elsewhere. This is
-a [prototype](../prototypes.md#x1-a-secret-names-the-hosts-it-may-go-to): the hosts are
-kept as a second item, `<name>.hosts`, and a value put in without any is sent as before.
+The host names a `keychain` secret may be sent to are not said in the agent file but beside
+the value, by whoever puts it in (`corduroy secrets set <name> --hosts api.anthropic.com`),
+so that an agent file somebody else wrote cannot name your key and send it elsewhere. This
+is a [prototype](../prototypes.md#x1-a-secret-lists-the-host-names-it-may-go-to): they are kept
+as a second item, `<name>.hosts`, and a value put in without any is sent as before.
 
 ```toml
 [providers.main]
@@ -186,7 +185,7 @@ or `url`, not both.
 
 ## `[extensions.<name>]`
 
-An extension: an extension of a kind the command was built with. `kind` names the kind;
+An extension, of a kind the command was built with. `kind` names the kind;
 every other key is the extension's own configuration, and a kind refuses keys it does not
 know.
 
@@ -223,14 +222,14 @@ after every extension above.
 | `enabled` | boolean | `true` | `false` keeps the entry without loading it. |
 
 **The add-on path.** A relative `path` is looked for, in order, in each directory in
-`CORDUROY_ADD_ON_PATH`, the `plugins` directory beside the `corduroy` program (symbolic links
-followed; where a [ready-made build](../how-to/install-a-build.md) keeps its add-ons), the
-`add-ons/target` directories of the source tree the command was built from (where
-`cargo add-ons` and `scripts/guests.sh` put the add-ons), and last the agent file's
-directory. That is why the default agent can say `path = "pi_tools.wasm"`. The add-ons that
-ship with the command come before anything beside the agent file, so a repository's own
-`approval.wasm` never stands in for the shipped one; give an add-on of your own another file
-name, or a path from `{workspace}`.
+`CORDUROY_ADD_ON_PATH`, the `add-ons` directory beside the `corduroy` program (symbolic
+links followed; where a [ready-made build](../how-to/install-a-build.md) keeps its add-ons),
+the `add-ons/target` directories of the source tree the command was built from (where `cargo
+add-ons` and `scripts/guests.sh` put the add-ons), and last the agent file's directory. That
+is why the default agent can say `path = "pi_tools.wasm"`. The add-ons that ship with the
+command come before anything beside the agent file, so a repository's own `approval.wasm`
+never stands in for the shipped one; give an add-on of your own another file name, or a path
+from `{workspace}`.
 
 ### Grants
 
@@ -245,11 +244,11 @@ fs-write = { allow = ["{workspace}/*"], deny = ["{workspace}/.git/*"] }   # deny
 
 In a pattern, `*` matches any run of characters, `/` included. A grant of `"*"` reaches
 everything the capability covers; an empty list (`kernel = []`) links the capability, so the
-plugin starts, but lets nothing through. What a pattern is matched against depends on the
+add-on starts, but lets nothing through. What a pattern is matched against depends on the
 capability: an absolute path, a kernel name, a topic and so on (see
 [Capabilities](capabilities.md)).
 
-A plugin is linked only to the capabilities its component imports. If it imports one that
+An add-on is linked only to the capabilities its component imports. If it imports one that
 is not granted here, it does not start, and `corduroy check` says which. A grant for a
 capability it does not import is harmless. A capability name that does not exist is an
 error.

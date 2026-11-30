@@ -62,9 +62,9 @@ def chart(input):
 
 `Image(mime_type, data)` takes the image's bytes, not base64. A list of anything else is
 still JSON. An add-on that calls another tool through the `tools` capability gets its blocks
-as the host's own types (`Content_Text`, `Content_Image`), which a tool may return as they
-are; `text_of(blocks)` is their text, with an image as a marker such as
-`[image: image/png, 1234 bytes]`.
+as the add-on host's own types (`Content_Text`, `Content_Image`), which a tool may return as
+they are; `text_of(blocks)` is their text, with an image as a marker such as `[image:
+image/png, 1234 bytes]`.
 
 ## Capabilities
 
@@ -73,7 +73,7 @@ Each `wit_world.imports.<capability>` module is one capability: `fs_read`, `fs_w
 `secret`, `http`, `log_read`, `session` (named with hyphens on the command line). A Python component
 imports every interface of the world it is built against, so `--capabilities` is the
 add-on's declaration of what it needs: the build generates a world with exactly those
-imports, and the host instantiates the add-on only if it granted all of them.
+imports, and the add-on host instantiates the add-on only if it granted all of them.
 
 ## What the SDK routes for you
 

@@ -16,8 +16,8 @@ There are three tiers, from what changes least to what changes most:
 | Tier | What | Gets in by | Trust |
 | --- | --- | --- | --- |
 | **Core** | The plugin tree, capabilities, the event log, the registries, the loop and the [add-on world](wit/corduroy.wit). The contract everything else is written against. | always there | the trusted base |
-| **Extensions** | Extensions that extend what the core can do: a kernel, an HTTP client, a model provider, MCP, a step of the loop, a decision point, a service for add-ons to call. | compiled into the command; a new one needs it rebuilt | the host's authority |
-| **Add-ons** | add-ons that add onto what is there: tools, prompt text, gates, automations. | a `.wasm` file, plugged in at start or while the agent runs; no rebuild | none beyond what they are granted |
+| **Extensions** | Plugins compiled into the command, which extend what the core can do: a kernel, an HTTP client, a model provider, MCP, a step of the loop, a decision point, a service for add-ons to call. | compiled into the command; a new one needs it rebuilt | the host's authority |
+| **Add-ons** | Plugins that are WebAssembly components, which add onto what is there: tools, prompt text, gates, automations. | a `.wasm` file, plugged in at start or while the agent runs; no rebuild | none beyond what they are granted |
 
 Add-ons are **WebAssembly components** typed with [WIT](wit/corduroy.wit), so they can be
 written in Rust, JavaScript/TypeScript or Python, each with an SDK
@@ -85,7 +85,7 @@ nix run github:AJayClauGermany/corduroy-harness -- --version
 Or from a checkout:
 
 ```bash
-cargo add-ons                                   # build the add-ons (add-ons)
+cargo add-ons                                   # build the add-ons
 ```
 
 ```bash
@@ -124,7 +124,7 @@ the add-on is rebuilt.
 
 Write an **extension** when the code needs the host's authority or a native library: a
 kernel that runs in a container, a database behind a service, a step of the loop. An
-extension is an ordinary extension (`corduroy_core::Plugin`), so everything it
+extension is an ordinary plugin (`corduroy_core::Plugin`), so everything it
 registers goes away when it is unloaded. The agent file asks for one by kind:
 
 ```toml
@@ -179,11 +179,11 @@ cargo add-ons     # build the add-ons to WebAssembly
 ```
 
 ```bash
-cargo demo        # a scripted model works through both plugins; prints the event stream
+cargo demo        # a scripted model works through two add-ons; prints the event stream
 ```
 
 ```bash
-scripts/guests.sh # build the JavaScript and Python plugins (needs node and python3)
+scripts/guests.sh # build the JavaScript and Python add-ons (needs node and python3)
 ```
 
 ```bash
@@ -227,7 +227,7 @@ connects another such harness to this one, to be handed tasks
 | Path | Purpose |
 | --- | --- |
 | `crates/corduroy-core` | Dependency-free core, `no_std` with an allocator (microcontrollers included; the default `std` feature adds what needs an OS): plugin contexts, capabilities, event stream with sessions and a `Log` trait, the registries plugins contribute to (tools, prompts, kernels, gates, services, models, secrets, HTTP clients) |
-| `crates/corduroy-cli` | The `corduroy` command: an agent file (providers, kernels, secrets, extensions, plugins and their grants) run in a terminal; a library, so a binary can swap the standard extensions' parts or add extension kinds |
+| `crates/corduroy-cli` | The `corduroy` command: an agent file (providers, kernels, secrets, extensions, add-ons and their grants) run in a terminal; a library, so a binary can swap the standard extensions' parts or add extension kinds |
 | `crates/corduroy-std` | The standard extensions for macOS, Windows and Linux, as one `Standard` whose parts (kinds, kernels, the log store, the keychain, add-ons) can each be swapped |
 | `crates/corduroy-keychain` | The operating system's keychain (the macOS Keychain, the Windows Credential Manager, the Secret Service) as where a secret's value is kept |
 | `crates/corduroy-mcp` | MCP servers (stdio, through a kernel, or streamable HTTP) as plugins |
@@ -236,19 +236,19 @@ connects another such harness to this one, to be handed tasks
 | `crates/corduroy-page` | The agent's page in a browser, served on this machine while it runs: the record as it grows, a gate's question answered there, a prompt typed and a run stopped. Opt-in |
 | `crates/corduroy-shell` | A persistent shell as a kernel: POSIX, or PowerShell on Windows |
 | `crates/corduroy-jsonl` | A JSON Lines file as the durable log behind an event stream |
-| `crates/corduroy-wasm` | wasmtime host that loads components as capability-gated plugins |
+| `crates/corduroy-wasm` | The add-on host: loads WebAssembly components as capability-gated add-ons, on wasmtime |
 | `src/` | `corduroy-harness`: the agent loop (`no_std`, any executor; the loop itself swappable through the `Loops` registry), journaled to the event stream one commit per step; stopping a run; sessions, continuing an interrupted run, waiting for a person, and the model as a service |
-| `wit/corduroy.wit` | The add-on world: host capabilities in, tools / event handlers / prompt text out |
-| `sdk/js`, `sdk/python` | SDKs for plugins in JavaScript/TypeScript and Python, and the script host for automations written as scripts |
-| `examples/` | The same `notes` plugin in JavaScript and Python |
-| `add-ons/guest` | `corduroy-guest`: write a plugin in Rust by implementing one trait |
+| `wit/corduroy.wit` | The add-on world: capabilities in, tools / event handlers / prompt text out |
+| `sdk/js`, `sdk/python` | SDKs for add-ons in JavaScript/TypeScript and Python, and the script host for automations written as scripts |
+| `examples/` | The same `notes` add-on in JavaScript and Python |
+| `add-ons/guest` | `corduroy-guest`: write an add-on in Rust by implementing one trait |
 | `add-ons/pi-tools` | read, write, edit, bash on a persistent kernel, and tree |
 | `add-ons/skills` | Agent-written `SKILL.md` files with a prompt index and a review nudge |
 | `add-ons/approval` | A gate: permission modes with allow and deny lists |
-| `add-ons/{hints,todo,memory,recall,summarize,compact,subagents,inspect,add-on-manager}` | The rest of the Goose baseline: context files, a todo list, memories, searching earlier sessions, summaries by a second model, auto-compaction, sub-agents, a gate inspecting calls, loading plugins at run time |
+| `add-ons/{hints,todo,memory,recall,summarize,compact,subagents,inspect,add-on-manager}` | The rest of the Goose baseline: context files, a todo list, memories, searching earlier sessions, summaries by a second model, auto-compaction, sub-agents, a gate inspecting calls, loading add-ons at run time |
 | `add-ons/{search,fetch,today,viewer}` | For work in a real workspace: `grep` and `find` without a shell, a web page as text, today's date in the prompt, and the log as a page in a browser |
-| `add-ons/testbed` | For the host's own tests: makes host calls, loads plugins, echoes events and traps on demand |
-| `crates/corduroy-test-support` | Test-only helpers: finds the built plugins, makes scratch directories |
+| `add-ons/testbed` | For the tests only: makes host calls, loads add-ons, echoes events and traps on demand |
+| `crates/corduroy-test-support` | Test-only helpers: finds the built add-ons, makes scratch directories |
 | `tests/`, `crates/*/tests/` | Integration tests through the public API |
 
 See [`CLAUDE.md`](CLAUDE.md) for contributor and agent guidelines.

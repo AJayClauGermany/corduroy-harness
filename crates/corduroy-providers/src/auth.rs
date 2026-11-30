@@ -35,7 +35,7 @@ impl AuthProvider for FromSecret {
             self.name.clone(),
             self.host.clone(),
         );
-        // A secret that names the host names it may go to is not written into a request to
+        // A secret that lists the host names it may go to is not written into a request to
         // another: an agent file cannot point a key somewhere its owner did not say.
         // The value is had first, so that a secret that cannot be read says why itself.
         let reveal = move || {

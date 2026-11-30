@@ -74,12 +74,12 @@ corduroy sessions remove refactor
 ```
 
 The log keeps a `session/removed` marker for each, so it still says that something was
-there and when it went, though not what. Plugin state and other sessions stay. Nothing
+there and when it went, though not what. Add-on state and other sessions stay. Nothing
 smaller than a session can be removed, and nothing is removed by itself.
 
 ## Start over
 
-Sessions, runs, plugin state and the conversation all live in the log. To start from
+Sessions, runs, add-on state and the conversation all live in the log. To start from
 nothing, rather than [removing one session](#remove-a-session), move it away:
 
 ```bash

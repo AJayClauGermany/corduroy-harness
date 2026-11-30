@@ -28,8 +28,8 @@ same core is underneath enforcing the same rules.
 | Tier | What | Gets in by | Trusted with |
 | --- | --- | --- | --- |
 | **Core** | the plugin tree, capabilities, event stream, registries, the loop, and the [add-on world](../../wit/corduroy.wit) | always there | everything; it is the contract |
-| **Extensions** | native Rust plugins: kernels, HTTP clients, model providers, MCP, loop steps | compiled into the command | the host's authority |
-| **Add-ons** | add-ons: tools, prompt text, gates, automations | a `.wasm` file, at start or while running | only what they are granted |
+| **Extensions** | plugins compiled in, in Rust: kernels, HTTP clients, model providers, MCP, loop steps | compiled into the command | the host's authority |
+| **Add-ons** | plugins that are WebAssembly components: tools, prompt text, gates, automations | a `.wasm` file, at start or while running | only what they are granted |
 
 *Plugin* means either of the last two. The line between them is **how they get in, not what
 they do**: an extension needs the command rebuilt, an add-on is dropped in. Trust follows
@@ -53,10 +53,10 @@ plugins be loaded and unloaded while an agent runs.
 
 An add-on starts with no authority at all: no files, no network, no clock. It can do only
 what its imports allow, and each of the [sixteen imports](../reference/capabilities.md) is a
-**capability** the host must **grant**, with a **scope** (which paths, which kernel, which
-hosts). There is no manifest: what an add-on needs is what its component imports, and an
-add-on missing a grant is never started. Each call is then checked against the scope, and a
-refusal is logged.
+**capability** it must be **granted**, with a **scope** (which paths, which kernel, which
+host names). There is no manifest: what an add-on needs is what its component imports, and
+an add-on missing a grant is never started. Each call is then checked against the scope, and
+a refusal is logged.
 
 ## The event stream is the record
 
