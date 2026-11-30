@@ -45,6 +45,16 @@ Neither asks a model.
 Writes the default agent to `corduroy.toml`, saying where its keys come from. It is the one
 command that looks at the environment to choose a vendor, because the person runs it.
 
+- **Prototype:** told where a model is served and what it is called (`--url`, `--model`),
+  it writes the agent for that model and looks at nothing.
+
+### acp
+
+The command that is driven by a program in place of a person: it loads the front end
+that speaks the [Agent Client Protocol](front-ends.md#agent-client-protocol) and stays up
+until its client leaves. A **prototype**. It is the only command whose standard output is
+not the command's own.
+
 ### chat command
 
 A line typed in a conversation that begins with `/` and is the command's, not the model's:

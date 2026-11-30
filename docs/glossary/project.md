@@ -199,8 +199,13 @@ taken. A crate's doc that says "after Goose" or "after Pi" marks a borrowed desi
 ### connected harness
 
 Another harness reached as a plugin, behind the same boundary as any plugin. One of the
-four proofs, to be built as a client of the *Agent Client Protocol* (ACP). Decided, not
-built.
+four proofs, to be built as a client of the
+[Agent Client Protocol](front-ends.md#agent-client-protocol) (ACP). Decided, not built.
+
+- **Prototype:** one form of it, an extension that starts the other harness through a
+  kernel and offers the model a tool that hands it a task and waits for a signal
+  (`[experimental.harnesses.<name>]`). The *other side* is the harness connected; its
+  *remote session* is the other side's own session, which a task is done in.
 
 ### code mode
 

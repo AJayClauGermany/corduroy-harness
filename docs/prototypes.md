@@ -26,6 +26,10 @@ The rules a prototype is held to:
 - *It leaves what exists working.* An agent file, a log or a keychain item from before it
   reads and runs as it did.
 - *It is promised to nobody.* A name, a key or a field on this page may change or go.
+- *It needs no leave.* Whoever works on the code, an agent included, may build a prototype
+  of any question on [Open questions](open-questions.md) without asking first, held to
+  these rules, and says which it built when it hands the work over. What takes a person is
+  the decision, never the trying.
 - *When its question is decided,* the answer is written where it belongs, the code is made
   to match it or taken out, and the entry is deleted from this page. Until the code has
   been made to match, the entry stays, with a paragraph marked *Decided since* that says
@@ -52,9 +56,13 @@ The rules a prototype is held to:
 | [X17](#x17-going-on-after-an-answer-that-was-cut-off) | [G10](open-questions.md#g10-why-did-the-model-stop-and-why-did-it-fail) | A step of the loop that asks a model to go on after a cut-off answer | `corduroy-std` (`experimental::go_on`) |
 | [X18](#x18-a-second-model-when-the-first-cannot-answer) | [G21](open-questions.md#g21-who-retries-and-who-falls-back) | A provider made of two, and a reply that names the model that wrote it | `corduroy-core` (`model`), `corduroy-std` (`experimental::fallback`) |
 | [X19](#x19-prototypes-switched-on-from-the-agent-file) | [H3](open-questions.md#h3-what-of-the-harness-can-the-agent-file-set), [G13](open-questions.md#g13-can-a-person-send-more-than-text) | The `[experimental]` table, `corduroy experiments`, the loop and the folder store by a key, a branch by a command, a picture by an option | `corduroy-cli` (`experimental`, `command`) |
+| [X20](#x20-the-agent-driven-over-the-agent-client-protocol) | [H16](open-questions.md#h16-what-does-a-program-that-drives-the-command-read-until-it-speaks-acp), [P14](open-questions.md#p14-how-does-it-reach-people) | corduroy as the agent of the Agent Client Protocol: a front end, and `corduroy acp`, a command that stays up for it | `crates/corduroy-acp` (`agent`), `src/outside.rs`, `corduroy-cli` (`command`) |
+| [X21](#x21-another-harness-connected-as-a-plugin) | The second proof [the freeze waits on](design.md#what-the-freeze-waits-on), [B16](open-questions.md#b16-how-does-a-native-plugin-emit-an-event-for-a-session) | Another harness connected as a plugin, over the same protocol: a tool that hands it a task and waits for a signal | `crates/corduroy-acp` (`connected`), `corduroy-core` (`context`), `src/outside.rs` |
+| [X22](#x22-an-agent-written-for-a-model-init-is-told-of) | [H18](open-questions.md#h18-how-does-another-agent-set-corduroy-up-for-a-person) | `corduroy init` told where a model is served, what it is called and where its key comes from | `corduroy-cli` (`agent`, `command/init`) |
+| [X23](#x23-the-process-that-holds-the-log-is-named) | [H17](open-questions.md#h17-what-reaches-a-run-that-another-process-drives) | Each process records its id as it opens the log, and one refused the log is told which process holds it | `src/session.rs`, `corduroy-cli` (`agent`) |
 
-[What is missing](#what-is-missing) gathers, in one list to work from, what X10 to X12
-found the core and the loop do not give yet.
+[What is missing](#what-is-missing) gathers, in one list to work from, what X10 to X12,
+X20 and X21 found the core and the loop do not give yet.
 
 ## Switching them on
 
@@ -75,6 +83,11 @@ fallback = "other/model"      # X18: another provider's model answers when the l
 queue = "after"               # X14: a message for a working session waits ("after" or "steer")
 store = "folder"              # X11: the log as a folder, a file for each session
 loop = "default"              # X19: the loop that takes each step, by name
+
+[experimental.harnesses.other]    # X21: another harness, handed tasks as `other__prompt`
+command = "corduroy"
+args = ["--workspace", "/other/work", "acp"]
+cwd = "/other/work"
 ```
 
 ```bash
@@ -89,8 +102,9 @@ what to look at. Two agents with the switches for a small model already on are i
 `examples/small-model/` (a model served on this machine) and `examples/haiku/` (a small
 hosted one).
 
-Three more are commands and not switches: `corduroy sessions branch` (X8),
-`corduroy run --attach` (X19) and `corduroy secrets set --hosts` (X1).
+Five more are commands and not switches: `corduroy sessions branch` (X8),
+`corduroy run --attach` (X19), `corduroy secrets set --hosts` (X1), `corduroy acp` (X20)
+and `corduroy init --url … --model …` (X22).
 
 [Built from decisions](#built-from-decisions-and-what-that-left-open) lists three things
 that were decided and are now built, each of which made a choice an open question still has
@@ -1397,11 +1411,397 @@ text), and for every prototype above that a person could not reach.
 as the place where the next prototypes are tried. The names: `[experimental]`,
 `corduroy experiments`, `--attach`, the `x-` kinds.
 
+## X20. The agent driven over the Agent Client Protocol
+
+*For:* [H16](open-questions.md#h16-what-does-a-program-that-drives-the-command-read-until-it-speaks-acp)
+(what a program that drives the command reads) and
+[P14](open-questions.md#p14-how-does-it-reach-people) (an editor that speaks the protocol
+could drive it). Decided ([What the freeze waits on](design.md#what-the-freeze-waits-on)):
+connected harnesses speak the Agent Client Protocol, and corduroy speaking it as the agent
+is "a front end like any other". Open: whether that side is built before 1.0, and its
+form. A second Claude Code session drove the command with nothing but its output, its exit
+codes and the log ([Driven by another agent](driven-by-another-agent.md)); this is the
+same thing done through the protocol.
+
+**The form tried.**
+
+- *A front end, and nothing else.* `corduroy_acp::agent` is an extension that registers a
+  `Front`. It reads and writes JSON-RPC, a message to a line, by hand over `serde_json`,
+  and speaks the protocol's first version. What the client does is recorded through
+  `Outside`; the host drives. The command speaks no protocol.
+- *A command that stays up.* `corduroy acp` loads that extension (the kind `x-acp-agent`),
+  opens it on the process's standard input and output, and takes on whatever is recorded
+  from outside until the client leaves. Whatever else the command says goes to standard
+  error. It is the "mode that stays up" of
+  [What an extension can reach](design.md#what-an-extension-can-reach), for one front end.
+- *What the client asks for:*
+
+  | The client | Here |
+  | --- | --- |
+  | `initialize` | version 1, and what this agent can do: take up a session, list them, take a picture and an embedded resource in a prompt |
+  | `session/new` | a session named `acp-1`, `acp-2` and so on, whose `session/start` says `via` |
+  | `session/load`, `session/resume`, `session/list` | a session the log holds is taken up; `load` tells the client everything said in it so far |
+  | `session/prompt` | recorded as what the person says; answered when the run ends, with the protocol's reason for stopping and, beside it, the ending as the log has it |
+  | `session/cancel` | the run is asked to stop, and the prompt is answered `cancelled` |
+
+- *What the client is told:* what the model writes as it writes it (the live channel, as
+  `agent_message_chunk` and `agent_thought_chunk`), each tool call as asked for, running
+  and done (`tool/call`, `tool/start`, `tool/result`), a tool call of a session the
+  client's session started under an id that names that session, and a gate's question as
+  `session/request_permission`, whose answer is recorded as the person's.
+- *What the loop gained for it,* each by adding: `Outside::start` (a person begins a
+  session at a front end), `Outside::say_message` (what they say holds a picture),
+  `Front::closed` (a front end that is one connection says when it has ended), and
+  `Arrivals` (`Harness::arrivals`): the sessions something was recorded for from outside,
+  which is all a host that stays up reads.
+
+**Try it.** `crates/corduroy-acp/tests/agent.rs` (a client on a pipe, a scripted model);
+`crates/corduroy-cli/tests/acp.rs` (the binary, the Pi tools and the approval gate);
+[T17](trials.md#t17-driven-by-a-program-over-the-agent-client-protocol-or-read-from-its-output).
+By hand, a line each:
+
+```bash
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1}}' | corduroy acp
+```
+
+**What building it answered.**
+
+- *H16.* A program that speaks the protocol reads none of what the first driver had to
+  work out: the tools called, what a gate asked, how a run ended and why all arrive as
+  messages, and the log's shape is no longer its business. No output format of the
+  command's own was needed.
+- *A front end is an extension, and the host drives,* held for a client that is a
+  program. The front end runs no loop and holds no harness; the mode that stays up is
+  forty lines over `Arrivals` and `take_on`.
+- *Taking a session up again came with the record.* `session/load` is a read of the log,
+  told as the protocol's updates. Nothing was kept for it.
+- *A gate's ask is the protocol's request for permission,* one for one: the question
+  waits in the log whoever is connected, and a client that takes the session up later is
+  put the questions that waited.
+
+**What it found.**
+
+1. *An event is heard before the session's own account holds it.* A listener is told of a
+   `gate/decision` when it is stored, and the journal takes it in after every listener
+   has returned. A person at a page never answers in that moment; a program does, and its
+   answer found nothing waiting and was dropped, with the run left waiting for good. The
+   same held for a signal raised the moment its `tool/wait` was heard
+   ([X21](#x21-another-harness-connected-as-a-plugin)). Mended in the loop: a journal
+   says when it has caught up, and what records from outside waits for that
+   (`tests/outside.rs` answers at once, forty times).
+2. *A workspace is the process's, and a session's directory is the protocol's.* Every
+   `session/new` names a `cwd`. An agent here is one workspace, with its log and its
+   grants, so a session for another directory is refused, with where this agent works and
+   the command that starts one there. A client that works in three folders starts three
+   agents, which is what "two agents are two workspaces" already says.
+3. *MCP servers handed to a session have nowhere to go.* The protocol lets a client give
+   each session its servers. Here a server is an entry of the agent file, started for the
+   whole agent, and what a session is started with has five things and servers are none
+   of them. They are accepted and not connected, which the answer and a `plugin/log` line
+   say.
+4. *The protocol asks whether a yes lasts, and an answer here cannot say.* A request for
+   permission offers "always" beside "once". `Answer` is allow, or deny with a reason, so
+   only the two that mean once are offered
+   ([G6](open-questions.md#g6-what-can-a-person-answer-to-an-ask)).
+5. *A tool says of itself only whether it reads.* The protocol has kinds (read, edit,
+   delete, move, search, execute, think, fetch), by which a client draws an edit as a
+   diff and a command as a terminal. A `ToolSpec` has `read_only`, so every call is told
+   as `read` or `other`
+   ([B26](open-questions.md#b26-how-are-tool-names-kept-apart),
+   [E2](open-questions.md#e2-can-what-a-guest-returns-grow)).
+6. *Eight endings and five reasons.* A run out of time is told as one out of requests,
+   and one that had written all it may as one out of tokens; a failed run is an error.
+   The ending as the log has it rides beside the reason, where a client that knows
+   corduroy can read it.
+7. *What was told as it was written cannot be taken back.* When a request is made again
+   the live channel says so, and what was shown of its answer is void. The protocol has
+   no word for that: the client keeps the text, and what follows is told as a new message.
+8. *The client's files and terminals are not used.* The protocol lets an agent read and
+   write through its client. The agent's tools here reach files through their grants, and
+   a second way to a file would go around them, so none is taken. What an editor holds
+   unsaved is therefore not seen.
+9. *One run at a time.* The command takes on one session, then the next, so two prompts
+   for two sessions run one after the other. How many the driver runs side by side is the
+   setting [H3](open-questions.md#h3-what-of-the-harness-can-the-agent-file-set) says has
+   nowhere to be written.
+10. *A run an earlier process cut short has no word in the protocol.* A prompt for such a
+    session is refused with why, and `session/cancel` ends the run so that it takes one.
+    Nothing in the protocol finishes it, as `corduroy continue` does.
+11. *The client leaving stops what it was waiting for.* A run it had prompted and not
+    heard the end of is asked to stop; one that waits for an answer stays waiting, in the
+    log. That is a choice, made so that nothing writes to nobody, and a durable run could
+    as well be left to finish.
+12. *A front end had to learn that it is one connection.* A page is always there to come
+    back to. A pipe ends, and the host that stays up for it has to be told: `Front::closed`,
+    which the host looks at whenever something is committed, so the front end records a
+    line as it closes.
+13. *How much a gate asks cannot be said for a session.* The protocol has modes a client
+    switches a session between. Here that is the `approval` add-on's configuration, the
+    same for every session, which is the third thing the first driver wanted to set for
+    one run and could not (H3).
+14. *A picture is promised before any model is known.* What a prompt may hold is said at
+    `initialize`, for every session. Whether a model sees a picture is the model's, so
+    the promise is made and the model is told what it was not shown, as in
+    [X19](#x19-prototypes-switched-on-from-the-agent-file).
+
+**Still to decide.** Whether corduroy as the protocol's agent is in 1.0 (H16, P14).
+Whether the mode that stays up is a command of its own, with front ends turned on in the
+agent file, or the one command that names its front end. The names: `acp`, `x-acp-agent`,
+`acp-<n>`. What of 2 to 5 changes here, since each is this harness's shape meeting the
+protocol's: a session's directory and servers, an answer that lasts, a tool's kind.
+
+## X21. Another harness connected as a plugin
+
+*For:* the second of the four proofs
+[the freeze waits on](design.md#what-the-freeze-waits-on), and
+[B16](open-questions.md#b16-how-does-a-native-plugin-emit-an-event-for-a-session). Decided:
+the proof is an extension that is the Agent Client Protocol's client, to an agent it
+starts through `Kernel::spawn`; it has to show a task handed over and its result received
+through a wait that survives a restart, the other side's progress seen here as events, a
+stop here reaching the other side, and a message the other side sends unasked getting in.
+Open: everything about its form, and what it cannot do.
+
+**The form tried.**
+
+- *An extension,* `corduroy_acp::connected` (the kind `x-acp-client`), turned on with a
+  table of the agent file for each harness:
+
+  ```toml
+  [experimental.harnesses.other]
+  command = "corduroy"
+  args = ["--workspace", "/other/work", "acp"]
+  cwd = "/other/work"          # the directory its sessions are for; {workspace} unless said
+  permissions = "gated"        # or "allowed"
+  ```
+
+  It is started through a kernel (`shell` unless `kernel` names another) when a task is
+  first handed to it, and not when the agent is put together.
+- *One tool,* `<name>__prompt`, with a `prompt` and, to go on in an earlier conversation,
+  the other side's `session`. The call says its result comes with the signal
+  `harness-<name>/<call id>` and returns. Once that wait is in the log, the task is
+  handed over (`session/new`, `session/prompt`); the other side's answer is raised as the
+  signal (`Outside::signal`), and the run goes on with it as the call's result.
+- *Its progress as events* of the session the task is for, under the plugin's own source:
+  `connected/start`, `connected/update` (a tool call of the other side's, a change to
+  one, and what it wrote, joined), `connected/permission` and `connected/end`
+  ([Events](reference/events.md#a-connected-harness)).
+- *A stop* is heard as `run/stop`, and passed on as `session/cancel`.
+- *What it asks permission for* is put to the gates here at a decision point the
+  extension declares, `connected/permission`, with the tool call as the other side
+  describes it. A gate's allow is a yes, once; a deny, an ask nobody answers and no gate
+  at all are a no. `permissions = "allowed"` registers a gate of the extension's own that
+  says yes for that harness, which a stricter gate still overrules.
+- *One thread,* the connection's own, owns the process and every task and does everything
+  that is recorded. It is told what to do through a channel, by the tool call, by two
+  listeners and by the thread that reads the other side.
+- *What the core and the loop gained for it,* each by adding: `Emitter`
+  (`Context::emitter`), a native plugin's events bound to its name, for the session a
+  thread serves or one it is told; `Outside::signal` and `Outside::waits`.
+
+**Try it.** `crates/corduroy-acp/tests/connected.rs`, in which the other side is another
+corduroy, started in the same process behind pipes by a kernel of the test's;
+`crates/corduroy-cli/tests/acp.rs`, in which one `corduroy` binary hands a task to another
+through the shell kernel;
+[T18](trials.md#t18-a-task-handed-to-another-harness).
+
+**What building it answered.**
+
+- *The proof's own question: yes.* A long-lived connection exchanging messages fits over
+  a core whose every trait is called and waited for, and no trait changed for it. The
+  tool call returns at once, having said it waits; the connection lives on a thread of
+  the extension's; what arrives is recorded, and the host takes the run on. Of the four
+  things, three are shown whole and one in part:
+
+  | To show | Shown by |
+  | --- | --- |
+  | A task handed over, its result through a wait | `a_task_is_handed_over_and_its_answer_comes_back_through_a_wait`; the wait across a restart only as far as finding 2 says |
+  | Progress seen here as events | the same test: the other side's tool call and answer are events of this side's session |
+  | A stop here reaching the other side | `a_stop_here_reaches_the_other_side`: the other side records its run as stopped |
+  | A message sent unasked getting in | the two tests of what it asks permission for: the gates here decide |
+
+- *`Kernel::spawn` was enough to start it,* as it is for an MCP server: the other side
+  runs under whatever the kernel does to what it starts.
+- *B16: the emitter's two methods were what was used, and only one of them.* Everything
+  the extension records is recorded on the connection's thread, which serves nothing, so
+  every event names its session (`emit_for`). Taking the session from what the thread
+  serves (`emit`) was never the case here.
+- *An extension declares a decision point and asks at it* with what `Gates` already
+  offers. A gate of the extension's own, registered beside it, is a default that the
+  strictest verdict still overrules.
+- *The command stays with a run that waits for a signal,* as decided: `run`, `continue`
+  and the conversation wait for what a plugin of the agent will bring, and Ctrl-C then
+  leaves the run waiting in the log.
+
+**What it found.**
+
+1. *A signal can overtake its wait, and the loop lost the run.* Two faults, both mended.
+   A signal raised the moment `tool/wait` was heard found nothing waiting, because the
+   journal had not taken the wait in (finding 1 of
+   [X20](#x20-the-agent-driven-over-the-agent-client-protocol)). And one that came between
+   the step that found the run waiting and the report of how it stood left a run that
+   neither waited nor had ended, told as `yielded`, which nobody took on. The first shows
+   whenever the other side cannot be started, which is the commonest mistake there is.
+   What is decided and still not built is the wider thing: a signal that arrives before
+   its wait is *recorded* is kept. The extension hands the task over only once it has
+   heard the wait, so that none can.
+2. *The wait survives a restart; the other side does not.* A kernel starts it as a child
+   of this process, and it ends with it. A later process finds the wait in the log and
+   answers it with word that the other side was lost, and the model goes on from there
+   (tested). Taking the other side's *work* up again would need two things this form
+   lacks: an other side that outlives this process, which a kernel's child does not, and
+   a way to attach to a run under way, which the protocol's `session/load` is not (it
+   gives a conversation back). So the first of the four is shown for the wait and not for
+   the work, and what the proof asks there has to be said more exactly.
+3. *Nothing tells an extension that runs are about to be driven.* The waits an earlier
+   process left have to be answered before the host goes on, and not when the agent is
+   merely looked at. The only such moment is a front end's opening, so the extension
+   registers a `Front` that is none, and `corduroy check` lists it among the front ends.
+4. *By default the other side is refused what it asks for.* No gate of the default agent
+   guards the new point, and no opinion is taken as a no: the other side asked for a
+   person's word, and nothing here gives one unasked. An ask at this point reaches a
+   person only in the form that lost
+   ([X9](#x9-an-ask-that-reaches-a-person-anywhere)), and no front end shows one
+   ([C15](open-questions.md#c15-can-a-person-answer-an-ask-at-pluginload)).
+5. *A decision point belongs to one plugin.* Two connected harnesses ask at the same
+   point. The first to load declares it, and unloading that one takes the point from the
+   other, whose requests are then refused as asked at a point nobody declared.
+6. *Its session's grants do not reach the other side.* The design has work handed to
+   another harness act "within the session it acts for". Nothing narrows it here: the
+   other side has what the kernel gave it, which for the plain shell is everything this
+   person has. The first proof, a confined kernel, is what would hold it.
+7. *What the other side says beside the protocol is lost.* A `Process` has no error
+   stream ([B6](open-questions.md#b6-what-does-a-cell-return-and-what-can-a-spawned-process-be-given)),
+   and the shell kernel sends it nowhere. A harness that cannot start says why there, and
+   this side learns only that its process ended.
+8. *The directory is said twice, and the other side may refuse it.* Once to start the
+   other harness where it works, and once for each session. Another corduroy takes a
+   session only for its own workspace (finding 2 of X20), so both have to agree.
+9. *A result a signal brings is text, and is never a failure.* The payload of a signal is
+   a string, and the `tool/result` it becomes says `ok`. A task the other side did not
+   do is told to the model in words, as a result that succeeded.
+10. *What it writes, as it writes it, has nowhere to go.* The live channel is the loop's
+    own, for the loop's model. The other side's words are recorded joined, at its next
+    tool call or its end.
+11. *Its topics are its own, and nothing says so.* `connected/…` is a prefix the extension
+    chose ([C8](open-questions.md#c8-who-may-emit-which-topics)); the check that holds the
+    events reference to the code had to be told of it by hand.
+12. *Nothing bounds a task.* The other side may work for as long as a run here may wait,
+    which is for ever. Its start and its sessions are bounded; its work ends when it
+    ends, or when a person stops the run.
+13. *What it used is not counted.* The tokens the other side spent are in its own log. A
+    run's total "over everything a run started" is to be a reader's sum
+    ([G17](open-questions.md#g17-where-is-usage-added-up)), and a reader of this log has
+    nothing to add.
+14. *The model carries the conversation.* Each task is a new session over there unless
+    the model passes the session an earlier answer named. Whether a connected harness
+    should be one conversation for a session here is not said anywhere.
+
+**Still to decide.** Whether this is the proof, given finding 2, or what the first of the
+four has to mean. Of the harnesses the design names to connect first (Claude Code, Codex,
+OpenCode, Pi and Hermes), none was tried: only another corduroy was. The names: the tool
+(`<name>__prompt`) and its input, the point and its request, the four topics, the keys of
+an entry and `permissions`. Whether a harness is connected at start, to be found broken
+early, or at first use, as here.
+
+## X22. An agent written for a model `init` is told of
+
+*For:* [H18](open-questions.md#h18-how-does-another-agent-set-corduroy-up-for-a-person).
+Open: what `init` should take. An agent that set corduroy up from the command alone had to
+write the default agent and then change the provider's entry and the model's name by
+hand, in seven places, with `doctor` unable to catch one it missed.
+
+**The form tried.**
+
+```bash
+corduroy init --url http://127.0.0.1:8080/v1 --model lfm3-1.7b
+```
+
+- *Four things said,* which is what whoever sets it up already knows: where the model is
+  served (`--url`, the provider's `base_url`), what it is called there (`--model`), which
+  API it speaks (`--kind`, one of the five promised kinds, `openai-compatible` unless
+  said) and where its key comes from (`--key-env VAR`, or `--key keychain`; neither, and
+  it is asked without one).
+- *The default agent, with that model everywhere a model is named:* the loop's, and each
+  add-on that asks one, in its configuration and its grant. No reviewer of another
+  vendor, and no secret but the one said.
+- *Refused before a file is written:* a kind that is none, half of it, a vendor's word
+  beside it, and a value that would not stay inside the quotes it is written in.
+
+**Try it.** `a_model_init_is_told_of_…` in `crates/corduroy-cli/src/agent.rs` and
+`command/init.rs`; then `corduroy check` and `corduroy doctor`.
+
+**What building it answered.**
+
+- One command writes an agent that `check` loads, with nothing left to change by hand.
+  The template already had the model's name as one substitution; what was missing was a
+  way to say it.
+- A credential's source is still written in the agent file, and only what the person
+  said: `init` reads no variable to choose here.
+
+**What it found.**
+
+1. *The file still names its model seven times.* `init` now writes them alike, and
+   changing the model afterwards is the same seven edits. What H18 asks underneath is
+   whether an add-on names a model at all or says "the agent's".
+2. *`doctor` still cannot tell a wrong name from a right one* where a server answers to
+   any name. A wrong `--model` writes an agent that looks well.
+3. *The key has one name, `main`.* An item of the keychain is shared by every agent that
+   names it ([T4](trials.md#t4-is-a-secrets-name-the-right-name-for-its-item)), so two
+   agents set up this way for two servers share one item unless one is renamed.
+4. *Every add-on is still written,* each asking the one model. A small model served on
+   this machine wants fewer (`examples/local-model-lean/`), and `init` has no way to say
+   so.
+5. *Reading what another harness has set up was not tried.* That half of H18 (the models
+   and keys a person has configured elsewhere) is untouched.
+
+**Still to decide.** Everything H18 asks. The options' names, and whether a vendor's word
+and these belong to one command.
+
+## X23. The process that holds the log is named
+
+*For:* [H17](open-questions.md#h17-what-reaches-a-run-that-another-process-drives). Open:
+what reaches a run that another process is working on. The direction: keep the signal as
+the way, record which process holds the log so that the refusal can name it, and treat
+SIGTERM as SIGINT.
+
+**The form tried.** The second of the three. A `process/start` holds `pid`, the id of the
+process that opened the log (`ProcessInfo::pid`), and a process that is refused the log
+says which process last opened it:
+
+```
+log …/.corduroy/log.jsonl: another process holds it, and a log has one writer at a time
+(the process that last opened it is 4242)
+```
+
+**Try it.** `the_log_is_read_while_another_corduroy_holds_it` in
+`crates/corduroy-cli/tests/cli.rs`.
+
+**What building it answered.** A program that knows only the workspace can now find the
+process to signal, from the refusal or from the log, which it reads alongside.
+
+**What it found.**
+
+1. *The log names the last process to open it, not the one that holds it.* They are the
+   same whenever someone is refused, since whoever holds the log wrote that line on
+   opening it. Read at any other time, the id is of a process that may be long gone, and
+   may by then be another program's.
+2. *Not on Windows,* where the log cannot be read while it is held: the refusal there
+   names nobody.
+3. *An id means something on one machine.* A workspace on a shared disk has a log whose
+   last opener is a process somewhere else.
+4. *SIGTERM was not tried.* It still ends the command with no stop recorded, and the run
+   is left unfinished.
+
+**Still to decide.** Everything H17 asks; whether the id belongs in the log at all, or
+beside it.
+
 ## What is missing
 
 What [X10](#x10-an-agent-built-from-the-core-and-the-loop-alone),
-[X11](#x11-the-log-as-a-folder) and [X12](#x12-checks-for-what-someone-else-implements)
-found the core and the loop do not give yet, gathered to be worked from. The surface was
+[X11](#x11-the-log-as-a-folder), [X12](#x12-checks-for-what-someone-else-implements),
+[X20](#x20-the-agent-driven-over-the-agent-client-protocol) and
+[X21](#x21-another-harness-connected-as-a-plugin) found the core and the loop do not give
+yet, gathered to be worked from. The surface was
 enough to build a second kind of agent and a second store; these are the gaps that
 building them met. Each is still a question or a piece of work, not a decision, and an
 entry leaves this list when it is built or decided. Where a test holds a gap down, the
@@ -1426,21 +1826,26 @@ what an embedder meets early, then what is only untidy.
 | 13 | **An event has no duration,** so a span of a trace is from one commit to another. | `a_trace_is_built_from_the_events_alone` | [G22](open-questions.md#g22-is-the-event-stream-the-only-way-to-observe-a-run) |
 | 14 | **"A batch whole or not at all" cannot be checked from outside a store,** and a provider and what a kernel starts have no check at all. | nothing: it is what the kit lacks | [A12](open-questions.md#a12-is-there-a-conformance-kit) |
 | 15 | **The types an embedder names are not all in the stable set,** and four shapes it depends on are JSON text no type describes. | the `use` lines of `tests/embedder.rs` | [G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set), [D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract), [E18](open-questions.md#e18-which-service-names-are-the-harnesss) |
+| 16 | **A signal that arrives before its wait is recorded is dropped.** Whoever raises one has to hear the `tool/wait` first. | nothing: the connected harness waits to hear it, so that none can | Decided, not built: such a signal is kept ([What an extension can reach](design.md#what-an-extension-can-reach)). Two narrower forms of it were faults, and are mended ([X21](#x21-another-harness-connected-as-a-plugin), 1) |
+| 17 | **Nothing tells an extension that runs are about to be driven** but a front end's opening, so one that is no front end registers as one. | `a_wait_an_earlier_process_left_is_answered_as_lost_when_runs_are_next_driven` (`crates/corduroy-acp/tests/connected.rs`) | no open question yet |
+| 18 | **A result a signal brings is text, and says it succeeded,** whatever became of what was waited for. | `another_side_that_goes_or_cannot_be_started_is_the_calls_result_and_the_run_goes_on` (same file) | [E6](open-questions.md#e6-can-an-add-ons-tool-call-wait-for-a-signal), whose shape is open |
+| 19 | **A decision point belongs to the one plugin that declared it,** so two extensions of a kind cannot both stand behind one. | nothing | [D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract) |
+| 20 | **A process a kernel starts has no error stream,** so what it says when it cannot start is lost. | nothing | [B6](open-questions.md#b6-what-does-a-cell-return-and-what-can-a-spawned-process-be-given) |
+| 21 | **A tool says of itself only whether it reads,** and an answer to a gate cannot say that it lasts: both are things a protocol other harnesses speak has words for. | `only_the_option_that_allows_is_a_yes`, `a_title_is_one_short_line_…` (`crates/corduroy-acp`) | [B26](open-questions.md#b26-how-are-tool-names-kept-apart), [G6](open-questions.md#g6-what-can-a-person-answer-to-an-ask) |
 
-One of these has no open question of its own (10) and is kept here until one is written or
-it is built. A line keeps its number, so a gap is one that was built: 8, a reply that did
+Two of these have no open question of their own (10 and 17) and are kept here until one
+is written or they are built. A line keeps its number, so a gap is one that was built: 8, a reply that did
 not say which model wrote it, which it now may
 ([X18](#x18-a-second-model-when-the-first-cannot-answer)). Where a line says *Tried*, a
 prototype of one answer can be [switched on](#switching-them-on); the gap is still there
 for an agent that does not, and the test that holds it down still passes. Not tried by any
-of the three, and so not on the list: a budget
+of them, and so not on the list: a budget
 of cost, settings for one request ([G11](open-questions.md#g11-what-can-be-set-per-request)),
-and the other two proofs the freeze waits on, a confined kernel and another harness
-connected as a plugin.
+and two of the proofs the freeze waits on: a confined kernel, and the test-driven pair.
 
 ## Built from decisions, and what that left open
 
-Three things were decided and are now built. Building each meant choosing something an
+Four things were decided and are now built. Building each meant choosing something an
 open question has not settled; the choices are listed so that they are confirmed or changed
 on purpose and not inherited.
 
@@ -1483,6 +1888,27 @@ for what one instance has seen.
 - What was seen is forgotten when the instance is restarted, and then nothing is refused.
 - A file is known by the path it was given under, so one file reached by two spellings is
   two files. `./a` and `a` are told to be one; a symbolic link is not.
+
+**The command stays with a run that waits for a signal** (decided in
+[What an extension can reach](design.md#what-an-extension-can-reach): leaving would end
+the process, and with it the connection the reply would come on). Built in the command
+(`terminal::settle`), for `run`, `continue` and the conversation, when
+[a connected harness](#x21-another-harness-connected-as-a-plugin) first made such a wait
+possible.
+
+- *What it stays for:* a run with no question open that waits for signals, each of them a
+  session's end or under the name of a plugin the agent has. A wait for a plugin the
+  agent does not have is said, and not stayed for: nothing will ever bring it.
+- *Ctrl-C* while it only waits leaves the run waiting in the log and ends the command
+  with the code for waiting, as the design says. While a run is working it stops the run,
+  as before.
+- *It takes on whatever arrives,* for any session, and then looks how its own stands: an
+  answer given on the page for another session is taken on by a `run` that was only
+  waiting for its own signal.
+- *The loop goes on by itself where what a run waited for came meanwhile.* A step that
+  finds a run waiting and a driver that then finds nothing waiting takes another step,
+  three times at most, so that a loop which says it waits and records nothing is not
+  asked for ever.
 
 ## What waits on a decision
 

@@ -1111,6 +1111,13 @@ from inside a tool call, gains three things that work from anywhere:
   plugin's signal and is stopped is ended here, and the plugin hears of it as it hears of
   anything else (`run/stop`), and tells the other side.
 - *A scheduler is then an extension,* and is not in 1.0.
+- *Tried for an extension, not yet for an add-on.* The handle an extension has
+  (`Outside`) raises a signal under the plugin's own name, lists the calls that wait, and
+  lets a person begin a session at a front end, each as a prototype
+  ([X20](prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol),
+  [X21](prototypes.md#x21-another-harness-connected-as-a-plugin)). The `sessions` service
+  is as it was, a signal that comes before its wait is recorded is still dropped, and a
+  session started from outside by a plugin, with its gate, is not built.
 
 **The host takes the run on.** A call from outside only records: the signal, the message or
 the session's start goes into the log, and the call returns. The harness has one driver,
@@ -1143,6 +1150,12 @@ What the command does follows from it:
 
 - *Ctrl-C.* It stops a run that is working, as today. While a run only waits, it ends the
   command and the run stays waiting in the log; `corduroy stop` is what ends the run.
+- *How far this is built.* The command stays with a run that waits for a signal, and
+  Ctrl-C then leaves it waiting
+  ([Prototypes](prototypes.md#built-from-decisions-and-what-that-left-open)). The mode
+  that stays up is tried for one front end, as `corduroy acp`, and takes on one session
+  at a time ([a prototype](prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol)).
+  Work for another session in the background is not built.
 - *The notice is the front end's.* A line in a terminal, a toast in a desktop application.
 - *A session from outside can be held for the person.* It passes the gate at
   `session/start`, so a policy can ask before it goes on in the background.
@@ -1574,6 +1587,9 @@ failure has been dealt with.
 **The connected harness speaks the Agent Client Protocol (decided, not built).** The proof
 is an extension that is the protocol's client, to an agent it starts through
 `Kernel::spawn`, so that the other side runs confined, as anything a kernel starts does.
+One form of it is built as a [prototype](prototypes.md#x21-another-harness-connected-as-a-plugin),
+with another corduroy as the other side; what it showed of the four things below, and the
+one it showed only in part, are listed there.
 
 - *The protocol has the four things.* A prompt and its result (`session/prompt`), progress
   as it comes (`session/update`), a stop (`session/cancel`), and the other side asking
@@ -1587,6 +1603,9 @@ is an extension that is the protocol's client, to an agent it starts through
 - *Another corduroy is connected the same way,* and by no format of our own. That needs
   corduroy to speak the protocol as the agent, which is a front end like any other
   ([How people meet it](#how-people-meet-it)); whether it is built before 1.0 is open.
+  That side is tried too, as a
+  [prototype](prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol):
+  `corduroy acp`.
 - *A harness on another machine is wanted and is not part of the proof:* a run on Linux
   and one on a Mac trading what they found. How the connection reaches the other machine
   is not chosen.
