@@ -973,6 +973,48 @@ mod tests {
         journal.lock().unwrap().clone()
     }
 
+    #[test]
+    fn an_emitter_raises_events_as_its_plugin_for_the_session_served_or_the_one_named() {
+        use crate::call::Serve;
+
+        let mut app = App::new();
+        let kept: Arc<Mutex<Option<Emitter>>> = Arc::default();
+        let handed = Arc::clone(&kept);
+        app.plugin(plugin_fn("watcher", &[], move |ctx| {
+            *handed.lock().unwrap() = Some(ctx.emitter());
+            Ok(())
+        }));
+        let emitter = kept.lock().unwrap().clone().unwrap();
+        assert_eq!(emitter.plugin(), "watcher");
+
+        // On a thread of the plugin's own, long after `apply`: no session is served.
+        emitter.emit("watcher/seen", "{}").unwrap();
+        emitter
+            .emit_for(&SessionId::new("side"), "watcher/seen", "{}")
+            .unwrap();
+        // On the chain of a call, the session is the one being served.
+        let main = SessionId::new("main");
+        let (raised, _) = Serve::session(main.clone()).run(|| emitter.emit("watcher/seen", "{}"));
+        raised.unwrap();
+
+        let seen: Vec<_> = app
+            .events()
+            .events()
+            .into_iter()
+            .filter(|event| event.topic == "watcher/seen")
+            .map(|event| (event.source, event.session))
+            .collect();
+        let watcher = Source::Plugin("watcher".to_owned());
+        assert_eq!(
+            seen,
+            [
+                (watcher.clone(), None),
+                (watcher.clone(), Some(SessionId::new("side"))),
+                (watcher, Some(main)),
+            ]
+        );
+    }
+
     /// A plugin that journals `+name` when applied and `-name` when reverted.
     fn tracked(name: &'static str, inject: &[&str], log: &Journal) -> impl Plugin + 'static {
         let log = Arc::clone(log);
