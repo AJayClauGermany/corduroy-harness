@@ -218,7 +218,7 @@ pub struct Extension {
     pub size: u32,
     /// The extension's name.
     pub name: Str,
-    /// The services `apply` uses.
+    /// The provisions `apply` uses.
     pub inject: *const Str,
     /// How many.
     pub inject_len: usize,

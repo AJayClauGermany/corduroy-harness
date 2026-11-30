@@ -1,5 +1,5 @@
 //! The `review` add-on through the loop: the change in a git repository, sent to a second
-//! model, whose answer the first one gets. Build the add-ons first with `cargo plugins`.
+//! model, whose answer the first one gets. Build the add-ons first with `cargo add-ons`.
 //! Needs `git`; no network or LLM.
 
 use std::error::Error;
@@ -13,7 +13,7 @@ use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::wasm::WasmRuntime;
 use corduroy_harness::{Harness, provider};
 use corduroy_shell::shell_kernel;
-use corduroy_test_support::{plugin, scratch};
+use corduroy_test_support::{add_on, scratch};
 use serde_json::{Value, json};
 
 /// Run `git args` in `work`.
@@ -60,7 +60,7 @@ fn agent(
     harness.plugin(
         WasmRuntime::new()?
             .with_root(work)
-            .load(plugin("review"))?
+            .load(add_on("review"))?
             .grant("fs-read", Scope::subtree(&work.to_string_lossy()))
             .grant("kernel", Scope::none().allow("shell"))
             .grant("llm", Scope::none().allow("helper/reviewer"))
@@ -112,7 +112,7 @@ async fn the_change_and_new_files_go_to_the_other_model_and_its_answer_comes_bac
         "{}",
         asked.system
     );
-    // What the add-on sent, as the host recorded it.
+    // What the add-on sent, as the add-on host recorded it.
     let sent = &harness.events().matching(&Pattern::new("llm/request"))[0].payload;
     assert!(
         sent.contains("The change is meant to: make add total"),

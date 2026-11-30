@@ -27,7 +27,7 @@ pub struct Record {
     pub subject: String,
     /// The client `OpenAI` issued for this person and workspace.
     pub client_id: String,
-    /// The host the tokens were issued to.
+    /// The host ID the tokens were issued to: the flow's name for this installation's ID.
     pub ext_agent_host_id: String,
     /// The ID token of the last sign-in: a hint at the next, never a credential.
     pub id_token: String,
@@ -128,7 +128,7 @@ pub trait Vault: Send + Sync {
     fn remove(&self) -> Result<bool, String>;
 }
 
-/// Where one sign-in is kept: a file, or a [`Vault`]. The host's ID, which is no secret, and
+/// Where one sign-in is kept: a file, or a [`Vault`]. The host ID, which is no secret, and
 /// the lock a renewal takes are files either way.
 #[derive(Clone)]
 pub struct Store {
@@ -148,7 +148,7 @@ impl fmt::Debug for Store {
 }
 
 impl Store {
-    /// A store in `file`, with the host's ID in `host`.
+    /// A store in `file`, with the host ID in `host`.
     #[must_use]
     pub fn at(file: impl Into<PathBuf>, host: impl Into<PathBuf>) -> Self {
         Self {
@@ -198,7 +198,7 @@ impl Store {
     }
 
     /// The store of the sign-in called `name` under `dir`, the person's own directory for
-    /// this tool: `<dir>/chatgpt/<name>.json`, with the host's ID in `<dir>/host-id`.
+    /// this tool: `<dir>/chatgpt/<name>.json`, with the host ID in `<dir>/host-id`.
     #[must_use]
     pub fn named(dir: &Path, name: &str) -> Self {
         Self::at(
@@ -287,8 +287,9 @@ impl Store {
             .map_or_else(|| self.remove_file(), |vault| vault.remove())
     }
 
-    /// This host's ID: made once, kept, and the same at every sign-in from here. It names
-    /// the host to the service and is no credential.
+    /// The host ID, which is the flow's name for this installation's: made once, kept, and
+    /// the same at every sign-in from here. It names the installation to the service and is
+    /// no credential.
     ///
     /// # Errors
     ///

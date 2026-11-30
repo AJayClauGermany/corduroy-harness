@@ -16,7 +16,7 @@ with it. An add-on takes a name over only where the agent file says so, with `re
 its own entry, listed after the add-on whose tool it replaces:
 
 ```toml
-[[plugins]]
+[[add-ons]]
 name = "lean-shell"
 path = "lean_shell.wasm"
 replaces = ["bash"]
@@ -94,7 +94,7 @@ What the harness checks is the least of it. What others rely on is more:
   exit status line and the line that says output was dropped. Nothing checks this.
 
 The surest way to match is to share the code. `pi-tools` and `lean-shell` both build on
-`plugins/shell-tool`, a library that holds `bash`'s schema, its declaration and the call
+`add-ons/shell-tool`, a library that holds `bash`'s schema, its declaration and the call
 into the kernel; each adds only what it does differently. `tests/replacement.rs` runs one
 conversation against each and compares the whole trail (each call's start and result, what
 the gates were asked and answered), which is the test to copy for a replacement of your

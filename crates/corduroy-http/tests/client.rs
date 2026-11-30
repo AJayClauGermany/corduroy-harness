@@ -88,7 +88,7 @@ fn a_request_goes_out_with_its_headers_and_body() {
     );
 }
 
-/// A redirect elsewhere would go around the host check, so it comes back as a response.
+/// A redirect elsewhere would go around the check of the host name, so it comes back as a response.
 #[test]
 fn a_redirect_is_returned_not_followed() {
     let address = serve(1, |_| {

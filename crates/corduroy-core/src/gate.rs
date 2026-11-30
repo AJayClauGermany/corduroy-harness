@@ -9,10 +9,10 @@
 //! first, and a permissive gate cannot overrule a strict one.
 //!
 //! **Decision points are declared.** The core declares the two it asks at itself
-//! ([`POINTS`]). Whatever else asks the gates (a native plugin deciding whether a request
+//! ([`POINTS`]). Whatever else asks the gates (an extension deciding whether a request
 //! may leave, say) first [declares](Gates::declare) its point, with a description of the
 //! request it sends. A point nobody declared does not exist: asking at one is denied, and a
-//! gate that names one is a mistake its host can catch (a WebAssembly gate is refused), so a
+//! gate that names one is a mistake that can be caught (an add-on's gate is refused), so a
 //! policy never silently guards a point that is never asked.
 //!
 //! **An ask can be put to a person.** A gate that answers [`Verdict::Ask`] wants a person's
@@ -37,7 +37,7 @@ use crate::context::Context;
 use crate::registry::{Duplicate, Registry};
 use crate::sync::Lock;
 
-/// Name of the service under which the host provides the [`Gates`] registry.
+/// Name under which the host provides the [`Gates`] registry.
 pub const GATES: &str = "gates";
 
 /// The decision point asked before a tool call runs.
@@ -46,15 +46,15 @@ pub const GATES: &str = "gates";
 /// where `caller` is `agent` for the model's calls and `plugin:<name>` for a plugin's.
 pub const TOOL_CALL: &str = "tool/call";
 
-/// The decision point asked before a plugin loads another plugin.
+/// The decision point asked before an add-on loads another add-on.
 ///
 /// Its request is JSON text: `{"loader", "name", "hash", "requires", "grants"}`, where
 /// `hash` is the SHA-256 of the component's bytes in hex, `requires` the capabilities it
 /// imports and `grants` maps each capability to `{"allow", "deny"}` as requested.
-pub const PLUGIN_LOAD: &str = "plugin/load";
+pub const ADD_ON_LOAD: &str = "add-on/load";
 
 /// The decision points the core defines. Every [`Gates`] starts with them declared.
-pub const POINTS: [&str; 2] = [TOOL_CALL, PLUGIN_LOAD];
+pub const POINTS: [&str; 2] = [TOOL_CALL, ADD_ON_LOAD];
 
 /// The name a [`Decision`] carries when the registry itself refused, because the point
 /// asked at was never declared.
@@ -115,7 +115,7 @@ impl Gates {
         let points = Registry::new();
         for (point, description) in [
             (TOOL_CALL, "before a tool call runs"),
-            (PLUGIN_LOAD, "before a plugin loads another plugin"),
+            (ADD_ON_LOAD, "before an add-on loads another add-on"),
         ] {
             // The registry is new, so neither name is taken.
             drop(points.insert(point, Arc::from(description)));
@@ -395,7 +395,7 @@ mod tests {
         gates
             .insert("tools-only", always(Verdict::Deny("no".into())))
             .unwrap();
-        assert_eq!(gates.decide(PLUGIN_LOAD, "{}"), None);
+        assert_eq!(gates.decide(ADD_ON_LOAD, "{}"), None);
         assert_eq!(gates.names(), ["tools-only"]);
         gates.remove("tools-only");
         assert_eq!(gates.names(), Vec::<String>::new());
@@ -404,7 +404,7 @@ mod tests {
     #[test]
     fn a_point_must_be_declared_before_it_is_asked_at() {
         let gates = Arc::new(Gates::new());
-        assert_eq!(gates.points(), [PLUGIN_LOAD, TOOL_CALL]);
+        assert_eq!(gates.points(), [ADD_ON_LOAD, TOOL_CALL]);
         let refused = gates.decide("http/request", "{}").unwrap();
         assert_eq!(refused.gate, UNDECLARED);
         assert_eq!(refused.verdict.kind(), "deny");
@@ -413,7 +413,7 @@ mod tests {
         let mut app = crate::context::App::new();
         app.provide(GATES, Arc::clone(&gates)).unwrap();
         let asker = app.plugin(crate::context::plugin_fn("outbound", &[GATES], |ctx| {
-            let gates = ctx.service::<Gates>(GATES)?;
+            let gates = ctx.injected::<Gates>(GATES)?;
             gates.declare(ctx, "http/request", "before a request leaves: {\"url\"}")?;
             let guard: Arc<dyn Gate> = Arc::new(|point: &str, _: &str| {
                 (point == "http/request").then(|| Verdict::Ask("sure?".into()))

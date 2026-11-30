@@ -1,5 +1,5 @@
 //! Stopping a run: while a tool runs, while the model is asked, while it waits for a person,
-//! after a crash, and with a sub-agent under it. Native plugins only: no WebAssembly,
+//! after a crash, and with a sub-agent under it. Extensions only: no WebAssembly,
 //! network or LLM.
 
 use std::sync::Arc;
@@ -27,7 +27,7 @@ fn harness(model: Arc<dyn Provider>, started: &Arc<Notify>) -> Harness {
     let harness = Harness::new(model).unwrap();
     let started = Arc::clone(started);
     harness.plugin(plugin_fn("tools", &[TOOLS, SERVICES], move |ctx| {
-        let tools = ctx.service::<Tools>(TOOLS)?;
+        let tools = ctx.injected::<Tools>(TOOLS)?;
         let spec = |name: &str| ToolSpec::new(name, "", r#"{"type":"object"}"#);
         let begun = Arc::clone(&started);
         let slow = tool_fn(spec("slow"), move |_| {
@@ -40,7 +40,7 @@ fn harness(model: Arc<dyn Provider>, started: &Arc<Notify>) -> Harness {
             "quick",
             Arc::new(tool_fn(spec("quick"), |_| Ok("done"))),
         )?;
-        let services = ctx.service::<Services>(SERVICES)?;
+        let services = ctx.injected::<Services>(SERVICES)?;
         let delegate = tool_fn(spec("delegate"), move |input| {
             services
                 .call("tools", SESSIONS, "start", input)
@@ -136,7 +136,7 @@ async fn a_running_tool_is_told_and_the_calls_after_it_are_not_run() {
     // The stop and the end are both in the log.
     assert_eq!(payloads(&harness, "run/stop").len(), 1);
     assert_eq!(
-        payloads(&harness, "turn/end"),
+        payloads(&harness, "run/end"),
         [json!({"status": "stopped", "used": {"requests": 1}})]
     );
 
@@ -244,7 +244,7 @@ async fn stopping_a_run_stops_the_sub_agent_it_waits_for() {
     let child = SessionId::new("main/1");
     let ends: Vec<(Option<String>, Value)> = harness
         .events()
-        .matching(&Pattern::new("turn/end"))
+        .matching(&Pattern::new("run/end"))
         .iter()
         .map(|event| {
             let session = event.session.as_ref().map(|id| id.as_str().to_owned());

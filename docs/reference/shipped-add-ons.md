@@ -1,8 +1,8 @@
 # Shipped add-ons
 
-The add-ons in [`plugins/`](../../plugins), built with `cargo plugins` to
-`plugins/target/wasm32-unknown-unknown/release/<name>.wasm` (with `-` as `_`). Every one but
-`plugin-manager` is in the default agent (`corduroy init`), which grants each exactly what is
+The add-ons in [`add-ons/`](../../add-ons), built with `cargo add-ons` to
+`add-ons/target/wasm32-unknown-unknown/release/<name>.wasm` (with `-` as `_`). Every one but
+`add-on-manager` is in the default agent (`corduroy init`), which grants each exactly what is
 listed here. Configuration goes in the entry's `config`; every key is optional unless marked.
 
 Each crate's documentation (`src/lib.rs`) is the authoritative description.
@@ -43,7 +43,7 @@ names another. Off in the default agent; its entry there is commented out.
 
 The tool's name, its input and the form of its result (the end of the output, a line when
 earlier output was dropped, `[exit status N]`, binary output named by kind and size) are the
-same code as `pi-tools`' (`plugins/shell-tool`), so a gate's rule for `bash`, the log and the
+same code as `pi-tools`' (`add-ons/shell-tool`), so a gate's rule for `bash`, the log and the
 model's own habits hold whichever add-on answers. A tool's name belongs to one add-on: an
 agent with both lists `lean-shell` after `pi-tools` with `replaces = ["bash"]`, which lets
 it take the name over because its `bash` takes what `pi-tools`' takes; without that the
@@ -98,17 +98,17 @@ are; anything else as its kind and size. An answer of 400 or more is an error wi
 status. Scripts are not run, so a page built by them has little to read. One call returns at
 most `max_bytes` and says the `offset` to read on from.
 
-The host's client follows no redirect. The add-on follows up to five itself, each a request
-of its own, so a redirect to a host outside the grant is refused like any request there.
+The HTTP client follows no redirect. The add-on follows up to five itself, each a request of
+its own, so a redirect to a host name outside the grant is refused like any request there.
 
 It is **not** marked read-only: an address is something sent out, and a model that has read
 a hostile page can be told to put what it knows in one. So `approval` in `smart` mode asks
 about each fetch. Add `web_fetch` to its `allow` list to stop that, or keep the grant to the
-hosts you mean (`http = ["docs.rs", "github.com"]`). Every request is on the log as
+host names you mean (`http = ["docs.rs", "github.com"]`). Every request is on the log as
 `http/request` and `http/response`.
 
-Config: `max_bytes` (50 000), `user_agent`. Grants: `http`, by host; the default agent
-grants every host.
+Config: `max_bytes` (50 000), `user_agent`. Grants: `http`, by host name; the default
+agent grants every one.
 
 ## skills
 
@@ -161,8 +161,8 @@ does not reach is skipped.
 
 ## today
 
-Today's date in the system prompt, read from the host's clock. A model otherwise takes the
-date from its training, and is a year or two behind.
+Today's date in the system prompt, read through the `clock` capability. A model otherwise
+takes the date from its training, and is a year or two behind.
 
 Tool: `now` (the date and the time; read-only). Config: `utc_offset`, how far your clock is
 from UTC, as `+01:00` or `-08:00`. An add-on cannot see the machine's time zone, so without
@@ -273,19 +273,19 @@ workspace; the default agent uses `{data}/viewer`). Grants: `log-read` on everyt
 should show (`"*"`, or narrower to keep sessions or topics off the page), `fs-read` and
 `fs-write` on `dir`, `log`.
 
-## plugin-manager
+## add-on-manager
 
 Lets the model find, load and unload add-ons while it runs. Each load is asked of the gates
-at `plugin/load`, and each grant is narrowed to what `plugin-manager` itself holds. Off in the
+at `add-on/load`, and each grant is narrowed to what `add-on-manager` itself holds. Off in the
 default agent (`enabled = false`).
 
-Tools: `plugin_search`, `plugin_list`, `plugin_load`, `plugin_unload`. Config: `dirs`, where
-to look. Grants: `fs-read` on `dirs`, `plugins`, and whatever it should be able to pass on.
+Tools: `add_on_search`, `add_on_list`, `add_on_load`, `add_on_unload`. Config: `dirs`, where
+to look. Grants: `fs-read` on `dirs`, `add-ons`, and whatever it should be able to pass on.
 
-## Examples and test plugins
+## Examples and test add-ons
 
 | Where | What |
 | --- | --- |
-| [`examples/notes-js`](../../examples/notes-js/plugin.js), [`examples/notes-py`](../../examples/notes-py/notes.py) | the same notes plugin in JavaScript and Python (`note_add`, `note_list`, `note_remove`), built by `scripts/guests.sh` to `notes_js.wasm` and `notes_py.wasm`; grants `state`, `log`, `clock`, `random` |
+| [`examples/notes-js`](../../examples/notes-js/notes.js), [`examples/notes-py`](../../examples/notes-py/notes.py) | the same notes add-on in JavaScript and Python (`note_add`, `note_list`, `note_remove`), built by `scripts/guests.sh` to `notes_js.wasm` and `notes_py.wasm`; grants `state`, `log`, `clock`, `random` |
 | [`sdk/js/script-host`](../../sdk/js/script-host) | one interpreter component that runs automations written as scripts, each with its own grants; see [The script host](script-host.md) |
-| [`plugins/testbed`](../../plugins/testbed) | for the host's own tests only |
+| [`add-ons/testbed`](../../add-ons/testbed) | for the tests only |

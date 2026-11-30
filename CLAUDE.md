@@ -7,15 +7,17 @@ the harness's own (`src/harness.rs`), over the core's `Message`; oi-kit is used 
 the provider boundary, in `corduroy-providers`. `docs/design.md` explains where each idea
 comes from and why.
 
-Three tiers: the **core** (the contract; changes rarely), **extensions** (native plugins:
-trusted, compiled in, extending what the core can do) and **add-ons** (WebAssembly plugins:
-granted capabilities, plugged in without a rebuild). **Plugin** covers both of the last two:
-anything plugged in through `corduroy_core::Plugin` and unplugged again. The line between
-them is how they get in, not what they contribute: an extension needs the command rebuilt,
-an add-on is a `.wasm` file. Identifiers that predate these terms (`[[plugins]]`, the
-`plugins` capability, `plugin/load`, `plugins/`, `WasmPlugin`) say *plugin* and reach
-add-ons only; keep them. `docs/design.md` says what goes where ("Three tiers") and which
-contracts must not break ("What is stable").
+Three tiers: the **core** (the contract; changes rarely), **extensions** (plugins compiled
+in: native Rust, trusted, extending what the core can do) and **add-ons** (plugins that are
+WebAssembly components: granted capabilities, plugged in without a rebuild). **Plugin**
+covers both of the last two: anything plugged in through `corduroy_core::Plugin` and
+unplugged again. The line between them is how they get in, not what they contribute: an
+extension needs the command rebuilt, an add-on is a `.wasm` file. **A name says which it
+means.** *Plugin*, in prose and in an identifier, is for what holds of both (`Plugin`, the
+plugin tree, `plugin/activated`, the source `plugin:<name>`). What reaches add-ons only says
+*add-on* (`[[add-ons]]`, the `add-ons` capability, `add-on/load`, `add-ons/`, `WasmAddOn`),
+spelled `add-on` in prose, keys and topics and `add_on` or `AddOn` in code. `docs/design.md`
+says what goes where ("Three tiers") and which contracts must not break ("What is stable").
 
 Read `GLOSSARY.md` after this file. It defines the words the code and the docs are written
 in: many are ordinary words with a narrow meaning here (*effect*, *commit*, *step*, *turn*,
@@ -26,50 +28,50 @@ rest are by topic in `docs/glossary/`, so read the file for the topic you are wo
 
 | Path | What it is |
 | --- | --- |
-| `crates/corduroy-core` | **`no_std` + `alloc`, synchronous.** Zero dependencies with the default `std` feature; without it, its lock comes from the `critical-section` feature (the device supplies the implementation) and kernels are gone (see "Without the standard library" in `docs/design.md`). Plugin contexts (`App`, `Context`, `Plugin`), capabilities (`Grants`, `Scope`), the call scope (`call`: which session and tool call a thread serves, and waiting for a signal), the `EventStream` (commits, `SessionId`, the `Log` trait), and the `Tools` / `Prompts` / `Kernels` / `Gates` / `Services` / `Models` / `Secrets` / `HttpClients` registries. The registries hold traits only: kernels, stores, models and clients are implemented elsewhere. |
+| `crates/corduroy-core` | **`no_std` + `alloc`, synchronous.** Zero dependencies with the default `std` feature; without it, its lock comes from the `critical-section` feature (the device supplies the implementation) and kernels are gone (see "Without the standard library" in `docs/design.md`). Plugin contexts (`App`, `Context`, `Plugin`), capabilities (`Grants`, `Scope`), the current call (`call`: which session and tool call a thread serves, and waiting for a signal), the `EventStream` (commits, `SessionId`, the `Log` trait), and the `Tools` / `Prompts` / `Kernels` / `Gates` / `Services` / `Models` / `Secrets` / `HttpClients` registries. The registries hold traits only: kernels, stores, models and clients are implemented elsewhere. |
 | `crates/corduroy-jsonl` | A store for the event stream: `JsonlLog`, one line per commit under a versioned header, and `remove`, which takes whole sessions out between runs. Stores implement `corduroy_core::Log` and live outside the core. |
-| `crates/corduroy-cli` | The `corduroy` binary (`cargo corduroy`), a thin `main` over the library: `agent` reads the agent file (TOML: providers, kernels, secrets, extensions, WebAssembly plugins with grants) and assembles the harness from a `corduroy_std::Standard` (`assemble_from`), protecting the log and the agent file; `extension` re-exports the extension kinds; `command` is the command line (`main_standard`, `main_with`, and `run_on`, the same with its arguments, input and output handed over), with `secrets`, `init` and `doctor` in modules under it; `terminal` shows events as they commit and answers gate asks, racing what is typed (`Lines`, read on a thread of its own) against an answer recorded at a front end. `report` reads what a run did and how long each part took off the log (`corduroy report`). `experimental` is the agent file's `[experimental]` table: the switches that turn prototypes on for one agent (`SWITCHES` is the one list, which `corduroy experiments` prints), promised to nobody. Two commands are prototypes too: `acp` (the command driven over the Agent Client Protocol: it adds the `x-acp-agent` front end and stays up, `stay_up` in `command`) and `init --url … --model …` (`Served` in `agent`). End-to-end tests drive the binary against a fake OpenAI-compatible server on loopback; `tests/keychain.rs` runs the command in the test's own process (`run_on`) with a keychain in memory, never the system's; `tests/acp.rs` drives the binary over the protocol, and one binary with another; `tests/local_model.rs` holds the evals (ignored by default), which drive it against a real small model. |
-| `crates/corduroy-mcp` | `mcp_server`: one MCP server as a native plugin, its tools as `<server>__<tool>`. A stdio server is started through `Kernel::spawn`, never directly. Tests use a Python fixture server (`tests/fixtures/server.py`). |
+| `crates/corduroy-cli` | The `corduroy` binary (`cargo corduroy`), a thin `main` over the library: `agent` reads the agent file (TOML: providers, kernels, secrets, extensions, add-ons with grants) and assembles the harness from a `corduroy_std::Standard` (`assemble_from`), protecting the log and the agent file; `extension` re-exports the extension kinds; `command` is the command line (`main_standard`, `main_with`, and `run_on`, the same with its arguments, input and output handed over), with `secrets`, `init` and `doctor` in modules under it; `terminal` shows events as they commit and answers gate asks, racing what is typed (`Lines`, read on a thread of its own) against an answer recorded at a front end. `report` reads what a run did and how long each part took off the log (`corduroy report`). `experimental` is the agent file's `[experimental]` table: the switches that turn prototypes on for one agent (`SWITCHES` is the one list, which `corduroy experiments` prints), promised to nobody. Two commands are prototypes too: `acp` (the command driven over the Agent Client Protocol: it adds the `x-acp-agent` front end and stays up, `stay_up` in `command`) and `init --url … --model …` (`Served` in `agent`). End-to-end tests drive the binary against a fake OpenAI-compatible server on loopback; `tests/keychain.rs` runs the command in the test's own process (`run_on`) with a keychain in memory, never the system's; `tests/acp.rs` drives the binary over the protocol, and one binary with another; `tests/local_model.rs` holds the evals (ignored by default), which drive it against a real small model. |
+| `crates/corduroy-mcp` | `mcp_server`: one MCP server as an extension, its tools as `<server>__<tool>`. A stdio server is started through `Kernel::spawn`, never directly. Tests use a Python fixture server (`tests/fixtures/server.py`). |
 | `crates/corduroy-providers` | Real model providers built from `oi-kit-providers` (`ProviderSpec` → `Arc<dyn corduroy_harness::Provider>`), converting messages, tools and usage at the boundary (`adapter`). The only crate that sees oi-kit's types. |
-| `crates/corduroy-http` | `UreqClient`, the `HttpClient` behind the `http` capability (no redirects), and the `http_client` plugin. |
+| `crates/corduroy-http` | `UreqClient`, the `HttpClient` behind the `http` capability (no redirects), and the `http_client` extension. |
 | `crates/corduroy-chatgpt` | Sign in with ChatGPT (OpenAI's open-source token-sharing flow): `ChatGpt::sign_in` (dynamic registration, PKCE, loopback callback, ID token verified against the issuer's keys), `Store` (the sign-in, in a `Vault` such as the keychain, or in the person's own directory, mode 0600), `ChatGpt::token` (renewal under a file lock), `chatgpt_secret`, the token as a `Secret`, and `advice` (what to tell the person when the plan refuses). Tests run against a fake issuer on loopback. Tokens never go in an error, a log or `Debug`. |
 | `crates/corduroy-keychain` | The operating system's keychain: `Keychain` (reachable, get, set, remove one item under the service `corduroy`), `Os` (the macOS Keychain, the Windows Credential Manager, the Secret Service over D-Bus; a value longer than one Windows credential is kept as numbered pieces), `Memory` and `Missing` (for tests: one that forgets, one that is not there), and `keychain_secret`, an item as a `Secret`, read once for a run. No fallback where a machine has none. Its one test of the real keychain runs only where `CORDUROY_REQUIRE_KEYCHAIN` is set (CI, on all three systems), so a test run never touches a person's own. A value never goes in an error, a log or `Debug`. |
-| `crates/corduroy-page` | `page`: the agent's page in a browser, served on `127.0.0.1` while the host drives runs, as a native plugin (`[extensions.<name>] kind = "page"`). It serves the page in `plugins/viewer/page/` and the events as the scripts that page loads, and takes back an answer to a gate's question, a message for a session and a stop, each of which it records through `Outside`. Opt-in: the default agent has its entry commented out. It registers a `Front`; its address holds a token, new at each opening and never recorded. Tests drive it over a loopback socket. |
-| `crates/corduroy-shell` | `ShellKernel`, a persistent shell (POSIX, or PowerShell: `ShellKernel::powershell`) as a `Kernel` that can also `spawn` processes, and the `shell_kernel` plugin. Its PowerShell tests skip without PowerShell unless `CORDUROY_REQUIRE_POWERSHELL` is set (CI, on Linux and Windows). |
-| `crates/corduroy-wasm` | wasmtime host. Loads components built against `wit/corduroy.wit` as `Plugin`s; links only granted interfaces. |
+| `crates/corduroy-page` | `page`: the agent's page in a browser, served on `127.0.0.1` while the host drives runs, as an extension (`[extensions.<name>] kind = "page"`). It serves the page in `add-ons/viewer/page/` and the events as the scripts that page loads, and takes back an answer to a gate's question, a message for a session and a stop, each of which it records through `Outside`. Opt-in: the default agent has its entry commented out. It registers a `Front`; its address holds a token, new at each opening and never recorded. Tests drive it over a loopback socket. |
+| `crates/corduroy-shell` | `ShellKernel`, a persistent shell (POSIX, or PowerShell: `ShellKernel::powershell`) as a `Kernel` that can also `spawn` processes, and the `shell_kernel` extension. Its PowerShell tests skip without PowerShell unless `CORDUROY_REQUIRE_POWERSHELL` is set (CI, on Linux and Windows). |
+| `crates/corduroy-wasm` | The add-on host, on wasmtime. Loads components built against `wit/corduroy.wit` as `Plugin`s (`WasmAddOn`); links only granted interfaces. |
 | `src/` (`corduroy-harness`) | **`no_std` + `alloc`, any executor**, like the core: features `std`, `tokio` (default; tool calls on tokio's blocking pool), `critical-section`; `wasm` (default on, implies `std`) re-exports the add-on host. It carries no extensions: the shell kernel, the file log, providers and the rest are `corduroy-std`'s. The loop and its parts: the `Loop` trait, the `Loops` registry and `StandardLoop` (`src/loops.rs`; what each step does, swappable by name), `Harness` (sessions, `run_in`, `continue_run`, `answer`, `signal`, `stop`, `step`, and the loop itself), `Operation` (`src/operation.rs`), `Outside` and the `Fronts` registry (`src/outside.rs`: what an extension may do to runs from outside them, and what the host opens before it drives), the live channel (`src/live.rs`: what a model is writing, shown to whoever watches a session, never recorded) and what is kept of it (`src/hearing.rs`: `model/progress` checkpoints and `model/partial`), `Journal` (one step's effects to one commit), `message` (the `message` event's JSON, and the oi-kit shape old logs hold), `GateOperation`, `CompactOperation`, the `sessions` service for child sessions (`src/children.rs`), `PluginTools`, the `Providers` registry and `provider` plugin (`src/provider.rs`), `ScriptedProvider`. Async (tokio). Three prototypes are in it, each off unless the host asks: a bound on a tool call (`Harness::with_tool_limit`), a message kept for a session that is working (`Queueing`, `Journal::queue`, the topic `message/waiting`) and a way to run a whole `Message` (`Harness::run_message_in`). Four more are additions something outside a run uses (`src/outside.rs`; X20 and X21): `Outside::start`, `say_message`, `signal` and `waits`; `Arrivals` (`Harness::arrivals`: the sessions something was recorded for from outside, which a host that stays up takes on); and `Front::closed`. `tests/outside.rs` holds them. |
-| `wit/corduroy.wit` | The typed plugin boundary. Each imported interface is one capability. |
-| `plugins/` | The add-ons. **Separate workspace**, built for `wasm32-unknown-unknown`: `guest` (the `corduroy-guest` crate every Rust plugin builds on: bindings generated once, a `Plugin` trait with default exports, `export!`), `pi-tools` (read, write, edit, bash, tree), `shell-tool` (a library, not an add-on: `bash`'s contract, which `pi-tools` and `lean-shell` build on), `lean-shell` (`bash` in `pi-tools`' place, each command through `rtk`; the drop-in replacement `tests/replacement.rs` proves), `skills`, `approval` (a gate: permission modes), the Goose-baseline plugins `hints`, `todo`, `memory`, `recall`, `summarize`, `compact` (the `compaction` service), `subagents` (`delegate`), `inspect` (a gate) and `plugin-manager`; `review` (a second model reviews the change); `search` (`grep` and `find` through `fs-read` alone), `fetch` (`web_fetch`), `today` (the date in the prompt) and `viewer` (the log as a page of files, in `plugins/viewer/page/`); and `testbed` (for the host's tests only: host calls, loads, echoes and traps on demand). |
-| `sdk/js`, `sdk/python` | Guest SDKs: write a plugin in JavaScript/TypeScript or Python; `corduroy-js build` / `corduroy-py build` make a component importing only the listed capabilities. `sdk/js/script-host` is the script host (automations as scripts). |
+| `wit/corduroy.wit` | The add-on world: the typed boundary between the add-on host and an add-on. Each imported interface is one capability. |
+| `add-ons/` | The add-ons. **Separate workspace**, built for `wasm32-unknown-unknown`: `guest` (the `corduroy-guest` crate every Rust add-on builds on: bindings generated once, an `AddOn` trait with default exports, `export!`), `pi-tools` (read, write, edit, bash, tree), `shell-tool` (a library, not an add-on: `bash`'s contract, which `pi-tools` and `lean-shell` build on), `lean-shell` (`bash` in `pi-tools`' place, each command through `rtk`; the drop-in replacement `tests/replacement.rs` proves), `skills`, `approval` (a gate: permission modes), the Goose-baseline add-ons `hints`, `todo`, `memory`, `recall`, `summarize`, `compact` (the `compaction` service), `subagents` (`delegate`), `inspect` (a gate) and `add-on-manager`; `review` (a second model reviews the change); `search` (`grep` and `find` through `fs-read` alone), `fetch` (`web_fetch`), `today` (the date in the prompt) and `viewer` (the log as a page of files, in `add-ons/viewer/page/`); and `testbed` (for the tests only: host calls, loads, echoes and traps on demand). |
+| `sdk/js`, `sdk/python` | Guest SDKs: write an add-on in JavaScript/TypeScript or Python; `corduroy-js build` / `corduroy-py build` make a component importing only the listed capabilities. `sdk/js/script-host` is the script host (automations as scripts). |
 | `docs/` | User documentation, organised by [Diátaxis](https://diataxis.fr) from `docs/README.md`: `tutorials/`, `how-to/`, `reference/` (command, agent file, capabilities, shipped add-ons, events, the script host), `explanation/`; plus `design.md` (the design record), `guest-languages.md`, `open-questions.md` (the decisions still to make before 1.0: questions and directions, never answers; a decided entry is deleted there and its answer written where it belongs) and `prototypes.md` (one built form of an open answer, with what it found; its question stays open; its "What is missing" lists the gaps the prototypes met in the core and the loop, to be worked from). **Update the matching reference page when you change a command, an agent-file key, a capability, a shipped add-on's tools or configuration, or an event topic.** |
 | `GLOSSARY.md`, `docs/glossary/` | The project's vocabulary, each word defined in one place. `GLOSSARY.md` is kept small: the most important words, and for each topic the list of words its file holds. `docs/glossary/` has a file for each topic, with all of that topic's other words together (`plugins`, `capabilities`, `add-ons`, `kernels`, `tools`, `gates`, `models`, `secrets`, `log`, `sessions`, `runs`, `loop`, `command`, `front-ends`, `project`). An entry says what the word means here, what it is not, and whether the thing is built, planned or a prototype. |
-| `examples/` | `demo.rs` (`cargo demo`: a scripted model through the shell kernel and two add-ons); the same `notes` plugin in each guest language, built by `scripts/guests.sh`; `local-model/corduroy.toml`, the default agent with its model served on this machine (the agent `cargo eval` runs); `local-model-lean/corduroy.toml`, the same with the file tools and search alone, for a small model; `chatgpt-plan/corduroy.toml`, the same agent paid by a ChatGPT plan; `small-model/corduroy.toml` and `haiku/corduroy.toml`, the lean agent on a model served on this machine and on a small hosted one, with the `[experimental]` switches meant for a small model on. `local-model/` and `local-model-lean/` have no switch on, so that what is measured against them stays what it was. |
+| `examples/` | `demo.rs` (`cargo demo`: a scripted model through the shell kernel and two add-ons); the same `notes` add-on in each guest language, built by `scripts/guests.sh`; `local-model/corduroy.toml`, the default agent with its model served on this machine (the agent `cargo eval` runs); `local-model-lean/corduroy.toml`, the same with the file tools and search alone, for a small model; `chatgpt-plan/corduroy.toml`, the same agent paid by a ChatGPT plan; `small-model/corduroy.toml` and `haiku/corduroy.toml`, the lean agent on a model served on this machine and on a small hosted one, with the `[experimental]` switches meant for a small model on. `local-model/` and `local-model-lean/` have no switch on, so that what is measured against them stays what it was. |
 | `crates/corduroy-std` | The standard extensions for an ordinary computer (macOS, Windows, Linux): `Standard`, the set as swappable parts (extension kinds: kernels as `<kind>-kernel`, `[mcp.*]` as `mcp`, `[secrets.*]` as `env-secret` or `<kind>-secret`, `http-client`, `nudges`: an empty answer asked for once more and a call repeated with one result no longer run; sign-ins by kind, which `corduroy login` runs; the keychain, with how a value is put into it (`Keep`, which `corduroy secrets set` runs) and how each kind of secret says it stands; extensions every agent gets; the log store; add-ons on or off), `Extensions`/`Asked`/`Places` (the CLI re-exports them), and re-exports of the std extension crates. `experimental` holds the prototypes a switch loads, each an extension kind whose name begins with `x-` (`x-tool-input`, `x-trim-results`, `x-short-tools`, `x-go-on`, `x-fallback`, and the two of `corduroy-acp`: `x-acp-agent`, which `corduroy acp` loads, and `x-acp-client`, which the switch `harnesses` loads): promised to nobody. |
-| `crates/corduroy-cabi` | **A prototype, promised to nobody** (G23 in `docs/open-questions.md`; findings in `docs/c-extensions.md`): an extension written against a C header (`include/corduroy.h`, mirrored by hand in `src/abi.rs`) as a `Plugin`, `CExtension`. Not in the command or the `Standard`. The one host crate with `unsafe`, all of it in `src/raw.rs` and below; it carries a copy of the workspace lint table with `unsafe_code = "deny"`, to be kept in step. Features: `harness` (a provider answered through a completion), `load` (`CExtension::open`: an extension from a shared library at run time, never unloaded). Its tests run `examples/c/notes.c`, which the build script compiles where there is a C compiler; without one they are left out, unless `CORDUROY_REQUIRE_C` is set (CI). |
+| `crates/corduroy-cabi` | **A prototype, promised to nobody** (G23 in `docs/open-questions.md`; findings in `docs/c-extensions.md`): an extension written against a C header (`include/corduroy.h`, mirrored by hand in `src/abi.rs`) as a `Plugin`, `CExtension`. Not in the command or the `Standard`. The one crate of the root workspace with `unsafe`, all of it in `src/raw.rs` and below; it carries a copy of the workspace lint table with `unsafe_code = "deny"`, to be kept in step. Features: `harness` (a provider answered through a completion), `load` (`CExtension::open`: an extension from a shared library at run time, never unloaded). Its tests run `examples/c/notes.c`, which the build script compiles where there is a C compiler; without one they are left out, unless `CORDUROY_REQUIRE_C` is set (CI). |
 | `crates/corduroy-folder` | **A prototype, promised to nobody** (C21 and C13 in `docs/open-questions.md`; findings in `docs/prototypes.md`, X11): the log as a folder, `FolderLog`, with a file for each session read when asked for, `last.jsonl` keeping a commit whole across files, and `remove`. Each file is written with `corduroy_jsonl::line`. Not in the `Standard`: an agent file reaches it only by the switch `store = "folder"` of its `[experimental]` table. `crates/corduroy-cli/tests/folder_store.rs` runs the command over it. |
 | `crates/corduroy-acp` | **A prototype, promised to nobody** (H16 in `docs/open-questions.md` and the second proof the freeze waits on; findings in `docs/prototypes.md`, X20 and X21): the Agent Client Protocol, both ways, written by hand over `serde_json` (`protocol/wire`: JSON-RPC, a message to a line). `agent` is corduroy as the protocol's agent, a `Front` that records through `Outside` and never drives (`protocol/agent/serving` is one connection; `updates` and `content` are the mapping, as pure functions). `connected` is another harness connected as a plugin: started through `Kernel::spawn` at first use, a tool `<name>__prompt` that waits for the signal `harness-<name>/<call>`, the `connected/…` events, and the decision point `connected/permission`; one thread (`protocol/connected/worker`) owns the connection and does all the recording. Its tests connect one corduroy to another in process, through a kernel of the test's. |
 | `crates/corduroy-conformance` | **A prototype, promised to nobody** (A12; X12): checks of a `Log` store, an `HttpClient` and a `Kernel` against their traits' rules (`log::check`, `http::check`, `kernel::check`), each returning the rules found `Broken`. Its tests hold what ships to them, and implementations that break one rule each. |
 | `tests/embedder.rs` | **A prototype** (G5 and G22; X10): an agent that is not the shipped one, built from the core and the loop alone, with no add-on host. A test named `as_it_stands_…` holds down something the surface does not give; when one fails because the surface now gives it, change the entry in `docs/prototypes.md` with the test. |
-| `flake.nix`, `flake.lock` | The command and its add-ons as a Nix package, laid out as a downloaded build (`libexec/corduroy/` with `plugins/` beside the command, `bin/corduroy` a link), a check that runs `init` and `check` on it, and a shell with the toolchain. `Cargo.lock` and `plugins/Cargo.lock` are read as they are; nothing to update by hand when they change. `.github/workflows/nix.yml` runs `nix flake check` on every change. |
-| `crates/corduroy-test-support` | Test-only helpers: finds built plugins, makes scratch directories. |
+| `flake.nix`, `flake.lock` | The command and its add-ons as a Nix package, laid out as a downloaded build (`libexec/corduroy/` with `add-ons/` beside the command, `bin/corduroy` a link), a check that runs `init` and `check` on it, and a shell with the toolchain. `Cargo.lock` and `add-ons/Cargo.lock` are read as they are; nothing to update by hand when they change. `.github/workflows/nix.yml` runs `nix flake check` on every change. |
+| `crates/corduroy-test-support` | Test-only helpers: finds built add-ons, makes scratch directories. |
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
-| `cargo plugins` | Build the add-ons (`plugins/`) to WebAssembly. **Run after changing `plugins/` or `wit/`**; host tests and the demo load the result. |
-| `scripts/guests.sh` | Build the JavaScript and Python plugins (needs Node.js 20+ and Python 3.11+; installs the toolchains on first use). **Run after changing `sdk/`, `examples/` or `wit/`**; their tests skip when they are not built, unless `CORDUROY_REQUIRE_GUESTS` is set (CI). |
-| `cargo t` | Fast tests for the whole host workspace (`cargo nextest run --all-features`). **Does not run doctests.** Fails with instructions if the plugins are missing or stale. |
+| `cargo add-ons` | Build the add-ons (`add-ons/`) to WebAssembly. **Run after changing `add-ons/` or `wit/`**; the tests and the demo load the result. |
+| `scripts/guests.sh` | Build the JavaScript and Python add-ons (needs Node.js 20+ and Python 3.11+; installs the toolchains on first use). **Run after changing `sdk/`, `examples/` or `wit/`**; their tests skip when they are not built, unless `CORDUROY_REQUIRE_GUESTS` is set (CI). |
+| `cargo t` | Fast tests for the whole root workspace (`cargo nextest run --all-features`). **Does not run doctests.** Fails with instructions if the add-ons are missing or stale. |
 | `cargo test --doc` | Doctests (nextest skips them) |
-| `cargo test --manifest-path plugins/Cargo.toml` | Unit tests of the plugins' pure logic, run natively |
-| `cargo lint` | Strictest clippy on the host workspace, `-D warnings`. Must be clean before finishing. |
+| `cargo test --manifest-path add-ons/Cargo.toml` | Unit tests of the add-ons' pure logic, run natively |
+| `cargo lint` | Strictest clippy on the root workspace, `-D warnings`. Must be clean before finishing. |
 | `cargo fmt --all` | Format. `cargo fmtc` checks without writing. |
-| `cargo corduroy` | Run the `corduroy` command from this tree (`cargo corduroy check`, `cargo corduroy run <prompt>`; the alias already ends in `--`). Needs `cargo plugins` first. |
+| `cargo corduroy` | Run the `corduroy` command from this tree (`cargo corduroy check`, `cargo corduroy run <prompt>`; the alias already ends in `--`). Needs `cargo add-ons` first. |
 | `scripts/local-model.sh start` | Serve a small model (LFM3 1.7B, 4-bit; `CORDUROY_LOCAL_MODEL` names another, `models` lists them) on `127.0.0.1:8080` as an OpenAI-compatible endpoint: builds llama.cpp's `llama-server` and fetches the model on first use (~4 min), both pinned by SHA-256. `stop` stops it. |
-| `cargo eval` | The evals: the agent in `examples/local-model/` doing small real tasks against that model, checked by outcome. Minutes, not seconds; needs `cargo plugins` and the server. |
-| `cargo demo` | Run a scripted agent through both plugins and print the event stream |
-| `scripts/check.sh` | fmt + clippy + plugins + nextest + doctests + docs, host and plugins: exactly what CI runs |
-| `scripts/trusted-base.sh` | Measure the trusted base (lines and outside crates of the core, the WebAssembly host, the loop and the world); `--budget` compares with `scripts/trusted-base.budget`. A prototype, not part of the check. |
+| `cargo eval` | The evals: the agent in `examples/local-model/` doing small real tasks against that model, checked by outcome. Minutes, not seconds; needs `cargo add-ons` and the server. |
+| `cargo demo` | Run a scripted agent through two add-ons and print the event stream |
+| `scripts/check.sh` | fmt + clippy + add-ons + nextest + doctests + docs, for the root workspace and the add-ons': exactly what CI runs |
+| `scripts/trusted-base.sh` | Measure the trusted base (lines and outside crates of the core, the add-on host, the loop and the world); `--budget` compares with `scripts/trusted-base.budget`. A prototype, not part of the check. |
 
 If `cargo nextest` is missing: `cargo install cargo-nextest --locked` (slow, ~3 min).
 
@@ -81,13 +83,13 @@ If `cargo nextest` is missing: `cargo install cargo-nextest --locked` (slow, ~3 
 
 Configured in `.claude/settings.json`, scripts in `.claude/hooks/`.
 
-- **After every Edit/Write/MultiEdit** of a `*.rs`, `*.wit`, `Cargo.toml` or `clippy.toml` file,
-  `lint-after-edit.sh` runs clippy on the workspace the file belongs to (host, plugins, or both
-  for the WIT world) and returns the findings as feedback on that edit. Treat them as
-  instructions to fix, not noise. A failure partway through a multi-file change is expected;
-  finish the change, then fix what remains.
+- **After every Edit/Write/MultiEdit** of a `*.rs`, `*.wit`, `Cargo.toml` or `clippy.toml`
+  file, `lint-after-edit.sh` runs clippy on the workspace the file belongs to (the root one,
+  the add-ons', or both for the WIT world) and returns the findings as feedback on that
+  edit. Treat them as instructions to fix, not noise. A failure partway through a multi-file
+  change is expected; finish the change, then fix what remains.
 - **On cloud session start**, `session-start.sh` makes sure clippy, rustfmt, the wasm32 target
-  and cargo-nextest are installed, then builds the plugins. The first start in a fresh
+  and cargo-nextest are installed, then builds the add-ons. The first start in a fresh
   container builds nextest from crates.io (~4 min, the prebuilt binaries at `get.nexte.st` are
   blocked by the egress policy); later starts skip it.
 
@@ -110,16 +112,16 @@ as design guidance, not noise.
   errors instead. They are permitted inside `#[cfg(test)]` and `#[test]` functions, but **not in
   helper functions of integration tests**: make those return `Result` and unwrap in the test.
 - No `println!`/`eprintln!`/`dbg!`. Write to an `io::Write` you were given (see `examples/demo.rs`).
-- `unsafe` is forbidden in the host workspace, but for `corduroy-cabi`'s `mod raw` (a
+- `unsafe` is forbidden in the root workspace, but for `corduroy-cabi`'s `mod raw` (a
   prototype; see the layout table).
 - Public items need docs (`missing_docs`), fallible public fns need `# Errors`.
 - `redundant_pub_crate` and `unreachable_pub` pull in opposite directions for private modules.
   Keep crate-internal items either in a public module as `pub(crate)`, or in a private child
-  module as `pub(super)` (see `crates/corduroy-wasm/src/plugin/`).
-- `plugins/` has its own, lighter lint table: the bindings `wit-bindgen` generates need
+  module as `pub(super)` (see `crates/corduroy-wasm/src/add_on/`).
+- `add-ons/` has its own, lighter lint table: the bindings `wit-bindgen` generates need
   `unsafe` and are confined to `corduroy-guest`'s `mod bindings` with a documented `#[allow]`.
-  A Rust plugin implements `corduroy_guest::Plugin` and calls `corduroy_guest::export!`; it
-  does not generate bindings of its own. Plugin code must not panic: a panic is a trap that
+  A Rust add-on implements `corduroy_guest::AddOn` and calls `corduroy_guest::export!`; it
+  does not generate bindings of its own. Add-on code must not panic: a panic is a trap that
   takes the instance down.
 
 ## Architecture rules
@@ -141,24 +143,25 @@ as design guidance, not noise.
 - **What ships is a `Standard`, not wiring.** The CLI takes its parts from
   `corduroy_std::Standard`; a new part a platform may want to swap goes there, not as a
   hard-wired call in `agent.rs`.
-- **Everything is a plugin.** The core and the harness provide registries and a loop, never a
+- **Everything is a plugin.** The core and the loop provide registries and a loop, never a
   tool or a prompt of their own. New behaviour goes in a plugin unless it is a new *kind* of
   thing plugins contribute.
 - **The stable contracts change by adding.** The WIT world, the core's traits, the log and
-  the agent file (see "What is stable" in `docs/design.md`). A new host ability is a new
-  import interface, never a changed export, or a function on an existing interface only
-  where its grant already covers what the function does (see "How the plugin world grows"
-  there); a new trait method has a default; a struct
-  that may grow is `#[non_exhaustive]` with a constructor; a log line gains fields and a
-  new schema version, and old versions stay readable.
-- **An extension is a native plugin, not a second mechanism.** It contributes through the
-  same `Context`: core-trait implementations, services, decision points (`Gates::declare`)
-  and loop steps (the harness's `Operations` registry). It never adds a host function to
-  the WebAssembly linker; what a plugin needs from it goes through a `Service`.
+  the agent file (see "What is stable" in `docs/design.md`). A new ability of the add-on
+  host is a new import interface, never a changed export, or a function on an existing
+  interface only where its grant already covers what the function does (see "How the add-on
+  world grows" there); a new trait method has a default; a struct that may grow is
+  `#[non_exhaustive]` with a constructor; a log line gains fields and a new schema version,
+  and old versions stay readable.
+- **An extension is a plugin, not a second mechanism.** It contributes through the
+  same `Context`: core-trait implementations, provisions, services, decision points
+  (`Gates::declare`) and loop steps (the harness's `Operations` registry). It never adds a
+  host function to the WebAssembly linker; what an add-on needs from it goes through a
+  `Service`.
 - **A name belongs to one plugin.** Events, the `state` store and service calls identify a
   plugin by name, so `App` does not apply a second plugin of a name already held, nor one
-  named `host`, `agent`, `user` or `environment`. Give native plugins names that cannot
-  collide with a plugin's (`kernel-<name>`).
+  named `harness`, `host`, `agent`, `user` or `environment`. Give extensions names that cannot
+  collide with an add-on's (`kernel-<name>`).
 - **A tool is replaced only where that is said, and checked.** The second plugin to
   register a tool's name is refused. One stands in for another's only through
   `Tools::stand_in` (`replaces` on an add-on's entry), which the core allows for a tool
@@ -171,36 +174,37 @@ as design guidance, not noise.
 - **Every registration is an effect.** Plugins set things up only through their `Context`
   (`ctx.effect`, `ctx.provide`, `ctx.on`, `registry.register(ctx, ..)`), so unloading reverts
   it. Never reach around the context to mutate shared state from `apply`.
-- **Plugins declare what they need.** A service used in `apply` must be listed in `inject`; the
-  plugin is then activated, suspended and re-applied as that service comes and goes.
-- **No ambient authority for WebAssembly plugins.** A host function is reachable only through
+- **Plugins declare what they need.** A provision used in `apply` (`ctx.injected`) must be
+  listed in `inject`; the plugin is then activated, suspended and re-applied as that
+  provision comes and goes.
+- **No ambient authority for add-ons.** A host function is reachable only through
   a WIT interface, each interface is one capability, and every host function checks its
-  resource against the grant's scope before acting. Do not add WASI to the linker. A new host
-  ability means a new interface in `wit/corduroy.wit`, a `Host` impl in
-  `crates/corduroy-wasm/src/plugin/host.rs` and an entry in `CAPABILITIES`.
-- **A trap kills an instance, not the plugin.** The next call re-instantiates it from its
+  resource against the grant's scope before acting. Do not add WASI to the linker. A new
+  ability of the add-on host means a new interface in `wit/corduroy.wit`, a `Host` impl in
+  `crates/corduroy-wasm/src/add_on/host.rs` and an entry in `CAPABILITIES`.
+- **A trap kills an instance, not the add-on.** The next call re-instantiates it from its
   `Blueprint` and activates it again, up to `Limits::restarts`; then it is stopped until
-  reloaded. A plugin must not rely on memory surviving a trap: durable state goes through the
-  host.
-- **Never call back into a plugin while it is running.** Events a plugin raises are queued and
-  delivered after its call returns (`Instance::call`), and an event that arrives for it
+  reloaded. An add-on must not rely on memory surviving a trap: durable state goes through
+  the `state` capability.
+- **Never call back into an add-on while it is running.** Events an add-on raises are queued
+  and delivered after its call returns (`Instance::call`), and an event that arrives for it
   meanwhile is kept and handed over then (`Instance::hear`), never dropped in silence: a
-  full queue says so with `plugin/missed`. A call that would re-enter a plugin
-  on the same call chain is refused, and a nested call waits at most `Limits::nested_wait`
-  for a plugin busy elsewhere; never add a wait without a bound inside a plugin's call.
-- **A gate does not make tool calls.** A WebAssembly plugin that gates `tool/call` and
+  full queue says so with `add-on/missed`. A call that would re-enter an add-on on the same
+  call chain is refused, and a nested call waits at most `Limits::nested_wait` for an add-on
+  busy elsewhere; never add a wait without a bound inside an add-on's call.
+- **A gate does not make tool calls.** An add-on that gates `tool/call` and
   imports `tools` is refused at activation; keep the check if either side changes.
-- **Plugins load plugins only through `Requests`.** A host call cannot change the plugin tree;
-  it queues the change (`App::requests`) and the tree applies it when it next settles (the
-  harness settles it before every loop step). A child's grants are always
-  `Scope::within` its loader's, and every load is asked of the gates at `plugin/load`.
+- **Add-ons load add-ons only through `Requests`.** A host call cannot change the plugin
+  tree; it queues the change (`App::requests`) and the tree applies it when it next settles
+  (the harness settles it before every loop step). A child's grants are always
+  `Scope::within` its loader's, and every load is asked of the gates at `add-on/load`.
 - **Protected paths stay out of reach.** `WasmRuntime::protect` paths (the host binary and
   the disk cache from the start) are refused to `fs-read` and `fs-write` before any scope
   check; any new path-taking host function must go through `HostState::path`.
 - **A request is made again by one layer, and each time is recorded.** A provider tells
   the harness of every retry (`Reports::retry`), its client's included, and does not retry
   what the layer beneath it already gave up on. Never add a retry that is not told.
-- **The model is a service.** The loop asks the provider registered under its name in
+- **The model is looked up, never held.** The loop asks the provider registered under its name in
   `Providers` on every request (`provider::Routed`); never hold a provider elsewhere.
   `Harness::new` registers its argument there. Plugins reach models through the core's
   `Models` registry (the `llm` capability), never through the loop's provider.
@@ -223,7 +227,7 @@ as design guidance, not noise.
   (`Harness::takes_messages`), and `Outside::say` refuses until one has. Never run a loop, or call `Harness::answer`, from a front end's
   own thread. An event is heard before the call that records it has returned, so a host
   takes a run on from whatever its listener woke, never inside the listener; `take_on`
-  waits for the recording to be whole. `Outside` and `Fronts` are provided to native plugins by name and are not in
+  waits for the recording to be whole. `Outside` and `Fronts` are provided to extensions by name and are not in
   the `Services` registry: do not put there anything that answers a gate's question, which
   is the person's to answer.
 - **An extension acts on what it hears from a thread of its own.** An event is heard
@@ -282,17 +286,18 @@ as design guidance, not noise.
   is its policy, so it is asked about again when the code changes, and only the person
   takes a guard away (decided, not built).
 - **A secret is sent only where it says.** Whatever writes a secret's value into a request
-  asks `Secrets::may_go` with the request's host, after the value is revealed (so a secret
-  that cannot be read says why itself). A new place that sends a secret does the same.
-- **Secrets never reach a plugin or the log.** `secret` hands out a `credential` handle;
+  asks `Secrets::may_go` with the request's host name, after the value is revealed (so a
+  secret that cannot be read says why itself). A new place that sends a secret does the
+  same.
+- **Secrets never reach an add-on or the log.** `secret` hands out a `credential` handle;
   host functions that take one write the value into what they send and record only the
   secret's name. Do not record response bodies, which may echo it. An `HttpClient` must not
-  follow redirects: the host checked one host against the grant.
+  follow redirects: the add-on host checked one host name against the grant.
 - **Host calls that wait on the outside world are bounded.** `llm` and `http` pass
   `Limits::outbound_wait` to the model or client and stop waiting shortly after it
   themselves (`host::bounded`), whether or not the implementation honours it.
-- **Plugin state lives on the stream.** `state` writes are `state/set` / `state/remove`
-  events from the plugin, kept only if the call returns; the store is rebuilt from them, so
+- **An add-on's state lives on the stream.** `state` writes are `state/set` / `state/remove`
+  events from the add-on, kept only if the call returns; the store is rebuilt from them, so
   `events.emit` refuses `state/*` topics.
 - **What a model is writing is a preview.** A provider tells pieces through `Reports::piece`;
   the harness shows them on the live channel (`Harness::watch`, `Outside::watch`) and
@@ -330,19 +335,20 @@ as design guidance, not noise.
   `corduroy_core::POINTS`; the strictest verdict wins and is recorded before the thing
   happens. A gate that cannot answer denies. Do not give events return values.
 - **Waiting is in the log.** A run waiting for a person (a gate asked) or for a signal (a
-  tool call that waits, such as one that started a child session) has no `turn/end`;
+  tool call that waits, such as one that started a child session) has no `run/end`;
   `Harness::answer` and `Harness::signal` resume it and `continue_run` must not count it as a
-  restart. A tool waits only through `corduroy_core::call::wait_for`, inside the call scope
-  `PluginTools` sets; never block a tool call on another run.
+  restart. A tool waits only through `corduroy_core::call::wait_for`, inside the call
+  `PluginTools` serves; never block a tool call on another run.
 - **Every world export is mandatory for every guest.** Adding one means a stub in each
-  plugin under `plugins/`, and a check that JavaScript and Python can implement it. The
-  exports are meant to close at six: what the host newly asks of an add-on goes through
+  add-on under `add-ons/`, and a check that JavaScript and Python can implement it. The
+  exports are meant to close at six: what the harness newly asks of an add-on goes through
   `handle-call`, under a service name the harness defines, not through a seventh export.
 - **A tool returns content blocks.** `Tool::call` gives a `ToolOutput` (text and images);
   text converts into one (`Ok(text.into())`, or return a `String` from `tool_fn`). Build a
   `ToolSpec` with `ToolSpec::new(..)` and its builder methods, never as a literal. Whatever
   records a `tool/result` writes the text as `output` and the blocks as `content` when the
-  result is not exactly one text block (`src/session.rs` and the host's `tools.call`).
+  result is not exactly one text block (`src/session.rs` and the add-on host's
+  `tools.call`).
 - **Tool failures are data, not control flow.** A `ToolError` becomes an error tool result and
   goes back to the model so it can recover. A model failure ends the run as `Status::Failed`,
   also recorded in the conversation. Only a broken pipeline returns `Err` from `Harness::run`.
@@ -355,13 +361,13 @@ as design guidance, not noise.
   cell, a tool loop) looks now and then and returns early; never block a run in a way a
   stop cannot end.
 - Keep the loop ignorant of any specific model, tool or plugin. Extend it with an
-  `Operation` (`Harness::with_operation` for the host, the `Operations` registry for a
-  plugin), not with special cases.
+  `Operation` (`Harness::with_operation` for the host, the `Operations` registry for an
+  extension), not with special cases.
 - Tests must not need network or an LLM. Drive the loop with `ScriptedProvider`. The one
   exception is the evals (`cargo eval`), which are `#[ignore]`d so `cargo t` and CI never run
   them, and which reach a model only on loopback through ordinary configuration. An eval checks
   outcomes (files, exit codes, tool results, a fact in the answer), never phrasing; a local model needs no
-  change to the core or the harness, so never add one to make an eval pass.
+  change to the core or the loop, so never add one to make an eval pass.
 - Unit tests live in a `#[cfg(test)] mod tests` beside the code; behaviour through the public API
   goes in `tests/`. nextest kills tests after 15s (`.config/nextest.toml`), so a non-terminating
   loop shows up as a failure rather than a hang.
@@ -369,13 +375,30 @@ as design guidance, not noise.
 ## Style
 
 - A word means what `GLOSSARY.md` says it means. Use the word that is there in place of a
-  near-synonym (*the person*, not "the user"; *add-on*, not "WebAssembly plugin", in new
-  text), and never give a word a second meaning where another word would do. When a change
+  near-synonym (*the person*, not "the user"), and never give a word a second meaning where
+  another word would do: what would be a second meaning gets a longer name. When a change
   brings in a word, or moves the meaning of one, its entry is written or corrected in the
   same change: in its topic's file under `docs/glossary/`, with its name in that topic's
   row of `GLOSSARY.md`. A word is defined in one place, and a topic's words stay in one
   file. `GLOSSARY.md` itself takes a word only if the rest cannot be read without it. Where
   the glossary and the code disagree, the glossary is what is wrong.
+- These words are held to one meaning each, in prose, in doc comments and in new names.
+  *Plugin* is for what holds of extensions and add-ons alike; say *add-on* or *extension*
+  where only one is meant, never "WebAssembly plugin" or "native plugin". *The host* is the
+  program that holds a `Harness`, and nothing else: `corduroy-wasm` is *the add-on host*
+  (its *host calls*, *host functions* and *host interfaces* keep the short word), a name on
+  a network is a *host name*, and the Cargo workspace at the root is *the root workspace*.
+  A key or field that holds host names may be spelled `hosts` or `host`. *The harness* is
+  what runs one agent and is not a plugin (the core, the loop and the add-on host at work,
+  held as a `Harness`): the project is *corduroy* and the crate `corduroy-harness` is *the
+  loop*, so two crates are "the core and the loop", never "the core and the harness". A
+  *service* is what the `Services` registry holds and an add-on can call; a typed value one
+  plugin provides and another injects is a *provision* (`ctx.provide`, `ctx.injected`). A
+  *scope* is a capability's; what a thread is being called for is *the current call*
+  (`call::Current`).
+- A run ends with `run/end`, and what the harness records has the source `harness`. Logs
+  from before schema version 4 say `turn/end` and `host`: both are read (`ends_run`,
+  `Source::from_str`) and neither is written.
 - A command's name is as far in meaning from every other command's as it can be, so that no
   two are taken for each other: `check` says what an agent has, `doctor` whether it works,
   `secrets set` puts a key in, `login` signs in to a subscription. Do not add an alias for

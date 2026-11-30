@@ -211,11 +211,11 @@ impl Plugin for PagePlugin {
             name: self.name.clone(),
             config: self.config,
             events: ctx.events(),
-            outside: ctx.service::<Outside>(OUTSIDE)?,
+            outside: ctx.injected::<Outside>(OUTSIDE)?,
             serving: Mutex::new(None),
         });
         let front: Arc<dyn Front> = Arc::<Page>::clone(&page);
-        ctx.service::<Fronts>(FRONTS)?
+        ctx.injected::<Fronts>(FRONTS)?
             .register(ctx, self.name.clone(), front)?;
         ctx.effect(move || page.close());
         Ok(())

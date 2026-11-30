@@ -13,8 +13,8 @@
 //! | --- | --- | --- |
 //! | Cordis | Plugins whose effects revert on unload and which follow their dependencies | [`corduroy_core::context`] |
 //! | Prime Intellect | Long-lived kernels that keep state between calls | [`corduroy_core::kernel`] |
-//! | Hermes | Skills the agent writes and repairs for itself | the `skills` plugin |
-//! | Pi | A minimal toolset: read, write, edit, bash | the `pi-tools` plugin |
+//! | Hermes | Skills the agent writes and repairs for itself | the `skills` add-on |
+//! | Pi | A minimal toolset: read, write, edit, bash | the `pi-tools` add-on |
 //! | `OpenHands` | An append-only event stream as the source of truth | [`corduroy_core::event`], [`session`] |
 //! | Goose | A loop of steps that each look at the persisted conversation and return effects to store | [`harness`] |
 //!
@@ -36,7 +36,7 @@
 //!
 //! # Without the standard library
 //!
-//! Like the core, the harness is `no_std` and needs only an allocator; the `std` feature (on
+//! Like the core, this crate is `no_std` and needs only an allocator; the `std` feature (on
 //! by default) adds the standard library, and without it the `critical-section` feature gives
 //! the locks. The loop needs no particular executor: it is plain `async`, and a stop wakes it
 //! through the waker it left. The `tokio` feature (on by default) runs each tool call on
@@ -44,7 +44,7 @@
 //! executor, a tool runs where the loop does. The add-on host (`wasm`) needs the standard
 //! library.
 //!
-//! The harness carries no extensions: kernels, log stores, HTTP clients and model providers
+//! This crate carries no extensions: kernels, log stores, HTTP clients and model providers
 //! are plugins and stores of their own crates, which `corduroy-std` gathers for an ordinary
 //! computer.
 //!
@@ -63,11 +63,11 @@
 //! ]);
 //! let mut harness = Harness::new(Arc::new(model))?;
 //!
-//! // A native plugin that contributes the tool. Unloading it would take the tool away.
+//! // An extension that contributes the tool. Unloading it would take the tool away.
 //! harness.plugin(plugin_fn("shouter", &[TOOLS], |ctx| {
 //!     let spec = ToolSpec::new("shout", "Upper-case the input.", r#"{"type":"object"}"#)
 //!         .replay_safe(true);
-//!     let tools = ctx.service::<Tools>(TOOLS)?;
+//!     let tools = ctx.injected::<Tools>(TOOLS)?;
 //!     tools.register(ctx, "shout", Arc::new(tool_fn(spec, |input| Ok(input.to_uppercase()))))?;
 //!     Ok(())
 //! }));
@@ -128,7 +128,8 @@ pub use provider::{
 };
 pub use session::{
     Answer, Ask, COMPACTION, DECLINED, Effect, End, Journal, MAIN, MESSAGE_WAITING, MODEL_PARTIAL,
-    MODEL_PROGRESS, MODEL_REQUEST, MODEL_RETRY, MODEL_SHOWN, PROCESS_START, ProcessInfo, Removal,
-    SESSION_REMOVED, SIGNAL, Session, SessionInfo, Sessions, Wait, removal,
+    MODEL_PROGRESS, MODEL_REQUEST, MODEL_RETRY, MODEL_SHOWN, PROCESS_START, ProcessInfo, RUN_END,
+    Removal, SESSION_REMOVED, SIGNAL, Session, SessionInfo, Sessions, TURN_END, Wait, ends_run,
+    removal,
 };
 pub use shape::{SHAPERS, Shape, Shaped, Shapers};

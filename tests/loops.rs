@@ -18,7 +18,7 @@ fn harness(model: ScriptedProvider) -> Result<(Harness, Arc<ScriptedProvider>), 
     let harness = Harness::new(provider)?;
     harness.plugin(plugin_fn("shouter", &[TOOLS], |ctx| {
         let spec = ToolSpec::new("shout", "Upper-case the input.", r#"{"type":"object"}"#);
-        let tools = ctx.service::<Tools>(TOOLS)?;
+        let tools = ctx.injected::<Tools>(TOOLS)?;
         tools.register(
             ctx,
             "shout",
@@ -63,7 +63,7 @@ async fn a_loop_of_ones_own_takes_every_step() {
     assert_eq!(requests[0].tools, Vec::<String>::new());
     assert_eq!(harness.events().matching(&"tool/start".into()), []);
     // The end is in the log, as any loop's is.
-    assert_eq!(harness.events().matching(&"turn/end".into()).len(), 1);
+    assert_eq!(harness.events().matching(&"run/end".into()).len(), 1);
 }
 
 /// The standard loop, noting what each step did.
@@ -119,7 +119,7 @@ async fn a_plugin_supplies_the_loop_and_takes_it_away() {
     let (harness, _model) = harness(ScriptedProvider::new([say("first"), say("second")])).unwrap();
     let harness = harness.with_loop("plugged");
     let plugin = harness.plugin(plugin_fn("plugged-loop", &[LOOPS], |ctx| {
-        let loops = ctx.service::<Loops>(LOOPS)?;
+        let loops = ctx.injected::<Loops>(LOOPS)?;
         loops.register(ctx, "plugged", Arc::new(Once))?;
         Ok(())
     }));

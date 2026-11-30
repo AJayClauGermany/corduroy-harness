@@ -61,8 +61,8 @@ replacement* means an add-on that does this.
 
 A program or an HTTP endpoint that speaks MCP, the Model Context Protocol: the standard by
 which other programs offer tools, so a tool is as welcome from a server as from an add-on.
-The `mcp` extension registers each of a server's tools as `<server>__<tool>`, as one native
-plugin for each server, named `mcp-<server>`. A server over standard input and output is
+The `mcp` extension registers each of a server's tools as `<server>__<tool>`, as one plugin
+for each server, named `mcp-<server>`. A server over standard input and output is
 started through a kernel.
 
 - A server is something an extension reaches, outside the harness. Capability grants do not
@@ -73,7 +73,7 @@ started through a kernel.
 ### tool call
 
 One request to run a tool with an input, made by the model or, through the `tools`
-capability, by a plugin. It has an id, passes the gates, and leaves a
+capability, by an add-on. It has an id, passes the gates, and leaves a
 [trail](#trail) in the log. A tool that fails gives an error result,
 which goes back to the model: it is data, not a failure of the run.
 
@@ -87,14 +87,14 @@ The events one tool call leaves, one commit at a time: `tool/call` with the mode
 `tool/result` comes with its signal. After a crash the trail says whether a call never
 started, was running, or finished. Only the harness writes it.
 
-### call scope
+### current call
 
 What a thread is being called for: the session it serves, the tool call if there is one,
 the signals that call waits for, and whether the run was asked to stop
-(`corduroy_core::call`). Whoever calls into plugins for a session sets it, and anything on
-that chain of calls can ask it. It is how an event a plugin raises carries its session,
-how a tool says its result will come with a signal (`call::wait_for`), and how a long tool
-learns of a stop (`call::stopping`).
+(`corduroy_core::call`, where `call::current` gives a `Current`). Whoever calls into
+plugins for a session says so, and anything on that chain of calls can ask. It is how an
+event a plugin raises carries its session, how a tool says its result will come with a
+signal (`call::wait_for`), and how a long tool learns of a stop (`call::stopping`).
 
-- **Not** a capability's [scope](../../GLOSSARY.md#capabilities). Both types are called `Scope`.
-- A thread a tool starts has no call scope unless it is carried there (a prototype, X6).
+- **Not** a [scope](../../GLOSSARY.md#capabilities), which is what a grant reaches.
+- A thread a tool starts has no current call unless it is carried there (a prototype, X6).

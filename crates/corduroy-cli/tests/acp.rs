@@ -11,7 +11,7 @@ use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
-use corduroy_test_support::{plugin, scratch};
+use corduroy_test_support::{add_on, scratch};
 use serde_json::{Value, json};
 
 use crate::chat::{agent_file, answer, model, tool_call};
@@ -130,7 +130,7 @@ fn kinds(messages: &[Value]) -> Vec<&str> {
 
 #[test]
 fn a_program_drives_the_agent_over_the_protocol_and_answers_its_gate() {
-    let tools = plugin("pi-tools");
+    let tools = add_on("pi-tools");
     let workspace = scratch("acp");
     let (address, _seen) = model(vec![
         tool_call("write", &json!({"path": "note.txt", "content": "hello"})),
@@ -232,8 +232,8 @@ fn corduroy(workspace: &Path, args: &[&str], typed: &str) -> Result<Left, Failed
 
 #[test]
 fn one_corduroy_hands_a_task_to_another_and_goes_on_with_its_answer() {
-    let tools = plugin("pi-tools");
-    let plugins = tools.parent().unwrap();
+    let tools = add_on("pi-tools");
+    let add_ons = tools.parent().unwrap();
     // The other side: an agent of its own, in a workspace of its own, that writes a note.
     let far = scratch("acp-far");
     let (theirs, _) = model(vec![
@@ -241,7 +241,7 @@ fn one_corduroy_hands_a_task_to_another_and_goes_on_with_its_answer() {
         answer("wrote note.txt"),
     ])
     .unwrap();
-    fs::write(far.join("corduroy.toml"), agent_file(theirs, plugins)).unwrap();
+    fs::write(far.join("corduroy.toml"), agent_file(theirs, add_ons)).unwrap();
     // This side: its model hands the task over, and is connected to the other through the
     // shell kernel, which starts the same command there.
     let near = scratch("acp-near");
@@ -256,7 +256,7 @@ fn one_corduroy_hands_a_task_to_another_and_goes_on_with_its_answer() {
     let connected = format!(
         "{}\n[experimental.harnesses.other]\ncommand = '{}'\n\
          args = ['--workspace', '{far}', 'acp']\ncwd = '{far}'\npermissions = \"allowed\"\n",
-        agent_file(ours, plugins),
+        agent_file(ours, add_ons),
         env!("CARGO_BIN_EXE_corduroy"),
         far = far.display(),
     );

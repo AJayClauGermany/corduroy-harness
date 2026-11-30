@@ -39,12 +39,12 @@ fn poke(runs: &Arc<AtomicUsize>, asking: bool) -> impl Plugin + 'static {
             runs.fetch_add(1, Ordering::SeqCst);
             Ok("poked".to_owned())
         });
-        ctx.service::<Tools>(TOOLS)?
+        ctx.injected::<Tools>(TOOLS)?
             .register(ctx, "poke", Arc::new(tool))?;
         let gate: Arc<dyn Gate> = Arc::new(move |point: &str, _: &str| {
             (asking && point == TOOL_CALL).then(|| Verdict::Ask("poke changes things".into()))
         });
-        ctx.service::<Gates>(GATES)?
+        ctx.injected::<Gates>(GATES)?
             .register(ctx, "careful", gate)?;
         Ok(())
     })
@@ -578,7 +578,7 @@ async fn a_client_that_leaves_stops_the_run_it_waited_for_and_the_host_can_tell(
         .events()
         .session(&session)
         .into_iter()
-        .rfind(|event| event.topic == "turn/end")
+        .rfind(|event| event.topic == "run/end")
         .unwrap();
     assert!(ended.payload.contains(r#""status":"stopped""#), "{ended}");
     assert!(!harness.journal(&session).unwrap().unfinished());

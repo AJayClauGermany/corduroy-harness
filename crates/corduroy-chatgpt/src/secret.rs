@@ -107,7 +107,7 @@ pub fn chatgpt_secret(
             chatgpt: chatgpt.clone(),
             last: Mutex::new(None),
         });
-        ctx.service::<Secrets>(SECRETS)?
+        ctx.injected::<Secrets>(SECRETS)?
             .register(ctx, name.clone(), secret)?;
         Ok(())
     })

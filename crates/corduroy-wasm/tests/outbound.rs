@@ -1,6 +1,6 @@
 //! The capabilities that reach past the plugin tree: `llm`, `secret`, `http` and `log-read`.
 //! Models and HTTP clients are fakes registered natively; no network or LLM. Uses the
-//! `testbed` plugin from `plugins/`; build it first with `cargo plugins`.
+//! `testbed` add-on from `add-ons/`; build it first with `cargo add-ons`.
 
 use std::error::Error;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -12,8 +12,8 @@ use corduroy_core::{
     Pattern, Prompts, SECRETS, SERVICES, Scope, Secret, Secrets, Services, SessionId, Source,
     StopReason, TOOLS, Tools, Usage,
 };
-use corduroy_test_support::plugin;
-use corduroy_wasm::{Limits, WasmPlugin, WasmRuntime};
+use corduroy_test_support::add_on;
+use corduroy_wasm::{Limits, WasmAddOn, WasmRuntime};
 use serde_json::{Value, json};
 
 struct Host {
@@ -49,14 +49,14 @@ fn host(events: EventStream) -> Result<Host, Box<dyn Error>> {
 }
 
 /// The testbed with `grants`; everything else it imports is linked with an empty scope.
-fn testbed(grants: Vec<(&str, Scope)>) -> Result<WasmPlugin, Box<dyn Error>> {
+fn testbed(grants: Vec<(&str, Scope)>) -> Result<WasmAddOn, Box<dyn Error>> {
     let limits = Limits {
         outbound_wait: Duration::from_millis(1500),
         ..Limits::default()
     };
     let mut testbed = WasmRuntime::new()?
         .with_limits(limits)
-        .load(plugin("testbed"))?;
+        .load(add_on("testbed"))?;
     for capability in testbed.requires().to_vec() {
         testbed = testbed.grant(capability, Scope::none());
     }
@@ -81,7 +81,7 @@ fn payloads(app: &App, topic: &str) -> Vec<Value> {
 }
 
 #[test]
-fn a_plugin_given_a_wait_of_its_own_waits_that_long_for_a_model() {
+fn an_add_on_given_a_wait_of_its_own_waits_that_long_for_a_model() {
     let mut host = host(EventStream::new()).unwrap();
     let local: Arc<dyn Model> = Arc::new(|_request: &ModelRequest, timeout: Duration| {
         let said = format!("within {}ms", timeout.as_millis());
@@ -108,7 +108,7 @@ fn a_plugin_given_a_wait_of_its_own_waits_that_long_for_a_model() {
 }
 
 #[test]
-fn a_plugin_asks_the_models_its_grant_names_and_the_exchange_is_recorded() {
+fn an_add_on_asks_the_models_its_grant_names_and_the_exchange_is_recorded() {
     let mut host = host(EventStream::new()).unwrap();
     // Registered once, under the provider's name, for every model of it.
     let local: Arc<dyn Model> = Arc::new(|request: &ModelRequest, timeout: Duration| {
@@ -153,7 +153,7 @@ fn a_plugin_asks_the_models_its_grant_names_and_the_exchange_is_recorded() {
     )
     .unwrap();
 
-    // The model is told its provider's own name for it, and the host's bound on the wait.
+    // The model is told its provider's own name for it, and the add-on host's bound on the wait.
     assert_eq!(answered, "small heard hello, within 1500ms");
     // The grant is the one list of models: "all of this provider's but one" is a grant.
     assert!(
@@ -176,7 +176,7 @@ fn a_plugin_asks_the_models_its_grant_names_and_the_exchange_is_recorded() {
         requests[0]["messages"][0],
         json!({"role": "user", "text": "hello"})
     );
-    // What a plugin's own model call cost is in the record, with why the model stopped.
+    // What an add-on's own model call cost is in the record, with why the model stopped.
     let responses = payloads(&host.app, "llm/response");
     assert_eq!(
         responses[0],
@@ -241,7 +241,7 @@ fn fetcher() -> Result<Host, Box<dyn Error>> {
 }
 
 #[test]
-fn a_plugin_sends_requests_to_its_hosts_with_secrets_it_never_sees() {
+fn an_add_on_sends_requests_to_its_hosts_with_secrets_it_never_sees() {
     let host = fetcher().unwrap();
     let headers = json!([
         {"name": "accept", "text": "text/plain"},
@@ -288,7 +288,7 @@ fn a_secret_that_names_its_hosts_is_written_into_requests_to_those_only() {
     let token: Arc<dyn Secret> = Arc::new(|| Ok("s3cret-value".to_owned()));
     let bound = corduroy_core::secret::to_hosts(token, Scope::none().allow("api.example.com"));
     host.secrets.insert("token", bound).unwrap();
-    // The add-on's own grant is wide: any host, with the secret.
+    // The add-on's own grant is wide: any host name, with the secret.
     host.app.plugin(
         testbed(vec![
             ("http", Scope::any()),
@@ -315,7 +315,7 @@ fn a_secret_that_names_its_hosts_is_written_into_requests_to_those_only() {
         elsewhere["denied"],
         "secret `token` does not name `evil.example.org` among the hosts it may be sent to"
     );
-    // The host itself is within the grant: what was refused is the secret going there.
+    // The host name itself is within the grant: what was refused is the secret going there.
     assert_eq!(without["status"], 200);
     let sent = host.sent.lock().unwrap();
     assert_eq!(sent.len(), 2);
@@ -327,7 +327,7 @@ fn a_secret_that_names_its_hosts_is_written_into_requests_to_those_only() {
     drop(sent);
     assert_eq!(
         payloads(&host.app, "secret/refused"),
-        [json!({"plugin": "testbed", "secret": "token", "host": "evil.example.org"})]
+        [json!({"add-on": "testbed", "secret": "token", "host": "evil.example.org"})]
     );
 }
 
@@ -376,7 +376,7 @@ fn requests_beyond_the_grant_are_refused_before_they_are_sent() {
         "{disguised}"
     );
     assert_eq!(plain["failed"], "the host has no HTTP client for `http`");
-    // A parser would read the backslash as `/` and the host as `evil.org`.
+    // A parser would read the backslash as `/` and the host name as `evil.org`.
     for tricky in [
         "https://evil.org\\.api.example.com/",
         "https://api.example.com\t/",
@@ -392,7 +392,7 @@ fn requests_beyond_the_grant_are_refused_before_they_are_sent() {
 }
 
 #[test]
-fn a_plugin_reads_only_the_sessions_and_topics_its_grant_reaches() {
+fn an_add_on_reads_only_the_sessions_and_topics_its_grant_reaches() {
     let events = EventStream::new();
     for (session, topic) in [
         ("a", "message"),
@@ -404,7 +404,7 @@ fn a_plugin_reads_only_the_sessions_and_topics_its_grant_reaches() {
         events.emit(draft).unwrap();
     }
     events
-        .emit(Draft::new(Source::Host, "plugin/activated"))
+        .emit(Draft::new(Source::Harness, "plugin/activated"))
         .unwrap();
     let mut host = host(events).unwrap();
     host.app
@@ -433,7 +433,7 @@ fn a_plugin_reads_only_the_sessions_and_topics_its_grant_reaches() {
 }
 
 #[test]
-fn a_plugin_cannot_write_its_state_store_through_events() {
+fn an_add_on_cannot_write_its_state_store_through_events() {
     let mut host = host(EventStream::new()).unwrap();
     let config = json!({"echo": {"on": "ping", "emit": "state/set"}});
     host.app.plugin(
@@ -444,7 +444,7 @@ fn a_plugin_cannot_write_its_state_store_through_events() {
 
     host.app
         .events()
-        .emit(Draft::new(Source::Host, "ping").payload(r#"{"key":"k","value":"forged"}"#))
+        .emit(Draft::new(Source::Harness, "ping").payload(r#"{"key":"k","value":"forged"}"#))
         .unwrap();
 
     assert_eq!(payloads(&host.app, "state/set"), Vec::<Value>::new());

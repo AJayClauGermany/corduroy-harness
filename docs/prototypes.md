@@ -22,7 +22,7 @@ The rules a prototype is held to:
 - *It is marked where it lives.* The code's own documentation says "a prototype" and names
   the question, so that nobody reading the code takes it for a contract.
 - *It changes a stable contract only by adding,* and only where the decision it serves says
-  the addition belongs there. Nothing here changes the plugin world (`wit/corduroy.wit`).
+  the addition belongs there. Nothing here changes the add-on world (`wit/corduroy.wit`).
 - *It leaves what exists working.* An agent file, a log or a keychain item from before it
   reads and runs as it did.
 - *It is promised to nobody.* A name, a key or a field on this page may change or go.
@@ -37,15 +37,15 @@ The rules a prototype is held to:
 
 | | Question | What is built | Where |
 | --- | --- | --- | --- |
-| [X1](#x1-a-secret-names-the-hosts-it-may-go-to) | [B9](open-questions.md#b9-how-does-a-secret-say-where-it-may-be-sent), with [T4](trials.md#t4-is-a-secrets-name-the-right-name-for-its-item) | A secret names its hosts, and a provider, an MCP server and an add-on's request are refused it for any other | `corduroy-core` (`secret`), `corduroy-wasm`, `corduroy-std`, `corduroy-keychain`, `corduroy-providers`, `corduroy-mcp`, the command |
+| [X1](#x1-a-secret-lists-the-host-names-it-may-go-to) | [B9](open-questions.md#b9-how-does-a-secret-say-where-it-may-be-sent), with [T4](trials.md#t4-is-a-secrets-name-the-right-name-for-its-item) | A secret lists its host names, and a provider, an MCP server and an add-on's request are refused it for any other | `corduroy-core` (`secret`), `corduroy-wasm`, `corduroy-std`, `corduroy-keychain`, `corduroy-providers`, `corduroy-mcp`, the command |
 | [X2](#x2-shaping-a-request) | [G19](open-questions.md#g19-who-decides-what-the-model-sees) | Steps that change what the model is sent, registered by name, with what they did recorded | `src/shape.rs`, `src/loops.rs` |
 | [X3](#x3-one-list-of-topics-checked) | [C11](open-questions.md#c11-which-topics-and-payload-fields-are-frozen-and-where-is-the-one-list) | A test that holds the events reference to the topics the code raises | `crates/corduroy-cli/tests/topics.rs` |
 | [X4](#x4-the-trusted-base-measured) | [A4](open-questions.md#a4-what-enforces-the-freeze) | A script that measures the trusted base and compares it with a budget | `scripts/trusted-base.sh` |
 | [X5](#x5-the-decision-point-before-a-session-starts) | [D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract) | `session/start` declared by the harness, and the gates asked before a child session starts | `src/children.rs` |
-| [X6](#x6-a-calls-scope-carried-to-another-thread) | [B17](open-questions.md#b17-does-the-call-scope-follow-work-to-another-thread) | A handle that takes what a thread serves to another thread | `corduroy-core` (`call`) |
-| [X7](#x7-what-a-run-used-on-its-end) | [G17](open-questions.md#g17-where-is-usage-added-up) | A total of what a run's requests used, on its `turn/end` | `src/session.rs` |
+| [X6](#x6-the-current-call-carried-to-another-thread) | [B17](open-questions.md#b17-does-the-current-call-follow-work-to-another-thread) | A handle that takes what a thread serves to another thread | `corduroy-core` (`call`) |
+| [X7](#x7-what-a-run-used-on-its-end) | [G17](open-questions.md#g17-where-is-usage-added-up) | A total of what a run's requests used, on its `run/end` | `src/session.rs` |
 | [X8](#x8-a-session-that-branches-from-another) | [C14](open-questions.md#c14-can-a-session-branch-from-an-earlier-point) | A session that begins where another stood at an event | `src/session.rs` |
-| [X9](#x9-an-ask-that-reaches-a-person-anywhere) | [C15](open-questions.md#c15-can-a-person-answer-an-ask-at-pluginload), [E16](open-questions.md#e16-are-loads-by-a-plugin-durable) | An ask at `plugin/load` or `session/start` that is recorded, answered by a person, and found answered when the same is asked for again | `corduroy-core` (`gate`), `src/asks.rs`, `corduroy-wasm` |
+| [X9](#x9-an-ask-that-reaches-a-person-anywhere) | [C15](open-questions.md#c15-can-a-person-answer-an-ask-at-add-onload), [E16](open-questions.md#e16-are-loads-by-an-add-on-durable) | An ask at `add-on/load` or `session/start` that is recorded, answered by a person, and found answered when the same is asked for again | `corduroy-core` (`gate`), `src/asks.rs`, `corduroy-wasm` |
 | [X10](#x10-an-agent-built-from-the-core-and-the-loop-alone) | [G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set), [G22](open-questions.md#g22-is-the-event-stream-the-only-way-to-observe-a-run) | A help desk built from the public surface and nothing shipped, with what the surface does not give held down beside it | `tests/embedder.rs` |
 | [X11](#x11-the-log-as-a-folder) | [C21](open-questions.md#c21-what-does-the-stream-hold-once-a-store-keeps-part-of-the-log-back), [C13](open-questions.md#c13-what-may-a-session-id-contain) | The second store: a file for each session, read when asked for, and the command run over it | `crates/corduroy-folder`, `corduroy-jsonl` (`line`) |
 | [X12](#x12-checks-for-what-someone-else-implements) | [A12](open-questions.md#a12-is-there-a-conformance-kit) | Checks of a log store, an HTTP client and a kernel against their traits' rules | `crates/corduroy-conformance` |
@@ -57,7 +57,7 @@ The rules a prototype is held to:
 | [X18](#x18-a-second-model-when-the-first-cannot-answer) | [G21](open-questions.md#g21-who-retries-and-who-falls-back) | A provider made of two, and a reply that names the model that wrote it | `corduroy-core` (`model`), `corduroy-std` (`experimental::fallback`) |
 | [X19](#x19-prototypes-switched-on-from-the-agent-file) | [H3](open-questions.md#h3-what-of-the-harness-can-the-agent-file-set), [G13](open-questions.md#g13-can-a-person-send-more-than-text) | The `[experimental]` table, `corduroy experiments`, the loop and the folder store by a key, a branch by a command, a picture by an option | `corduroy-cli` (`experimental`, `command`) |
 | [X20](#x20-the-agent-driven-over-the-agent-client-protocol) | [H16](open-questions.md#h16-what-does-a-program-that-drives-the-command-read-until-it-speaks-acp), [P14](open-questions.md#p14-how-does-it-reach-people) | corduroy as the agent of the Agent Client Protocol: a front end, and `corduroy acp`, a command that stays up for it | `crates/corduroy-acp` (`agent`), `src/outside.rs`, `corduroy-cli` (`command`) |
-| [X21](#x21-another-harness-connected-as-a-plugin) | The second proof [the freeze waits on](design.md#what-the-freeze-waits-on), [B16](open-questions.md#b16-how-does-a-native-plugin-emit-an-event-for-a-session) | Another harness connected as a plugin, over the same protocol: a tool that hands it a task and waits for a signal | `crates/corduroy-acp` (`connected`), `corduroy-core` (`context`), `src/outside.rs` |
+| [X21](#x21-another-harness-connected-as-a-plugin) | The second proof [the freeze waits on](design.md#what-the-freeze-waits-on), [B16](open-questions.md#b16-how-does-an-extension-emit-an-event-for-a-session) | Another harness connected as a plugin, over the same protocol: a tool that hands it a task and waits for a signal | `crates/corduroy-acp` (`connected`), `corduroy-core` (`context`), `src/outside.rs` |
 | [X22](#x22-an-agent-written-for-a-model-init-is-told-of) | [H18](open-questions.md#h18-how-does-another-agent-set-corduroy-up-for-a-person) | `corduroy init` told where a model is served, what it is called and where its key comes from | `corduroy-cli` (`agent`, `command/init`) |
 | [X23](#x23-the-process-that-holds-the-log-is-named) | [H17](open-questions.md#h17-what-reaches-a-run-that-another-process-drives) | Each process records its id as it opens the log, and one refused the log is told which process holds it | `src/session.rs`, `corduroy-cli` (`agent`) |
 
@@ -113,20 +113,20 @@ chosen before the next question can be tried.
 
 ---
 
-## X1. A secret names the hosts it may go to
+## X1. A secret lists the host names it may go to
 
-*For:* [B9](open-questions.md#b9-how-does-a-secret-say-where-it-may-be-sent). Decided
-([What is safe by default](design.md#what-is-safe-by-default)): a secret names the hosts it
-may go to; one that names none goes nowhere; a keychain secret's hosts are said by the
-person when they put the value in, and kept beside it; one from the environment says them
-in the agent file. Open: the form.
+*For:* [B9](open-questions.md#b9-how-does-a-secret-say-where-it-may-be-sent). Decided ([What
+is safe by default](design.md#what-is-safe-by-default)): a secret lists the host names it
+may go to; one that lists none goes nowhere; a keychain secret's host names are said by the
+person when they put the value in, and kept beside it; one from the environment says them in
+the agent file. Open: the form.
 
-*Decided since (28 November 2026).* How a host is read: a secret's hosts are patterns read
-label by label, so a wildcard stands for whole labels; a secret goes over HTTPS, to the
-default port unless its entry names another; and plain HTTP carries one only to this
-machine ([Capabilities](design.md#capabilities),
-[What is safe by default](design.md#what-is-safe-by-default)). That answers findings 5 and
-6 below. The code is not yet made to match.
+*Decided since (28 November 2026).* How a host name is read: a secret's host names are
+patterns read label by label, so a wildcard stands for whole labels; a secret goes over
+HTTPS, to the default port unless its entry names another; and plain HTTP carries one only
+to this machine ([Capabilities](design.md#capabilities), [What is safe by
+default](design.md#what-is-safe-by-default)). That answers findings 5 and 6 below. The code
+is not yet made to match.
 
 **The form tried.**
 
@@ -135,14 +135,14 @@ machine ([Capabilities](design.md#capabilities),
   `Secrets::may_go(name, host)` is the one check, and `secret::to_hosts` holds any secret
   to a scope.
 - *Checked wherever a value is written into a request:* an add-on's `http` request (the
-  WebAssembly host, per header that carries a credential), a provider's key (against the
-  host of its `base_url`, or of its kind's own address), and an MCP server's bearer token
-  (against the host of its `url`).
+  add-on host, per header that carries a credential), a provider's key (against the host
+  name of its `base_url`, or of its kind's own address), and an MCP server's bearer token
+  (against the host name of its `url`).
 - *Said in the agent file* for a secret read from the environment:
   `hosts = ["api.github.com"]` in its `[secrets.<name>]` entry.
 - *Said beside the value* for one in the keychain:
   `corduroy secrets set <name> --hosts api.anthropic.com`, kept as a second item,
-  `<name>.hosts`, one host to a line. `corduroy secrets` says where such a value goes.
+  `<name>.hosts`, one host name to a line. `corduroy secrets` says where such a value goes.
 
 **Try it.**
 
@@ -154,17 +154,17 @@ corduroy secrets set anthropic --hosts api.anthropic.com
 corduroy secrets
 ```
 
-Then point the provider somewhere else (`base_url = "https://example.org"` in its entry)
-and run: the request is refused before the key is sent, saying which secret and which host.
+Then point the provider somewhere else (`base_url = "https://example.org"` in its entry) and
+run: the request is refused before the key is sent, saying which secret and which host name.
 
 **What building it answered.**
 
 - A defaulted method on `Secret` is enough: no registry, no new capability and no change to
-  the plugin world. An add-on sees a refusal as `denied`, as it sees any other.
-- A `Scope` fits. Nothing about hosts needed a type of its own, and a secret's hosts and an
-  add-on's `http` grant are then read by one rule.
+  the add-on world. An add-on sees a refusal as `denied`, as it sees any other.
+- A `Scope` fits. Nothing about host names needed a type of its own, and a secret's host
+  names and an add-on's `http` grant are then read by one rule.
 - The gap [T4](trials.md#t4-is-a-secrets-name-the-right-name-for-its-item) describes
-  closes: with hosts kept beside the value, an agent file somebody else wrote can name
+  closes: with host names kept beside the value, an agent file somebody else wrote can name
   your key and cannot send it elsewhere (`crates/corduroy-cli/tests/keychain.rs`).
 
 **What it found.**
@@ -172,25 +172,26 @@ and run: the request is refused before the key is sent, saying which secret and 
 1. *`hosts()` cannot fail, and a keychain can.* A keychain that cannot be read has to
    answer something. The prototype answers "none" (so nothing is sent) and has every check
    reveal the value first, so that the keychain's own reason is what the person reads and
-   not "does not name this host". Either `hosts()` returns a `Result`, or "value first,
-   then hosts" is a rule every place that sends a secret has to keep.
+   not "does not list this host name". Either `hosts()` returns a `Result`, or "value first,
+   then host names" is a rule every place that sends a secret has to keep.
 2. *A second item is a second read.* A keychain secret was read once for a run. It is now
-   read twice, the hosts and the value, and on macOS each read of an item may ask the
+   read twice, the host names and the value, and on macOS each read of an item may ask the
    person ([T0](trials.md#t0-does-macos-ask-after-a-rebuild) has not seen it yet). One item
    holding both would be one read, and would no longer be the bare key that another
    program reading the same item expects.
 3. *"Says nothing" and "names none" had to be told apart.* The decision is that a secret
-   naming no host goes nowhere. Turning that on at once would stop every agent file and
-   every keychain item there is, so the prototype keeps three states: hosts named, none
-   named (`hosts = []`, `--hosts ""`), and nothing said, which is sent as before. The
+   listing no host name goes nowhere. Turning that on at once would stop every agent file
+   and every keychain item there is, so the prototype keeps three states: host names listed,
+   none listed (`hosts = []`, `--hosts ""`), and nothing said, which is sent as before. The
    decided end is one line (`Secrets::may_go` reading "nothing said" as "none"). Before it:
-   `corduroy init` has to write hosts, a `chatgpt` secret has to know its own (today it
+   `corduroy init` has to write host names, a `chatgpt` secret has to know its own (today it
    says nothing), and items already in a keychain need a way to be given theirs.
-4. *An item cannot be given hosts without typing its value again.* `secrets set --hosts`
-   asks for the value, as `secrets set` does. Hosts for a value already there need a
-   command or a flag of their own.
-5. *A host is a name, and a request has more.* The check sees the host: not the scheme, not
-   the port. A secret named for `api.example.com` also goes to `http://api.example.com:81`.
+4. *An item cannot be given host names without typing its value again.* `secrets set
+   --hosts` asks for the value, as `secrets set` does. Host names for a value already there
+   need a command or a flag of their own.
+5. *A host name is a name, and a request has more.* The check sees the host name: not the
+   scheme, not the port. A secret named for `api.example.com` also goes to
+   `http://api.example.com:81`.
 6. *`*` crosses dots.* The pattern is the grant's, so `*.example.org` does not reach
    `example.org`, and `*example.org` reaches `evilexample.org`. That is B12's question,
    met again with a credential behind it.
@@ -198,19 +199,19 @@ and run: the request is refused before the key is sent, saying which secret and 
    (`secret/refused`); a provider's ends the run as failed, with the reason; an MCP
    server's stops the server from starting. None is offered to the person, which the
    decision asks for and which waits on an ask that can wait for an answer (C15).
-8. *An environment secret's hosts are in the file that uses it.* They hold an add-on with a
-   wide `http` grant to the hosts named. They do nothing against the file itself, which is
-   as decided: such a file is one the person wrote or accepted.
+8. *An environment secret's host names are in the file that uses it.* They hold an add-on
+   with a wide `http` grant to the host names listed. They do nothing against the file
+   itself, which is as decided: such a file is one the person wrote or accepted.
 
 **Still to decide.** Exact names or patterns, and with which syntax (B12). Whether the port
-and the scheme are part of what a secret names. One keychain item or two. The names: the
-key `hosts`, the flag `--hosts`, the item `<name>.hosts`, the topic `secret/refused`. What
-becomes of a value put in before it had hosts, and when "nothing said" stops being sent.
-Whether a provider's refusal should be an event as an add-on's is.
+and the scheme are part of what a secret names. One keychain item or two. The names: the key
+`hosts`, the flag `--hosts`, the item `<name>.hosts`, the topic `secret/refused`. What
+becomes of a value put in before it had host names, and when "nothing said" stops being
+sent. Whether a provider's refusal should be an event as an add-on's is.
 
 **Not built.** The shell's side (a kernel's filter and masked credentials wait on the
-confined kernel), hosts for a `chatgpt` secret, `init` writing hosts, and offering a
-refused host to the person.
+confined kernel), host names for a `chatgpt` secret, `init` writing host names, and offering
+a refused host name to the person.
 
 ## X2. Shaping a request
 
@@ -229,8 +230,8 @@ spoke. The code is not yet made to match.
 
 **The form tried.**
 
-- *A trait and a registry in the harness:* `Shape::shape(&self, session, request) ->
-  request`, called and waited for, never failing; `Shapers`, provided as the service
+- *A trait and a registry in the loop:* `Shape::shape(&self, session, request) ->
+  request`, called and waited for, never failing; `Shapers`, provided under the name
   `shapers`, so a plugin registers one through its `Context` and unloading takes it away.
 - *Name order,* each shaper handed what the one before gave back.
 - *A shaper may change* the messages, the system prompt and the tools offered. It may not
@@ -249,7 +250,7 @@ last message only, one that adds to the system prompt, and one a plugin contribu
 
 - The decision holds as written. The session's projection, the log and resuming needed no
   change: a request a shaper cut is whole again as soon as the shaper is gone.
-- It is not a new kind in the core: the registry is the harness's, as `Operations` and
+- It is not a new kind in the core: the registry is the loop's, as `Operations` and
   `Loops` are.
 - The existing hashes cover two of the three parts. `system_hash` and `tools_hash` are
   taken from what is sent, so they were already right for a shaped request; only the
@@ -299,14 +300,14 @@ real found, are [X16](#x16-two-shapers-to-turn-on).
 Its direction asks for one list of topics, checked by a test.
 
 **The form tried.** The [events reference](reference/events.md) is the list. A test reads
-the host's sources for string literals of a topic's form (`<prefix>/<what>`, under the
-prefixes the core, the loop and the standard extensions use) and the page for the topics it
-names, and fails if either has one the other lacks. It runs with `cargo t`.
+the root workspace's sources for string literals of a topic's form (`<prefix>/<what>`, under
+the prefixes the core, the loop and the standard extensions use) and the page for the topics
+it names, and fails if either has one the other lacks. It runs with `cargo t`.
 
 **What building it answered.** The check is cheap (a hundred lines, no dependency) and it
 found something the first time it ran: `plugin/suspended` and `plugin/dropped` were raised
 and not in the reference, which C11 had noted by hand. Both are written down now, as are
-the two topics this round added (`plugin/missed`, `secret/refused`).
+the two topics this round added (`add-on/missed`, `secret/refused`).
 
 **What it found.**
 
@@ -329,8 +330,8 @@ a budget of lines and dependencies, the WebAssembly engine counted with them. Op
 figures, and the check that holds them.
 
 **The form tried.** `scripts/trusted-base.sh` counts lines of code (not blank, not a
-comment, not a file's unit tests) in the core, the WebAssembly host, the loop and the
-plugin world, and the crates each needs. With `--budget` it compares them with
+comment, not a file's unit tests) in the core, the add-on host, the loop and the
+add-on world, and the crates each needs. With `--budget` it compares them with
 `scripts/trusted-base.budget` and fails if one is over. It is not part of
 `scripts/check.sh`.
 
@@ -343,9 +344,9 @@ scripts/trusted-base.sh
 | | Lines | | Crates from outside |
 | --- | --- | --- | --- |
 | The core | 3040 | The core | 0 |
-| The WebAssembly host | 2188 | The loop without add-ons | 19 |
+| The add-on host | 2188 | The loop without add-ons | 19 |
 | The loop | 5255 | The loop with add-ons | 110 |
-| The plugin world | 230 | | |
+| The add-on world | 230 | | |
 | Together | 10 713 | | |
 
 **What it found.**
@@ -377,7 +378,7 @@ sentence on that included ([What a session runs on](design.md#what-a-session-run
 an ask does there: the start waits as a request, and a refusal reaches the starter as the
 signal it already waits for
 ([Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks)).
-And `tool/call`, `plugin/load` and `session/start` are all the points 1.0 has. The fields'
+And `tool/call`, `add-on/load` and `session/start` are all the points 1.0 has. The fields'
 names are what is left.
 
 **The form tried.** The harness declares the point, and the `sessions` service asks the
@@ -385,7 +386,7 @@ gates before it starts a child, with `{"session", "parent", "starter", "task"}`:
 session would have, the session whose tool call starts it, who asks (`plugin:subagents`)
 and what it is for. A denied session is not started, and the call fails with the gate's
 reason, which the model reads. The decision is recorded as a `gate/decision` in the session
-that asked. A gate that asks is refused, as at `plugin/load`.
+that asked. A gate that asks is refused, as at `add-on/load`.
 
 **Try it.** `tests/subagents.rs` has a gate of a few lines that lets the session a person
 started start sessions and no session started that way: the policy "an orchestrator starts
@@ -407,12 +408,12 @@ no orchestrators", which the decision names as a gate's to say.
 2. *The starter is always a plugin.* The person's own session is there before any gate is
    loaded, and a session started from outside is not built, so `starter` has one form.
 3. *An ask had nowhere to wait.* It was a denial, with a reason that says so, as at
-   `plugin/load`. [X9](#x9-an-ask-that-reaches-a-person-anywhere) gives both points one
+   `add-on/load`. [X9](#x9-an-ask-that-reaches-a-person-anywhere) gives both points one
    way to reach a person, where the host takes answers.
 4. *The decision is recorded without a call.* A `gate/decision` has named a tool call
    until now (`id`, `tool`). This one names a session, and readers that take `id` for
    granted (the report's "waited on" list, for an ask) have to learn the other shape.
-5. *The gate is asked without the tool call's scope,* for the parent session only, so that
+5. *The gate is asked outside the tool call,* for the parent session only, so that
    a gate cannot make the call it is asked about wait.
 6. *A gate that starts sessions cannot be asked about its own.* It is in a call when the
    question comes, so it cannot answer and the start is denied. That is right, and worth
@@ -421,15 +422,16 @@ no orchestrators", which the decision names as a gate's to say.
 **Still to decide.** The request's fields and their names. Whether a session the person
 starts with the command is asked about too. What an ask does (with C15).
 
-## X6. A call's scope carried to another thread
+## X6. The current call carried to another thread
 
-*For:* [B17](open-questions.md#b17-does-the-call-scope-follow-work-to-another-thread). Its
-direction: a handle that captures the current scope and enters it elsewhere, in the core
+*For:* [B17](open-questions.md#b17-does-the-current-call-follow-work-to-another-thread). Its
+direction: a handle that captures the current call and enters it elsewhere, in the core
 before the freeze.
 
-*Decided since (28 November 2026).* A host call made with no scope, from a thread that is
-not the host's own, is refused ([What a session runs on](design.md#what-a-session-runs-on)).
-That is the rule finding 2 below asks for. Whether this is the handle is still open.
+*Decided since (28 November 2026).* A host call made with no current call, from a thread
+that is not the host's own, is refused ([What a session runs
+on](design.md#what-a-session-runs-on)). That is the rule finding 2 below asks for. Whether
+this is the handle is still open.
 
 **The form tried.** `call::carry()` takes what the thread serves (the session, the tool
 call, what stops the run, what bounds the result), and `Carried::enter(work)` serves it on
@@ -452,11 +454,11 @@ own.
    The tool has to say it again on the thread it was called on, or the run does not wait:
    the call returns at once and the signal, when it comes, answers nothing. The test shows
    both. A handle that carried the waits back would need the two threads to share them,
-   which the scope does not do today.
-2. *Nothing makes a tool carry its scope.* A thread started without it serves no session,
-   in silence. Once the scope carries a session's grants, that is work done under no
+   which they do not today.
+2. *Nothing makes a tool carry its call.* A thread started without it serves no session,
+   in silence. Once the current call carries a session's grants, that is work done under no
    limits, which is what B17 warns of. The host could refuse a host call made with no
-   scope from a thread that is not the host's own; that is a rule to decide, not a
+   current call from a thread that is not the host's own; that is a rule to decide, not a
    mechanism to add.
 3. *The handle outlives the call.* It can be kept and entered after the call has returned,
    and work done then is attributed to a call that is over.
@@ -464,8 +466,8 @@ own.
    case a native tool on tokio would meet first.
 
 **Still to decide.** Whether this is the handle. Whether a wait said elsewhere reaches the
-call by itself. What a host call with no scope is served as. The names `carry`, `Carried`
-and `enter`.
+call by itself. What a host call with no current call is served as. The names `carry`,
+`Carried` and `enter`.
 
 ## X7. What a run used, on its end
 
@@ -480,7 +482,7 @@ the total over everything a run started is the report's
 ([What a session runs on](design.md#what-a-session-runs-on)). The code here does not yet
 count an add-on's calls. Cost is in 1.0, in millionths of a currency, and is not here yet.
 
-**The form tried.** A `turn/end` gains `used`: `{"requests"}` and each count a `usage`
+**The form tried.** A `run/end` gains `used`: `{"requests"}` and each count a `usage`
 event gives (`input_tokens`, `output_tokens` and the rest), added up over the model
 requests of the run that answered. It counts the session's own requests.
 
@@ -493,11 +495,11 @@ requests of the run that answered. It counts the session's own requests.
 **What it found.**
 
 1. *The two sums differ, on purpose or not.* The report's sum has what the sessions a run
-   started used; a `turn/end` has its own session's. Neither has what an add-on's own
+   started used; a `run/end` has its own session's. Neither has what an add-on's own
    model calls used (`summarize`, `review`, `compact`). So "what did this cost" has three
    answers today, and a total the harness keeps has to say which it is. A child's budget
    met the same question, and is decided since: budgets nest.
-2. *Five tests compared a `turn/end` exactly* and had to be told of the new field, the
+2. *Five tests compared a `run/end` exactly* and had to be told of the new field, the
    command's own among them. A program outside that does the same will notice. Adding a
    field is the rule; it is not free.
 3. *It was first built wrong.* The count was kept where a session is read from the log and
@@ -579,8 +581,8 @@ The command, if there is to be one.
 
 ## X9. An ask that reaches a person, anywhere
 
-*For:* [C15](open-questions.md#c15-can-a-person-answer-an-ask-at-pluginload), with
-[E16](open-questions.md#e16-are-loads-by-a-plugin-durable) and
+*For:* [C15](open-questions.md#c15-can-a-person-answer-an-ask-at-add-onload), with
+[E16](open-questions.md#e16-are-loads-by-an-add-on-durable) and
 [G6](open-questions.md#g6-what-can-a-person-answer-to-an-ask). Decided
 ([Events, gates and hooks](design.md#events-gates-and-hooks)): an ask at any declared point
 is recorded and waits in the log for a person, and one `gate/answer` names whichever it
@@ -606,7 +608,7 @@ made from.
 - *In the core,* a trait, `Asks`, and two functions on `Gates`: a host says where asks are
   put (`answered_through`), and whoever got an ask from the gates hands it over
   (`settle`). The core records nothing itself.
-- *In the harness,* asks kept in the log (`src/asks.rs`). A gate's ask at `plugin/load` or
+- *In the loop,* asks kept in the log (`src/asks.rs`). A gate's ask at `add-on/load` or
   `session/start` is recorded as a `gate/decision` with the verdict `ask` and an `ask` id,
   and what was asked about is refused, with a reason that names the id and says a person
   was asked. `Harness::open_asks` lists the asks that wait, and `Harness::answer_ask`
@@ -625,7 +627,7 @@ and one that asks about every load.
 
 **What building it answered.**
 
-- One mechanism serves both points, and would serve a third. The WebAssembly host and the
+- One mechanism serves both points, and would serve a third. The add-on host and the
   `sessions` service each added a few lines.
 - It is all in the log: another process finds the ask, and an answer given there reaches
   the model in this one.
@@ -657,9 +659,9 @@ and one that asks about every load.
 5. *The two forms now live side by side.* A tool call the model made waits; a load or a
    session's start fails and is asked for again. A person sees two behaviours for what
    looks like one thing.
-6. *The core had to grow for it.* The WebAssembly host and the loop do not know each
+6. *The core had to grow for it.* The add-on host and the loop do not know each
    other, and the core reads no JSON, so the meeting point is a trait in `gate`, with the
-   log's side in the harness.
+   log's side in the loop.
 7. *Every ask reads every gate event in the log.* Fine for a prototype; an index, or the
    harness keeping the standing asks as it keeps sessions, is what a real one needs.
 
@@ -687,11 +689,11 @@ A child's budget is decided too: it nests in its starter's
 tests that hold them down stand.
 
 **The form tried.** One test file builds a help desk. It takes nothing from `corduroy-std`,
-loads no add-on and uses no shipped plugin: its model (a `Provider`), its store for the log
-(a `Log`), its kernel (a ledger, not a shell), its tools, its part of the prompt, its gate
-and its loop are written there, against what the two crates make public. It builds without
-the add-on host (`--no-default-features --features tokio`): 22 crates from outside, where
-the harness with add-ons takes 145.
+loads no add-on and uses no shipped extension: its model (a `Provider`), its store for the
+log (a `Log`), its kernel (a ledger, not a shell), its tools, its part of the prompt, its
+gate and its loop are written there, against what the two crates make public. It builds
+without the add-on host (`--no-default-features --features tokio`): 22 crates from outside,
+where the harness with add-ons takes 145.
 
 **Try it.**
 
@@ -737,7 +739,7 @@ second kind of agent.
   ([C11](open-questions.md#c11-which-topics-and-payload-fields-are-frozen-and-where-is-the-one-list)).
 - *G22: a trace can be written from events alone.* A listener builds a span for each model
   request, each tool call and the run, from `model/request` to `usage`, `tool/start` to
-  `tool/result`, and the first `message` to `turn/end`.
+  `tool/result`, and the first `message` to `run/end`.
 
 **What it found.** Each is held down by a test named `as_it_stands_…`, or by an assertion
 marked "as it stands", which fails on the day the surface changes.
@@ -855,8 +857,8 @@ cargo nextest run -p corduroy-cli --test folder_store
 **What it found.**
 
 1. *Opening still grows with history.* The store hands over one file; the harness then asks
-   for every session's start with a query that names a topic and no session, and the host
-   of add-ons asks the same way for what each add-on kept. A store cannot tell which files
+   for every session's start with a query that names a topic and no session, and the add-on
+   host asks the same way for what each add-on kept. A store cannot tell which files
    hold none of a topic, and the caller's own filter is a closure it cannot read, so it
    reads every session's file: four files for four sessions, once at each opening. The
    layout was meant to stop exactly this. Either a store is told which topics it must keep
@@ -886,7 +888,7 @@ cargo nextest run -p corduroy-cli --test folder_store
 6. *Who wrote an event had to be checked.* An add-on may emit an event on any topic that
    is not `state/*`. Had the store taken every `session/removed` for a marker, an add-on
    granted `events` could have deleted a session's file. It takes the person's alone, and
-   the host's `session/start` alone
+   a `session/start` whose source is `harness` alone
    ([C8](open-questions.md#c8-who-may-emit-which-topics)).
 7. *It costs three syncs a commit where the single file costs one,* and one more for each
    further file the commit touches. Not measured against a real run.
@@ -950,11 +952,11 @@ cargo nextest run -p corduroy-conformance
    process writes a workspace's log
    ([What the record promises](design.md#what-the-record-promises)). Whether the kit holds a
    store in memory to it is the kit's to say.
-4. *A kernel's rules are split between its trait and the call scope.* That a cell ends on a
-   stop is said on `KernelError::Stopped`, and how a kernel learns of one
+4. *A kernel's rules are split between its trait and the current call.* That a cell ends on
+   a stop is said on `KernelError::Stopped`, and how a kernel learns of one
    (`call::stopping`, on the thread that called it) is said elsewhere. A kernel that runs
-   its cell on another thread does not see the stop unless it carries the scope there
-   ([X6](#x6-a-calls-scope-carried-to-another-thread)).
+   its cell on another thread does not see the stop unless it carries the call there
+   ([X6](#x6-the-current-call-carried-to-another-thread)).
 5. *What a kernel starts could not be checked.* That a process starts from an empty
    environment is a rule every kernel is held to, and checking it needs a program that
    prints its environment on every platform promised. Nor is the cap on a cell's output
@@ -995,8 +997,8 @@ it is told to stop. Or `tool_seconds` ([T9](trials.md#t9-should-the-harness-give
 
 **What building it answered.**
 
-- It is an addition to the loop, some sixty lines, and the core did not change: the call
-  scope already carries what stops a call, and the harness chooses which flag that is.
+- It is an addition to the loop, some sixty lines, and the core did not change: the current
+  call already carries what stops a call, and the harness chooses which flag that is.
 - A tool that looks ends when its time is up with nothing else asked of it. The shell
   kernel does, so a `bash` that hangs is ended, and the shell is there for the next call.
 - The embedder's test that holds the gap down still passes with no bound set: nothing
@@ -1057,7 +1059,7 @@ form, and whether the second is wanted after all.
   messages are kept, it is refused as before.
 - *`after`: it begins the next run.* When the run under way has ended, the driver that
   has it records the oldest message that waits as a `message`, caused by the event that
-  kept it, and goes on: a second run, with a `turn/end` of its own.
+  kept it, and goes on: a second run, with a `run/end` of its own.
 - *`steer`: it is said before the model's next request.* Between two steps, when every
   call the model asked for has its result, the message is recorded and the model reads it
   with those results. One run.
@@ -1089,9 +1091,9 @@ waited, in a run of its own; with `steer` it answered both in one reply.
 **What it found.**
 
 1. *Steering could not be built as an extension's step,* which is where the design leaves
-   it. An `Operation` is handed the session, which does not show what waits, and its
-   effects can add a message but cannot mark one as said. It is in the harness here. For
-   an extension to build it, a step has to be able to read the queue and take from it.
+   it. An `Operation` is handed the session, which does not show what waits, and its effects
+   can add a message but cannot mark one as said. It is in the loop's crate here. For an
+   extension to build it, a step has to be able to read the queue and take from it.
 2. *A steered message begins "the current turn" again.* The turn is counted from the last
    thing a person said, so the model's turns and what it has written are counted from the
    steering message: a run that is steered now and then never reaches `max_turns`. The
@@ -1551,14 +1553,14 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol
 **Still to decide.** Whether corduroy as the protocol's agent is in 1.0 (H16, P14).
 Whether the mode that stays up is a command of its own, with front ends turned on in the
 agent file, or the one command that names its front end. The names: `acp`, `x-acp-agent`,
-`acp-<n>`. What of 2 to 5 changes here, since each is this harness's shape meeting the
+`acp-<n>`. What of 2 to 5 changes here, since each is corduroy's shape meeting the
 protocol's: a session's directory and servers, an answer that lasts, a tool's kind.
 
 ## X21. Another harness connected as a plugin
 
 *For:* the second of the four proofs
 [the freeze waits on](design.md#what-the-freeze-waits-on), and
-[B16](open-questions.md#b16-how-does-a-native-plugin-emit-an-event-for-a-session). Decided:
+[B16](open-questions.md#b16-how-does-an-extension-emit-an-event-for-a-session). Decided:
 the proof is an extension that is the Agent Client Protocol's client, to an agent it
 starts through `Kernel::spawn`; it has to show a task handed over and its result received
 through a wait that survives a restart, the other side's progress seen here as events, a
@@ -1599,7 +1601,7 @@ Open: everything about its form, and what it cannot do.
   that is recorded. It is told what to do through a channel, by the tool call, by two
   listeners and by the thread that reads the other side.
 - *What the core and the loop gained for it,* each by adding: `Emitter`
-  (`Context::emitter`), a native plugin's events bound to its name, for the session a
+  (`Context::emitter`), an extension's events bound to its name, for the session a
   thread serves or one it is told; `Outside::signal` and `Outside::waits`.
 
 **Try it.** `crates/corduroy-acp/tests/connected.rs`, in which the other side is another
@@ -1665,7 +1667,7 @@ through the shell kernel;
    person's word, and nothing here gives one unasked. An ask at this point reaches a
    person only in the form that lost
    ([X9](#x9-an-ask-that-reaches-a-person-anywhere)), and no front end shows one
-   ([C15](open-questions.md#c15-can-a-person-answer-an-ask-at-pluginload)).
+   ([C15](open-questions.md#c15-can-a-person-answer-an-ask-at-add-onload)).
 5. *A decision point belongs to one plugin.* Two connected harnesses ask at the same
    point. The first to load declares it, and unloading that one takes the point from the
    other, whose requests are then refused as asked at a point nobody declared.
@@ -1895,7 +1897,7 @@ on purpose and not inherited.
 
 **A grant can name one method of a service** (decided in
 [What an extension can reach](design.md#what-an-extension-can-reach)). Built in the core
-(`Scope::permits_part`, `Grants::check_part`) and the WebAssembly host. A pattern that
+(`Scope::permits_part`, `Grants::check_part`) and the add-on host. A pattern that
 matches a service's name speaks for every method of it, for `deny` as for `allow`.
 
 - [B12](open-questions.md#b12-what-does-a-pattern-mean-for-good) asks what `:` means in a
@@ -1904,14 +1906,14 @@ matches a service's name speaks for every method of it, for `deny` as for `allow
   same grant, and a test says so.
 
 **An add-on does not miss an event because it was busy** (decided in
-[Events, gates and hooks](design.md#events-gates-and-hooks)). Built in the WebAssembly host
-(`crates/corduroy-wasm/src/plugin/instance.rs`): an event that arrives while the add-on is
+[Events, gates and hooks](design.md#events-gates-and-hooks)). Built in the add-on host
+(`crates/corduroy-wasm/src/add_on/instance.rs`): an event that arrives while the add-on is
 in a call is kept and handed over when the call returns, in order.
 [F6](open-questions.md#f6-how-long-does-a-sessions-instance-of-an-add-on-live) asks four
 things of that queue, and the code answers each one way:
 
 - *How many it holds:* 1024 (`Limits::missed_events`). One more and the oldest goes, with a
-  `plugin/missed` event naming it.
+  `add-on/missed` event naming it.
 - *What becomes of them when the instance traps:* they are kept, and the instance started
   in its place hears them.
 - *When the add-on is stopped:* they are dropped.

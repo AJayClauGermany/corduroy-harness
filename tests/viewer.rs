@@ -1,6 +1,6 @@
 //! The `viewer` add-on through the loop with a scripted model: the log written as a page
 //! of files, kept up from one process to the next, and written again without a session
-//! that was removed from the log. Build the add-ons first with `cargo plugins`. No network,
+//! that was removed from the log. Build the add-ons first with `cargo add-ons`. No network,
 //! browser or LLM: what the page would load is read as the files it is.
 
 use std::collections::BTreeSet;
@@ -11,15 +11,15 @@ use std::sync::Arc;
 
 use corduroy_harness::core::{EventStream, LogError, Message, Pattern, Scope, SessionId};
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
-use corduroy_harness::wasm::{WasmPlugin, WasmRuntime};
+use corduroy_harness::wasm::{WasmAddOn, WasmRuntime};
 use corduroy_harness::{Harness, removal};
 use corduroy_jsonl as jsonl;
-use corduroy_test_support::{plugin, scratch};
+use corduroy_test_support::{add_on, scratch};
 use serde_json::{Value, json};
 
-/// The plugin `name`, with every capability it imports linked but empty, then `grants`.
-fn load(work: &Path, name: &str, grants: &[(&str, Scope)]) -> Result<WasmPlugin, Box<dyn Error>> {
-    let mut loaded = WasmRuntime::new()?.with_root(work).load(plugin(name))?;
+/// The add-on `name`, with every capability it imports linked but empty, then `grants`.
+fn load(work: &Path, name: &str, grants: &[(&str, Scope)]) -> Result<WasmAddOn, Box<dyn Error>> {
+    let mut loaded = WasmRuntime::new()?.with_root(work).load(add_on(name))?;
     for capability in loaded.requires().to_vec() {
         loaded = loaded.grant(capability, Scope::none());
     }
@@ -34,12 +34,12 @@ fn within(dir: &Path) -> Scope {
 }
 
 /// The viewer, writing into `dir` everything in the log.
-fn viewer(work: &Path, dir: &Path) -> Result<WasmPlugin, Box<dyn Error>> {
+fn viewer(work: &Path, dir: &Path) -> Result<WasmAddOn, Box<dyn Error>> {
     viewer_of(work, dir, Scope::any())
 }
 
 /// The viewer, writing into `dir` what `reads` reaches of the log.
-fn viewer_of(work: &Path, dir: &Path, reads: Scope) -> Result<WasmPlugin, Box<dyn Error>> {
+fn viewer_of(work: &Path, dir: &Path, reads: Scope) -> Result<WasmAddOn, Box<dyn Error>> {
     let scope = within(dir);
     let grants = [
         ("log-read", reads),
@@ -51,7 +51,7 @@ fn viewer_of(work: &Path, dir: &Path, reads: Scope) -> Result<WasmPlugin, Box<dy
 }
 
 /// The `find` tool, for runs that call one.
-fn search(work: &Path) -> Result<WasmPlugin, Box<dyn Error>> {
+fn search(work: &Path) -> Result<WasmAddOn, Box<dyn Error>> {
     load(work, "search", &[("fs-read", within(work))])
 }
 

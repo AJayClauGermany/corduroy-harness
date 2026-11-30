@@ -1,7 +1,7 @@
 //! The lock for state shared between threads, in a crate that builds with or without `std`.
 //!
 //! The core keeps its registries, its event stream, its plugin requests queue and, without
-//! `std`, the [call scope](crate::call) behind a [`Lock`]; the harness and extensions that
+//! `std`, the [current call](crate::call) behind a [`Lock`]; the harness and extensions that
 //! build for a device as well as for a desktop use it for the same reason. With the `std`
 //! feature the lock is the standard library's mutex. Without it, it is a
 //! [critical section](https://docs.rs/critical-section): whoever builds for the device (its

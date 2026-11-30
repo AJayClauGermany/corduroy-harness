@@ -1,5 +1,5 @@
 /target
-/plugins/target
+/add-ons/target
 junit.xml
 node_modules/
 __pycache__/

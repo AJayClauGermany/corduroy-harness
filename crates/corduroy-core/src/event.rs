@@ -1,6 +1,6 @@
 //! The event stream: an append-only log that is also a publish/subscribe bus.
 //!
-//! Everything that happens in a run is an [`Event`]: a message from the user, an action the
+//! Everything that happens in a run is an [`Event`]: a message from the person, an action the
 //! agent took, an observation from a tool, a plugin being loaded. Each event records who
 //! produced it ([`Source`]) and, where it applies, which earlier event it answers (`cause`).
 //! The log is the single source of truth: the conversation shown to a model is a projection of
@@ -117,8 +117,8 @@ pub enum Source {
     Environment,
     /// The named plugin.
     Plugin(String),
-    /// The harness itself.
-    Host,
+    /// The harness itself: what is neither a plugin, the model, the person nor a tool.
+    Harness,
 }
 
 impl fmt::Display for Source {
@@ -128,7 +128,7 @@ impl fmt::Display for Source {
             Self::Agent => f.write_str("agent"),
             Self::Environment => f.write_str("environment"),
             Self::Plugin(name) => write!(f, "plugin:{name}"),
-            Self::Host => f.write_str("host"),
+            Self::Harness => f.write_str("harness"),
         }
     }
 }
@@ -136,13 +136,14 @@ impl fmt::Display for Source {
 impl FromStr for Source {
     type Err = LogError;
 
-    /// The inverse of `Display`, for stores reading a log back.
+    /// The inverse of `Display`, for stores reading a log back. `host` is what a log written
+    /// before the harness's source was renamed has for [`Source::Harness`], and is still read.
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         match text {
             "user" => Ok(Self::User),
             "agent" => Ok(Self::Agent),
             "environment" => Ok(Self::Environment),
-            "host" => Ok(Self::Host),
+            "harness" | "host" => Ok(Self::Harness),
             other => other
                 .strip_prefix("plugin:")
                 .map(|name| Self::Plugin(name.to_owned()))
@@ -167,7 +168,7 @@ pub struct Event {
     pub cause: Option<EventId>,
     /// What kind of event this is, as a `/`-separated path such as `tool/result`.
     pub topic: String,
-    /// The event body. By convention JSON, so it can cross the plugin boundary unchanged.
+    /// The event body. By convention JSON, so it can cross the add-on boundary unchanged.
     pub payload: String,
 }
 
@@ -835,7 +836,7 @@ mod tests {
         let stream = Arc::new(EventStream::new());
         let inner = Arc::clone(&stream);
         stream.subscribe("ping", move |event| {
-            drop(inner.emit(Draft::new(Source::Host, "pong").cause(event.id)));
+            drop(inner.emit(Draft::new(Source::Harness, "pong").cause(event.id)));
         });
 
         stream.emit(user("ping")).unwrap();
@@ -847,12 +848,12 @@ mod tests {
     #[test]
     fn events_are_found_by_id_and_their_causes_counted() {
         let stream = EventStream::new();
-        let first = stream.emit(Draft::new(Source::Host, "a")).unwrap();
+        let first = stream.emit(Draft::new(Source::Harness, "a")).unwrap();
         let second = stream
-            .emit(Draft::new(Source::Host, "b").cause(first))
+            .emit(Draft::new(Source::Harness, "b").cause(first))
             .unwrap();
         let third = stream
-            .emit(Draft::new(Source::Host, "c").cause(second))
+            .emit(Draft::new(Source::Harness, "c").cause(second))
             .unwrap();
 
         assert_eq!(
@@ -1023,7 +1024,7 @@ mod tests {
         stream.emit(user("message").session(main.clone())).unwrap();
         stream.emit(user("message").session(child.clone())).unwrap();
         stream
-            .emit(Draft::new(Source::Host, "plugin/activated"))
+            .emit(Draft::new(Source::Harness, "plugin/activated"))
             .unwrap();
         stream.emit(user("message").session(main.clone())).unwrap();
 
@@ -1089,10 +1090,10 @@ mod tests {
         // The log holds five events; the store hands the stream only the two of no session.
         let old = EventStream::new();
         let side = SessionId::new("side");
-        old.emit(Draft::new(Source::Host, "plugin/activated"))
+        old.emit(Draft::new(Source::Harness, "plugin/activated"))
             .unwrap();
         old.emit(user("message").session(side.clone())).unwrap();
-        old.emit(Draft::new(Source::Host, "plugin/activated"))
+        old.emit(Draft::new(Source::Harness, "plugin/activated"))
             .unwrap();
         old.emit(user("message").session(side.clone())).unwrap();
         old.emit(user("message").session(side.clone())).unwrap();
@@ -1134,7 +1135,7 @@ mod tests {
             Source::User,
             Source::Agent,
             Source::Environment,
-            Source::Host,
+            Source::Harness,
             Source::Plugin("skills".into()),
         ] {
             assert_eq!(source.to_string().parse(), Ok(source));

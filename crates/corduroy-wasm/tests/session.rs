@@ -1,6 +1,6 @@
-//! The `session` capability: a plugin learns which session it is being called for, and
-//! whether the run it serves was asked to stop. Uses the plugins in `plugins/`; build them
-//! first with `cargo plugins`.
+//! The `session` capability: an add-on learns which session it is being called for, and
+//! whether the run it serves was asked to stop. Uses the add-ons in `add-ons/`; build them
+//! first with `cargo add-ons`.
 
 use std::error::Error;
 use std::sync::Arc;
@@ -12,8 +12,8 @@ use corduroy_core::{
     PROMPTS, Pattern, Prompts, SECRETS, SERVICES, Scope, Secrets, Services, SessionId, Source,
     TOOLS, Tools,
 };
-use corduroy_test_support::plugin;
-use corduroy_wasm::{WasmPlugin, WasmRuntime};
+use corduroy_test_support::add_on;
+use corduroy_wasm::{WasmAddOn, WasmRuntime};
 use serde_json::{Value, json};
 
 struct Host {
@@ -35,9 +35,9 @@ fn host() -> Result<Host, Box<dyn Error>> {
     Ok(Host { app, tools })
 }
 
-/// `name` from `plugins/`, with every capability it imports linked empty but for `grants`.
-fn load(name: &str, grants: &[(&str, Scope)]) -> Result<WasmPlugin, Box<dyn Error>> {
-    let mut loaded = WasmRuntime::new()?.load(plugin(name))?;
+/// `name` from `add-ons/`, with every capability it imports linked empty but for `grants`.
+fn load(name: &str, grants: &[(&str, Scope)]) -> Result<WasmAddOn, Box<dyn Error>> {
+    let mut loaded = WasmRuntime::new()?.load(add_on(name))?;
     for capability in loaded.requires().to_vec() {
         loaded = loaded.grant(capability, Scope::none());
     }
@@ -62,7 +62,7 @@ fn call_in(host: &Host, session: &str, call: &str, tool: &str, input: &Value) ->
 }
 
 #[test]
-fn a_plugin_learns_the_session_and_call_it_serves() {
+fn an_add_on_learns_the_session_and_call_it_serves() {
     let mut host = host().unwrap();
     host.app
         .plugin(load("testbed", &[("session", Scope::any())]).unwrap());
@@ -110,13 +110,13 @@ fn a_session_the_grant_does_not_reach_is_refused_and_recorded() {
         .matching(&Pattern::new("capability/denied"));
     assert_eq!(
         denied.first().map(|event| event.payload.as_str()),
-        // With the call it was serving, which is the one the scope names.
-        Some(r#"{"plugin":"testbed","capability":"session","resource":"main/1","call":"2"}"#)
+        // With the call it was serving.
+        Some(r#"{"add-on":"testbed","capability":"session","resource":"main/1","call":"2"}"#)
     );
 }
 
 #[test]
-fn a_plugin_learns_that_the_run_it_serves_is_stopping() {
+fn an_add_on_learns_that_the_run_it_serves_is_stopping() {
     let mut host = host().unwrap();
     host.app
         .plugin(load("testbed", &[("session", Scope::any())]).unwrap());
@@ -172,7 +172,7 @@ fn an_event_of_a_session_is_handled_for_that_session() {
 }
 
 #[test]
-fn the_todo_plugin_keeps_a_list_for_each_session() {
+fn the_todo_add_on_keeps_a_list_for_each_session() {
     let mut host = host().unwrap();
     let grants = [("state", Scope::any()), ("session", Scope::any())];
     host.app.plugin(load("todo", &grants).unwrap());
@@ -190,7 +190,7 @@ fn the_todo_plugin_keeps_a_list_for_each_session() {
     assert_eq!(read("main/2"), "(the list is empty)");
 
     // Each session's list is in its prompt, and in no other's.
-    let prompts = host.app.service::<Prompts>(PROMPTS).unwrap();
+    let prompts = host.app.provided::<Prompts>(PROMPTS).unwrap();
     let render = |session: &str| {
         let (parts, _) = Serve::session(SessionId::new(session)).run(|| prompts.render());
         parts.into_iter().map(|(_, text)| text).collect::<String>()

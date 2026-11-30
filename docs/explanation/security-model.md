@@ -12,7 +12,7 @@ an agent knowing which of the three you are relying on.
 | Extensions | yes | native code compiled in by whoever built the command. Nothing checks what it does |
 | Add-ons | no | they can do only what their grants allow, whoever wrote them |
 | The model | no | everything it does goes through tools, which are plugins under the same rules, and through the gates |
-| Kernels | as much as the user running `corduroy` | a shell kernel runs whatever it is given with your permissions |
+| Kernels | as much as the account running `corduroy` | a shell kernel runs whatever it is given with your permissions |
 
 Native code is never loaded at run time. Only WebAssembly can be loaded while an agent runs,
 so code a third party or the agent wrote is always an add-on.
@@ -21,7 +21,7 @@ so code a third party or the agent wrote is always an add-on.
 
 | Layer | Question | Where in corduroy |
 | --- | --- | --- |
-| Plugin isolation | What can a plugin's code do? | the **core**: WebAssembly with no WASI, granted interfaces only, scope checks, fuel and memory limits |
+| Add-on isolation | What can an add-on's code do? | the **core**: WebAssembly with no WASI, granted interfaces only, scope checks, fuel and memory limits |
 | Execution sandbox | What can a command the model runs do? | a **kernel**. The shipped shell kernel is *not* a sandbox; a container or bubblewrap kernel would be, and registers under a name like any other |
 | Policy | Should this call happen at all? | **gates**: `approval`, `inspect`, or your own |
 
@@ -49,20 +49,20 @@ gate asking you first. If you switch `approval` to `auto`, `bash` is unconfined.
 - **Processes start only through kernels.** No capability starts a process another way, so a
   sandboxed kernel also sandboxes MCP servers started through it.
 - **No amplification.** An add-on that loads another grants it at most what it holds itself,
-  and every load is asked of the gates at `plugin/load`, with the component's hash.
+  and every load is asked of the gates at `add-on/load`, with the component's hash.
 - **No impersonation.** A name belongs to one plugin at a time, and its state and its place as
   a caller go by name, so a child cannot take over another plugin's identity.
-- **Secrets never reach an add-on or the log.** `secret` hands out an opaque handle; the host
-  writes the value into an HTTP request and records only the secret's name. Response bodies
-  are not recorded, since they may echo it. The HTTP client follows no redirects, since the
-  grant was checked against one host.
+- **Secrets never reach an add-on or the log.** `secret` hands out an opaque handle; the
+  add-on host writes the value into an HTTP request and records only the secret's name.
+  Response bodies are not recorded, since they may echo it. The HTTP client follows no
+  redirects, since the grant was checked against one host name.
 - **A key can be kept out of the environment and off the disk.** A `kind = "keychain"` secret
   is in the operating system's keychain, encrypted behind your login, and goes from you to
   the keychain without passing through an agent file, the agent or the log. A machine
   without a keychain says so: nothing is kept anywhere else in its place.
 - **Decisions are made before, and logged.** A gate's verdict is stored before the tool can
   start. Gates fail closed: one that traps, or a point nobody declared, denies.
-- **Runaway plugins are bounded.** Fuel per call, memory per instance, a limit on event
+- **Runaway add-ons are bounded.** Fuel per call, memory per instance, a limit on event
   cascades, a bounded wait on nested calls and on outbound requests, and a restart limit for
   an add-on that keeps trapping.
 
@@ -82,23 +82,23 @@ gate asking you first. If you switch `approval` to `auto`, `bash` is unconfined.
   else wrote before you do.
 - **A secret goes wherever the agent file sends it.** The keychain, like a sign-in, is yours
   and shared by every agent file that names a secret alike. A file someone else wrote can
-  name your `anthropic` secret and a provider whose `base_url` is theirs, and the key is sent
-  there, unless you said where the key may go when you put it in
-  (`corduroy secrets set anthropic --hosts api.anthropic.com`): the key is then refused to
-  any other host. That is a [prototype](../prototypes.md#x1-a-secret-names-the-hosts-it-may-go-to)
-  of a decision whose form is still open, and a key put in without `--hosts` goes wherever
-  the file sends it, so this is one more reason to read such a file first.
+  name your `anthropic` secret and a provider whose `base_url` is theirs, and the key is
+  sent there, unless you said where the key may go when you put it in (`corduroy secrets set
+  anthropic --hosts api.anthropic.com`): the key is then refused to any other host name.
+  That is a [prototype](../prototypes.md#x1-a-secret-lists-the-host-names-it-may-go-to) of a
+  decision whose form is still open, and a key put in without `--hosts` goes wherever the
+  file sends it, so this is one more reason to read such a file first.
 - **Extensions are not checked.** An extension kind you compile in can do anything.
 - **The model's own message is logged before any gate sees it.** If the model writes a
   secret into a tool call, a denial does not keep it out of the log.
 - **`read-only` is the tool's own claim.** `approval` in `smart` mode trusts it. Where you do
-  not trust a plugin's word, use `approve` mode or put its tools on the `deny` list.
+  not trust an add-on's word, use `approve` mode or put its tools on the `deny` list.
 - **`inspect` is a heuristic.** It catches common destructive commands, credentials and
   injected instructions; it is not a guarantee.
 
 ## Practical advice
 
-- Grant the narrowest scope that works: a subtree, not `*`; one kernel; named hosts.
+- Grant the narrowest scope that works: a subtree, not `*`; one kernel; named host names.
 - Deny what must not change even inside an allowed tree, as the default agent does with
   `{workspace}/.git/*`.
 - Keep `approval` at `smart` or stricter whenever an add-on holds a shell kernel, unless the
@@ -119,11 +119,11 @@ is not built yet:
 
 The differences from today that matter most to someone configuring an agent:
 
-- **The default agent's shell is confined**, on Linux and macOS, to the files, hosts and
-  environment variables listed for it. Where a shell cannot be confined it does not start
-  unless you chose the plain one.
+- **The default agent's shell is confined**, on Linux and macOS, to the files, host names
+  and environment variables listed for it. Where a shell cannot be confined it does not
+  start unless you chose the plain one.
 - **A credential reaches a shell only if you say so**, and by default as a placeholder
-  whose value is written in only on its way to the hosts it is for.
+  whose value is written in only on its way to the host names it is for.
 - **A workspace's agent file is a request** until you accept it, and what you allow is kept
   with your account, not in the project.
 

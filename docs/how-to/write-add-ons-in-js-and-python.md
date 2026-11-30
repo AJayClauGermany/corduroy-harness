@@ -1,7 +1,7 @@
 # Write an add-on in JavaScript, TypeScript or Python
 
-Each language has an SDK that builds a plugin into a WebAssembly component importing only the
-capabilities you list. The SDK READMEs are the reference for each:
+Each language has an SDK that builds an add-on into a WebAssembly component importing only
+the capabilities you list. The SDK READMEs are the reference for each:
 [`sdk/js`](../../sdk/js/README.md), [`sdk/python`](../../sdk/python/README.md).
 
 You need Node.js 20+ for JavaScript and Python 3.11+ for Python. Building compiles a whole
@@ -10,13 +10,13 @@ command caches the compiled result, so later starts are fast.
 
 ## JavaScript or TypeScript
 
-Write the plugin as an object:
+Write the add-on as an object:
 
 ```js
-import { get, set } from 'corduroy:plugin/state@0.1.0';
-import { ToolError, definePlugin } from 'corduroy-plugin';
+import { get, set } from 'corduroy:add-on/state@0.1.0';
+import { ToolError, defineAddOn } from 'corduroy-add-on';
 
-export default definePlugin({
+export default defineAddOn({
   name: 'counter',
   version: '0.1.0',
   tools: {
@@ -47,15 +47,15 @@ node bin/corduroy-js.js build /path/to/counter.js --out /path/to/counter.wasm --
 
 ## Python
 
-Write the plugin as decorated functions:
+Write the add-on as decorated functions:
 
 ```python
-from corduroy_plugin import Plugin, ToolError
+from corduroy_add_on import AddOn, ToolError
 from wit_world.imports import state
 
-plugin = Plugin("counter", "0.1.0")
+add_on = AddOn("counter", "0.1.0")
 
-@plugin.tool(
+@add_on.tool(
     description="Add one to a named counter and return it.",
     input={"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]},
 )
@@ -100,22 +100,22 @@ none of these at the top level of a module: they work only once the add-on runs.
 ## Plug it in
 
 ```toml
-[[plugins]]
+[[add-ons]]
 name = "counter"
 path = "/path/to/counter.wasm"
 grants = { state = "*", log = "*" }
 ```
 
-then `corduroy check`. A relative `path` is also looked for in `CORDUROY_PLUGIN_PATH`. See
+then `corduroy check`. A relative `path` is also looked for in `CORDUROY_ADD_ON_PATH`. See
 [Grant an add-on what it needs](grant-capabilities.md).
 
 ## Beyond tools
 
-Both SDKs can also make an add-on a gate (`gates` / `@plugin.gate`), an event subscriber
-(`subscriptions` and `onEvent` / `@plugin.on`), a source of prompt text (`prompt` /
-`@plugin.prompt`) and a service (`services` / `@plugin.service`). See
+Both SDKs can also make an add-on a gate (`gates` / `@add_on.gate`), an event subscriber
+(`subscriptions` and `onEvent` / `@add_on.on`), a source of prompt text (`prompt` /
+`@add_on.prompt`) and a service (`services` / `@add_on.service`). See
 [Write a gate](write-a-gate.md) and [Share a service](share-a-service.md).
 
-[`examples/notes-js`](../../examples/notes-js/plugin.js) and
+[`examples/notes-js`](../../examples/notes-js/notes.js) and
 [`examples/notes-py`](../../examples/notes-py/notes.py) are complete add-ons, built by
 `scripts/guests.sh`.

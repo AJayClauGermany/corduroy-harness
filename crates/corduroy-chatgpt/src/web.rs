@@ -130,7 +130,7 @@ impl Web {
     }
 }
 
-/// The scheme and host of `url`: what an error may say about where it went.
+/// The scheme and host name of `url`: what an error may say about where it went.
 fn origin(url: &str) -> &str {
     let after = url.find("://").map_or(0, |at| at + 3);
     let end = url

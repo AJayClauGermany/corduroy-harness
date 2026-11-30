@@ -62,7 +62,7 @@ impl Stop {
         self.flag.load(Ordering::SeqCst)
     }
 
-    /// The flag tools are given, through their call scope
+    /// The flag tools are given, through their current call
     /// ([`corduroy_core::call::stopping`]).
     pub(crate) fn flag(&self) -> Arc<AtomicBool> {
         Arc::clone(&self.flag)

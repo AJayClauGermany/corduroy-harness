@@ -25,7 +25,7 @@ kind = "anthropic"
 [providers.reviewer]
 kind = "openai"
 
-[[plugins]]
+[[add-ons]]
 name = "review"
 path = "review.wasm"
 config = { model = "reviewer/gpt-5", kernel = "shell", dir = "{workspace}" }   # <provider>/<model>
@@ -72,7 +72,7 @@ kind = "openai"
 [providers.reviewer]
 kind = "anthropic"
 
-[[plugins]]
+[[add-ons]]
 name = "review"
 path = "review.wasm"
 config = { model = "reviewer/claude-sonnet-5-5", kernel = "shell", dir = "{workspace}" }

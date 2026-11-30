@@ -7,7 +7,7 @@ strictest wins: deny over ask over allow.
 ## Pick a mode
 
 ```toml
-[[plugins]]
+[[add-ons]]
 name = "approval"
 path = "approval.wasm"
 config = { mode = "smart" }
@@ -33,8 +33,8 @@ config = { mode = "smart", allow = ["todo_write", "memory_save"], deny = ["bash"
 
 Names are exact tool names (`corduroy check` lists them; MCP tools are `<server>__<tool>`).
 `deny` wins over `allow`, and both win over the mode. To have pages fetched without a
-question each time, allow `web_fetch`, and consider keeping its `http` grant to the hosts
-you mean ([fetch](../reference/shipped-add-ons.md#fetch)).
+question each time, allow `web_fetch`, and consider keeping its `http` grant to the host
+names you mean ([fetch](../reference/shipped-add-ons.md#fetch)).
 
 ## Run unattended
 
@@ -53,7 +53,7 @@ asks about destructive commands; with nobody to answer, the run waits (below).
 `inspect` takes extra substrings to look for in a call's input:
 
 ```toml
-[[plugins]]
+[[add-ons]]
 name = "inspect"
 path = "inspect.wasm"
 config = { ask = ["kubectl delete", "DROP TABLE"], deny = ["terraform destroy"], max_repeats = 3 }

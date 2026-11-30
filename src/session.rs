@@ -10,32 +10,32 @@
 //!
 //! | Topic | Source | Payload |
 //! | --- | --- | --- |
-//! | `session/start` | `host` | `{"parent", "task"}`, each only if there is one |
+//! | `session/start` | `harness` | `{"parent", "task"}`, each only if there is one |
 //! | `message` | `user`, `agent` or `environment` | the message, in the shape [`crate::message`] reads and writes |
 //! | `tool/call` | `agent` | `{"id", "tool", "input"}`, caused by its `message` |
-//! | `gate/decision` | `host` | `{"point", "id", "tool", "verdict", "reason", "gate", "caller"}`, caused by its `tool/call`: what the gates said |
+//! | `gate/decision` | `harness` | `{"point", "id", "tool", "verdict", "reason", "gate", "caller"}`, caused by its `tool/call`: what the gates said |
 //! | `gate/answer` | `user` | `{"id", "tool", "allow", "reason"}`, caused by its `tool/call`: a person's answer to a gate that asked |
-//! | `tool/start` | `host` | `{"id", "tool"}`, caused by its `tool/call`: the tool is about to run |
+//! | `tool/start` | `harness` | `{"id", "tool"}`, caused by its `tool/call`: the tool is about to run |
 //! | `tool/result` | `environment` | `{"id", "tool", "ok", "output", "bytes", "tokens"}`, and `"content"` when the result is not one block of text, caused by its `tool/call`; with `"signal"` where the call waited and this is what the signal of that name brought; `bytes` and `tokens` are the size of its text, and where the call had a bound `"budget"` is the tokens the model is shown at most and `"cut": true` says the result is longer |
-//! | `model/request` | `host` | `{"provider", "model", "messages", "tools", "estimated_tokens"}`: the model is about to be asked, with that many messages and tools, reckoned to take that many tokens; with `"system_hash"` and `"tools_hash"` naming what it carried (see `model/shown`), and `"max_tokens"`, `"temperature"`, `"thinking"` and `"timeout_ms"` where the provider says what it adds; what follows it in the session (the model's `message`, or a `turn/end`) says when the answer came |
-//! | `model/shown` | `host` | `{"hash", "kind"}` with `"text"` (`kind` `system`) or `"tools"` (`kind` `tools`): a system prompt or a set of tool declarations a model was shown, recorded once for a log under the hash the requests that carried it name; of no session |
-//! | `model/retry` | `host` | `{"provider", "model", "attempt", "kind", "reason", "delay_ms", "by"}`: an attempt at the request failed for `reason` (of `kind`, as a failed `turn/end` names them) and it is made again after `delay_ms`; `attempt` counts the retries from 1, and `by` says who retries (`provider`, or `client` for the HTTP client beneath it) |
-//! | `model/progress` | `host` | `{"provider", "model", "tokens", "elapsed_ms"}` with `"text"`, `"thinking"` and `"calls"` (each `{"id", "tool", "input"}`) where there is some: a checkpoint of an answer the model is still writing, holding what it wrote since the checkpoint before; `tokens` is what the attempt has written so far, with `"estimated": true` where that is reckoned from the length of the text; not part of the conversation |
-//! | `model/partial` | `host` | the same fields, holding the whole of what the model had written when its request ended without an answer, and `"why"`: `stopped`, `time-limit` or `failed` (with the `"kind"` a failed `turn/end` names); not part of the conversation, and nothing in it is run |
+//! | `model/request` | `harness` | `{"provider", "model", "messages", "tools", "estimated_tokens"}`: the model is about to be asked, with that many messages and tools, reckoned to take that many tokens; with `"system_hash"` and `"tools_hash"` naming what it carried (see `model/shown`), and `"max_tokens"`, `"temperature"`, `"thinking"` and `"timeout_ms"` where the provider says what it adds; what follows it in the session (the model's `message`, or a `run/end`) says when the answer came |
+//! | `model/shown` | `harness` | `{"hash", "kind"}` with `"text"` (`kind` `system`) or `"tools"` (`kind` `tools`): a system prompt or a set of tool declarations a model was shown, recorded once for a log under the hash the requests that carried it name; of no session |
+//! | `model/retry` | `harness` | `{"provider", "model", "attempt", "kind", "reason", "delay_ms", "by"}`: an attempt at the request failed for `reason` (of `kind`, as a failed `run/end` names them) and it is made again after `delay_ms`; `attempt` counts the retries from 1, and `by` says who retries (`provider`, or `client` for the HTTP client beneath it) |
+//! | `model/progress` | `harness` | `{"provider", "model", "tokens", "elapsed_ms"}` with `"text"`, `"thinking"` and `"calls"` (each `{"id", "tool", "input"}`) where there is some: a checkpoint of an answer the model is still writing, holding what it wrote since the checkpoint before; `tokens` is what the attempt has written so far, with `"estimated": true` where that is reckoned from the length of the text; not part of the conversation |
+//! | `model/partial` | `harness` | the same fields, holding the whole of what the model had written when its request ended without an answer, and `"why"`: `stopped`, `time-limit` or `failed` (with the `"kind"` a failed `run/end` names); not part of the conversation, and nothing in it is run |
 //! | `usage` | `agent` | `{"model", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "reasoning_tokens", "stop"}`, each count only if the provider gave it; the cache counts are part of `input_tokens` and the reasoning count of `output_tokens`; `stop` is why the model stopped (`finished`, `limit`, `tool_calls` or `refused`), if the provider said |
-//! | `turn/end` | `host` | `{"status"}`: `finished`, `cut-off` (the answer stopped at the most the model may write), `turn-limit`, `time-limit`, `output-limit`, `failed` (with `"reason"`, and `"kind"` where the model gave no answer: `context-overflow`, `rate-limit`, `auth`, `timeout`, `unreachable` or `other`), `stopped` or `yielded` |
-//! | `run/restart` | `host` | `{"attempt"}`: an unfinished run was picked up again |
+//! | `run/end` | `harness` | `{"status"}`: `finished`, `cut-off` (the answer stopped at the most the model may write), `turn-limit`, `time-limit`, `output-limit`, `failed` (with `"reason"`, and `"kind"` where the model gave no answer: `context-overflow`, `rate-limit`, `auth`, `timeout`, `unreachable` or `other`), `stopped` or `yielded` |
+//! | `run/restart` | `harness` | `{"attempt"}`: an unfinished run was picked up again |
 //! | `run/stop` | `user` | `{}`: a person asked the run to stop |
-//! | `tool/wait` | `host` | `{"id", "tool", "signal"}`, caused by its `tool/call`: the call's result comes with the signal |
+//! | `tool/wait` | `harness` | `{"id", "tool", "signal"}`, caused by its `tool/call`: the call's result comes with the signal |
 //! | `signal` | `environment` | `{"name", "payload"}`: what a waiting call was waiting for; the `tool/result` of each call that waited follows it in the same commit |
-//! | `compaction` | `host` | `{"summary", "keep_from", "by"}`: the messages before the `message` event `keep_from` are summarised |
+//! | `compaction` | `harness` | `{"summary", "keep_from", "by"}`: the messages before the `message` event `keep_from` are summarised |
 //!
 //! Two belong to no session: each process that opens the log records what it runs as, and a
 //! session removed from the log leaves a marker.
 //!
 //! | Topic | Source | Payload |
 //! | --- | --- | --- |
-//! | `process/start` | `host` | `{"program", "version", "world", "platform", "pid"}`, `world` only if the process hosts add-ons and `pid` only if the host says: see [`ProcessInfo`] |
+//! | `process/start` | `harness` | `{"program", "version", "world", "platform", "pid"}`, `world` only if the process hosts add-ons and `pid` only if the host says: see [`ProcessInfo`] |
 //! | `session/removed` | `user` | `{"session"}`: a person removed that session's events from the log, with the sessions it started: see [`removal`] |
 //!
 //! While a program runs the log only grows. Between runs a store may remove whole sessions,
@@ -56,7 +56,7 @@
 //! Where a gate guards tool calls, its decision on each call is stored before the tool can
 //! start. A call a gate asked about waits for a `gate/answer`.
 //!
-//! A run is *unfinished* from its first `message` until its `turn/end`, which says how it
+//! A run is *unfinished* from its first `message` until its `run/end`, which says how it
 //! ended. A session whose events stop short of that was interrupted, and
 //! [`Harness::continue_run`] picks it up, unless it is *waiting*: a gate asked about one of
 //! its calls and nobody has answered yet. [`Harness::answer`] gives the answer and takes the
@@ -115,7 +115,17 @@ pub const MESSAGE: &str = "message";
 pub const MESSAGE_WAITING: &str = "message/waiting";
 
 /// Topic of the event that ends a run.
-const TURN_END: &str = "turn/end";
+pub const RUN_END: &str = "run/end";
+
+/// What [`RUN_END`] was called in a log written before schema version 4. Such a log is still
+/// read, so the name still ends a run. It is never written.
+pub const TURN_END: &str = "turn/end";
+
+/// Whether an event of `topic` ends a run: [`RUN_END`], or the name an older log has for it.
+#[must_use]
+pub fn ends_run(topic: &str) -> bool {
+    topic == RUN_END || topic == TURN_END
+}
 
 /// Topic of the event that reports what a model request cost.
 const USAGE: &str = "usage";
@@ -212,7 +222,7 @@ const MAX_BRANCHES: usize = 16;
 fn branch_of(own: &[Event]) -> Option<(SessionId, EventId)> {
     let start = own
         .iter()
-        .find(|event| event.topic == SESSION_START && event.source == Source::Host)?;
+        .find(|event| event.topic == SESSION_START && event.source == Source::Harness)?;
     let payload: Value = serde_json::from_str(&start.payload).ok()?;
     let parent = payload.get("parent")?.as_str()?;
     let from = payload.get("from")?.as_u64()?;
@@ -320,7 +330,7 @@ pub struct ProcessInfo {
     pub program: String,
     /// The program's version.
     pub version: String,
-    /// The plugin world it hosts add-ons against, such as `corduroy:plugin@0.1.0`; none for
+    /// The add-on world it hosts add-ons against, such as `corduroy:add-on@0.1.0`; none for
     /// a process without add-ons.
     pub world: Option<String>,
     /// What it runs on, as `<architecture>-<operating system>`, such as `x86_64-linux`.
@@ -355,7 +365,7 @@ impl ProcessInfo {
         self
     }
 
-    /// Record that the process hosts add-ons built against the plugin world `world`.
+    /// Record that the process hosts add-ons built against the add-on world `world`.
     #[must_use]
     pub fn world(mut self, world: impl Into<String>) -> Self {
         self.world = Some(world.into());
@@ -376,7 +386,7 @@ impl ProcessInfo {
         if let (Some(pid), Some(fields)) = (self.pid, payload.as_object_mut()) {
             fields.insert("pid".to_owned(), json!(pid));
         }
-        Draft::new(Source::Host, PROCESS_START).payload(payload.to_string())
+        Draft::new(Source::Harness, PROCESS_START).payload(payload.to_string())
     }
 }
 
@@ -407,7 +417,7 @@ impl SessionInfo {
             payload.insert("task".to_owned(), json!(task));
         }
         let payload = Value::Object(payload);
-        Draft::new(Source::Host, SESSION_START)
+        Draft::new(Source::Harness, SESSION_START)
             .session(self.id.clone())
             .payload(payload.to_string())
     }
@@ -420,7 +430,7 @@ impl SessionInfo {
     pub fn read(events: &EventStream) -> Result<Vec<Self>, LogError> {
         // Only the harness starts sessions; a plugin's `session/start` is not one.
         let starts = read_all(events, Query::first(PAGE).topics(SESSION_START), |event| {
-            event.source == Source::Host
+            event.source == Source::Harness
         })?;
         Ok(starts
             .into_iter()
@@ -499,7 +509,7 @@ impl Shown {
             if let (Some(fields), Value::Object(shown)) = (payload.as_object_mut(), shown) {
                 fields.extend(shown);
             }
-            Draft::new(Source::Host, MODEL_SHOWN).payload(payload.to_string())
+            Draft::new(Source::Harness, MODEL_SHOWN).payload(payload.to_string())
         });
         (hashed, draft)
     }
@@ -683,7 +693,7 @@ impl Sessions {
             if known.contains_key(&info.id) {
                 return Err(HarnessError::DuplicateSession(info.id));
             }
-            let start = Draft::new(Source::Host, SESSION_START)
+            let start = Draft::new(Source::Harness, SESSION_START)
                 .session(info.id.clone())
                 .payload(json!({"via": via}).to_string());
             self.events.emit(start)?;
@@ -751,7 +761,7 @@ impl Sessions {
                 return Err(HarnessError::UnknownSession(from.clone()));
             }
             let payload = json!({"parent": from.as_str(), "from": at.get()});
-            let start = Draft::new(Source::Host, SESSION_START)
+            let start = Draft::new(Source::Harness, SESSION_START)
                 .session(info.id.clone())
                 .payload(payload.to_string());
             self.events.emit(start)?;
@@ -956,7 +966,7 @@ impl Used {
         }
     }
 
-    /// The total as `turn/end` records it under `used`: `{"requests"}` and each count that
+    /// The total as `run/end` records it under `used`: `{"requests"}` and each count that
     /// some request gave. `None` if no request answered.
     fn total(&self) -> Option<Value> {
         if self.requests == 0 {
@@ -1078,7 +1088,7 @@ pub struct Wait {
     pub signal: String,
 }
 
-/// How a run ended, as its `turn/end` records it. A [`Loop`](crate::Loop) ends a run with
+/// How a run ended, as its `run/end` records it. A [`Loop`](crate::Loop) ends a run with
 /// one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -1145,7 +1155,7 @@ impl End {
         }
     }
 
-    /// What a `turn/end` payload says, or `None` for one that says nothing (as those
+    /// What a `run/end` payload says, or `None` for one that says nothing (as those
     /// written before runs recorded how they ended).
     fn read(payload: &str) -> Option<Self> {
         let payload: Value = serde_json::from_str(payload).ok()?;
@@ -1248,7 +1258,7 @@ struct State {
     waits: BTreeMap<String, Waited>,
     /// The tool calls waiting for a response, by tool-call id.
     calls: BTreeMap<String, OpenCall>,
-    /// Whether a run has begun and not reached its `turn/end`.
+    /// Whether a run has begun and not reached its `run/end`.
     unfinished: bool,
     /// How many times the unfinished run has been picked up again.
     restarts: u32,
@@ -1555,7 +1565,7 @@ impl State {
                 self.compaction = Some((summary.to_owned(), keep_from));
                 (self.input_tokens, self.overflowed) = (0, false);
             }
-            TURN_END => {
+            RUN_END | TURN_END => {
                 (self.unfinished, self.restarts) = (false, 0);
                 self.ended = End::read(&event.payload);
                 self.overflowed = self.ended.as_ref().is_some_and(End::overflowed);
@@ -1909,13 +1919,13 @@ impl Journal {
                         .compactions
                         .push((batch.drafts.len(), summary, keep_from));
                     batch.drafts.push(
-                        Draft::new(Source::Host, COMPACTION)
+                        Draft::new(Source::Harness, COMPACTION)
                             .payload(payload.to_string())
                             .cause(keep_from),
                     );
                 }
                 Effect::Gated { call, decision } => {
-                    let (draft, tool) = self.about_call(&call, Source::Host, GATE_DECISION);
+                    let (draft, tool) = self.about_call(&call, Source::Harness, GATE_DECISION);
                     let payload = json!({
                         "point": TOOL_CALL,
                         "id": call,
@@ -2026,7 +2036,7 @@ impl Journal {
         transcript(&earlier)
     }
 
-    /// Whether a run of this session began and has not reached its `turn/end`: it is still
+    /// Whether a run of this session began and has not reached its `run/end`: it is still
     /// going, or it was interrupted.
     #[must_use]
     pub fn unfinished(&self) -> bool {
@@ -2142,7 +2152,7 @@ impl Journal {
     /// after a crash the log tells a call that was running from one that never began.
     pub(crate) fn start_call(&self, call: &str) -> Result<()> {
         let _settling = self.settling();
-        let (draft, tool) = self.about_call(call, Source::Host, "tool/start");
+        let (draft, tool) = self.about_call(call, Source::Harness, "tool/start");
         self.events
             .emit(draft.payload(json!({"id": call, "tool": tool}).to_string()))?;
         self.state(|state| {
@@ -2191,7 +2201,7 @@ impl Journal {
     /// for its result until the signal comes.
     pub(crate) fn wait_call(&self, call: &str, signal: &str) -> Result<String> {
         let _settling = self.settling();
-        let (draft, tool) = self.about_call(call, Source::Host, TOOL_WAIT);
+        let (draft, tool) = self.about_call(call, Source::Harness, TOOL_WAIT);
         let payload = json!({"id": call, "tool": tool, "signal": signal});
         self.events.emit(draft.payload(payload.to_string()))?;
         self.state(|state| state.wait(call, &tool, signal));
@@ -2328,7 +2338,7 @@ impl Journal {
             fields.extend(said);
         }
         drafts.push(
-            Draft::new(Source::Host, MODEL_REQUEST)
+            Draft::new(Source::Harness, MODEL_REQUEST)
                 .session(self.id.clone())
                 .payload(payload.to_string()),
         );
@@ -2348,7 +2358,7 @@ impl Journal {
             "delay_ms": u64::try_from(retry.delay.as_millis()).unwrap_or(u64::MAX),
             "by": retry.by,
         });
-        let draft = Draft::new(Source::Host, MODEL_RETRY)
+        let draft = Draft::new(Source::Harness, MODEL_RETRY)
             .session(self.id.clone())
             .payload(payload.to_string());
         self.events.emit(draft)?;
@@ -2359,7 +2369,7 @@ impl Journal {
     /// model: a checkpoint of what it is writing, or what it had written when it ended
     /// without an answer. Neither is part of the conversation.
     pub(crate) fn noted(&self, topic: &str, payload: &Value) -> Result<()> {
-        let draft = Draft::new(Source::Host, topic)
+        let draft = Draft::new(Source::Harness, topic)
             .session(self.id.clone())
             .payload(payload.to_string());
         self.events.emit(draft)?;
@@ -2385,7 +2395,7 @@ impl Journal {
         if let (Some(used), Some(fields)) = (used, payload.as_object_mut()) {
             fields.insert("used".to_owned(), used);
         }
-        let draft = Draft::new(Source::Host, TURN_END)
+        let draft = Draft::new(Source::Harness, RUN_END)
             .session(self.id.clone())
             .payload(payload.to_string());
         self.events.emit(draft)?;
@@ -2402,7 +2412,7 @@ impl Journal {
     pub(crate) fn restart(&self) -> Result<u32> {
         let _settling = self.settling();
         let attempt = self.state(|state| state.restarts.saturating_add(1));
-        let draft = Draft::new(Source::Host, RESTART)
+        let draft = Draft::new(Source::Harness, RESTART)
             .session(self.id.clone())
             .payload(json!({"attempt": attempt}).to_string());
         self.events.emit(draft)?;
@@ -2750,7 +2760,7 @@ mod tests {
             End::read(&later.to_string()),
             Some(End::ModelFailed(ProviderError::new("new")))
         );
-        // A `turn/end` written before runs said how they ended.
+        // An end written before runs said how they ended.
         assert_eq!(End::read(""), None);
     }
 

@@ -15,7 +15,7 @@
 //! | [`corduroy_acp::agent()`] | H16 | the agent as something a program drives over the Agent Client Protocol, on standard input and output |
 //! | [`corduroy_acp::connected()`] | the connected harness | another harness connected as a plugin, over the same protocol: a tool that hands it a task and waits for its answer |
 //!
-//! Each is an extension like any other (a native plugin, registered through its
+//! Each is an extension like any other (a plugin compiled in, registered through its
 //! `Context`), and each is an extension kind of the [`Standard`](crate::Standard), under a
 //! name that begins with `x-` so that nobody takes it for part of what is promised.
 

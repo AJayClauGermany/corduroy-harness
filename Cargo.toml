@@ -2,8 +2,8 @@
 members = [".", "crates/*"]
 # Without this, commands run at the root would cover the root package only.
 default-members = [".", "crates/*"]
-# Guest plugins compile to WebAssembly and live in their own workspace.
-exclude = ["plugins"]
+# Add-ons compile to WebAssembly and live in their own workspace.
+exclude = ["add-ons"]
 resolver = "3"
 
 [workspace.package]
@@ -36,14 +36,14 @@ corduroy-std = { path = "crates/corduroy-std", version = "0.1.0" }
 corduroy-test-support = { path = "crates/corduroy-test-support", version = "0.1.0" }
 # The core's lock when it is built without the standard library: the device supplies it.
 critical-section = "1.2.0"
-# Synchronous embedding: no async runtime, and no WASI, so plugins get no ambient authority.
+# Synchronous embedding: no async runtime, and no WASI, so add-ons get no ambient authority.
 wasmtime = { version = "51.0.0", default-features = false, features = ["component-model", "cranelift", "runtime", "cache", "parallel-compilation"] }
 wit-component = "0.263.0"
-# The same version, to read the world's WIT in the WebAssembly host's tests.
+# The same version, to read the world's WIT in the add-on host's tests.
 wit-parser = "0.263.0"
 # The `random` capability. The version wasmtime's tree already carries.
 getrandom = "0.3.4"
-# Hashes of plugin components, for the compiled-code cache and `plugin/load`. The version
+# Hashes of add-on components, for the compiled-code cache and `add-on/load`. The version
 # wasmtime's cache already carries.
 sha2 = "0.10.9"
 oi-kit-provider-types = { version = "=0.1.0-alpha.15", default-features = false }
@@ -59,7 +59,7 @@ anyhow = { version = "1", default-features = false }
 # Sign in with ChatGPT: random values, SHA-256 and the RSA check of an ID token. The version
 # the TLS stack already carries.
 ring = "0.17.14"
-# The HTTP client behind the `http` capability: blocking, so it fits a plugin's blocking call.
+# The HTTP client behind the `http` capability: blocking, so it fits an add-on's blocking call.
 ureq = { version = "3.4.2", default-features = false, features = ["rustls"] }
 async-trait = "0.1"
 # The trait of oi-kit's streamed answers, to read one piece by piece.
@@ -74,7 +74,7 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }
 
 [package]
 name = "corduroy-harness"
-description = "A plugin-first agent harness: capability-gated WebAssembly plugins around a small core."
+description = "A plugin-first agent harness: capability-gated add-ons around a small core."
 publish = false
 version.workspace = true
 edition.workspace = true
@@ -90,7 +90,7 @@ workspace = true
 
 [features]
 default = ["tokio", "wasm"]
-# The standard library. Without it the harness, like the core, needs only an allocator and
+# The standard library. Without it the loop, like the core, needs only an allocator and
 # runs on a microcontroller, with `critical-section` for its locks.
 std = ["corduroy-core/std", "anyhow/std", "base64/std", "serde_json/std"]
 # Tool calls run on tokio's blocking pool when the loop runs on a tokio runtime, so a long
@@ -99,8 +99,8 @@ std = ["corduroy-core/std", "anyhow/std", "base64/std", "serde_json/std"]
 tokio = ["std", "dep:tokio"]
 # The lock of a harness built without `std`, from whatever implementation the device provides.
 critical-section = ["corduroy-core/critical-section"]
-# Add-ons: WebAssembly plugins, through wasmtime (`corduroy_harness::wasm`). Without it the
-# harness runs extensions only and carries no WebAssembly runtime. Extensions themselves (the
+# Add-ons, through wasmtime (`corduroy_harness::wasm`). Without it the harness runs
+# extensions only and carries no WebAssembly runtime. Extensions themselves (the
 # shell kernel, the file log, providers) are not the loop's: `corduroy-std` gathers them.
 wasm = ["std", "dep:corduroy-wasm"]
 
@@ -126,7 +126,7 @@ name = "demo"
 required-features = ["wasm"]
 
 [[test]]
-name = "addons"
+name = "add_ons"
 required-features = ["wasm"]
 
 [[test]]
@@ -139,10 +139,6 @@ required-features = ["wasm"]
 
 [[test]]
 name = "compaction"
-required-features = ["wasm"]
-
-[[test]]
-name = "plugins"
 required-features = ["wasm"]
 
 [[test]]
@@ -165,6 +161,10 @@ required-features = ["wasm"]
 name = "viewer"
 required-features = ["wasm"]
 
+[[test]]
+name = "workspace_add_ons"
+required-features = ["wasm"]
+
 # A tool that blocks until it is stopped needs another thread to stop it from.
 [[test]]
 name = "stop"
@@ -179,8 +179,8 @@ required-features = ["tokio"]
 name = "limits"
 required-features = ["std"]
 
-# Plugins are compiled to machine code when they are loaded. With the compiler itself
-# unoptimised that takes seconds per plugin and dominates test time, so the crates on that
+# Add-ons are compiled to machine code when they are loaded. With the compiler itself
+# unoptimised that takes seconds per add-on and dominates test time, so the crates on that
 # path are optimised even in debug builds.
 [profile.dev.package.cranelift-codegen]
 opt-level = 3

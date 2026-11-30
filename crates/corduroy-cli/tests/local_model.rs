@@ -20,13 +20,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::Duration;
 
-use corduroy_test_support::{plugin, scratch};
+use corduroy_test_support::{add_on, scratch};
 
 /// Where the example agent expects the model.
 const DEFAULT_URL: &str = "http://127.0.0.1:8080/v1/chat/completions";
 
-/// The plugins the example agent loads.
-const PLUGINS: [&str; 11] = [
+/// The add-ons the example agent loads.
+const ADD_ONS: [&str; 11] = [
     "pi-tools",
     "skills",
     "approval",
@@ -71,9 +71,9 @@ fn endpoint() -> io::Result<String> {
 /// A fresh workspace for `test` holding `files`, and the example agent file beside it
 /// (outside the workspace), pointed at the endpoint.
 fn workspace(test: &str, files: &[(&str, &str)]) -> io::Result<(PathBuf, PathBuf)> {
-    for name in PLUGINS {
-        // Refuses a plugin that is missing or older than its sources.
-        let _built = plugin(name);
+    for name in ADD_ONS {
+        // Refuses an add-on that is missing or older than its sources.
+        let _built = add_on(name);
     }
     let url = endpoint()?;
     let dir = scratch(test);
@@ -187,7 +187,7 @@ fn fixes_a_failing_test_and_runs_it_again() {
 /// `summarize` asks the model itself, through the `llm` capability rather than the loop.
 #[test]
 #[ignore = "needs a local model: scripts/local-model.sh start, then cargo eval"]
-fn a_plugin_asks_the_same_model_through_llm() {
+fn an_add_on_asks_the_same_model_through_llm() {
     let (workspace, agent) = workspace(
         "eval-summarize",
         &[("calc.py", "def add(a, b):\n    return a + b\n")],
@@ -208,7 +208,7 @@ fn a_plugin_asks_the_same_model_through_llm() {
 /// harness, not from its weights or the conversation.
 #[test]
 #[ignore = "needs a local model: scripts/local-model.sh start, then cargo eval"]
-fn remembers_across_sessions_through_the_memory_plugin() {
+fn remembers_across_sessions_through_the_memory_add_on() {
     let (workspace, agent) = workspace("eval-memory", &[]).unwrap();
     let first = run(
         &workspace,

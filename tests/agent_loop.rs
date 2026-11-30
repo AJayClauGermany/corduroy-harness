@@ -1,4 +1,4 @@
-//! The loop through the public API, with native plugins only. No WebAssembly, network or LLM.
+//! The loop through the public API, with extensions only. No WebAssembly, network or LLM.
 
 use std::sync::Arc;
 
@@ -15,7 +15,7 @@ use corduroy_harness::{
 };
 use serde_json::json;
 
-/// A native plugin contributing `add`, which sums the numbers in `{"terms": [...]}`.
+/// An extension contributing `add`, which sums the numbers in `{"terms": [...]}`.
 fn calculator(ctx: &mut Context<'_>) -> Result<(), PluginError> {
     let spec = ToolSpec::new(
         "add",
@@ -34,7 +34,7 @@ fn calculator(ctx: &mut Context<'_>) -> Result<(), PluginError> {
         let total: i64 = terms.iter().filter_map(serde_json::Value::as_i64).sum();
         Ok(total.to_string())
     });
-    ctx.service::<Tools>(TOOLS)?
+    ctx.injected::<Tools>(TOOLS)?
         .register(ctx, "add", Arc::new(add))?;
     Ok(())
 }
@@ -114,19 +114,19 @@ async fn every_event_records_its_source_and_cause() {
     assert_eq!(
         trace,
         [
-            "#1 host session/start in main",
-            "#2 host plugin/activated",
+            "#1 harness session/start in main",
+            "#2 harness plugin/activated",
             "#3 user message in main",
-            "#4 host model/shown",
-            "#5 host model/request in main",
+            "#4 harness model/shown",
+            "#5 harness model/request in main",
             "#6 agent message in main",
             "#7 agent tool/call in main <- #6",
-            "#9 host tool/start in main <- #7",
+            "#9 harness tool/start in main <- #7",
             "#10 environment tool/result in main <- #7",
             "#11 environment message in main",
-            "#12 host model/request in main",
+            "#12 harness model/request in main",
             "#13 agent message in main",
-            "#15 host turn/end in main",
+            "#15 harness run/end in main",
         ]
     );
 }
@@ -183,7 +183,7 @@ async fn a_failing_model_ends_the_run_with_the_error_recorded() {
         panic!("expected a failure, got {:?}", outcome.status);
     };
     assert!(reason.contains("the script ran out"), "{reason}");
-    let ends = harness.events().matching(&Pattern::new("turn/end"));
+    let ends = harness.events().matching(&Pattern::new("run/end"));
     assert_eq!(
         ends[0].payload,
         r#"{"status":"failed","reason":"the script ran out","kind":"other"}"#
@@ -244,7 +244,7 @@ async fn a_custom_operation_can_step_in_before_tools_run() {
 }
 
 #[tokio::test]
-async fn a_native_plugin_contributes_a_step_that_leaves_with_it() {
+async fn an_extension_contributes_a_step_that_leaves_with_it() {
     let script = [
         call("c1", "add", &json!({"terms": [1, 1]})),
         say("refused"),
@@ -253,7 +253,7 @@ async fn a_native_plugin_contributes_a_step_that_leaves_with_it() {
     ];
     let (harness, _model) = harness(script).unwrap();
     let policy = harness.plugin(plugin_fn("policy", &[OPERATIONS], |ctx| {
-        let operations = ctx.service::<Operations>(OPERATIONS)?;
+        let operations = ctx.injected::<Operations>(OPERATIONS)?;
         operations.register(ctx, "policy/forbid", Arc::new(Forbid("add")))?;
         Ok(())
     }));

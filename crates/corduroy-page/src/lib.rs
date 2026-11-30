@@ -28,7 +28,7 @@
 
 #![expect(
     clippy::multiple_crate_versions,
-    reason = "the harness's wasmtime dependency tree pulls several versions of shared crates"
+    reason = "`corduroy-harness`'s wasmtime dependency tree pulls several versions of shared crates"
 )]
 
 mod server;

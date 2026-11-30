@@ -1,10 +1,10 @@
 //! Helpers shared by the integration tests of the corduroy workspace.
 //!
-//! The guest plugins under `plugins/` are built separately, with `cargo plugins`. Tests find
-//! the results through [`plugin`], which refuses to hand out an artifact that is missing or
-//! older than its sources, so a test never silently runs against a stale plugin.
+//! The add-ons under `add-ons/` are built separately, with `cargo add-ons`. Tests find
+//! the results through [`add_on`], which refuses to hand out an artifact that is missing or
+//! older than its sources, so a test never silently runs against a stale add-on.
 //!
-//! Plugins written in JavaScript and Python are built with `scripts/guests.sh`, which needs
+//! Add-ons written in JavaScript and Python are built with `scripts/guests.sh`, which needs
 //! Node.js and Python; tests find them through [`guest`], and skip when they are not built
 //! unless `CORDUROY_REQUIRE_GUESTS` is set, as it is in CI.
 //!
@@ -57,31 +57,31 @@ fn modified(path: &Path) -> Option<SystemTime> {
         .ok()
 }
 
-/// Path to the built plugin `name`, a crate under `plugins/`.
+/// Path to the built add-on `name`, a crate under `add-ons/`.
 ///
 /// # Panics
 ///
-/// Panics with instructions if the plugin has not been built, or was built before its
-/// crate, a crate of `plugins/` it builds on or the WIT world last changed.
+/// Panics with instructions if the add-on has not been built, or was built before its
+/// crate, a crate of `add-ons/` it builds on or the WIT world last changed.
 #[must_use]
-pub fn plugin(name: &str) -> PathBuf {
+pub fn add_on(name: &str) -> PathBuf {
     let root = root();
     let artifact = root.join(format!(
-        "plugins/target/wasm32-unknown-unknown/release/{}.wasm",
+        "add-ons/target/wasm32-unknown-unknown/release/{}.wasm",
         name.replace('-', "_")
     ));
     let built = modified(&artifact);
     assert!(
         built.is_some(),
-        "plugin `{name}` is not built: run `cargo plugins` first"
+        "add-on `{name}` is not built: run `cargo add-ons` first"
     );
-    // The plugin's own crate, the guest crate every plugin builds on, and the world; and
-    // `bash`'s contract for the plugins that build on that too.
-    let plugins = root.join("plugins");
-    let mut sources = vec![plugins.join(name), plugins.join("guest"), root.join("wit")];
-    let manifest = fs::read_to_string(plugins.join(name).join("Cargo.toml")).unwrap_or_default();
+    // The add-on's own crate, the guest crate every add-on builds on, and the world; and
+    // `bash`'s contract for the add-ons that build on that too.
+    let add_ons = root.join("add-ons");
+    let mut sources = vec![add_ons.join(name), add_ons.join("guest"), root.join("wit")];
+    let manifest = fs::read_to_string(add_ons.join(name).join("Cargo.toml")).unwrap_or_default();
     if manifest.contains("shell-tool") {
-        sources.push(plugins.join("shell-tool"));
+        sources.push(add_ons.join("shell-tool"));
     }
     let sources = sources
         .iter()
@@ -90,12 +90,12 @@ pub fn plugin(name: &str) -> PathBuf {
         .unwrap_or(SystemTime::UNIX_EPOCH);
     assert!(
         built >= Some(sources),
-        "plugin `{name}` is older than its sources: run `cargo plugins` again"
+        "add-on `{name}` is older than its sources: run `cargo add-ons` again"
     );
     artifact
 }
 
-/// Path to the built guest-language plugin `name`, or `None` if it is not built, so the test
+/// Path to the built guest-language add-on `name`, or `None` if it is not built, so the test
 /// can skip.
 ///
 /// `scripts/guests.sh` builds `notes_js` from `examples/notes-js` with `sdk/js`, and
@@ -108,11 +108,11 @@ pub fn plugin(name: &str) -> PathBuf {
 #[must_use]
 pub fn guest(name: &str) -> Option<PathBuf> {
     let root = root();
-    let artifact = root.join(format!("plugins/target/guests/{name}.wasm"));
+    let artifact = root.join(format!("add-ons/target/guests/{name}.wasm"));
     let Some(built) = modified(&artifact) else {
         assert!(
             std::env::var_os("CORDUROY_REQUIRE_GUESTS").is_none(),
-            "guest plugin `{name}` is not built: run `scripts/guests.sh` first"
+            "add-on `{name}` is not built: run `scripts/guests.sh` first"
         );
         return None;
     };
@@ -133,7 +133,7 @@ pub fn guest(name: &str) -> Option<PathBuf> {
     .unwrap_or(SystemTime::UNIX_EPOCH);
     assert!(
         built >= sources,
-        "guest plugin `{name}` is older than its sources: run `scripts/guests.sh` again"
+        "add-on `{name}` is older than its sources: run `scripts/guests.sh` again"
     );
     Some(artifact)
 }

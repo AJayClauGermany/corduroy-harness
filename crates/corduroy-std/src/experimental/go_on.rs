@@ -33,7 +33,7 @@ pub fn go_on(name: impl Into<String>, times: usize) -> impl Plugin + 'static {
             name: step.clone(),
             times,
         };
-        ctx.service::<Operations>(OPERATIONS)?
+        ctx.injected::<Operations>(OPERATIONS)?
             .register(ctx, step, Arc::new(asks))?;
         Ok(())
     })

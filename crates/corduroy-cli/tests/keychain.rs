@@ -129,13 +129,13 @@ fn a_key_put_in_with_its_hosts_is_sent_to_no_other_whatever_the_agent_file_says(
     );
     assert!(seen.lock().unwrap().is_empty());
 
-    // Said for this host, it is sent there.
+    // Said for this host name, it is sent there.
     assert!(set("127.0.0.1").succeeded());
     let ran = corduroy(&standard, &workspace, &["run", "say hello"], "");
     assert!(ran.succeeded(), "{}", ran.all());
     assert_eq!(seen.lock().unwrap()[0].authorization, "Bearer sk-typed");
 
-    // What is no host is refused, and removing the value removes its hosts.
+    // What is no host name is refused, and removing the value removes its host names.
     let bad = set("https://api.openai.com/v1");
     assert!(
         !bad.succeeded() && bad.all().contains("is no host"),
@@ -175,7 +175,7 @@ fn a_key_typed_into_the_keychain_is_what_the_provider_sends_and_is_shown_nowhere
     assert_eq!(
         listed.said,
         "✓ token (keychain, for provider plan): in a keychain in memory, sent wherever an \
-         agent file sends it (no hosts were said with `--hosts`)\n"
+         agent file sends it (no host names were said with `--hosts`)\n"
     );
 
     // A run sends it, and reads the keychain once however many requests it makes.
@@ -186,7 +186,7 @@ fn a_key_typed_into_the_keychain_is_what_the_provider_sends_and_is_shown_nowhere
     let requests = seen.lock().unwrap().clone();
     assert_eq!(requests[0].authorization, "Bearer sk-typed");
     assert_eq!(requests[0].body["model"], "gpt-6-fake");
-    // Once for the value, and once for the hosts it may go to, which are an item beside it.
+    // Once for the value, and once for the host names it may go to, which are an item beside it.
     assert_eq!(keychain.reads(), before + 2);
 
     // The value is in nothing the command printed, and not in the log.

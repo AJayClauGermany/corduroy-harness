@@ -1,12 +1,12 @@
-// The part of a JavaScript plugin that runs inside the component.
+// The part of a JavaScript add-on that runs inside the component.
 //
 // Built without WASI, a component has no console, clock or random source of its own: logging
 // is silently dropped, `Date.now()` returns the moment the component was built,
 // `performance.now()` and `fetch` trap, and `Math.random()` repeats the same sequence in every
-// instance. Importing this module routes each of them to a host capability instead, where
-// the plugin was granted it, and makes the rest fail with an error that says what to grant.
+// instance. Importing this module routes each of them to a capability instead, where
+// the add-on was granted it, and makes the rest fail with an error that says what to grant.
 // The host interfaces themselves are handed over by `install`, because which of them exist
-// depends on the world the plugin was built against.
+// depends on the world the add-on was built against.
 
 /** A tool failed. `kind` is one of `invalid-input`, `failed`, `denied`, `unknown-tool`. */
 export class ToolError extends Error {
@@ -85,7 +85,7 @@ export class Content {
 /** The host interfaces the runtime itself uses: `log`, `clock` and `random`, if granted. */
 let host = {};
 
-/** Hand the runtime the host interfaces the plugin's world imports. */
+/** Hand the runtime the host interfaces the add-on's world imports. */
 export function install(imports) {
   host = imports;
 }
@@ -107,7 +107,7 @@ function describe(error) {
 }
 
 function missing(capability, what) {
-  return new Error(`${what} needs the \`${capability}\` capability, which this plugin was not built with`);
+  return new Error(`${what} needs the \`${capability}\` capability, which this add-on was not built with`);
 }
 
 // --- Logging -------------------------------------------------------------------------------
@@ -169,7 +169,7 @@ function monotonicMs() {
 
 const BuiltDate = globalThis.Date;
 
-/** `Date`, whose current time comes from the host's wall clock. */
+/** `Date`, whose current time comes from the add-on host's wall clock. */
 class HostDate extends BuiltDate {
   constructor(...args) {
     if (args.length === 0) {
@@ -249,7 +249,7 @@ if (globalThis.crypto) {
   define(globalThis, 'crypto', { getRandomValues });
 }
 define(globalThis, 'fetch', () => {
-  throw new Error('fetch is not available in a plugin: use the `http` capability (corduroy:plugin/http)');
+  throw new Error('fetch is not available in an add-on: use the `http` capability (corduroy:add-on/http)');
 });
 
 // --- The exports ---------------------------------------------------------------------------
@@ -280,7 +280,7 @@ function callError(error) {
 }
 
 /**
- * What a tool returned, as the content blocks the host passes on: blocks made with `Content`
+ * What a tool returned, as the content blocks the add-on host passes on: blocks made with `Content`
  * as they are, and anything else as one block of text. An array is a list of blocks only if
  * it has something in it and all of it is blocks; any other array is JSON, as it always was.
  */
@@ -292,7 +292,7 @@ function content(value) {
   return [{ tag: 'text', val: text(value) }];
 }
 
-/** What a tool or service returned, as the text the host passes on. */
+/** What a tool or service returned, as the text the add-on host passes on. */
 function text(value) {
   if (value === undefined || value === null) {
     return '';
@@ -322,7 +322,7 @@ function verdict(answer) {
 }
 
 /**
- * The exports of the plugin world for `plugin`, an object such as:
+ * The exports of the add-on world for `addOn`, an object such as:
  *
  * ```js
  * {
@@ -330,7 +330,7 @@ function verdict(answer) {
  *   activate(config) {},                                       // optional
  *   // `run` returns text, anything else as JSON, or blocks made with `Content`.
  *   tools: { note: { description, input, readOnly, replaySafe, run(input) {} } },
- *   subscriptions: ['turn/end'], onEvent(event) {},            // optional
+ *   subscriptions: ['run/end'], onEvent(event) {},            // optional
  *   prompt() { return 'text for the system prompt'; },         // optional
  *   gates: { 'tool/call': (request) => 'allow' | { ask } | { deny } },
  *   services: { notes: { list(payload, call) {} } },
@@ -350,22 +350,22 @@ function more(tool) {
   return said;
 }
 
-export function exportsFor(plugin) {
-  // Read on every call, so that `activate` may fill the plugin in (the script host does).
-  const tools = () => plugin.tools ?? {};
-  const gates = () => plugin.gates ?? {};
-  const services = () => plugin.services ?? {};
+export function exportsFor(addOn) {
+  // Read on every call, so that `activate` may fill the add-on in (the script host does).
+  const tools = () => addOn.tools ?? {};
+  const gates = () => addOn.gates ?? {};
+  const services = () => addOn.services ?? {};
   return {
     activate(config) {
       const parsed = parse(config, (message) => `bad config: ${message}`);
       try {
-        plugin.activate?.(parsed);
+        addOn.activate?.(parsed);
       } catch (error) {
         throw describe(error);
       }
       return {
-        name: plugin.name,
-        version: plugin.version ?? '0.0.0',
+        name: addOn.name,
+        version: addOn.version ?? '0.0.0',
         tools: Object.entries(tools()).map(([name, tool]) => ({
           name,
           description: tool.description ?? '',
@@ -374,8 +374,8 @@ export function exportsFor(plugin) {
           readOnly: tool.readOnly === true,
           more: more(tool),
         })),
-        subscriptions: plugin.subscriptions ?? [],
-        prompt: typeof plugin.prompt === 'function',
+        subscriptions: addOn.subscriptions ?? [],
+        prompt: typeof addOn.prompt === 'function',
         gates: Object.keys(gates()),
         provides: Object.keys(services()),
         more: [],
@@ -398,7 +398,7 @@ export function exportsFor(plugin) {
 
     onEvent(event) {
       try {
-        plugin.onEvent?.(event);
+        addOn.onEvent?.(event);
       } catch (error) {
         write('error', [`onEvent failed: ${describe(error)}`]);
       }
@@ -406,7 +406,7 @@ export function exportsFor(plugin) {
 
     promptPart() {
       try {
-        const part = plugin.prompt?.();
+        const part = addOn.prompt?.();
         return typeof part === 'string' ? part : undefined;
       } catch (error) {
         write('error', [`prompt failed: ${describe(error)}`]);
@@ -417,7 +417,7 @@ export function exportsFor(plugin) {
     gate(point, request) {
       const decide = gates()[point];
       if (typeof decide !== 'function') {
-        return { tag: 'deny', val: `this plugin does not guard \`${point}\`` };
+        return { tag: 'deny', val: `this add-on does not guard \`${point}\`` };
       }
       try {
         return verdict(decide(JSON.parse(request)));

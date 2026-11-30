@@ -20,7 +20,7 @@ class Credentials(unittest.TestCase):
         args = {
             "url": bench.DEFAULT_URL, "out": ".bench-runs/test-credentials",
             "timeout": 60, "workspace_name": "workspace", "user": "unused",
-            "binary": "target/release/corduroy", "plugins": "plugins/target",
+            "binary": "target/release/corduroy", "add_ons": "add-ons/target",
             "label": "haiku", "provider": "anthropic", "model_id": "claude-haiku-5-5",
             "api_key_env": None, "keychain_secret": None,
             "srt_path": None, "srt_path_env": None,
@@ -60,27 +60,27 @@ class Credentials(unittest.TestCase):
         self.assertEqual(generated["providers"]["local"]["secret"], "work-anthropic_2")
         self.assertNotIn("api_key_env", generated["providers"]["local"])
         self.assertEqual(generated["kernels"], base["kernels"])
-        self.assertEqual(generated["plugins"][0]["grants"], base["plugins"][0]["grants"])
+        self.assertEqual(generated["add-ons"][0]["grants"], base["add-ons"][0]["grants"])
         self.assertEqual(trial.agent_text.count("[secrets.work-anthropic_2]"), 1)
 
-    def test_lean_agent_starts_from_its_own_file_and_names_no_plugin_twice(self):
+    def test_lean_agent_starts_from_its_own_file_and_names_no_add_on_twice(self):
         config = self.config(lean=True)
         with mock.patch.object(bench.Trial, "_own"):
             trial = bench.Trial(config, "read", 1)
-        names = [plugin["name"] for plugin in tomllib.loads(trial.agent_text)["plugins"]]
+        names = [add_on["name"] for add_on in tomllib.loads(trial.agent_text)["add-ons"]]
         self.assertEqual(names, ["pi-tools", "search", "approval", "compact", "today"])
-        self.assertEqual(bench.extra_plugins(""), bench.EXTRA_PLUGINS)
+        self.assertEqual(bench.extra_add_ons(""), bench.EXTRA_ADD_ONS)
 
     def test_staging_again_puts_a_new_file_in_the_command_s_place(self):
         with tempfile.TemporaryDirectory() as scratch:
             scratch = Path(scratch)
-            for name in ("corduroy", "plugins"):
-                (scratch / name).mkdir() if name == "plugins" else (scratch / name).write_text("one")
-            config = self.config(binary=str(scratch / "corduroy"), plugins=str(scratch / "plugins"))
+            for name in ("corduroy", "add-ons"):
+                (scratch / name).mkdir() if name == "add-ons" else (scratch / name).write_text("one")
+            config = self.config(binary=str(scratch / "corduroy"), add_ons=str(scratch / "add-ons"))
             config.out = scratch / "out"
             config.stage()
             first = (config.out / "stage" / "corduroy").stat().st_ino
-            again = self.config(binary=str(scratch / "corduroy"), plugins=str(scratch / "plugins"))
+            again = self.config(binary=str(scratch / "corduroy"), add_ons=str(scratch / "add-ons"))
             again.out = scratch / "out"
             (scratch / "corduroy").write_text("two")
             again.stage()
@@ -224,7 +224,7 @@ class Harness(unittest.TestCase):
                 self.assertTrue((bench.ROOT / path).is_file())
                 with tempfile.TemporaryDirectory() as directory, mock.patch.object(bench.Trial, "_own"):
                     config.out = Path(directory)
-                    names = [plugin["name"] for plugin in tomllib.loads(bench.Trial(config, "read", 1).agent_text)["plugins"]]
+                    names = [add_on["name"] for add_on in tomllib.loads(bench.Trial(config, "read", 1).agent_text)["add-ons"]]
                 self.assertEqual(len(names), len(set(names)))
 
     def test_turns_replace_the_agent_s_limit_or_come_first(self):

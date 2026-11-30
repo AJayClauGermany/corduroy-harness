@@ -4,7 +4,7 @@ real (small, local) model, several times each, and write down what happened.
 
     scripts/model-bench/run.sh --models all                         # every known model, unattended
     scripts/local-model.sh start
-    cargo build --release -p corduroy-cli && cargo plugins
+    cargo build --release -p corduroy-cli && cargo add-ons
     sudo python3 scripts/model-bench/bench.py --trials 3            # everything, one model
     sudo python3 scripts/model-bench/bench.py --only read,edit      # some tasks
     python3 scripts/model-bench/bench.py --summary RESULTS.jsonl    # the table again
@@ -241,13 +241,13 @@ def check_srt(srt: str, path: str) -> None:
 
 # What the default agent has beyond the local-model example: searching without a shell, and
 # the date. `corduroy init` writes both.
-EXTRA_PLUGINS = """
-[[plugins]]
+EXTRA_ADD_ONS = """
+[[add-ons]]
 name = "search"
 path = "search.wasm"
 grants = { fs-read = ["{workspace}", "{workspace}/*"] }
 
-[[plugins]]
+[[add-ons]]
 name = "today"
 path = "today.wasm"
 grants = { clock = "wall" }
@@ -269,12 +269,12 @@ AGENTS = {
 REPEATED = "not run: this exact call was made"
 
 
-def extra_plugins(base: str) -> str:
-    """`EXTRA_PLUGINS` without the add-ons the agent file `base` already has: a name
-    belongs to one plugin."""
-    have = {plugin.get("name") for plugin in tomllib.loads(base).get("plugins", [])}
-    entries = ["[[plugins]]" + entry for entry in EXTRA_PLUGINS.split("[[plugins]]")[1:]]
-    kept = [entry for entry in entries if tomllib.loads(entry)["plugins"][0]["name"] not in have]
+def extra_add_ons(base: str) -> str:
+    """`EXTRA_ADD_ONS` without the add-ons the agent file `base` already has: a name
+    belongs to one add-on."""
+    have = {add_on.get("name") for add_on in tomllib.loads(base).get("add-ons", [])}
+    entries = ["[[add-ons]]" + entry for entry in EXTRA_ADD_ONS.split("[[add-ons]]")[1:]]
+    kept = [entry for entry in entries if tomllib.loads(entry)["add-ons"][0]["name"] not in have]
     return "".join("\n" + entry.rstrip("\n") + "\n" for entry in kept)
 
 
@@ -295,7 +295,7 @@ class Config:
         self.uid = self.gid = None
         self.home = None
         self.binary = Path(args.binary).resolve()
-        self.plugins = Path(args.plugins).resolve()
+        self.add_ons = Path(args.add_ons).resolve()
         self.model: str = args.label
         # A hosted model in the local one's place: the provider's kind and the model's name.
         self.provider: str | None = args.provider
@@ -329,7 +329,7 @@ class Config:
         """Copy the command and its add-ons to where the agent's user can read them, and
         close this directory and the results to it."""
         stage = self.out / "stage"
-        (stage / "plugins").mkdir(parents=True, exist_ok=True)
+        (stage / "add-ons").mkdir(parents=True, exist_ok=True)
         # A new file each time, moved into place: written over the one a run before this
         # left, a rebuilt command keeps that file's identity, and macOS, which remembers a
         # program's signature by it, kills the new one as it starts (exit -9, no output).
@@ -337,15 +337,15 @@ class Config:
         fresh.unlink(missing_ok=True)
         shutil.copy2(self.binary, fresh)
         os.replace(fresh, stage / "corduroy")
-        for wasm in self.plugins.glob("*.wasm"):
-            shutil.copy2(wasm, stage / "plugins" / wasm.name)
+        for wasm in self.add_ons.glob("*.wasm"):
+            shutil.copy2(wasm, stage / "add-ons" / wasm.name)
         shutil.copy2(HERE / "mcp_vault.py", stage / "mcp_vault.py")
         self.binary = stage / "corduroy"
-        self.plugins = stage / "plugins"
+        self.add_ons = stage / "add-ons"
         self.vault = stage / "mcp_vault.py"
         if self.user:
             os.chmod(HERE, 0o700)
-            for path in [self.out, stage, stage / "plugins"]:
+            for path in [self.out, stage, stage / "add-ons"]:
                 os.chmod(path, 0o755)
 
     @property
@@ -391,7 +391,7 @@ class Config:
             "HOME": self.home or os.environ.get("HOME", "/"),
             "USER": self.user or os.environ.get("USER", ""),
             "LANG": "C.UTF-8",
-            "CORDUROY_PLUGIN_PATH": str(self.plugins),
+            "CORDUROY_ADD_ON_PATH": str(self.add_ons),
         }
         # Keychain values are read only by the command, never by this runner. Forward an
         # environment key only when that credential source was selected.
@@ -428,7 +428,7 @@ class Trial:
         self.private.mkdir(mode=0o700)
         self.agent = self.dir / "corduroy.toml"
         base = (ROOT / config.agent).read_text()
-        self.agent_text = config.hosted(base).replace(DEFAULT_URL, config.url) + extra_plugins(base)
+        self.agent_text = config.hosted(base).replace(DEFAULT_URL, config.url) + extra_add_ons(base)
         if config.keychain_secret:
             self.agent_text += f'\n[secrets.{config.keychain_secret}]\nkind = "keychain"\n'
         if config.srt:
@@ -684,7 +684,7 @@ class Trial:
         return any(call.get("ok") for call in self.calls(tool, session))
 
     def last_status(self, session: str = "main") -> str | None:
-        ends = self.events(session, "turn/end")
+        ends = self.events(session, "run/end")
         return ends[-1]["payload"].get("status") if ends else None
 
     def hidden(self, files: dict[str, str], command: str, timeout: int = 60) -> Ran:
@@ -764,13 +764,13 @@ class Trial:
                 {"topic": event["topic"], "payload": event.get("payload")}
                 for event in events
                 if event.get("topic")
-                in ("plugin/failed", "plugin/trapped", "plugin/stopped", "plugin/cascade")
+                in ("plugin/failed", "add-on/trapped", "add-on/stopped", "add-on/cascade")
             ],
             "statuses": [
                 event["payload"].get("status")
                 + (f": {event['payload']['reason'][:300]}" if event["payload"].get("reason") else "")
                 for event in events
-                if event.get("topic") == "turn/end"
+                if event.get("topic") == "run/end"
             ],
             "compactions": sum(1 for event in events if event.get("topic") == "compaction"),
             "sessions": sorted({event["session"] for event in events if event.get("session")}),
@@ -1427,7 +1427,7 @@ def main() -> int:
     parser.add_argument("--user", default="corduroy-bench", help="who the agent runs as, under root")
     parser.add_argument("--binary", default=str(ROOT / "target/release/corduroy"))
     parser.add_argument(
-        "--plugins", default=str(ROOT / "plugins/target/wasm32-unknown-unknown/release")
+        "--add-ons", default=str(ROOT / "add-ons/target/wasm32-unknown-unknown/release")
     )
     args = parser.parse_args()
     if args.lean and args.agent not in (None, "lean"):

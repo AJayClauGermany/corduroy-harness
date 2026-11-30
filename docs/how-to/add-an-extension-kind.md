@@ -1,6 +1,6 @@
 # Add an extension kind
 
-An extension is a native plugin: Rust compiled into the command, with the host's authority.
+An extension is a plugin compiled into the command: native Rust, with the host's authority.
 Write one when an add-on cannot do the job: it needs to start processes, open sockets, use a
 native library, add a step to the loop or declare a decision point of its own. Otherwise
 write an [add-on](../tutorials/first-add-on.md); it needs no rebuild and is sandboxed.
@@ -51,8 +51,8 @@ implements `corduroy_core::Plugin` will do.
 Everything the plugin registers goes through its `Context`, so it is undone when the plugin
 is unloaded: tools, prompt parts, kernels (`Kernels`), HTTP clients, models, secrets,
 services (`Services`), decision points (`Gates::declare`), and loop steps
-(`corduroy_harness::Operations`). A service the plugin uses in `apply` must be listed in
-`inject`, as the README's `audit` example does with `GATES`.
+(`corduroy_harness::Operations`). A provision the plugin uses in `apply` (`ctx.injected`)
+must be listed in `inject`, as the README's `audit` example does with `GATES`.
 
 ## 3. Turn it on
 
@@ -79,7 +79,7 @@ A misspelt kind is refused with the list of kinds this command has.
 | `without_kind("mcp")` | take a kind away |
 | `always("audit")` | load an extension of that kind for every agent, with no configuration |
 | `with_log(open)` | keep the log somewhere other than a JSON Lines file |
-| `without_addons()` | refuse agent files that list add-ons |
+| `without_add_ons()` | refuse agent files that list add-ons |
 
 A sandboxed kernel, for example, is a kind registered as `<name>-kernel`; then
 `[kernels.x] kind = "<name>"` builds it, and MCP servers started through it are sandboxed

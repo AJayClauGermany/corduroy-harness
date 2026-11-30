@@ -32,7 +32,7 @@ pub fn challenge(verifier: &str) -> String {
     ))
 }
 
-/// A random (version 4) UUID as a `urn:uuid:` URI: what names one host.
+/// A random (version 4) UUID as a `urn:uuid:` URI: a host ID, which names one installation.
 ///
 /// # Errors
 ///

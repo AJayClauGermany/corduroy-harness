@@ -1,7 +1,7 @@
 # Give an add-on a secret, and let it make HTTP requests
 
 An add-on never sees a secret's value. It gets a handle to it, hands the handle to an HTTP
-request, and the host writes the value into the header it sends. The log records the
+request, and the add-on host writes the value into the header it sends. The log records the
 secret's name, never its value, and leaves response bodies out.
 
 ## 1. Declare the secret
@@ -52,29 +52,29 @@ let response = http::send(&Request {
 let body = String::from_utf8_lossy(&response.body);
 ```
 
-In JavaScript and Python the same functions are imported from `corduroy:plugin/secret@0.1.0`
-and `corduroy:plugin/http@0.1.0` (JavaScript), or `wit_world.imports.secret` and
+In JavaScript and Python the same functions are imported from `corduroy:add-on/secret@0.1.0`
+and `corduroy:add-on/http@0.1.0` (JavaScript), or `wit_world.imports.secret` and
 `wit_world.imports.http` (Python); build with `--capabilities secret,http`. JavaScript's
 `fetch` is not available in an add-on.
 
 ## 3. Grant both, narrowly
 
 ```toml
-[[plugins]]
+[[add-ons]]
 name = "gh-issues"
 path = "gh_issues.wasm"
 grants = { secret = "github", http = "api.github.com" }
 ```
 
 `secret` is scoped by secret name and `http` by host name. The request is refused if its URL
-is not on a granted host.
+is not on a granted host name.
 
-## What the host enforces
+## What the add-on host enforces
 
-- No redirects are followed: the grant was checked against one host, and a redirect could
-  lead anywhere. A 3xx comes back to the add-on as a response.
-- URLs that parsers might read differently (a user name before the host, a backslash,
+- No redirects are followed: the grant was checked against one host name, and a redirect
+  could lead anywhere. A 3xx comes back to the add-on as a response.
+- URLs that parsers might read differently (a user name before the host name, a backslash,
   whitespace, control characters) are refused.
-- Requests wait at most a bounded time, set by the host.
+- Requests wait at most a bounded time, set by the add-on host.
 - The request and response are recorded as `http/request` and `http/response`, with the
   secret named and bodies left out.

@@ -159,7 +159,7 @@ typedef struct corduroy_extension {
     uint32_t abi;
     uint32_t size;
     corduroy_str name;
-    /* The services `apply` uses: "tools", "gates", "prompts", "secrets", "services". */
+    /* The provisions `apply` uses: "tools", "gates", "prompts", "secrets", "services". */
     const corduroy_str *inject;
     size_t inject_len;
     void *user;

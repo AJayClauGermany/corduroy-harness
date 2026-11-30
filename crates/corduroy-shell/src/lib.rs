@@ -96,7 +96,7 @@ pub fn shell_kernel_of(name: impl Into<String>, shell: ShellKernel) -> impl Plug
     let (program, dir, dialect) = (shell.program, shell.dir, shell.dialect);
     let (env, passed, prefix) = (shell.env, shell.passed, shell.prefix);
     plugin_fn(format!("kernel-{name}"), &[KERNELS], move |ctx| {
-        let kernels = ctx.service::<Kernels>(KERNELS)?;
+        let kernels = ctx.injected::<Kernels>(KERNELS)?;
         let mut fresh = ShellKernel::program(program.clone());
         fresh.dir.clone_from(&dir);
         fresh.dialect = dialect;

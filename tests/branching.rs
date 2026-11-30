@@ -127,7 +127,7 @@ async fn a_branch_begins_only_where_the_conversation_is_whole() {
     harness.plugin(plugin_fn("noop", &[TOOLS], |ctx| {
         let spec = ToolSpec::new("noop", "", r#"{"type":"object"}"#);
         let tool = Arc::new(tool_fn(spec, |_| Ok("nothing")));
-        ctx.service::<Tools>(TOOLS)?.register(ctx, "noop", tool)?;
+        ctx.injected::<Tools>(TOOLS)?.register(ctx, "noop", tool)?;
         Ok(())
     }));
     let main = SessionId::new(MAIN);
@@ -175,11 +175,11 @@ async fn a_branch_begins_only_where_the_conversation_is_whole() {
         .unwrap();
     assert_eq!(said(&harness, "empty").unwrap(), Vec::<String>::new());
     harness
-        .branch_session("whole", &main, topic("turn/end"))
+        .branch_session("whole", &main, topic("run/end"))
         .unwrap();
     assert_eq!(said(&harness, "whole").unwrap().last().unwrap(), "done");
     assert!(matches!(
-        harness.branch_session("whole", &main, topic("turn/end")),
+        harness.branch_session("whole", &main, topic("run/end")),
         Err(HarnessError::DuplicateSession(_))
     ));
 }

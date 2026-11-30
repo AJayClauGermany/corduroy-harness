@@ -66,7 +66,7 @@ expected="$(grep " $archive\$" "$scratch/SHA256SUMS" | cut -d' ' -f1)"
 tar -xzf "$scratch/$archive" -C "$scratch"
 # Replace only an earlier build, never a directory that holds anything else.
 if [ -e "$home_dir" ]; then
-  [ -f "$home_dir/corduroy" ] && [ -d "$home_dir/plugins" ] ||
+  [ -f "$home_dir/corduroy" ] && [ -d "$home_dir/add-ons" ] ||
     fail "$home_dir exists and is not a corduroy build; remove it or set CORDUROY_HOME"
   rm -rf "$home_dir"
 fi

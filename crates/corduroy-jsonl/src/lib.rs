@@ -4,7 +4,7 @@
 //! store. The file is plain text so a run can be read, searched and repaired by hand:
 //!
 //! ```text
-//! {"corduroy-log":3}
+//! {"corduroy-log":4}
 //! [{"id":1,"time":1795368645804,"session":"main","source":"user","cause":null,"topic":"message","payload":{"role":"user","parts":[...]}}]
 //! [{"id":2,"time":1795368647113,"session":"main","source":"agent","cause":null,"topic":"message","payload":{...}},{"id":3,...}]
 //! ```
@@ -24,8 +24,14 @@
 //! that is itself a string. So a `payload` that is a string is always the payload's text,
 //! in every version, and what is read back is byte for byte what was committed.
 //!
+//! Version 4 changes no line's shape. It marks two names the harness writes differently
+//! from then on: its own events have the source `harness` where they had `host`, and a run
+//! ends with `run/end` where it ended with `turn/end`. The older names are still read,
+//! wherever they are in a file; the number is there so that a build which knows only them
+//! refuses the file, and does not take every run in it for one that never ended.
+//!
 //! An older log is continued in the new form: the first commit made to it writes the
-//! header again as version 3, in place, so that a build which reads only the older
+//! header again as version 4, in place, so that a build which reads only the older
 //! versions refuses the file whole instead of failing at a line.
 //!
 //! Every line after the header is one commit: the events of one step, written with a single
@@ -68,7 +74,7 @@ use corduroy_core::{Draft, Event, EventId, EventStream, Log, LogError, SessionId
 use serde_json::{Value, json};
 
 /// The schema version this crate writes.
-pub const SCHEMA_VERSION: u64 = 3;
+pub const SCHEMA_VERSION: u64 = 4;
 
 /// The oldest schema version this crate still reads.
 pub const OLDEST_READ: u64 = 1;
@@ -649,7 +655,7 @@ mod tests {
         let text = fs::read_to_string(&path).unwrap();
         // A header, then one line per commit.
         assert_eq!(text.lines().count(), 4);
-        assert_eq!(text.lines().next(), Some(r#"{"corduroy-log":3}"#));
+        assert_eq!(text.lines().next(), Some(r#"{"corduroy-log":4}"#));
     }
 
     #[test]
@@ -708,7 +714,7 @@ mod tests {
         drop(stream);
 
         let text = fs::read_to_string(&path).unwrap();
-        assert!(text.starts_with(r#"{"corduroy-log":3}"#), "{text:?}");
+        assert!(text.starts_with(r#"{"corduroy-log":4}"#), "{text:?}");
         assert_eq!(open(&path).unwrap().len(), 1);
     }
 
@@ -817,7 +823,7 @@ mod tests {
     const VERSION_TWO: &str = include_str!("../tests/fixtures/version-2.jsonl");
 
     #[test]
-    fn a_version_two_log_is_read_and_continued_as_version_three() {
+    fn a_version_two_log_is_read_and_continued_as_the_newest_version() {
         let path = log_in("jsonl-v2");
         fs::write(&path, VERSION_TWO).unwrap();
 
@@ -839,7 +845,7 @@ mod tests {
 
         let text = fs::read_to_string(&path).unwrap();
         // The header says what the file now holds; the old lines are as they were.
-        assert_eq!(text.lines().next(), Some(r#"{"corduroy-log":3}"#));
+        assert_eq!(text.lines().next(), Some(r#"{"corduroy-log":4}"#));
         let old: Vec<&str> = VERSION_TWO.lines().skip(1).collect();
         let kept: Vec<&str> = text.lines().skip(1).take(old.len()).collect();
         assert_eq!(kept, old);
@@ -848,6 +854,42 @@ mod tests {
         assert_eq!(again.len(), 4);
         assert_eq!(again[..3], events[..]);
         assert_eq!(again[3].payload, r#"{"a":1}"#);
+    }
+
+    /// A log as version 3 wrote it, with the names of its day: the harness's own events
+    /// from the source `host`, and a run ended by `turn/end`.
+    const VERSION_THREE: &str = include_str!("../tests/fixtures/version-3.jsonl");
+
+    #[test]
+    fn a_version_three_log_is_read_with_its_older_names_and_continued() {
+        let path = log_in("jsonl-v3");
+        fs::write(&path, VERSION_THREE).unwrap();
+
+        let stream = open(&path).unwrap();
+        let events = stream.events();
+        assert_eq!(events.len(), 4);
+        // `host` is what the harness's source was written as, and reads as the harness's.
+        assert_eq!(events[1].source, Source::Harness);
+        assert_eq!(events[3].source, Source::Harness);
+        // A topic is kept as it was stored: whoever looks for a run's end knows both names.
+        assert_eq!(events[3].topic, "turn/end");
+        drop(stream);
+        // Reading alone changes nothing.
+        assert_eq!(fs::read_to_string(&path).unwrap(), VERSION_THREE);
+
+        let stream = open(&path).unwrap();
+        stream
+            .emit(Draft::new(Source::Harness, "run/end").payload("{}"))
+            .unwrap();
+        drop(stream);
+
+        let text = fs::read_to_string(&path).unwrap();
+        assert_eq!(text.lines().next(), Some(r#"{"corduroy-log":4}"#));
+        let old: Vec<&str> = VERSION_THREE.lines().skip(1).collect();
+        let kept: Vec<&str> = text.lines().skip(1).take(old.len()).collect();
+        assert_eq!(kept, old);
+        assert!(text.contains(r#""source":"harness""#), "{text}");
+        assert_eq!(open(&path).unwrap().len(), 5);
     }
 
     /// The markers removing `sessions` leave, as the harness writes them.
@@ -873,7 +915,7 @@ mod tests {
             .commit([
                 user("b").session(side.clone()),
                 user("c").session(main),
-                Draft::new(Source::Host, "plugin/activated"),
+                Draft::new(Source::Harness, "plugin/activated"),
             ])
             .unwrap();
         stream.emit(user("d").session(side.clone())).unwrap();
@@ -936,7 +978,7 @@ mod tests {
         let cases = [
             ("notes", "shopping list", "not a corduroy log"),
             ("foreign", "{\"other\":1}\n", "not a corduroy log"),
-            ("future", "{\"corduroy-log\":4}\n", "schema version 4"),
+            ("future", "{\"corduroy-log\":5}\n", "schema version 5"),
             ("corrupt", "{\"corduroy-log\":1}\nnot json\n", "line 2 of"),
             (
                 "backwards",

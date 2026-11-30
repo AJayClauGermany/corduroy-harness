@@ -82,10 +82,11 @@ const REQUEST: usize = 4000;
 /// Call `method` of the compaction service as blocking work, since it may ask a model.
 async fn ask(services: &Arc<Services>, method: &'static str, payload: Value) -> Option<Value> {
     let services = Arc::clone(services);
-    let answer = blocking(move || services.call("host", COMPACTION, method, &payload.to_string()))
-        .await
-        .ok()?
-        .ok()?;
+    let answer =
+        blocking(move || services.call("harness", COMPACTION, method, &payload.to_string()))
+            .await
+            .ok()?
+            .ok()?;
     serde_json::from_str(&answer).ok()
 }
 

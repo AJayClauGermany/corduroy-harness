@@ -103,7 +103,7 @@ impl PluginTools {
             }
             let (name, input) = (call.name.clone(), call.input.clone());
             // Tools are synchronous and may run for a while (a shell command, say). The call
-            // is served in its scope, so what it calls knows its session, can make it wait,
+            // is the thread's current call, so what it calls knows its session, can make it wait,
             // and can tell when the run is asked to stop.
             let tool = call.name.clone();
             let work = blocking(move || serve.run(|| tools.call(&name, &input)));

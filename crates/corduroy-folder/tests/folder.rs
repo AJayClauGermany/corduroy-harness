@@ -25,7 +25,7 @@ fn said(session: &str, text: &str) -> Draft {
 }
 
 fn started(session: &str) -> Draft {
-    Draft::new(Source::Host, SESSION_START)
+    Draft::new(Source::Harness, SESSION_START)
         .session(SessionId::new(session))
         .payload("{}")
 }
@@ -69,7 +69,7 @@ fn harness(
             .replay_safe(true)
             .read_only(true);
         let echo = Arc::new(tool_fn(spec, |input| Ok(input.to_owned())));
-        ctx.service::<Tools>(TOOLS)?.register(ctx, "echo", echo)?;
+        ctx.injected::<Tools>(TOOLS)?.register(ctx, "echo", echo)?;
         Ok(())
     }));
     Ok((harness, opened.reads))
@@ -83,7 +83,7 @@ fn a_reopened_folder_hands_over_the_workspace_and_reads_the_rest() {
         .commit([started("main"), said("main", "one")])
         .unwrap();
     stream
-        .emit(Draft::new(Source::Host, "plugin/active"))
+        .emit(Draft::new(Source::Harness, "plugin/active"))
         .unwrap();
     stream
         .commit([started("main/1"), said("main/1", "two")])
@@ -138,7 +138,7 @@ fn a_commit_a_crash_kept_from_its_files_is_put_into_them() {
     // The next commit got as far as being stored, and into one of its two files, where
     // the write was cut short.
     let commit = [
-        event(3, Some("side"), Source::Host, SESSION_START, "{}"),
+        event(3, Some("side"), Source::Harness, SESSION_START, "{}"),
         event(4, Some("side"), Source::User, "message", "two"),
         event(5, Some("main"), Source::User, "message", "three"),
     ];
@@ -173,7 +173,7 @@ fn a_stored_commit_that_cannot_reach_its_file_fails_the_next_one() {
     assert_eq!(stream.session(&SessionId::new("main")).len(), 1);
     // The next cannot be stored while that one is not in its file, and the stream closes.
     assert!(stream.emit(said("main", "two")).is_err());
-    assert!(stream.emit(Draft::new(Source::Host, "other")).is_err());
+    assert!(stream.emit(Draft::new(Source::Harness, "other")).is_err());
     drop(stream);
 
     fs::remove_dir(&blocked).unwrap();
@@ -399,9 +399,9 @@ async fn told_after_two_answers(
         harness.plugin(plugin_fn("asks", &[TOOLS, GATES], |ctx| {
             let spec = ToolSpec::new("echo", "Return the input.", r#"{"type":"object"}"#);
             let echo = Arc::new(tool_fn(spec, |input| Ok(input.to_owned())));
-            ctx.service::<Tools>(TOOLS)?.register(ctx, "echo", echo)?;
+            ctx.injected::<Tools>(TOOLS)?.register(ctx, "echo", echo)?;
             let ask = |_: &str, _: &str| Some(Verdict::Ask("may it?".to_owned()));
-            ctx.service::<Gates>(GATES)?
+            ctx.injected::<Gates>(GATES)?
                 .register(ctx, "asks", Arc::new(ask))?;
             Ok(())
         }));

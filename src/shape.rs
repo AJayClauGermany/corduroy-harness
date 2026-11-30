@@ -11,7 +11,7 @@
 //! trimming images, adding a reminder) change what is *sent* and not what happened. Each is
 //! a [`Shape`]: handed the request the loop is about to make, it gives back the one to
 //! send. Shapers are registered by name in the [`Shapers`] registry, which the harness
-//! provides as the service named [`SHAPERS`], so a plugin contributes one and unloading the
+//! provides under the name [`SHAPERS`], so a plugin contributes one and unloading the
 //! plugin takes it away. [`Run::shape`](crate::Run::shape) runs them in name order, each on
 //! what the one before gave back; the [`StandardLoop`](crate::StandardLoop) does so before
 //! every request, and a loop of one's own may.
@@ -56,7 +56,7 @@ use corduroy_core::{ModelRequest, Registry};
 
 use crate::session::Session;
 
-/// Name of the service under which the harness provides the [`Shapers`] registry.
+/// Name under which the harness provides the [`Shapers`] registry.
 pub const SHAPERS: &str = "shapers";
 
 /// The registry of every shaper, by name. They run in name order.

@@ -62,7 +62,7 @@ Extending corduroy:
   calls.
 - [Share a service between plugins](how-to/share-a-service.md).
 - [Add an extension kind](how-to/add-an-extension-kind.md): a command of your own with native
-  plugins compiled in.
+  extensions compiled in.
 - [Embed the harness in a Rust program](how-to/embed-the-harness.md), and test it without a
   model.
 
@@ -78,13 +78,13 @@ Working on corduroy itself:
 - [The `corduroy` command](reference/cli.md): commands, options, chat commands, files, exit
   codes, environment variables.
 - [The agent file](reference/agent-file.md): every key of `corduroy.toml`.
-- [Capabilities and the plugin world](reference/capabilities.md): what an add-on can import,
+- [Capabilities and the add-on world](reference/capabilities.md): what an add-on can import,
   how each is scoped, and what it exports.
 - [Shipped add-ons](reference/shipped-add-ons.md): tools, configuration and grants of each.
 - [Events](reference/events.md): the topics on the log and what each payload holds.
 - [The script host](reference/script-host.md): what a script is handed, the `host` object and
-  the plugin object it returns.
-- [`wit/corduroy.wit`](../wit/corduroy.wit), the plugin world itself, and the API docs
+  the add-on object it returns.
+- [`wit/corduroy.wit`](../wit/corduroy.wit), the add-on world itself, and the API docs
   (`cargo doc --open`) for the Rust crates.
 
 ## Explanation
@@ -97,7 +97,7 @@ Working on corduroy itself:
   was left behind.
 - [Design](design.md): the full design record, the six harnesses each idea comes from, what
   is stable, and what is planned.
-- [Guest languages](guest-languages.md): how JavaScript and Python plugins were made to work
+- [Guest languages](guest-languages.md): how JavaScript and Python add-ons were made to work
   without WASI, with measurements.
 - [Orientation](orientation.md): a ten-minute read before answering an open question: the
   tiers, how the parts connect, the words that trip people up and what is already decided.

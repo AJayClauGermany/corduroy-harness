@@ -92,7 +92,7 @@ fn awkward() -> Vec<Vec<Draft>> {
         Source::User,
         Source::Agent,
         Source::Environment,
-        Source::Host,
+        Source::Harness,
         Source::Plugin("some-plugin".to_owned()),
     ];
     let sessions = ["main", "main/1", "Main", "a b:c%d", "con", "..", ""];
@@ -148,7 +148,7 @@ fn numbering<O: Fn() -> Result<EventStream, LogError>>(open: &O) -> Result<(), S
     let stream = open().map_err(|error| said(&error))?;
     stream
         .commit([
-            Draft::new(Source::Host, "session/start").session(SessionId::new("main")),
+            Draft::new(Source::Harness, "session/start").session(SessionId::new("main")),
             message("main", "one"),
         ])
         .map_err(|error| said(&error))?;

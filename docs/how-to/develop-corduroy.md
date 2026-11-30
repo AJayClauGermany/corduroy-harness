@@ -13,15 +13,15 @@ install themselves from `rust-toolchain.toml` on the first `cargo` command. Then
 cargo install cargo-nextest --locked
 ```
 
-For the JavaScript and Python plugins and their tests, Node.js 20+ and Python 3.11+.
+For the JavaScript and Python add-ons and their tests, Node.js 20+ and Python 3.11+.
 
 ## Build
 
 | Command | Builds |
 | --- | --- |
-| `cargo plugins` | the Rust add-ons in `plugins/` to WebAssembly. **Run it after changing `plugins/` or `wit/`**: the host's tests load the result |
-| `scripts/guests.sh` | the JavaScript and Python plugins. Run it after changing `sdk/`, `examples/` or `wit/` |
-| `cargo build` | the host workspace, the `corduroy` command included |
+| `cargo add-ons` | the Rust add-ons in `add-ons/` to WebAssembly. **Run it after changing `add-ons/` or `wit/`**: the tests load the result |
+| `scripts/guests.sh` | the JavaScript and Python add-ons. Run it after changing `sdk/`, `examples/` or `wit/` |
+| `cargo build` | the root workspace, the `corduroy` command included |
 | `cargo corduroy <args>` | build and run the command from this tree |
 | `cargo demo` | a scripted agent through two add-ons, printing the event stream |
 
@@ -29,9 +29,9 @@ For the JavaScript and Python plugins and their tests, Node.js 20+ and Python 3.
 
 | Command | Runs |
 | --- | --- |
-| `cargo t` | every host test (nextest). Fails with instructions if the add-ons are missing or stale |
+| `cargo t` | every test of the root workspace (nextest). Fails with instructions if the add-ons are missing or stale |
 | `cargo test --doc` | doctests, which nextest skips |
-| `cargo test --manifest-path plugins/Cargo.toml` | the add-ons' own logic, natively |
+| `cargo test --manifest-path add-ons/Cargo.toml` | the add-ons' own logic, natively |
 | `cargo eval` | the agent doing real small tasks against a local model (`scripts/local-model.sh start` first); minutes, not run in CI |
 
 Tests never need a network or a model: they drive the loop with `ScriptedProvider`. A test
@@ -76,32 +76,32 @@ every test, doctests and the API docs. A change is done when it passes.
 Every commit on `main` that passes CI is built and published as a release named after it,
 `build-<short sha>`, by [`release.yml`](../../.github/workflows/release.yml): the add-ons
 once (WebAssembly is the same everywhere), the command on each platform, each packaged by
-`scripts/package.sh` with the add-ons in `plugins/` beside it, then unpacked away from the
+`scripts/package.sh` with the add-ons in `add-ons/` beside it, then unpacked away from the
 checkout and tried with `corduroy init` and `corduroy check` before anything is published.
 After publishing, it deletes all but the newest ten `build-*` releases (`KEEP` in the
 workflow); other releases are never touched.
 `CORDUROY_COMMIT`, set at build time, is what `corduroy --version` prints. A pull request that
-changes the workflow, the scripts or the plugin path runs everything but the publishing.
-[Install a ready-made build](install-a-build.md) is the user's side.
+changes the workflow, the scripts or the add-on path runs everything but the publishing.
+[Install a ready-made build](install-a-build.md) is the side of the person who uses one.
 
 To make the same archive locally:
 
 ```bash
-cargo plugins && cargo build --release -p corduroy-cli
+cargo add-ons && cargo build --release -p corduroy-cli
 ```
 
 ```bash
-scripts/package.sh target/release/corduroy plugins/target/wasm32-unknown-unknown/release corduroy-local
+scripts/package.sh target/release/corduroy add-ons/target/wasm32-unknown-unknown/release corduroy-local
 ```
 
 ## Where things go
 
-- A new **tool, prompt, gate or reaction** is an add-on in `plugins/` (or a guest-language
+- A new **tool, prompt, gate or reaction** is an add-on in `add-ons/` (or a guest-language
   example), never code in the core or the loop.
 - A new **kind of ability** that needs native code is an extension, in its own crate or in
   `corduroy-std`.
-- A new **capability** is a new interface in `wit/corduroy.wit`, a host implementation in
-  `crates/corduroy-wasm/src/plugin/host.rs` and an entry in `CAPABILITIES`; and an addition
+- A new **capability** is a new interface in `wit/corduroy.wit`, an implementation in
+  `crates/corduroy-wasm/src/add_on/host.rs` and an entry in `CAPABILITIES`; and an addition
   to [the capabilities reference](../reference/capabilities.md).
 - The four stable contracts (the WIT world, the core's traits, the log, the agent file) change
   only by adding. See [What is stable](../design.md#what-is-stable).

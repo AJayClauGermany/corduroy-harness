@@ -16,7 +16,7 @@ workspace = true
 
 [features]
 default = ["std"]
-# The standard library: OS locks, a call scope per thread, the system clock, kernels and the
+# The standard library: OS locks, a current call per thread, the system clock, kernels and the
 # processes they start. Without it the core is `no_std` and needs only an allocator, and its
 # lock comes from `critical-section`.
 std = []

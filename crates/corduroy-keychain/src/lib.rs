@@ -128,11 +128,11 @@ struct Kept {
     item: String,
     secret: String,
     read: Mutex<Option<String>>,
-    /// The hosts kept beside the value, once the keychain has been asked for them.
+    /// The host names kept beside the value, once the keychain has been asked for them.
     hosts: Mutex<Option<Said>>,
 }
 
-/// What a keychain holds of the hosts a value may be sent to.
+/// What a keychain holds of the host names a value may be sent to.
 #[derive(Clone)]
 enum Said {
     /// Nothing: the value was put in without any.
@@ -141,14 +141,14 @@ enum Said {
     Hosts(Scope),
 }
 
-/// The name of the item that holds the hosts the value kept as `item` may be sent to: one
+/// The name of the item that holds the host names the value kept as `item` may be sent to: one
 /// to a line, as an `http` grant writes them. A prototype (B9 in `docs/open-questions.md`).
 #[must_use]
 pub fn hosts_item(item: &str) -> String {
     format!("{item}.hosts")
 }
 
-/// The scope the lines of a hosts item say.
+/// The scope the lines of an item of host names say.
 fn hosts_said(lines: &str) -> Scope {
     lines
         .lines()
@@ -176,7 +176,7 @@ impl Secret for Kept {
         Ok(value)
     }
 
-    /// The hosts kept beside the value, said by the person who put it in. An item put in
+    /// The host names kept beside the value, said by the person who put it in. An item put in
     /// with none says nothing. A keychain that cannot be read names none: the value could
     /// not be had either.
     fn hosts(&self) -> Option<Scope> {
@@ -219,7 +219,7 @@ pub fn keychain_secret(
             read: Mutex::new(None),
             hosts: Mutex::new(None),
         });
-        ctx.service::<Secrets>(SECRETS)?
+        ctx.injected::<Secrets>(SECRETS)?
             .register(ctx, name.clone(), secret)?;
         Ok(())
     })

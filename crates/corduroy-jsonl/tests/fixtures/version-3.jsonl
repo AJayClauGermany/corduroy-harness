@@ -1,0 +1,4 @@
+{"corduroy-log":3}
+[{"id":1,"time":1795368645804,"session":"main","source":"user","cause":null,"topic":"message","payload":{"role":"user","parts":[{"type":"text","text":"hi"}]}}]
+[{"id":2,"time":1795368645850,"session":"main","source":"host","cause":null,"topic":"model/request","payload":{"provider":"main","model":"m","messages":1,"tools":0}}]
+[{"id":3,"time":1795368645900,"session":"main","source":"agent","cause":null,"topic":"message","payload":{"role":"assistant","parts":[{"type":"text","text":"hello"}]}},{"id":4,"time":1795368645900,"session":"main","source":"host","cause":null,"topic":"turn/end","payload":{"status":"finished"}}]

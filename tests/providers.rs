@@ -1,6 +1,6 @@
-//! The model as a service: the loop asks whichever provider is registered, and plugins can
+//! The model is asked for by name: the loop asks whichever provider is registered, and plugins can
 //! ask a provider's models for a completion of their own. No network or LLM. The last test
-//! uses the `testbed` plugin from `plugins/`; build it first with `cargo plugins`.
+//! uses the `testbed` add-on from `add-ons/`; build it first with `cargo add-ons`.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -11,7 +11,7 @@ use corduroy_harness::core::{
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::wasm::WasmRuntime;
 use corduroy_harness::{Harness, Provider, Status, provider};
-use corduroy_test_support::plugin;
+use corduroy_test_support::add_on;
 use serde_json::json;
 
 /// A request to the model `scripted/small`.
@@ -147,7 +147,7 @@ async fn what_the_host_states_about_a_model_is_laid_over_what_its_provider_repor
 }
 
 #[tokio::test]
-async fn a_webassembly_plugin_asks_a_model_a_provider_serves_during_a_run() {
+async fn an_add_on_asks_a_model_a_provider_serves_during_a_run() {
     let main = Arc::new(ScriptedProvider::new([
         call(
             "1",
@@ -159,7 +159,7 @@ async fn a_webassembly_plugin_asks_a_model_a_provider_serves_during_a_run() {
     let helper = Arc::new(ScriptedProvider::new([say("a summary")]));
     let harness = Harness::new(main).unwrap();
     harness.plugin(provider("helper", Arc::<ScriptedProvider>::clone(&helper)));
-    let mut testbed = WasmRuntime::new().unwrap().load(plugin("testbed")).unwrap();
+    let mut testbed = WasmRuntime::new().unwrap().load(add_on("testbed")).unwrap();
     for capability in testbed.requires().to_vec() {
         testbed = testbed.grant(capability, Scope::none());
     }

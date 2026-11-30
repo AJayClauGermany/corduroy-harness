@@ -12,9 +12,9 @@ version, with the research dates.
 
 | Project | The idea taken | Where it lives here |
 | --- | --- | --- |
-| [Cordis](#cordis-plugins-that-clean-up-after-themselves) | every registration is an effect that unloading reverts; plugins follow the services they depend on | `corduroy-core::context` |
+| [Cordis](#cordis-plugins-that-clean-up-after-themselves) | every registration is an effect that unloading reverts; plugins follow what they depend on | `corduroy-core::context` |
 | [Prime Intellect](#prime-intellect-a-kernel-that-remembers) | a long-lived kernel the model computes in, keeping state between calls | `corduroy-core::kernel`, `corduroy-shell` |
-| [Hermes](#hermes-skills-the-agent-writes-for-itself) | skills the agent writes, loads and repairs for itself | `plugins/skills` |
+| [Hermes](#hermes-skills-the-agent-writes-for-itself) | skills the agent writes, loads and repairs for itself | `add-ons/skills` |
 | [Pi](#pi-a-run-that-survives-a-crash) | from Pi Durable: durability as a property of the loop and the log, each step one commit and each tool call's intent stored before it runs | `src/session.rs`, `src/harness.rs`, `corduroy-core::event`, `corduroy-jsonl` |
 | [OpenHands](#openhands-the-log-is-the-truth) | an append-only event stream as the source of truth; the conversation as a view of it | `corduroy-core::event`, `src/session.rs` |
 | [Goose](#goose-a-loop-of-steps) | the loop as a list of steps, each reading the persisted conversation and returning effects; its providers, as a dependency | `src/loops.rs`, `crates/corduroy-providers` |
@@ -32,25 +32,28 @@ plugin providing a service; its
 is the best introduction.
 
 **The problem it solves.** In most plugin systems, loading a plugin is easy and unloading it
-is not. The plugin registered a tool here, a listener there, started a timer, provided a
-service someone else now uses. Unless every plugin author writes a perfect teardown, removing
-a plugin leaves debris behind, so in practice plugins are loaded at start and never removed.
-That rules out what corduroy is for: an agent that loads, replaces and drops plugins while it
-runs, including plugins it wrote itself.
+is not. The plugin registered a tool here, a listener there, started a timer, provided
+something another plugin now uses. Unless every plugin author writes a perfect teardown,
+removing a plugin leaves debris behind, so in practice plugins are loaded at start and never
+removed. That rules out what corduroy is for: an agent that loads, replaces and drops
+plugins while it runs, including plugins it wrote itself.
 
 **The idea.** Cordis makes composability work along two axes:
 
 - **In time ("temporal").** A plugin never touches shared state directly. It is handed a
   *context*, and everything it registers through that context (a listener, a service, a
   child plugin) is recorded as an *effect* with a disposer, owned by the plugin's *fiber*
-  (its loaded instance). Unloading the plugin runs the disposers in reverse order. Cleanup is
-  not something the author writes; it falls out of how registration works.
+  (its place in the tree). Unloading the plugin runs the disposers in reverse order. Cleanup
+  is not something the author writes; it falls out of how registration works.
 - **In space ("spatial").** A plugin declares the services it needs (`inject`). It is not
   applied until they all exist. If one goes away, the plugin is suspended (its effects
   reverted) before the service goes, and applied again when the service returns. Plugins
   follow their dependencies instead of crashing on a missing one.
 
-**How it works here.** `corduroy_core::context` is a Rust rendering of the same model. `App`
+**How it works here.** `corduroy_core::context` is a Rust rendering of the same model. What
+Cordis calls a service is a *provision* here: a typed value one plugin provides under a
+name and others inject. (*Service* is kept for what plugins call in JSON text, through the
+`Services` registry.) `App`
 is the tree of fibers; `Context` is the only door a plugin has to shared state; every
 registry's `register(ctx, ..)`, `ctx.on`, `ctx.provide`, `ctx.plugin` and `ctx.effect`
 record effects:
@@ -58,10 +61,10 @@ record effects:
 ```rust
 let shouter = harness.plugin(plugin_fn("shouter", &[TOOLS], |ctx| {
     // Each registration is an effect recorded on this plugin.
-    let tools = ctx.service::<Tools>(TOOLS)?;
+    let tools = ctx.injected::<Tools>(TOOLS)?;
     let spec = ToolSpec::new("shout", "Upper-case the input.", r#"{"type":"object"}"#);
     tools.register(ctx, "shout", Arc::new(tool_fn(spec, |input| Ok(input.to_uppercase()))))?;
-    ctx.on("turn/end", |_event| { /* react to every finished run */ });
+    ctx.on("run/end", |_event| { /* react to every finished run */ });
     ctx.effect(|| { /* any other clean-up, run when the plugin goes */ });
     Ok(())
 }));
@@ -72,7 +75,7 @@ harness.app().dispose(shouter)?;
 assert!(harness.tools().get("shout").is_none());
 ```
 
-`&[TOOLS]` is the `inject` list: asking for a service not listed there is refused, as in
+`&[TOOLS]` is the `inject` list: asking for a provision not listed there is refused, as in
 Cordis, so a plugin's dependencies are always declared. A plugin whose `apply` fails halfway
 is rolled back the same way as one that is unloaded.
 
@@ -80,11 +83,11 @@ Three things are stricter here than in Cordis, because the plugins may be untrus
 
 - **A name belongs to one plugin.** Events, stored state and service calls identify a plugin
   by name, so a second plugin cannot take a name already held, or one of the reserved names
-  (`host`, `agent`, `user`, `environment`). A plugin cannot impersonate another.
+  (`harness`, `host`, `agent`, `user`, `environment`). A plugin cannot impersonate another.
 - **The tree changes only when it settles.** A plugin's own call cannot reshape the tree it is
   part of; loads it asks for are queued (`Requests`) and applied before the next step.
-- **WebAssembly plugins get the same guarantees.** An add-on's tools, prompt part, gate and
-  subscriptions are effects of its fiber, so unloading an add-on, or the plugin that loaded
+- **Add-ons get the same guarantees.** An add-on's tools, prompt part, gate and
+  subscriptions are effects of its fiber, so unloading an add-on, or the add-on that loaded
   it, takes all of it away.
 
 **Left behind.** `ctx.isolate` (a separate instance of a service for one subtree),
@@ -115,10 +118,10 @@ intermediate results back into its own context, which is the most expensive memo
 persists from one call (a *cell*) to the next, like a notebook. In Prime Agent the REPL is a
 Python subprocess speaking newline-delimited JSON
 ([protocol](https://github.com/PrimeIntellect-ai/prime-agent/blob/main/prime-agent-runtime/src/rlm/repl.md)),
-running every cell in one persistent namespace, with interrupts, caps on output, snapshot and
-restore of the namespace, and a bridge that lets code in the kernel make requests back to the
-host. The model builds up a computation over many steps instead of starting over each time,
-and keeps large data in the kernel rather than in its context.
+running every cell in one persistent namespace, with interrupts, caps on output, snapshot
+and restore of the namespace, and a bridge that lets code in the kernel make requests back
+to the harness that runs it. The model builds up a computation over many steps instead of
+starting over each time, and keeps large data in the kernel rather than in its context.
 
 **How it works here.** A kernel is a core trait, `corduroy_core::Kernel`: run a cell with a
 timeout, get back its output, its status and whether the output was cut short (past 1 MiB).
@@ -146,15 +149,15 @@ Two things here go beyond Prime Agent's REPL:
   to start a process: MCP servers over stdio start through `Kernel::spawn`. A sandboxed
   kernel (a container, bubblewrap) therefore sandboxes everything that runs code, with no
   other path around it.
-- **An add-on is a small kernel too.** A WebAssembly plugin's memory lives as long as it stays
-  loaded, so a plugin can hold state between calls the same way, within its sandbox.
+- **An add-on is a small kernel too.** An add-on's memory lives as long as it stays
+  loaded, so an add-on can hold state between calls the same way, within its sandbox.
 
 **Left behind, for now.** A Python kernel (any interpreter can be one; a shell came first
-because every machine has one), snapshot and restore (planned as optional `Kernel` methods so
-a kernel's state can survive a crash), and the kernel-to-host bridge, which would let code in
-a cell call the harness's tools directly ("code mode"). Prime Agent's sub-agents run through
-its REPL; here they are child sessions (the `subagents` add-on), so that they are logged,
-gated and resumable like any other run.
+because every machine has one), snapshot and restore (planned as optional `Kernel` methods
+so a kernel's state can survive a crash), and the bridge from a kernel back to the harness,
+which would let code in a cell call the harness's tools directly ("code mode"). Prime
+Agent's sub-agents run through its REPL; here they are child sessions (the `subagents`
+add-on), so that they are logged, gated and resumable like any other run.
 
 ---
 
@@ -187,7 +190,7 @@ fix itself, and disclose them progressively:
   background review of the conversation that asks whether anything learned should become or
   improve a skill. A curator later ages out skills nobody uses.
 
-**How it works here.** `plugins/skills` is an add-on that holds `fs-read` and `fs-write` on
+**How it works here.** `add-ons/skills` is an add-on that holds `fs-read` and `fs-write` on
 its own skills directory (`.corduroy/skills` in the default agent) and `events` on
 `skills/*`, and nothing else. It offers `skills_list`, `skill_view` and `skill_manage`
 (`create`, `patch` by one unique string or by whole content, `delete`), validates names and
@@ -202,12 +205,12 @@ load any skill that looks relevant with skill_view(name). …
 ```
 
 The learning loop is in-band rather than a fork. The add-on subscribes to `tool/result` and
-`turn/end`; once `nudge_interval` tool calls (10 by default) pass without a skill being
+`run/end`; once `nudge_interval` tool calls (10 by default) pass without a skill being
 saved, it emits `skills/review-due` and adds a `<skill_review>` reminder to the prompt until
 one is. The event is the hook a separate reviewer could attach to.
 
 What corduroy adds is the sandbox around the idea. Skills are text the model *reads*; the
-plugin that writes them is confined by its grants to one directory, and the same approach
+add-on that writes them is confined by its grants to one directory, and the same approach
 extends to code the harness *runs*: an agent can write an [add-on](../tutorials/first-add-on.md)
 or a script-host automation, and it runs with only what it is granted. See
 [Automations](../design.md#automations).
@@ -260,15 +263,15 @@ remembers to be is not durable.
   again only if its tool is `replay_safe` (`replay-safe` in the WIT); otherwise it gets an
   `interrupted` error result, which the model recovers from like any tool failure.
 - **Waiting is in the log.** A run waiting on a person (a gate asked) or on a signal (a tool
-  call waiting for a child session) has no `turn/end`; `Harness::answer` and `Harness::signal`
-  resume it, after a restart as before one.
+  call waiting for a child session) has no `run/end`; `Harness::answer` and
+  `Harness::signal` resume it, after a restart as before one.
 - **Crash loops end.** Each `continue_run` of an unfinished run is a `run/restart` event;
   past `Harness::with_restart_limit` (5 by default) the run ends as failed, and the session
   takes prompts again.
-- **Stores are plugins of the log.** The core holds the `Log` trait and touches no disk.
+- **Stores live outside the core.** The core holds the `Log` trait and touches no disk.
   `corduroy-jsonl` is the store that ships: one synced line per commit, an unfinished last
   line cut off on opening, the file locked to one writer.
-- **Plugin state survives too.** An add-on's durable state goes through the `state`
+- **An add-on's state survives too.** Its durable state goes through the `state`
   capability as `state/set` and `state/remove` events, so it is rebuilt from the log with
   everything else.
 
@@ -336,7 +339,7 @@ cannot be picked up from the record, a new kind of step means editing the loop, 
 stored when is whatever the loop happened to save.
 
 **The idea taken.** The loop as a list of steps over the persisted conversation. Each step
-reads only what is stored, and what it does is effects the host persists, so the
+reads only what is stored, and what it does is effects the harness persists, so the
 conversation *is* the loop's state and there is nothing else to save or restore. That is
 what lets one step be one commit, which is what [Pi Durable's lesson](#pi-a-run-that-survives-a-crash)
 needs of the loop.
@@ -361,11 +364,12 @@ crate, and was undone.
   one's crate says so ("after Goose"): `approval` keeps Goose's four permission modes (here `auto`,
   `smart`, `approve`, `chat`), `inspect` its security and repetition inspectors, `hints`
   reads `.goosehints`, `subagents` is its summon, and so on through `compact`, `todo`,
-  `memory`, `recall`, `summarize` and `plugin-manager`.
+  `memory`, `recall`, `summarize` and `add-on-manager`.
 - **A yardstick.** What a person gets from Goose out of the box should be reachable here
-  with shipped plugins alone ([the baseline table](../design.md#shipped-plugins-the-goose-baseline)).
-  That tests whether the plugin system can express enough. It is not an idea taken: any
-  full-featured harness would serve as the measure.
+  with shipped add-ons alone ([the baseline
+  table](../design.md#shipped-add-ons-the-goose-baseline)). That tests whether the plugin
+  system can express enough. It is not an idea taken: any full-featured harness would serve
+  as the measure.
 
 **Left behind.** oi-kit's own MCP, compaction and sub-agent operations, in favour of plugins
 over the core's primitives that are logged, gated and unloadable like everything else; and

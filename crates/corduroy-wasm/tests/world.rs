@@ -1,5 +1,5 @@
-//! Which versions of the plugin world the host loads. An add-on built against another
-//! version is refused when it is loaded, before anything is instantiated, in the host's own
+//! Which versions of the add-on world the add-on host loads. An add-on built against another
+//! version is refused when it is loaded, before anything is instantiated, in the add-on host's own
 //! words. The add-ons here are made from the world's WIT with its version changed: components
 //! that import and export all of the world and do nothing.
 
@@ -21,7 +21,7 @@ fn built_for(version: &str) -> Result<Vec<u8>, Box<dyn Error>> {
     let wit = wit.replacen(&format!("@{ours};"), &format!("@{version};"), 1);
     let mut resolve = Resolve::default();
     let package = resolve.push_str("corduroy.wit", &wit)?;
-    let world = resolve.select_world(&[package], Some("plugin"))?;
+    let world = resolve.select_world(&[package], Some("add-on"))?;
     let mut module = dummy_module(&resolve, world, ManglingAndAbi::Standard32);
     embed_component_metadata(&mut module, &resolve, world, StringEncoding::UTF8, false)?;
     Ok(ComponentEncoder::default()
@@ -30,7 +30,7 @@ fn built_for(version: &str) -> Result<Vec<u8>, Box<dyn Error>> {
         .encode()?)
 }
 
-/// Why the host refuses the add-on built for `version`.
+/// Why the add-on host refuses the add-on built for `version`.
 fn refusal(version: &str) -> Result<String, Box<dyn Error>> {
     match WasmRuntime::new()?.load_bytes("other", &built_for(version)?) {
         Err(WasmError::Invalid(why)) => Ok(why),
@@ -43,13 +43,13 @@ fn refusal(version: &str) -> Result<String, Box<dyn Error>> {
 fn an_add_on_built_for_this_host_s_world_loads() {
     let (_, ours) = WORLD.split_once('@').unwrap();
 
-    let plugin = WasmRuntime::new()
+    let add_on = WasmRuntime::new()
         .unwrap()
         .load_bytes("same", &built_for(ours).unwrap())
         .unwrap();
 
     // The whole world, so every capability: the check reads what the add-on imports.
-    let mut required = plugin.requires().to_vec();
+    let mut required = add_on.requires().to_vec();
     required.sort();
     let mut all = CAPABILITIES.map(str::to_owned).to_vec();
     all.sort();
@@ -63,23 +63,26 @@ fn an_add_on_built_for_another_version_is_refused_at_load_naming_both() {
 
         assert!(
             why.contains(&format!(
-                "built for the plugin world corduroy:plugin@{other}"
+                "built for the add-on world corduroy:add-on@{other}"
             )),
             "{why}"
         );
-        assert!(why.contains(&format!("this host's is {WORLD}")), "{why}");
+        assert!(
+            why.contains(&format!("this add-on host's is {WORLD}")),
+            "{why}"
+        );
         assert!(why.contains("Build it again"), "{why}");
     }
 }
 
 #[test]
 fn a_patch_version_changes_no_shape_so_it_loads_and_links() {
-    let mut plugin = WasmRuntime::new()
+    let mut add_on = WasmRuntime::new()
         .unwrap()
         .load_bytes("patched", &built_for("0.1.7").unwrap())
         .unwrap();
     for capability in CAPABILITIES {
-        plugin = plugin.grant(capability, Scope::none());
+        add_on = add_on.grant(capability, Scope::none());
     }
     let mut app = App::new();
     app.provide(TOOLS, Arc::new(Tools::new())).unwrap();
@@ -91,7 +94,7 @@ fn a_patch_version_changes_no_shape_so_it_loads_and_links() {
     app.provide(SECRETS, Arc::new(Secrets::new())).unwrap();
     app.provide(HTTP, Arc::new(HttpClients::new())).unwrap();
 
-    let started = app.plugin(plugin);
+    let started = app.plugin(add_on);
 
     // It does nothing, so its `activate` traps: it was linked and instantiated to get there.
     let FiberState::Failed(why) = app.state(started).unwrap() else {

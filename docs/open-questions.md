@@ -28,8 +28,8 @@ that an answer is tried by use before it is chosen:
 | [B. Core: types and traits](#b-core-types-and-traits) | `corduroy-core`'s shapes |
 | [C. Core: the event stream and the log](#c-core-the-event-stream-and-the-log) | what an event is and what the record promises |
 | [D. Core: gates, capabilities and scopes](#d-core-gates-capabilities-and-scopes) | how decisions and grants are expressed |
-| [E. The plugin world](#e-the-plugin-world) | `wit/corduroy.wit` |
-| [F. The WebAssembly host](#f-the-webassembly-host) | `corduroy-wasm`'s Rust API and limits |
+| [E. The add-on world](#e-the-add-on-world) | `wit/corduroy.wit` |
+| [F. The add-on host](#f-the-add-on-host) | `corduroy-wasm`'s Rust API and limits |
 | [G. The loop and the extension tier](#g-the-loop-and-the-extension-tier) | what extensions implement in `corduroy-harness` |
 | [H. The standard set, the command and the agent file](#h-the-standard-set-the-command-and-the-agent-file) | `corduroy-std`, `corduroy-cli` |
 | [I. Add-ons and the guest SDKs](#i-add-ons-and-the-guest-sdks) | the little that must be fixed there |
@@ -57,8 +57,8 @@ kinds of thing a plugin contributes are closed at eight are in
 safety, what a kernel is given of the machine, and what a workspace may configure are in
 [What is safe by default](design.md#what-is-safe-by-default). What is promised to an add-on
 already built, how the capabilities grow, that the exports are closed at six, and which
-versions of the world a host accepts are in
-[How the plugin world grows](design.md#how-the-plugin-world-grows). What a session is
+versions of the world an add-on host accepts are in
+[How the add-on world grows](design.md#how-the-add-on-world-grows). What a session is
 started with and held to, what something outside a run may do, who takes a run on, what
 runs at once, and what a step an extension wrote may read and write are in
 [What an extension can reach](design.md#what-an-extension-can-reach). What a person reaches
@@ -91,12 +91,12 @@ project's own pages make. The first of them are decided, in
 [What it is for](design.md#what-it-is-for) treats a tool from an MCP server and a tool from
 an add-on alike, and lets the agent build either. They are not alike in what they can do: an
 add-on runs with its grants and nothing else, and a stdio MCP server is a process started
-through a kernel, with whatever that kernel can reach.
-[What is safe by default](design.md#what-is-safe-by-default) decides what that is: the
-default agent's kernel is confined, so a server it starts, one the agent wrote included, is
-held to the files, hosts and variables that kernel was given. A server reached over HTTP is
-an address in an agent file. MCP has authorization and a way for a server to ask the person
-for input; whether either can stand where a gate does has not been checked.
+through a kernel, with whatever that kernel can reach. [What is safe by
+default](design.md#what-is-safe-by-default) decides what that is: the default agent's kernel
+is confined, so a server it starts, one the agent wrote included, is held to the files, host
+names and variables that kernel was given. A server reached over HTTP is an address in an
+agent file. MCP has authorization and a way for a server to ask the person for input;
+whether either can stand where a gate does has not been checked.
 
 A session's grants do not reach inside a server either
 ([What an extension can reach](design.md#what-an-extension-can-reach)). A session's shell
@@ -186,8 +186,8 @@ therefore a list of which places to mark. What is left here is how the freeze is
 
 Nothing does today: CI has no check of the public API, the WIT or the log format against a
 recorded baseline. One check is decided: a built add-on from each released world is kept as
-a fixture and loaded by every later host
-([How the plugin world grows](design.md#how-the-plugin-world-grows)).
+a fixture and loaded by every later add-on host
+([How the add-on world grows](design.md#how-the-add-on-world-grows)).
 
 *Direction.* `cargo-semver-checks` (or a public-API snapshot) on `corduroy-core` and
 `corduroy-harness`; a snapshot of `wit/corduroy.wit`'s exports, shared types and each
@@ -207,14 +207,14 @@ figures, and nothing fails on it.
 
 ### A5. What carries the version 1.0, and are the versions tied?
 
-The crates are `0.1.0`, the WIT package is `corduroy:plugin@0.1.0`, the log's schema is `2`.
+The crates are `0.1.0`, the WIT package is `corduroy:add-on@0.1.0`, the log's schema is `4`.
 Whether these move together decides what a guest SDK, a store and an extension each pin.
 What a version of the world means is decided, and an add-on built against its 1.0 loads on
-every host whose world is 1.x
-([How the plugin world grows](design.md#how-the-plugin-world-grows)).
+every add-on host whose world is 1.x
+([How the add-on world grows](design.md#how-the-add-on-world-grows)).
 
-The world is ours alone at least until 1.0, and no other host implements it
-([How the plugin world grows](design.md#how-the-plugin-world-grows)), so nothing outside
+The world is ours alone at least until 1.0, and no other add-on host implements it
+([How the add-on world grows](design.md#how-the-add-on-world-grows)), so nothing outside
 this repository has to follow its version yet.
 
 *Direction.* One version per contract, moving independently: the crates (semver), the WIT
@@ -329,35 +329,35 @@ add-on.
 
 ### B9. How does a secret say where it may be sent?
 
-`Secret` is `reveal()` and nothing else (`core/secret.rs:20`). A plugin granted a secret
-and a broad `http` scope can send that secret to any host its scope reaches.
+`Secret` is `reveal()` and nothing else (`core/secret.rs:20`). An add-on granted a secret
+and a broad `http` scope can send that secret to any host name its scope reaches.
 
 What it means is decided ([What is safe by default](design.md#what-is-safe-by-default)): a
-secret names the hosts it may go to, in the core before the freeze; one that names none
-goes nowhere; a secret in the keychain has its hosts beside its value, said by the person
-when they put it in, and one from the environment or a file says them in the agent file;
-and a host a secret does not name is offered to the person, never taken.
+secret lists the host names it may go to, in the core before the freeze; one that lists none
+goes nowhere; a secret in the keychain has its host names beside its value, said by the
+person when they put it in, and one from the environment or a file says them in the agent
+file; and a host name a secret does not name is offered to the person, never taken.
 
-How a host is read is decided as well ([Capabilities](design.md#capabilities) and
-[What is safe by default](design.md#what-is-safe-by-default)): a secret's hosts are
+How a host name is read is decided as well ([Capabilities](design.md#capabilities) and
+[What is safe by default](design.md#what-is-safe-by-default)): a secret's host names are
 patterns read label by label, so a wildcard stands for whole labels; a secret goes over
 HTTPS, to the default port unless its entry names another; and plain HTTP carries one only
 to this machine.
 
-*Direction.* What is left is the form. A defaulted `hosts()` on `Secret`, checked wherever
-a value is written into a request: the host for an add-on, a kernel's filter for a shell, a
-provider for its key. Then the key by which a `[secrets.*]` entry lists them and names a
-port; how `corduroy secrets set` takes them and `corduroy secrets` shows them; and what
-becomes of an item put in before it had any, which now goes nowhere until the person says
-where.
+*Direction.* What is left is the form. A defaulted `hosts()` on `Secret`, checked wherever a
+value is written into a request: the add-on host for an add-on, a kernel's filter for a
+shell, a provider for its key. Then the key by which a `[secrets.*]` entry lists them and
+names a port; how `corduroy secrets set` takes them and `corduroy secrets` shows them; and
+what becomes of an item put in before it had any, which now goes nowhere until the person
+says where.
 
-*Prototype.* [X1](prototypes.md#x1-a-secret-names-the-hosts-it-may-go-to): `Secret::hosts`
-as a scope over host names, checked for an add-on's request, a provider's key and an MCP
-server's token; `hosts` in an environment secret's entry; `corduroy secrets set --hosts`,
-kept beside a keychain value. A secret that says nothing is still sent as before, so the
-part of the decision that stops it is not on yet. It found, among other things, that
-`hosts()` cannot fail where a keychain can, and that hosts kept as a second item are a
-second read of the keychain.
+*Prototype.* [X1](prototypes.md#x1-a-secret-lists-the-host-names-it-may-go-to):
+`Secret::hosts` as a scope over host names, checked for an add-on's request, a provider's
+key and an MCP server's token; `hosts` in an environment secret's entry; `corduroy secrets
+set --hosts`, kept beside a keychain value. A secret that says nothing is still sent as
+before, so the part of the decision that stops it is not on yet. It found, among other
+things, that `hosts()` cannot fail where a keychain can, and that host names kept as a
+second item are a second read of the keychain.
 
 ### B10. In what order are prompt parts rendered?
 
@@ -389,7 +389,7 @@ later changes what an existing grant reaches.
 
 The working syntax is decided ([Capabilities](design.md#capabilities)), and not built: `*`
 within one segment and `**` across segments, as in a `.gitignore`; segments divided by `/`
-or, in a host's name, by `.`; in a host's name a wildcard for whole labels only; a `*` by
+or, in a host name, by `.`; in a host name a wildcard for whole labels only; a `*` by
 itself still everything; no `?`, no `[a-z]` and no `!`; and `:` refused in a service's and
 a method's name. `sessions`, `sessions:*` and `*` are the same grant, by a test.
 
@@ -401,13 +401,6 @@ changes its meaning then; and refusing `[` today refuses a path that holds one
 come, say the syntax is final, and let anything richer arrive as a new form of entry in the
 agent file and never as new characters in a string. Say also what `**` means beside other
 characters in a segment (`a**b`), and whether `/work/**` reaches `/work` itself.
-
-### B13. Should two public types both be called `Scope`?
-
-`capability::Scope` (what a grant reaches) and `call::Scope` (what a thread is serving).
-Only the first is re-exported at the root.
-
-*Direction.* Rename `call::Scope` before the name is frozen.
 
 ### B14. Do the closure implementations stay?
 
@@ -424,11 +417,11 @@ which cannot.
 
 *Direction.* Give the two trait errors a type before 1.0.
 
-### B16. How does a native plugin emit an event for a session?
+### B16. How does an extension emit an event for a session?
 
 `Context::emit` attaches no session (`core/context.rs:834`), and exists only during
-`apply`. Afterwards a native plugin holds the stream itself, names its own `Source` and
-attaches the session by hand; an add-on gets both from the host.
+`apply`. Afterwards an extension holds the stream itself, names its own `Source` and
+attaches the session by hand; an add-on gets both from the add-on host.
 
 A connected harness is the first that needs it: the other side's progress is to be seen
 here as events of the session it works for
@@ -444,28 +437,28 @@ settle on their own.
 connected harness used only the second: everything it records is recorded on a thread of
 its own, which serves nothing.
 
-### B17. Does the call scope follow work to another thread?
+### B17. Does the current call follow work to another thread?
 
 It is thread-local (`core/call.rs:56`). An extension that hands a tool call to another
 thread loses the session, the waits and the stop flag, and there is no way to carry them.
 
-It now loses more. The scope is to carry what the session is granted
+It now loses more. The current call is to carry what the session is granted
 ([What an extension can reach](design.md#what-an-extension-can-reach)), so work done on a
 thread without it is done under no session's limits at all.
 
 One part is decided ([What a session runs on](design.md#what-a-session-runs-on)): a host
-call made with no scope, from a thread that is not the host's own, is refused.
+call made with no current call, from a thread that is not the host's own, is refused.
 
-*Direction.* A handle that captures the current scope and enters it elsewhere, in the core
+*Direction.* A handle that captures the current call and enters it elsewhere, in the core
 before the freeze. An add-on is to have an instance for each session, so its own host calls
 keep their session whatever the thread; what loses it is native code that calls a tool or a
 kernel from a thread of its own. What is left is whether the prototype's handle is the one,
 and whether a wait said on the other thread reaches the call by itself.
 
-*Prototype.* [X6](prototypes.md#x6-a-calls-scope-carried-to-another-thread): `call::carry`
-and `Carried::enter`, an addition to the core's `call`. It found that a wait said on the
-other thread does not reach the call unless the tool says it again, and that nothing makes
-a tool carry its scope.
+*Prototype.* [X6](prototypes.md#x6-the-current-call-carried-to-another-thread):
+`call::carry` and `Carried::enter`, an addition to the core's `call`. It found that a wait
+said on the other thread does not reach the call unless the tool says it again, and that
+nothing makes a tool carry its call.
 
 ### B19. Is polling the only way to learn of a stop?
 
@@ -530,7 +523,8 @@ told as `read` or `other`. A kind is one more thing a tool could declare in that
 
 ### B27. Can code in a kernel call back into the agent?
 
-Code mode ("left for later" in the design) needs it: "the kernel-to-host bridge".
+Code mode ("left for later" in the design) needs it: "the bridge from a kernel back to the
+harness".
 
 The direction is decided ([What a session runs on](design.md#what-a-session-runs-on)): there
 is no method on `Kernel` for it. A kernel offers its code the agent's tools over a pipe
@@ -639,30 +633,30 @@ only where the conversation is whole, that `parent` then means two things, and t
 removing a session has to remove its branches, since they begin with its events. It has a
 command to try it by, `corduroy sessions branch`, as little promised as the rest.
 
-### C15. Can a person answer an ask at `plugin/load`?
+### C15. Can a person answer an ask at `add-on/load`?
 
 Not yet (design, "still to do"). Asks are answered per tool call (`Harness::answer`). One of
 the six guarantees waits on its being built: that a person approved what the agent loads
 ([What is safe by default](design.md#what-is-safe-by-default)).
 
-What happens is decided
-([Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks)):
-what was asked for waits as a request, the call that asked is told a person was asked, and
-the answer applies the request and raises the ask's signal, so nothing is asked for twice.
-A host the shell was refused and a credential the agent asked for wait in the same way, as
-the result of the tool call. An ask may state how long it waits, and a bound that passes is
-a refusal. What a yes at `plugin/load` attaches to is decided as well
-([How people meet it](design.md#how-people-meet-it)): the grants and not the code, but for
-a package that guards a decision point.
+What happens is decided ([Who asks, who answers and who
+speaks](design.md#who-asks-who-answers-and-who-speaks)): what was asked for waits as a
+request, the call that asked is told a person was asked, and the answer applies the request
+and raises the ask's signal, so nothing is asked for twice. A host name the shell was
+refused and a credential the agent asked for wait in the same way, as the result of the tool
+call. An ask may state how long it waits, and a bound that passes is a refusal. What a yes
+at `add-on/load` attaches to is decided as well ([How people meet
+it](design.md#how-people-meet-it)): the grants and not the code, but for a package that
+guards a decision point.
 
 *Direction.* What is left is the form: the fields by which `gate/decision`, `gate/answer`
-and `Harness::answer` name a load, a session or a refused host, with old logs' answers,
+and `Harness::answer` name a load, a session or a refused host name, with old logs' answers,
 which name a tool call, still read; how an ask says its bound, and whether a session's
 limits may hold one; and how a person meets an ask, since no command, terminal line or
-page shows one yet ([H7](#h7-are-the-agent-files-older-names-final)).
+page shows one yet ([H7](#h7-which-names-are-still-to-choose)).
 
 *Prototype.* [X9](prototypes.md#x9-an-ask-that-reaches-a-person-anywhere): the form that
-lost, in which the call fails and is made again, for `plugin/load` and `session/start`.
+lost, in which the call fails and is made again, for `add-on/load` and `session/start`.
 What it found is why the other was chosen. The code stays until the decided form is built.
 
 *Found by use.* [X21](prototypes.md#x21-another-harness-connected-as-a-plugin) asks the gates at a point of its own, for a harness that is waiting
@@ -692,7 +686,7 @@ opening. Either a store is told which topics are kept where they are found witho
 search (the workspace's file), or `Query` says enough for a store to skip a file, or every
 store keeps an index. The same has to be answered for "every session with a run
 unfinished", which a store cannot know without reading each session unless the workspace's
-file says it. And whether a plugin that reads with `log-read` should know that a read
+file says it. And whether an add-on that reads with `log-read` should know that a read
 reached the store, since it is slower and can fail.
 
 *Prototype.* [X11](prototypes.md#x11-the-log-as-a-folder): the folder store, handing over
@@ -706,7 +700,7 @@ turn it on for itself, as a prototype: `store = "folder"` in its `[experimental]
 
 ### D2. Are the gate requests' JSON shapes contract?
 
-`tool/call` and `plugin/load` requests are described in doc comments
+`tool/call` and `add-on/load` requests are described in doc comments
 (`core/gate.rs:33-41`).
 
 *Direction.* Yes, under the same rule as events: fields are added, never removed. For
@@ -747,29 +741,29 @@ value, a refusal to answer), the signal that carries it, and that a question wit
 there waits in the log as an ask does. An add-on can provide the tool only if its call can
 wait ([E6](#e6-can-an-add-ons-tool-call-wait-for-a-signal)).
 
-## E. The plugin world
+## E. The add-on world
 
 ### E1. What can a host call fail with?
 
 `host-error` is `denied` or `failed` (`wit/corduroy.wit:6`), used by fourteen interfaces. A
 missing file, bad input and a timeout are all `failed`. A variant gains no case within 1.x:
 the engine checks types, so an add-on already built would stop loading
-([How the plugin world grows](design.md#how-the-plugin-world-grows)).
+([How the add-on world grows](design.md#how-the-add-on-world-grows)).
 
 *Direction.* Add the cases now, since there is no later: at least `not-found`, `invalid`,
 `timed-out`. A call that is told a person was asked needs a way to say so as well
-([E16](#e16-are-loads-by-a-plugin-durable)).
+([E16](#e16-are-loads-by-an-add-on-durable)).
 
 ### E2. Can what a guest returns grow?
 
-`tool-spec` and `plugin-info` can: each ends in a list of named values
-([How the plugin world grows](design.md#how-the-plugin-world-grows)). `content` is still
+`tool-spec` and `add-on-info` can: each ends in a list of named values
+([How the add-on world grows](design.md#how-the-add-on-world-grows)). `content` is still
 text or an image, and gains no case within 1.x, so whatever is to grow there has to be
 given its place before 1.0.
 
 *Direction.* A general typed block (`mime-type`, `data`) beside `image`. Say whether the
 core's `ToolSpec` keeps the named values it does not know, so that a gate or another
-plugin can read what a tool said that this host has no word for.
+plugin can read what a tool said that this add-on host has no word for.
 
 ### E5. Can a header mix text and a secret?
 
@@ -789,7 +783,7 @@ another. If an add-on cannot wait, both have to be extensions.
 
 Where it goes is decided: waiting changes how a run proceeds, which no grant of `session`
 covers, so it is an interface of its own, in the 1.0 world
-([How the plugin world grows](design.md#how-the-plugin-world-grows)).
+([How the add-on world grows](design.md#how-the-add-on-world-grows)).
 
 How a signal is named is decided too: `<plugin>/<what>`, raised only by the plugin whose
 name it carries, through the `sessions` service, which an add-on reaches as well
@@ -799,7 +793,7 @@ name it carries, through the `sessions` service, which an add-on reaches as well
 call hands back to the add-on once it has said its result will come with a signal, and what
 the grant is scoped by (the part of the name after the plugin's is the natural resource).
 Its first users are a tool that waits for a person's answer to an ask
-([C15](#c15-can-a-person-answer-an-ask-at-pluginload)) and the tool that asks the person
+([C15](#c15-can-a-person-answer-an-ask-at-add-onload)) and the tool that asks the person
 ([D10](#d10-what-form-does-a-tools-question-to-the-person-take)).
 
 *Found by use.* [X21](prototypes.md#x21-another-harness-connected-as-a-plugin) is the first to wait for a signal that is no session's end, natively.
@@ -809,24 +803,24 @@ result it becomes always says it succeeded; and nothing bounds the wait.
 
 ### E8. How does a model call cross the boundary?
 
-Text in, a string out today (`wit/corduroy.wit:300-318`). What it carries is decided
-([What the core is made of](design.md#what-the-core-is-made-of)): the core's one request
-without tools, a reply with a message, usage and the reason the model stopped, models named
+Text in, a string out today (`wit/corduroy.wit:300-318`). What it carries is decided ([What
+the core is made of](design.md#what-the-core-is-made-of)): the core's one request without
+tools, a reply with a message, usage and the reason the model stopped, models named
 `<provider>/<model>`, and a way to list the models a grant reaches with their descriptions.
-The host already fills in the core's request from the text it is given, names models that
-way and records the usage and the reason; what an add-on is handed back is still only the
-text.
+The add-on host already fills in the core's request from the text it is given, names models
+that way and records the usage and the reason; what an add-on is handed back is still only
+the text.
 
 *Direction.* What is left is the form. The request, the reply and the description all grow,
 and a record in the world does not, so they are JSON text in the shape a `message` event
 holds (which an add-on already reads through `log-read`) unless
 [E13](#e13-when-is-a-value-json-text-and-when-a-typed-record) says otherwise. Listing models
 is a function of `llm`: it shows only what the grant already reaches
-([How the plugin world grows](design.md#how-the-plugin-world-grows)).
+([How the add-on world grows](design.md#how-the-add-on-world-grows)).
 
 ### E11. Should every host call be able to fail?
 
-`tools.list`, `plugins.loaded` and `session.stopping` return plain values; they can never
+`tools.list`, `add-ons.loaded` and `session.stopping` return plain values; they can never
 report a refusal.
 
 *Direction.* Decide whether that is deliberate before the signatures freeze.
@@ -837,11 +831,11 @@ Gate requests, service payloads and configuration are JSON text; events and tool
 records.
 
 Two decisions lean on the answer. A record gains no field and a variant no case within 1.x,
-and whatever the host newly asks of an add-on is JSON through `handle-call`
-([How the plugin world grows](design.md#how-the-plugin-world-grows)).
+and whatever the harness newly asks of an add-on is JSON through `handle-call`
+([How the add-on world grows](design.md#how-the-add-on-world-grows)).
 
-*Direction.* State the rule (JSON where the shape is the plugin's or grows; records where
-the host must read it).
+*Direction.* State the rule (JSON where the shape is the add-on's or grows; records where
+the add-on host must read it).
 
 ### E14. Can a running tool report progress?
 
@@ -849,40 +843,40 @@ It can learn it is stopping; it cannot say how far it has got.
 
 [What the record promises](design.md#what-the-record-promises) decides where it goes: to a
 live channel in the loop and, at a coarse grain, into checkpoints in the log, reported
-through the call scope. A native tool reaches the call scope; an add-on does not.
+through the current call. A native tool reaches the current call; an add-on does not.
 
 How an add-on reaches it is decided: reporting is something new, which no grant of
 `session` covers, so it is an interface of its own, in the 1.0 world
-([How the plugin world grows](design.md#how-the-plugin-world-grows)). The shipped `bash` is
+([How the add-on world grows](design.md#how-the-add-on-world-grows)). The shipped `bash` is
 an add-on, and a long command is the case that wants it most.
 
 *Direction.* What is left is its shape, which waits on the live channel and checkpoints
 being tried against a real provider: what a report holds, how often one may be made, and
 what the grant is scoped by.
 
-### E16. Are loads by a plugin durable?
+### E16. Are loads by an add-on durable?
 
-A plugin loaded by a plugin is gone after a restart unless its loader loads it again.
+An add-on loaded by an add-on is gone after a restart unless its loader loads it again.
 
 What the host owes is decided ([How people meet it](design.md#how-people-meet-it)): a
 package the person approved is loaded again at start, from their answers, and a bare
-component loaded through `plugins` lasts as long as its loader, as today. What the call
+component loaded through `add-ons` lasts as long as its loader, as today. What the call
 returns while the person has not answered is decided too
 ([Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks)): it
 is told that a person was asked, with the ask's id, and the load stays a request until the
 answer comes.
 
-*Direction.* What is left is the interface, whose meaning freezes: how a plugin asks for a
-package to be loaded (a function of `plugins`, inside its grant, or the load that exists
+*Direction.* What is left is the interface, whose meaning freezes: how an add-on asks for a
+package to be loaded (a function of `add-ons`, inside its grant, or the load that exists
 given a folder), and how "a person was asked" is said in the world, where `host-error` has
 no such case and gains none within 1.x ([E1](#e1-what-can-a-host-call-fail-with)).
 
 ### E18. Which service names are the harness's?
 
-What the host newly asks of an add-on goes through `handle-call`, under a service name the
-harness defines, and a prefix is to be set aside for such names, so that a later one cannot
+What the harness newly asks of an add-on goes through `handle-call`, under a service name
+it defines, and a prefix is to be set aside for such names, so that a later one cannot
 be a name an add-on already answers to
-([How the plugin world grows](design.md#how-the-plugin-world-grows)). Today the names are
+([How the add-on world grows](design.md#how-the-add-on-world-grows)). Today the names are
 bare: the loop asks for `compaction`, the harness provides `sessions`, and an add-on may
 list any name in `provides`. `sessions` is about to grow: raising a signal, starting a
 session and sending one a message from anywhere
@@ -898,9 +892,9 @@ add-on that provides a name under the prefix which the harness has not defined, 
 the one list of defined names and their payloads is kept (with the topics,
 [C11](#c11-which-topics-and-payload-fields-are-frozen-and-where-is-the-one-list)).
 
-## F. The WebAssembly host
+## F. The add-on host
 
-### F1. Can the host's limits and errors grow?
+### F1. Can the add-on host's limits and errors grow?
 
 `Limits` has public fields and no constructor (`crates/corduroy-wasm/src/runtime.rs:19`),
 `WasmError` is closed, and `CAPABILITIES` is typed `[&str; 16]`, so the next capability
@@ -911,11 +905,11 @@ changes its type.
 ### F2. Which resources are capped?
 
 Linear memory and fuel. Tables, the number of memories and instances are not set
-(`crates/corduroy-wasm/src/plugin/instance.rs:52`).
+(`crates/corduroy-wasm/src/add_on/instance.rs:52`).
 
 *Direction.* Decide the full list, since each is a field on `Limits`.
 
-### F4. Does the plugin tree know a plugin has stopped?
+### F4. Does the plugin tree know an add-on has stopped?
 
 Design: "still to do: the same limit in the plugin tree itself". A stopped add-on is still
 `Active` in `App`.
@@ -923,9 +917,9 @@ Design: "still to do: the same limit in the plugin tree itself". A stopped add-o
 *Direction.* Decide whether this needs a new `FiberState` and a way for a plugin to report
 it, both of which are the core's.
 
-### F5. Does a protected path reach plugins already loaded?
+### F5. Does a protected path reach add-ons already loaded?
 
-`WasmRuntime::protect` is a by-value builder: a plugin loaded from an earlier copy does not
+`WasmRuntime::protect` is a by-value builder: an add-on loaded from an earlier copy does not
 see a later protection.
 
 *Direction.* Share the list, or document the order.
@@ -938,10 +932,10 @@ to no session, with no memory shared between them
 instance, and the restart limit, the queue of events and `activate` all assume it.
 
 How long one lives is decided ([What a session runs on](design.md#what-a-session-runs-on)):
-an instance's memory is a cache, the host may let one go whenever none of its calls is
-running, and how long and how many are limits of the host. Registrations are taken from the
-first `activate`, and traps are counted for the add-on and forgiven after a spell of calls
-that did not trap.
+an instance's memory is a cache, the add-on host may let one go whenever none of its calls
+is running, and how long and how many are limits of the add-on host. Registrations are taken
+from the first `activate`, and traps are counted for the add-on and forgiven after a spell
+of calls that did not trap.
 
 *Direction.* What is left is the queue. An event that arrives while an add-on is in a call
 waits in a queue of the add-on's own
@@ -953,7 +947,7 @@ unused, how many may live at once, and how long a spell of clean calls forgives.
 Where the code stands: the queue is built for the one instance there is, and so had to
 answer each of these one way, none of them confirmed
 ([Prototypes](prototypes.md#built-from-decisions-and-what-that-left-open)): it holds 1024
-events (`Limits::missed_events`) and drops the oldest with a `plugin/missed`; it outlives a
+events (`Limits::missed_events`) and drops the oldest with an `add-on/missed`; it outlives a
 trap, and the instance started in its place hears what was kept; a stopped add-on's is
 dropped.
 
@@ -1009,12 +1003,12 @@ together with the lasting answers, since a remembered refusal is the same mechan
 remembered "always allow", pointing the other way.
 
 *Direction.* What is left is the form, built with
-[C15](#c15-can-a-person-answer-an-ask-at-pluginload): `Answer` made growable and given its
+[C15](#c15-can-a-person-answer-an-ask-at-add-onload): `Answer` made growable and given its
 cases; how `gate/answer` writes an answer's reach and how one is taken back; how a gate's
 ask names its subject; how a gate in one workspace reads an answer promoted to every
 workspace, which is not in that workspace's log; the field by which a gate flags a question
 that repeats what was refused; and the commands' names
-([H7](#h7-are-the-agent-files-older-names-final)).
+([H7](#h7-which-names-are-still-to-choose)).
 
 *Found by use.* [X20](prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol): the Agent Client Protocol puts a gate's question to a client with
 four answers, allow or reject, once or always. Only the two that mean once can be offered:
@@ -1115,7 +1109,7 @@ for every tool is too coarse.
 
 ### G17. Where is usage added up?
 
-Per request, as `usage` events, and for a plugin's `llm` call on its `llm/response`.
+Per request, as `usage` events, and for an add-on's `llm` call on its `llm/response`.
 `Outcome` has no total.
 
 Who adds up, and what a cost is, are decided ([What a session runs on](design.md#what-a-session-runs-on)): a
@@ -1129,7 +1123,7 @@ a session with a budget of cost on a model that has no price is refused.
 price; what is done with a cost a provider states in another currency than the budget's;
 and whether `Outcome` carries the total.
 
-*Prototype.* [X7](prototypes.md#x7-what-a-run-used-on-its-end): a `turn/end` holds `used`,
+*Prototype.* [X7](prototypes.md#x7-what-a-run-used-on-its-end): a `run/end` holds `used`,
 the run's own requests added up. It does not yet count an add-on's model calls, which the
 decision asks for, and holds no cost.
 
@@ -1168,7 +1162,7 @@ not take the projection for what the model saw; and whether an add-on can be one
 `handle-call` under a name the harness defines
 ([E18](#e18-which-service-names-are-the-harnesss)), or only an extension.
 
-*Prototype.* [X2](prototypes.md#x2-shaping-a-request): a `Shapers` registry in the harness,
+*Prototype.* [X2](prototypes.md#x2-shaping-a-request): a `Shapers` registry in the loop,
 a `Shape` handed the session and the core's `ModelRequest`, run in name order by the
 standard loop, free to change the messages, the system prompt and the tools and not the
 model, with `shaped` and `messages_hash` on the `model/request` of a request something
@@ -1285,7 +1279,7 @@ in nothing, and [what it found](c-extensions.md) adds to the list:
    refusal for the price of a check.
 9. *Where the text forms live.* A model request and reply had to be given a JSON form for
    the prototype, and a tool's content blocks and a session have none it could use.
-10. *How a typed service crosses.* What an extension provides to others is an `Arc<T>`
+10. *How a provision crosses.* What an extension provides to others is an `Arc<T>`
     found by type, so only the registries the mirror has a function for can be reached.
 
 *Direction.* Study it before deciding, with the questions above as the brief. The
@@ -1374,7 +1368,7 @@ add-on's configuration, the same for every session.
 `Places::new` looks beside the program and then in the source tree the command was built
 from (`crates/corduroy-std/src/places.rs:41`), and only then in the agent file's directory:
 a shipped add-on's name resolves to the shipped one before anything a workspace holds
-([What is safe by default](design.md#what-is-safe-by-default)). `CORDUROY_PLUGIN_PATH`,
+([What is safe by default](design.md#what-is-safe-by-default)). `CORDUROY_ADD_ON_PATH`,
 which is the person's, still comes first.
 
 The order gains a step ([How people meet it](design.md#how-people-meet-it)): packages the
@@ -1388,10 +1382,12 @@ is granted in a workspace it has not been used in is decided: nothing, until it 
 for there, once
 ([Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks)).
 
-### H7. Are the agent file's older names final?
+### H7. Which names are still to choose?
 
-`[[plugins]]` reaches add-ons only, and the names stay by an earlier decision. 1.0 is the
-last moment to change that.
+The names that said *plugin* and reached add-ons only are settled: they say *add-on* now,
+the agent file's `[[add-ons]]` among them
+([Three tiers](design.md#three-tiers-core-extensions-add-ons)). What is left is the names
+that do not exist yet.
 
 New names arrive with [How people meet it](design.md#how-people-meet-it). Two are chosen:
 a value is put into the keychain with `corduroy secrets set`, with `login` kept for what is
@@ -1406,9 +1402,10 @@ Three of those are built under names that are not yet confirmed: `kind = "keycha
 `secret` on an MCP entry, and `keep` on a `chatgpt` secret (`keychain`, or `file` where
 that is said).
 
-*Direction.* Confirm the old ones, and choose the new ones in one sitting, saying *add-on*
-where an add-on is meant, and by the rule the two chosen ones follow: a name is as far in
-meaning from every other command's as it can be, so that no two are taken for each other.
+*Direction.* Choose them in one sitting, saying *add-on* where an add-on is meant and
+*plugin* only where an extension is meant as well, and by the rule the two chosen ones
+follow: a name is as far in meaning from every other command's as it can be, so that no two
+are taken for each other.
 
 ### H8. How much of MCP is in 1.0?
 
@@ -1471,7 +1468,7 @@ as the agent is a front end not yet built (P14).
 *Direction.* Add no output format of the command's own. Make the log the thing a program
 reads, which C9 and C11 already ask (the frozen thing, the frozen topics): name in the
 events reference the few topics a caller needs (`message`, `tool/call`, `tool/result`,
-`gate/decision`, `turn/end`) as the ones it may rely on. Then decide whether corduroy as an
+`gate/decision`, `run/end`) as the ones it may rely on. Then decide whether corduroy as an
 ACP agent is built before 1.0, since an agent that drives it through that protocol needs
 none of this. `help log` names an event's fields and those topics meanwhile, which a second
 driver found enough to read a run's answer, end and tool calls from.
@@ -1479,7 +1476,7 @@ driver found enough to read a run's answer, end and tool calls from.
 *Prototype.* [X20](prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol): `corduroy acp`, the command driven over the protocol on standard input
 and output, by a front end that is an extension. A client is told the tool calls, a gate's
 question and how a run ended as messages, and reads neither the output's conventions nor
-the log. It found fourteen places where this harness's shape and the protocol's differ, a
+the log. It found fourteen places where corduroy's shape and the protocol's differ, a
 session's directory and an answer that lasts among them, and a fault in the loop that only
 a client quicker than a person meets.
 
@@ -1565,7 +1562,7 @@ depend on.
 
 Every Rust add-on builds on it. It is neither in the stable list nor declared free to move.
 What is promised is the built add-on, not its source
-([How the plugin world grows](design.md#how-the-plugin-world-grows)): whether source
+([How the add-on world grows](design.md#how-the-add-on-world-grows)): whether source
 written against one release of the crate builds against the next is this question.
 
 *Direction.* Decide which, and version it against the WIT package.
@@ -1584,8 +1581,8 @@ scripts with nothing compiled. A JavaScript or Python add-on is 12 to 19 MB buil
 holds 9 to 13 MB for each instance.
 
 The script host is promised already: what a script is handed (the `host` object) and the
-plugin object it returns hold for all of 1.x
-([How the plugin world grows](design.md#how-the-plugin-world-grows)).
+add-on object it returns hold for all of 1.x
+([How the add-on world grows](design.md#how-the-add-on-world-grows)).
 
 *Direction.* Name the first-class ones among the compiled languages. Write the script
 host's `host` object down as a reference page before 1.0, since it is now a contract and
@@ -1594,10 +1591,10 @@ is described only in `sdk/js/script-host/host.js`.
 ### I6. What does "the agent extends itself" need at 1.0?
 
 1.0 claims it, and it is the first thing to be shown
-([What it is for](design.md#what-it-is-for)). The pieces exist (`plugin-manager`, off by
+([What it is for](design.md#what-it-is-for)). The pieces exist (`add-on-manager`, off by
 default; the script host; the `tools` capability). Three things it leans on do not: loads
-that survive a restart ([E16](#e16-are-loads-by-a-plugin-durable)), a person approving a
-load ([C15](#c15-can-a-person-answer-an-ask-at-pluginload)), and a scheduler.
+that survive a restart ([E16](#e16-are-loads-by-an-add-on-durable)), a person approving a
+load ([C15](#c15-can-a-person-answer-an-ask-at-add-onload)), and a scheduler.
 
 The first is decided ([How people meet it](design.md#how-people-meet-it)): what the agent
 builds is a package, the person's yes is kept for what it may do and not for its code, and

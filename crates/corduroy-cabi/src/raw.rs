@@ -220,7 +220,7 @@ extern "C" fn tool(ctx: *mut abi::Ctx, tool: *const abi::Tool) -> i32 {
                 (_, why) => Err(ToolError::Failed(why)),
             }
         });
-        let tools = applying.ctx.service::<Tools>(TOOLS).map_err(said)?;
+        let tools = applying.ctx.injected::<Tools>(TOOLS).map_err(said)?;
         tools
             .register(applying.ctx, name, Arc::new(entry))
             .map_err(said)
@@ -259,7 +259,7 @@ extern "C" fn service(
             }
         };
         let entry: Arc<dyn Service> = Arc::new(entry);
-        let services = applying.ctx.service::<Services>(SERVICES).map_err(said)?;
+        let services = applying.ctx.injected::<Services>(SERVICES).map_err(said)?;
         services.register(applying.ctx, name, entry).map_err(said)
     })
 }
@@ -289,7 +289,7 @@ extern "C" fn gate(
             }
         };
         let entry: Arc<dyn Gate> = Arc::new(entry);
-        let gates = applying.ctx.service::<Gates>(GATES).map_err(said)?;
+        let gates = applying.ctx.injected::<Gates>(GATES).map_err(said)?;
         gates.register(applying.ctx, name, entry).map_err(said)
     })
 }
@@ -317,7 +317,7 @@ extern "C" fn prompt(
             (abi::OK, text) => Some(text),
             _ => None,
         });
-        let prompts = applying.ctx.service::<Prompts>(PROMPTS).map_err(said)?;
+        let prompts = applying.ctx.injected::<Prompts>(PROMPTS).map_err(said)?;
         prompts.register(applying.ctx, name, entry).map_err(said)
     })
 }
@@ -337,7 +337,7 @@ extern "C" fn secret(
             (abi::OK, value) => Ok(value),
             (_, why) => Err(why),
         });
-        let secrets = applying.ctx.service::<Secrets>(SECRETS).map_err(said)?;
+        let secrets = applying.ctx.injected::<Secrets>(SECRETS).map_err(said)?;
         secrets.register(applying.ctx, name, entry).map_err(said)
     })
 }
@@ -517,7 +517,7 @@ impl Error for LoadError {}
 
 /// An extension written against `include/corduroy.h`, as a [`Plugin`].
 ///
-/// It is a native plugin like any other: what the foreign code registers goes through this
+/// It is an extension like any other: what the foreign code registers goes through this
 /// plugin's [`Context`], so unloading it takes all of it back.
 pub struct CExtension {
     name: String,
@@ -644,7 +644,7 @@ impl Plugin for CExtension {
     fn apply(&mut self, ctx: &mut Context<'_>) -> Result<(), PluginError> {
         let parts = Parts {
             events: ctx.events(),
-            services: ctx.service::<Services>(SERVICES).ok(),
+            services: ctx.injected::<Services>(SERVICES).ok(),
         };
         *self
             .shared

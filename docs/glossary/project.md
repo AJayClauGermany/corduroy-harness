@@ -24,7 +24,7 @@ by then, because it cannot be added after.
 ### contract
 
 Something others write against, which is therefore held still. `CLAUDE.md` names four
-*stable contracts* that change only by adding: the plugin world, the core's traits, the log,
+*stable contracts* that change only by adding: the add-on world, the core's traits, the log,
 and the agent file. *Stable* there is the plain word, for contracts that hold. By the two
 levels of [frozen and stable](../../GLOSSARY.md#how-settled-something-is), the core's traits
 and the world's exports are frozen, which is stricter, and the rest are stable. An exit code
@@ -76,8 +76,8 @@ older text may cite an id that is gone ("G20, decided since").
 | B | the core's types and traits |
 | C | the event stream and the log |
 | D | gates, capabilities and scopes |
-| E | the plugin world |
-| F | the WebAssembly host |
+| E | the add-on world |
+| F | the add-on host |
 | G | the loop and the extension tier |
 | H | the standard set, the command and the agent file |
 | I | add-ons and the guest SDKs |
@@ -162,7 +162,7 @@ lines and dependencies, which `scripts/trusted-base.sh` measures (a prototype, X
 
 ### tier
 
-One of the three levels the harness is made of: the core, extensions, add-ons. They are
+One of the three levels corduroy is made of: the core, extensions, add-ons. They are
 told apart by how a thing gets in and what it is trusted with.
 
 - In the model bench a *tier* is a level of task difficulty.
@@ -176,8 +176,8 @@ did, and `--skip-coding` leaves them out. Built.
 
 ### Goose baseline
 
-The measure for the shipped plugins: what a person gets from Goose out of the box should be
-reachable here with shipped plugins alone. It is a yardstick for whether the plugin system
+The measure for the shipped add-ons: what a person gets from Goose out of the box should be
+reachable here with shipped add-ons alone. It is a yardstick for whether the plugin system
 can express enough, and not a goal.
 
 ### test-driven pair
@@ -256,7 +256,17 @@ fewest tools, and the bench's `--lean`.
 rules of the trait it implements, each returning the rules found broken
 (`corduroy-conformance`).
 
+### root workspace
+
+The Cargo workspace at the root of the repository: the core, the loop, the command and the
+extension crates, built for the machine they run on. The add-ons are a second workspace,
+`add-ons/`, built for WebAssembly, with a lint table of its own. The docs say *the root
+workspace* and *the add-ons' workspace*, never "the host workspace".
+
+- **Not** the [workspace](../../GLOSSARY.md#an-agent-on-disk) an agent works in.
+
 ### definition of done
 
-`scripts/check.sh` passes: formatting, the strictest clippy, the plugins built, the tests,
-the doctests and the docs, for the host and the plugins. It is exactly what CI runs.
+`scripts/check.sh` passes: formatting, the strictest clippy, the add-ons built, the tests,
+the doctests and the docs, for the root workspace and the add-ons'. It is exactly what CI
+runs.

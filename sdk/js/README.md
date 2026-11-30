@@ -1,13 +1,13 @@
-# corduroy-plugin (JavaScript and TypeScript)
+# corduroy-add-on (JavaScript and TypeScript)
 
-Write a corduroy plugin as a plain object and build it into a WebAssembly component that
+Write a corduroy add-on as a plain object and build it into a WebAssembly component that
 imports only the capabilities you name.
 
 ```js
-import { get, set } from 'corduroy:plugin/state@0.1.0';
-import { ToolError, definePlugin } from 'corduroy-plugin';
+import { get, set } from 'corduroy:add-on/state@0.1.0';
+import { ToolError, defineAddOn } from 'corduroy-add-on';
 
-export default definePlugin({
+export default defineAddOn({
   name: 'counter',
   version: '0.1.0',
   tools: {
@@ -34,14 +34,14 @@ npm install
 node bin/corduroy-js.js build counter.js --out counter.wasm --capabilities state,log
 ```
 
-`examples/notes-js` in the repository is a complete plugin; `scripts/guests.sh` builds it.
+`examples/notes-js` in the repository is a complete add-on; `scripts/guests.sh` builds it.
 
-## What the plugin object can have
+## What the add-on object can have
 
 | Field | Becomes |
 | --- | --- |
-| `name`, `version` | the plugin's name and version |
-| `activate(config)` | called with the parsed configuration when the plugin starts, and again after a trap |
+| `name`, `version` | the add-on's name and version |
+| `activate(config)` | called with the parsed configuration when the add-on starts, and again after a trap |
 | `tools: { name: { description, input, readOnly, replaySafe, result, run(input) } }` | tools for the model; `result: { tokens, keep }` says the most one result should take of the model's context and which part of a longer one the host keeps (`head`, `tail` or `ends`); `run` returns text, anything else as JSON, or content blocks (below) |
 | `subscriptions`, `onEvent(event)` | events whose topic matches one of the globs |
 | `prompt()` | text for the system prompt, or `undefined` |
@@ -58,9 +58,9 @@ A tool's result is a list of content blocks, text or images. Whatever `run` retu
 block of text, unless it is a block made with `Content`, or a non-empty array of them:
 
 ```js
-import { Content, definePlugin } from 'corduroy-plugin';
+import { Content, defineAddOn } from 'corduroy-add-on';
 
-export default definePlugin({
+export default defineAddOn({
   name: 'charts',
   tools: {
     chart: {
@@ -74,7 +74,7 @@ export default definePlugin({
 ```
 
 `Content.image(mimeType, data)` takes the image's bytes (a `Uint8Array`, an `ArrayBuffer` or
-an array of numbers), not base64. An array of anything else is still JSON. A plugin that
+an array of numbers), not base64. An array of anything else is still JSON. An add-on that
 calls another tool through the `tools` capability gets its blocks, as
 `{ tag: 'text', val }` and `{ tag: 'image', val: { mimeType, data } }`;
 `Content.textOf(blocks)` is their text, with an image as a marker such as
@@ -82,12 +82,13 @@ calls another tool through the `tools` capability gets its blocks, as
 
 ## Capabilities
 
-Each `corduroy:plugin/<capability>@0.1.0` module is one capability: `fs-read`, `fs-write`,
-`kernel`, `events`, `log`, `clock`, `random`, `tools`, `state`, `service`, `plugins`, `llm`,
-`secret`, `http`, `log-read`, `session`. A JavaScript component imports every interface of the world it
-is built against, so `--capabilities` is the plugin's declaration of what it needs: the
-build generates a world with exactly those imports, and the host instantiates the plugin
-only if it granted all of them. Importing a module not on the list fails the build.
+Each `corduroy:add-on/<capability>@0.1.0` module is one capability: `fs-read`, `fs-write`,
+`kernel`, `events`, `log`, `clock`, `random`, `tools`, `state`, `service`, `add-ons`, `llm`,
+`secret`, `http`, `log-read`, `session`. A JavaScript component imports every interface of
+the world it is built against, so `--capabilities` is the add-on's declaration of what it
+needs: the build generates a world with exactly those imports, and the add-on host
+instantiates the add-on only if it granted all of them. Importing a module not on the list
+fails the build.
 
 ## What the SDK routes for you
 

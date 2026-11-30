@@ -1,10 +1,10 @@
 //! HTTP clients: what the `http` capability sends requests through.
 //!
-//! The core checks a plugin's request (the host it goes to, the secrets it carries) and
+//! The core checks an add-on's request (the host name it goes to, the secrets it carries) and
 //! records it; sending it is a client's job. Clients are registered in the [`HttpClients`]
-//! registry, which the host provides as the service named [`HTTP`], under the URL scheme they
-//! serve (`http`, `https`). A client is a plugin, so a proxying, caching or recording client
-//! replaces the plain one without the core changing.
+//! registry, which the host provides under the name [`HTTP`], under the URL scheme they
+//! serve (`http`, `https`). A client is registered by a plugin, so a proxying, caching or
+//! recording client replaces the plain one without the core changing.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -13,7 +13,7 @@ use core::time::Duration;
 
 use crate::registry::Registry;
 
-/// Name of the service under which the host provides the [`HttpClients`] registry.
+/// Name under which the host provides the [`HttpClients`] registry.
 pub const HTTP: &str = "http";
 
 /// The registry of HTTP clients, by the URL scheme each serves.
@@ -57,15 +57,16 @@ pub struct HttpResponse {
 
 /// Something that sends HTTP requests.
 ///
-/// A client must not follow redirects: the host checked the request's host against the
-/// plugin's grant, and a redirect to another host would go around that check. A redirect is
-/// a response like any other, and the plugin decides whether to make the next request.
+/// A client must not follow redirects: the add-on host checked the request's host name
+/// against the add-on's grant, and a redirect to another host name would go around that
+/// check. A redirect is a response like any other, and the add-on decides whether to make
+/// the next request.
 pub trait HttpClient: Send + Sync {
     /// Send `request` and wait at most `timeout` for the whole response.
     ///
     /// # Errors
     ///
-    /// Returns why no response was had: the host could not be reached, the connection
+    /// Returns why no response was had: the server could not be reached, the connection
     /// failed, the time ran out. A response with an error status is a response, not an error.
     fn send(&self, request: &HttpRequest, timeout: Duration) -> Result<HttpResponse, String>;
 }

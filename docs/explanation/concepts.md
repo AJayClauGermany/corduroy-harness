@@ -27,9 +27,9 @@ same core is underneath enforcing the same rules.
 
 | Tier | What | Gets in by | Trusted with |
 | --- | --- | --- | --- |
-| **Core** | the plugin tree, capabilities, event stream, registries, the loop, and the [plugin world](../../wit/corduroy.wit) | always there | everything; it is the contract |
-| **Extensions** | native Rust plugins: kernels, HTTP clients, model providers, MCP, loop steps | compiled into the command | the host's authority |
-| **Add-ons** | WebAssembly plugins: tools, prompt text, gates, automations | a `.wasm` file, at start or while running | only what they are granted |
+| **Core** | the plugin tree, capabilities, event stream, registries, the loop, and the [add-on world](../../wit/corduroy.wit) | always there | everything; it is the contract |
+| **Extensions** | plugins compiled in, in Rust: kernels, HTTP clients, model providers, MCP, loop steps | compiled into the command | the host's authority |
+| **Add-ons** | plugins that are WebAssembly components: tools, prompt text, gates, automations | a `.wasm` file, at start or while running | only what they are granted |
 
 *Plugin* means either of the last two. The line between them is **how they get in, not what
 they do**: an extension needs the command rebuilt, an add-on is dropped in. Trust follows
@@ -44,8 +44,8 @@ processes, opening sockets or a native library.
 
 Every registration a plugin makes (a tool, a prompt part, a listener, a service) is an
 **effect** recorded on that plugin. Unloading it runs the effects backwards, so it leaves
-nothing behind. A plugin that depends on a service another provides is suspended when that
-service goes and applied again when it comes back. This comes from
+nothing behind. A plugin that depends on something another provides is suspended when that
+goes and applied again when it comes back. This comes from
 [Cordis](inspirations.md#cordis-plugins-that-clean-up-after-themselves), and it is what lets
 plugins be loaded and unloaded while an agent runs.
 
@@ -53,10 +53,10 @@ plugins be loaded and unloaded while an agent runs.
 
 An add-on starts with no authority at all: no files, no network, no clock. It can do only
 what its imports allow, and each of the [sixteen imports](../reference/capabilities.md) is a
-**capability** the host must **grant**, with a **scope** (which paths, which kernel, which
-hosts). There is no manifest: what an add-on needs is what its component imports, and an
-add-on missing a grant is never started. Each call is then checked against the scope, and a
-refusal is logged.
+**capability** it must be **granted**, with a **scope** (which paths, which kernel, which
+host names). There is no manifest: what an add-on needs is what its component imports, and
+an add-on missing a grant is never started. Each call is then checked against the scope, and
+a refusal is logged.
 
 ## The event stream is the record
 
@@ -87,7 +87,7 @@ What other harnesses call hooks are two different things here:
 
 - **An event** is fire-and-forget. Whoever emits it gets nothing back. Reacting (counting,
   logging, nudging the prompt) is subscribing.
-- **A gate** is asked at a declared **decision point** (`tool/call`, `plugin/load`, `session/start`, or one an
+- **A gate** is asked at a declared **decision point** (`tool/call`, `add-on/load`, `session/start`, or one an
   extension declares) before something happens, and answers allow, ask or deny. The
   strictest answer of all gates wins, so the outcome does not depend on load order, and the
   decision is logged before the thing happens. A gate that cannot answer denies.

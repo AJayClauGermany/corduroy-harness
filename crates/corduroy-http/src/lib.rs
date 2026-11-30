@@ -1,10 +1,9 @@
 //! An HTTP client for the corduroy `http` capability.
 //!
-//! The core checks a WebAssembly plugin's request against its grant and writes in its
-//! secrets; [`UreqClient`] sends it. It follows no redirects (the host checked one host, and a
-//! redirect is a response the plugin decides about), treats an error status as a response,
-//! refuses a response body larger than [`MAX_BODY`], and honours `HTTPS_PROXY` and its
-//! relatives.
+//! The core checks an add-on's request against its grant and writes in its secrets; [`UreqClient`]
+//! sends it. It follows no redirects (the add-on host checked one host name, and a redirect is a
+//! response the add-on decides about), treats an error status as a response, refuses a response
+//! body larger than [`MAX_BODY`], and honours `HTTPS_PROXY` and its relatives.
 //!
 //! [`http_client`] is the plugin that registers it for `http` and `https`:
 //!
@@ -129,7 +128,7 @@ impl Plugin for HttpClientPlugin {
     }
 
     fn apply(&mut self, ctx: &mut Context<'_>) -> Result<(), PluginError> {
-        let clients = ctx.service::<HttpClients>(HTTP)?;
+        let clients = ctx.injected::<HttpClients>(HTTP)?;
         let client: Arc<dyn HttpClient> = Arc::new(self.client.clone());
         for scheme in ["http", "https"] {
             clients.register(ctx, scheme, Arc::clone(&client))?;

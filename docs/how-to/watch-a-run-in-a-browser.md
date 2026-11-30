@@ -119,11 +119,11 @@ Opened this way the page shows and cannot be answered on: a run that waits says 
 `corduroy continue` asks its question again. The directory holds a copy of the log:
 
 ```toml
-[[plugins]]
+[[add-ons]]
 name = "viewer"
 path = "viewer.wasm"
 config = { dir = "{data}/viewer" }
-[plugins.grants]
+[add-ons.grants]
 log-read = "*"
 fs-read = ["{data}/viewer", "{data}/viewer/*"]
 fs-write = ["{data}/viewer", "{data}/viewer/*"]
@@ -134,7 +134,7 @@ log = "*"
   `{home}/.corduroy-pages/my-project`, outside the workspace and so out of reach of the
   agent's own file tools.
 - **Less:** narrow `log-read`, which is scoped by `<session>:<topic>`. `"main:*"` shows the
-  session `main` only; `["*:message", "*:turn/end"]` shows what was said and how runs ended,
+  session `main` only; `["*:message", "*:run/end"]` shows what was said and how runs ended,
   and no tool call.
 - **Off:** `enabled = false`.
 

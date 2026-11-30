@@ -16,7 +16,7 @@ use crate::terminal::{Out, say};
 pub struct Code {
     /// What the process exits with.
     pub number: u8,
-    /// The ending in a word or two, as a `turn/end` event's `status` has it where the
+    /// The ending in a word or two, as a `run/end` event's `status` has it where the
     /// ending is a run's.
     pub name: &'static str,
     /// What happened, and what whoever started the command can do next.
@@ -36,7 +36,7 @@ const FAILED: Code = Code {
               picked up too often. Also any error of the command itself, which it says on \
               standard error after `corduroy: `, and `check` finding a plugin that did not \
               start, which also keeps `run`, `continue` and the conversation from starting. \
-              The reason is in the last line printed, and in the run's `turn/end`.",
+              The reason is in the last line printed, and in the run's `run/end`.",
 };
 const TURN_LIMIT: Code = Code {
     number: 3,

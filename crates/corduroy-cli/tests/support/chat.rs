@@ -83,7 +83,7 @@ pub(crate) fn answer(text: &str) -> Value {
 
 /// An agent file using the fake model at `address`, with the Pi tools confined to the
 /// workspace and the approval gate in `smart` mode.
-pub(crate) fn agent_file(address: SocketAddr, plugins: &Path) -> String {
+pub(crate) fn agent_file(address: SocketAddr, add_ons: &Path) -> String {
     format!(
         r#"
 provider = "fake"
@@ -97,18 +97,18 @@ streaming = false
 [kernels.shell]
 kind = "shell"
 
-[[plugins]]
+[[add-ons]]
 name = "pi-tools"
 path = "{tools}"
 config = {{ kernel = "shell" }}
 grants = {{ fs-read = ["{{workspace}}", "{{workspace}}/*"], fs-write = ["{{workspace}}", "{{workspace}}/*"], kernel = "shell" }}
 
-[[plugins]]
+[[add-ons]]
 name = "approval"
 path = "{approval}"
 config = {{ mode = "smart" }}
 "#,
-        tools = plugins.join("pi_tools.wasm").display(),
-        approval = plugins.join("approval.wasm").display(),
+        tools = add_ons.join("pi_tools.wasm").display(),
+        approval = add_ons.join("approval.wasm").display(),
     )
 }

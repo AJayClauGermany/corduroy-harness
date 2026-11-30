@@ -142,7 +142,7 @@ fn chosen(
 pub(super) struct Said<'a> {
     /// The secret's name, if one is given.
     named: Option<&'a str>,
-    /// The hosts `--hosts` lists, if it is there: none at all for `--hosts ""`.
+    /// The host names `--hosts` lists, if it is there: none at all for `--hosts ""`.
     hosts: Option<Vec<String>>,
 }
 
@@ -172,7 +172,7 @@ pub(super) fn words<'a>(words: &[&'a str]) -> Option<Said<'a>> {
 }
 
 /// Put in (or, if not `set`, take out) the value of a secret of the agent file whose kind
-/// keeps one: the one `named`, or the only such secret. With `hosts`, the hosts the value
+/// keeps one: the one `named`, or the only such secret. With `hosts`, the host names the value
 /// may be sent to are kept beside it.
 pub(super) fn change(
     set: bool,

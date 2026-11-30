@@ -673,7 +673,7 @@ impl Serving {
                 let declined = text(payload, "stop") == "refused";
                 self.state().declined(session, declined);
             }
-            ("turn/end", _) => self.ended(session, payload),
+            ("run/end", _) => self.ended(session, payload),
             _ => {}
         }
     }

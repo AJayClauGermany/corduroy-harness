@@ -1,9 +1,9 @@
 //! An ask a gate puts to a person anywhere but a tool call of the model's: at `session/start`
-//! and at `plugin/load`. A prototype of the form in which what was asked about fails, the
+//! and at `add-on/load`. A prototype of the form in which what was asked about fails, the
 //! ask waits in the log, and the same request goes through once a person has allowed it
 //! (C15 in `docs/open-questions.md`; see `docs/prototypes.md`). The other form is the one
 //! decided since, and these tests go when it is built. Uses the `subagents` and `testbed`
-//! plugins from `plugins/`. No network or LLM.
+//! add-ons from `add-ons/`. No network or LLM.
 
 use std::sync::Arc;
 
@@ -13,7 +13,7 @@ use corduroy_harness::core::{
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::wasm::WasmRuntime;
 use corduroy_harness::{Answer, Harness, MAIN, Status};
-use corduroy_test_support::{plugin, scratch};
+use corduroy_test_support::{add_on, scratch};
 use serde_json::{Value, json};
 
 /// A harness on `events` whose model gives `replies`, with `delegate` (the `subagents`
@@ -27,7 +27,7 @@ fn harness(
     harness.plugin(
         WasmRuntime::new()
             .unwrap()
-            .load(plugin("subagents"))
+            .load(add_on("subagents"))
             .unwrap()
             .grant("service", Scope::none().allow("sessions:start")),
     );
@@ -123,9 +123,9 @@ async fn what_a_gate_asks_at_a_sessions_start_waits_for_a_person_and_goes_throug
     assert_eq!(
         trail(&harness),
         [
-            r#"gate/decision host "ask""#,
+            r#"gate/decision harness "ask""#,
             "gate/answer user true",
-            r#"gate/decision host "allow""#,
+            r#"gate/decision harness "allow""#,
         ]
     );
 
@@ -194,7 +194,7 @@ async fn a_host_that_takes_no_answers_leaves_an_ask_a_denial() {
 #[tokio::test]
 async fn a_load_a_gate_asked_about_goes_through_once_a_person_allowed_it() {
     let work = scratch("asks-load");
-    let child = plugin("pi-tools");
+    let child = add_on("pi-tools");
     let load = |id: &str| {
         let grants = json!([
             {"capability": "fs-read", "allow": [], "deny": []},
@@ -208,12 +208,12 @@ async fn a_load_a_gate_asked_about_goes_through_once_a_person_allowed_it() {
         )
     };
     let replies = vec![load("a"), say("asked"), load("b"), say("loaded")];
-    let harness = harness(replies, Arc::new(EventStream::new()), "plugin/load");
+    let harness = harness(replies, Arc::new(EventStream::new()), "add-on/load");
     harness.answers_asks();
     let mut loader = WasmRuntime::new()
         .unwrap()
         .with_root(&work)
-        .load(plugin("testbed"))
+        .load(add_on("testbed"))
         .unwrap()
         .named("loader")
         .config(json!({"prefix": "l."}).to_string());
@@ -222,7 +222,7 @@ async fn a_load_a_gate_asked_about_goes_through_once_a_person_allowed_it() {
     }
     harness.plugin(
         loader
-            .grant("plugins", Scope::none().allow("child-*"))
+            .grant("add-ons", Scope::none().allow("child-*"))
             .grant("fs-read", Scope::any()),
     );
 
@@ -234,7 +234,7 @@ async fn a_load_a_gate_asked_about_goes_through_once_a_person_allowed_it() {
     );
     assert!(harness.tools().get("read").is_none());
     let open = harness.open_asks().unwrap();
-    assert_eq!(open[0].point, "plugin/load");
+    assert_eq!(open[0].point, "add-on/load");
     let request: Value = serde_json::from_str(&open[0].request).unwrap();
     assert_eq!(
         (&request["loader"], &request["name"]),

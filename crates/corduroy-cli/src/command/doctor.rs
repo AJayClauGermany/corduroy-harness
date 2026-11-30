@@ -50,10 +50,10 @@ fn models(agent: &Agent) -> Vec<String> {
     let file = &agent.file;
     let mut names = vec![format!("{}/{}", file.provider, file.model)];
     let granted = file
-        .plugins
+        .add_ons
         .iter()
-        .filter(|plugin| plugin.enabled)
-        .filter_map(|plugin| plugin.grants.get("llm"))
+        .filter(|add_on| add_on.enabled)
+        .filter_map(|add_on| add_on.grants.get("llm"))
         .flat_map(|grant| grant.allowed())
         .filter(|model| !model.contains('*') && model.contains('/'));
     for model in granted {

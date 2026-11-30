@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 fn toolbox(runs: &Arc<AtomicUsize>) -> impl Plugin + 'static {
     let runs = Arc::clone(runs);
     plugin_fn("toolbox", &[TOOLS], move |ctx| {
-        let tools = ctx.service::<Tools>(TOOLS)?;
+        let tools = ctx.injected::<Tools>(TOOLS)?;
         for (name, read_only) in [("peek", true), ("poke", false), ("launch", false)] {
             let spec = ToolSpec::new(name, "", r#"{"type":"object"}"#)
                 .replay_safe(read_only)
@@ -54,7 +54,8 @@ fn policy() -> impl Plugin + 'static {
                 Verdict::Ask(format!("{} changes things", request["tool"]))
             })
         });
-        ctx.service::<Gates>(GATES)?.register(ctx, "policy", gate)?;
+        ctx.injected::<Gates>(GATES)?
+            .register(ctx, "policy", gate)?;
         Ok(())
     })
 }
@@ -196,7 +197,7 @@ async fn an_answer_recorded_from_outside_is_taken_on_by_the_host() {
     let harness = harness(EventStream::new(), replies, &runs).unwrap();
     let main = SessionId::new(MAIN);
     // What an extension is handed, by name.
-    let outside = harness.app().service::<Outside>(OUTSIDE).unwrap();
+    let outside = harness.app().provided::<Outside>(OUTSIDE).unwrap();
     harness.run("poke it").await.unwrap();
     assert_eq!(outside.asks().len(), 1);
     assert_eq!(outside.asks()[0].call, "c1");
@@ -243,7 +244,7 @@ async fn a_run_is_not_taken_on_while_another_of_its_questions_waits() {
         .call(ToolCall::new("c2", "poke", "{}"));
     let harness = harness(EventStream::new(), [both, say("poked twice")], &runs).unwrap();
     let main = SessionId::new(MAIN);
-    let outside = harness.app().service::<Outside>(OUTSIDE).unwrap();
+    let outside = harness.app().provided::<Outside>(OUTSIDE).unwrap();
     harness.run("poke it twice").await.unwrap();
 
     outside
@@ -269,7 +270,7 @@ async fn a_message_said_from_outside_begins_a_run_the_host_takes_on() {
     let replies = [say("hello"), call("c1", "poke", &json!({})), say("poked")];
     let harness = harness(EventStream::new(), replies, &runs).unwrap();
     let main = SessionId::new(MAIN);
-    let outside = harness.app().service::<Outside>(OUTSIDE).unwrap();
+    let outside = harness.app().provided::<Outside>(OUTSIDE).unwrap();
 
     // A host that runs one prompt and leaves would record it and run it never.
     let unheard = outside.say("page", &main, "say hello").unwrap_err();
@@ -321,7 +322,7 @@ async fn a_stop_asked_from_outside_ends_a_run_that_waits() {
     let replies = [call("c1", "poke", &json!({})), say("after the stop")];
     let harness = harness(EventStream::new(), replies, &runs).unwrap();
     let main = SessionId::new(MAIN);
-    let outside = harness.app().service::<Outside>(OUTSIDE).unwrap();
+    let outside = harness.app().provided::<Outside>(OUTSIDE).unwrap();
     assert!(!outside.stop("page", &main).unwrap());
     harness.run("poke it").await.unwrap();
 
@@ -329,10 +330,7 @@ async fn a_stop_asked_from_outside_ends_a_run_that_waits() {
 
     // Ended as stopped, by the record alone: the call never ran, and nothing waits.
     assert_eq!(payloads(&harness, "run/stop")[0]["via"], json!("page"));
-    assert_eq!(
-        payloads(&harness, "turn/end")[0]["status"],
-        json!("stopped")
-    );
+    assert_eq!(payloads(&harness, "run/end")[0]["status"], json!("stopped"));
     assert_eq!(runs.load(Ordering::SeqCst), 0);
     assert_eq!(outside.asks(), []);
     let outcome = harness.take_on(&main).await.unwrap();
@@ -378,7 +376,7 @@ fn hasty_host(harness: &Arc<Harness>, topic: &str) -> mpsc::Receiver<Status> {
 fn a_host_woken_while_a_message_is_being_recorded_still_runs_it() {
     let runs = Arc::new(AtomicUsize::new(0));
     let harness = Arc::new(harness(EventStream::new(), [say("hello")], &runs).unwrap());
-    let outside = harness.app().service::<Outside>(OUTSIDE).unwrap();
+    let outside = harness.app().provided::<Outside>(OUTSIDE).unwrap();
     harness.takes_messages(true);
     let taken = hasty_host(&harness, "message");
 
@@ -401,9 +399,9 @@ fn a_host_woken_while_a_stop_is_being_recorded_does_not_run_what_was_stopped() {
     let runs = Arc::new(AtomicUsize::new(0));
     let replies = [call("c1", "poke", &json!({})), say("never asked for")];
     let harness = Arc::new(harness(EventStream::new(), replies, &runs).unwrap());
-    let outside = harness.app().service::<Outside>(OUTSIDE).unwrap();
+    let outside = harness.app().provided::<Outside>(OUTSIDE).unwrap();
     block(harness.run("poke it")).unwrap().unwrap();
-    let taken = hasty_host(&harness, "turn/end");
+    let taken = hasty_host(&harness, "run/end");
 
     assert!(outside.stop("page", &SessionId::new(MAIN)).unwrap());
 

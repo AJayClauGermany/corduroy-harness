@@ -1,6 +1,6 @@
 //! The one piece of JSON the core needs: writing a string literal.
 //!
-//! Event payloads are JSON by convention so they can cross the plugin boundary, but the core
+//! Event payloads are JSON by convention so they can cross the add-on boundary, but the core
 //! has no dependencies and never needs to parse them.
 
 use alloc::string::String;

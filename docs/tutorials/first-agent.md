@@ -11,7 +11,7 @@ ten minutes more to run a small one on your own machine.
 
 ## 1. Build corduroy
 
-Get the source and build the add-ons (the WebAssembly plugins) and the `corduroy` command:
+Get the source and build the add-ons (the add-ons) and the `corduroy` command:
 
 ```bash
 git clone https://github.com/AJayClauGermany/corduroy-harness.git
@@ -22,7 +22,7 @@ cd corduroy-harness
 ```
 
 ```bash
-cargo plugins
+cargo add-ons
 ```
 
 ```bash
@@ -97,12 +97,12 @@ that reads the variable; there is then nothing to copy. With the local model the
 key at all.)
 
 Open `corduroy.toml`. Everything this agent can do is in it: which model it asks, the shell
-it runs commands in, and a list of `[[plugins]]`, each with exactly what it is
-**granted**. Look at the first plugin, `pi-tools`, which gives the model its `read`, `write`,
-`edit`, `bash` and `tree` tools:
+it runs commands in, and a list of `[[add-ons]]`, each with exactly what it is **granted**.
+Look at the first add-on, `pi-tools`, which gives the model its `read`, `write`, `edit`,
+`bash` and `tree` tools:
 
 ```toml
-[plugins.grants]
+[add-ons.grants]
 fs-read = ["{workspace}", "{workspace}/*"]
 fs-write = { allow = ["{workspace}", "{workspace}/*"], deny = ["{workspace}/.git/*"] }
 kernel = "shell"
@@ -135,7 +135,7 @@ log       /home/you/corduroy-tutorial/.corduroy/log.jsonl
 providers main
 kernels   shell
 gates     approval, inspect
-points    plugin/load, session/start, tool/call
+points    add-on/load, session/start, tool/call
 fronts    none (the terminal alone)
 tool      bash
 tool      delegate
@@ -146,10 +146,10 @@ tool      grep (read-only)
 tool      write
 ```
 
-`check` loads every plugin without asking the model anything. Two plugins are **gates**:
-`approval` and `inspect` are asked before every tool call (`tool/call` is the decision
-point). Tools marked `read-only` said they change nothing, and `approval`, in its default
-`smart` mode, lets those through without asking you.
+`check` loads every plugin without asking the model anything. Two of the add-ons are
+**gates**: `approval` and `inspect` are asked before every tool call (`tool/call` is the
+decision point). Tools marked `read-only` said they change nothing, and `approval`, in its
+default `smart` mode, lets those through without asking you.
 
 ## 6. Give it a task
 
@@ -224,11 +224,11 @@ Find your last run in it. Leaving out the plugins starting up, it reads somethin
 ```text
 2026-11-23T10:15:33Z #49 main [user] message {"role":"user","parts":[{"type":"text","text":"Add 'post the letter' to todo.txt."}]}
 2026-11-23T10:15:33Z #51 main [agent] tool/call (after #50) {"id":"c1","tool":"edit",…}
-2026-11-23T10:15:33Z #53 main [host] gate/decision (after #51) {"point":"tool/call","verdict":"ask","reason":"`edit` can change things","gate":"approval",…}
+2026-11-23T10:15:33Z #53 main [harness] gate/decision (after #51) {"point":"tool/call","verdict":"ask","reason":"`edit` can change things","gate":"approval",…}
 2026-11-23T10:16:02Z #82 main [user] gate/answer (after #51) {"id":"c1","tool":"edit","allow":true,"reason":""}
-2026-11-23T10:16:02Z #83 main [host] tool/start (after #51) {"id":"c1","tool":"edit"}
+2026-11-23T10:16:02Z #83 main [harness] tool/start (after #51) {"id":"c1","tool":"edit"}
 2026-11-23T10:16:02Z #84 main [environment] tool/result (after #51) {"id":"c1","tool":"edit","ok":true,…}
-2026-11-23T10:16:03Z #88 main [host] turn/end {"status":"finished"}
+2026-11-23T10:16:03Z #88 main [harness] run/end {"status":"finished"}
 ```
 
 Each line is one **event**: when it was stored, its number, its session (`main`), who it

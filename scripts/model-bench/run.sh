@@ -42,7 +42,7 @@ build() {
   # runner's user, before it becomes root), CORDUROY_BENCH_BUILT says so.
   if [ -z "${CORDUROY_BENCH_BUILT:-}" ]; then
     build cargo build --release -p corduroy-cli
-    build cargo plugins
+    build cargo add-ons
   fi
   # A laptop left alone goes to sleep; `caffeinate` (macOS) keeps it awake while this runs.
   awake=()

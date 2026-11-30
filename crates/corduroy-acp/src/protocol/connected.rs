@@ -309,11 +309,11 @@ impl Plugin for ConnectedPlugin {
 
     fn apply(&mut self, ctx: &mut Context<'_>) -> Result<(), PluginError> {
         let (work, todo) = mpsc::channel();
-        let gates = ctx.service::<Gates>(GATES)?;
+        let gates = ctx.injected::<Gates>(GATES)?;
         let reach = Reach {
-            kernels: ctx.service::<Kernels>(KERNELS)?,
+            kernels: ctx.injected::<Kernels>(KERNELS)?,
             gates: Arc::clone(&gates),
-            outside: ctx.service::<Outside>(OUTSIDE)?,
+            outside: ctx.injected::<Outside>(OUTSIDE)?,
             emitter: ctx.emitter(),
         };
         let worker = Worker::new(
@@ -331,7 +331,7 @@ impl Plugin for ConnectedPlugin {
             spec: spec(&self.harness, &self.connect),
             work: work.clone(),
         });
-        ctx.service::<Tools>(TOOLS)?
+        ctx.injected::<Tools>(TOOLS)?
             .register(ctx, format!("{}__prompt", self.harness), hand)?;
         // Whichever connected harness loads first declares the point they all ask at.
         drop(gates.declare(ctx, POINT, DECIDED));
@@ -344,7 +344,7 @@ impl Plugin for ConnectedPlugin {
             connect: self.connect.clone(),
             work: Mutex::new(work.clone()),
         });
-        ctx.service::<Fronts>(FRONTS)?
+        ctx.injected::<Fronts>(FRONTS)?
             .register(ctx, self.name.clone(), opening)?;
         ctx.effect(move || drop(work.send(Work::Close)));
         Ok(())

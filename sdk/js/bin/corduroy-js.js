@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // corduroy-js build <entry> --out <file.wasm> [--capabilities a,b,...] [--wit <file>]
 //
-// Bundles a plugin module (JavaScript or TypeScript) with the SDK's runtime and builds it into
+// Bundles an add-on module (JavaScript or TypeScript) with the SDK's runtime and builds it into
 // a WebAssembly component that imports the named capabilities and nothing else: no WASI.
 
 import { writeFile } from 'node:fs/promises';
@@ -17,7 +17,7 @@ import { defaultWit, specifier, world } from '../src/world.js';
 
 const usage = 'usage: corduroy-js build <entry> --out <file.wasm> [--capabilities a,b] [--wit <file>]';
 
-/** The capabilities the runtime routes globals to, when the plugin has them. */
+/** The capabilities the runtime routes globals to, when the add-on has them. */
 const RUNTIME = ['log', 'clock', 'random'];
 
 const identifier = (capability) => `cap_${capability.replace(/-/g, '_')}`;
@@ -25,8 +25,8 @@ const identifier = (capability) => `cap_${capability.replace(/-/g, '_')}`;
 /** The SDK's own sources. */
 const SDK = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 
-/** The module componentize-js builds: the runtime first, then the plugin, then the exports. */
-function entry(plugin, capabilities) {
+/** The module componentize-js builds: the runtime first, then the add-on, then the exports. */
+function entry(addOn, capabilities) {
   const runtime = resolve(SDK, 'runtime.js');
   const imports = capabilities
     .filter((capability) => RUNTIME.includes(capability))
@@ -37,9 +37,9 @@ function entry(plugin, capabilities) {
   return `
 import { exportsFor, install } from ${JSON.stringify(runtime)};
 ${imports.join('\n')}
-import plugin from ${JSON.stringify(plugin)};
+import addOn from ${JSON.stringify(addOn)};
 install({ ${handed.join(', ')} });
-const exported = exportsFor(plugin);
+const exported = exportsFor(addOn);
 export function activate(config) { return exported.activate(config); }
 export function callTool(name, input) { return exported.callTool(name, input); }
 export function onEvent(event) { exported.onEvent(event); }
@@ -75,9 +75,9 @@ async function main() {
     format: 'esm',
     platform: 'neutral',
     target: 'es2022',
-    external: ['corduroy:plugin/*'],
-    // A plugin imports the SDK by name whether or not it installed it.
-    alias: { 'corduroy-plugin': resolve(SDK, 'index.js') },
+    external: ['corduroy:add-on/*'],
+    // An add-on imports the SDK by name whether or not it installed it.
+    alias: { 'corduroy-add-on': resolve(SDK, 'index.js') },
     write: false,
     logLevel: 'warning',
   });

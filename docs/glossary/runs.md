@@ -9,7 +9,7 @@ loop](loop.md).
 
 ### unfinished
 
-A run is unfinished from its first `message` until its `turn/end`. A session with an
+A run is unfinished from its first `message` until its `run/end`. A session with an
 unfinished run refuses a new prompt.
 
 ### interrupted
@@ -17,26 +17,26 @@ unfinished run refuses a new prompt.
 Two things.
 
 1. An unfinished run that is not [waiting](#waiting): its events stop short of a
-   `turn/end` because the process died. `continue_run` picks it up, and each time counts as
+   `run/end` because the process died. `continue_run` picks it up, and each time counts as
    a [restart](#restart-of-a-run). The docs also say *cut short*.
 2. `interrupted`: the error result a tool call is given when the log shows it had started
    and not finished at the crash, and its tool is not [replay-safe](tools.md#replay-safe).
 
 ### waiting
 
-An unfinished run with no `turn/end` because a gate asked about a tool call and nobody has
+An unfinished run with no `run/end` because a gate asked about a tool call and nobody has
 answered, or because a tool call waits for a signal. The wait is in the log and not in the
 process, so it survives any number of restarts and costs nothing. It is not an
 [ending](#ending): `continue` asks the question again and counts no restart. The command
 exits with 7.
 
 - **Not** `nested_wait` or `outbound_wait`, which are bounded waits inside one host call:
-  see [limits](add-ons.md#limits-of-the-webassembly-host).
+  see [limits](add-ons.md#limits-of-the-add-on-host).
 - **Not** a [pending](plugins.md#pending-active-failed) fiber.
 
 ### ending
 
-How a run ended: the `status` of its `turn/end` (`End` in the loop, `Status` in an
+How a run ended: the `status` of its `run/end` (`End` in the loop, `Status` in an
 `Outcome`).
 
 | Ending | The run ended because |
@@ -56,7 +56,7 @@ was.
 
 ### failure kind
 
-Why the model gave no answer, as the `kind` of a failed `turn/end` and of a `model/retry`:
+Why the model gave no answer, as the `kind` of a failed `run/end` and of a `model/retry`:
 `context-overflow`, `rate-limit`, `auth`, `timeout`, `unreachable` or `other`.
 
 ### limits of a run
@@ -73,7 +73,7 @@ The docs also call these a run's *budgets*.
 
 - **Not** a provider's `max_tokens`, the most *one answer* may take. Reaching that gives
   the ending `cut-off`.
-- **Not** the WebAssembly host's [limits](add-ons.md#limits-of-the-webassembly-host), the
+- **Not** the add-on host's [limits](add-ons.md#limits-of-the-add-on-host), the
   [restart limit](#restart-of-a-run), or the [stop reason](models.md#stop-reason) `limit`.
 - **Planned:** cost as a fourth, limits a session is started with, and a child's nested in
   its starter's.
@@ -101,7 +101,7 @@ signal's payload takes its place.
 ### stop
 
 A person's request that a run end now: Ctrl-C, `corduroy stop`, the page, `Harness::stop`.
-It is recorded as `run/stop`, the running tool is told through its call scope, calls not
+It is recorded as `run/stop`, the running tool is told through the current call, calls not
 yet begun are answered as not run, and the run ends as `stopped`.
 
 - **Not** a [stop reason](models.md#stop-reason), which is why a model stopped

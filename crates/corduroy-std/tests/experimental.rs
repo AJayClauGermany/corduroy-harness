@@ -64,7 +64,7 @@ fn desk(replies: impl IntoIterator<Item = Message>) -> Result<Fixture, HarnessEr
             counted.fetch_add(1, Ordering::Relaxed);
             Ok(format!("refunded {input}\n{}", "x".repeat(600)))
         });
-        ctx.service::<Tools>(TOOLS)?
+        ctx.injected::<Tools>(TOOLS)?
             .register(ctx, "refund", Arc::new(refund))?;
         Ok(())
     }));

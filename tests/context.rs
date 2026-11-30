@@ -80,7 +80,7 @@ fn with_big(harness: &Harness) {
             let line = format!("{} line\n", input["name"].as_str().unwrap_or("a"));
             Ok(line.repeat(size / line.len()))
         });
-        ctx.service::<Tools>(TOOLS)?
+        ctx.injected::<Tools>(TOOLS)?
             .register(ctx, "big", Arc::new(tool))?;
         Ok(())
     }));
@@ -226,7 +226,7 @@ async fn overflowed(replies: Vec<Message>) -> (Harness, Arc<EventStream>, Arc<Mu
 async fn a_session_whose_request_was_too_much_can_be_used_again() {
     let (harness, events, asked) =
         overflowed(vec![say("first"), say("third"), say("fourth")]).await;
-    assert_eq!(payloads(&events, "turn/end")[1]["kind"], "context-overflow");
+    assert_eq!(payloads(&events, "run/end")[1]["kind"], "context-overflow");
     assert_eq!(payloads(&events, COMPACTION).len(), 0);
 
     // The next run is told the session overflowed, summarises what came before, and the

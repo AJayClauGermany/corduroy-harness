@@ -1,6 +1,6 @@
-//! Demo: a scripted model works through a small task using WebAssembly plugins.
+//! Demo: a scripted model works through a small task using add-ons.
 //!
-//! Run with `cargo plugins && cargo demo`. No network or LLM involved.
+//! Run with `cargo add-ons && cargo demo`. No network or LLM involved.
 
 use std::error::Error;
 use std::fs;
@@ -15,7 +15,7 @@ use corduroy_harness::wasm::WasmRuntime;
 use corduroy_shell::shell_kernel;
 use serde_json::json;
 
-const PLUGINS: &str = "plugins/target/wasm32-unknown-unknown/release";
+const ADD_ONS: &str = "add-ons/target/wasm32-unknown-unknown/release";
 
 const SKILL: &str = "---\nname: count-lines\ndescription: Count the lines of a text file\n---\n\
                      ## Procedure\nRun `wc -l < FILE` in the shell.\n";
@@ -39,7 +39,7 @@ fn script() -> ScriptedProvider {
             "bash",
             &json!({"command": "echo \"notes.txt has $lines lines\""}),
         ),
-        // Outside the plugin's scope: the host refuses and the model is told why.
+        // Outside the add-on's scope: the add-on host refuses and the model is told why.
         call("4", "read", &json!({"path": "/etc/hostname"})),
         call(
             "5",
@@ -50,15 +50,15 @@ fn script() -> ScriptedProvider {
     ])
 }
 
-/// A harness with the shell kernel and both WebAssembly plugins, confined to `work`.
+/// A harness with the shell kernel and both add-ons, confined to `work`.
 fn harness(work: &Path) -> Result<Harness, Box<dyn Error>> {
     let workspace = Scope::subtree(&work.to_string_lossy());
     let skills = work.join("skills");
     let runtime = WasmRuntime::new()?.with_root(work);
     let load = |name: &str| {
         runtime
-            .load(Path::new(PLUGINS).join(name))
-            .map_err(|error| format!("{error}\nBuild the plugins first: cargo plugins"))
+            .load(Path::new(ADD_ONS).join(name))
+            .map_err(|error| format!("{error}\nBuild the add-ons first: cargo add-ons"))
     };
 
     let harness =

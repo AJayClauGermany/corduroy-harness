@@ -1,7 +1,7 @@
 {
-  "name": "corduroy-plugin",
+  "name": "corduroy-add-on",
   "version": "0.1.0",
-  "description": "Write corduroy plugins in JavaScript or TypeScript: a plugin object in, a capability-gated WebAssembly component out.",
+  "description": "Write corduroy add-ons in JavaScript or TypeScript: an add-on object in, a capability-gated WebAssembly component out.",
   "license": "BSL-1.0",
   "type": "module",
   "main": "src/index.js",

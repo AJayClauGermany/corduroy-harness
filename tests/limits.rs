@@ -1,5 +1,5 @@
 //! What ends a run besides its turns: the time it is driven for, what the model writes in
-//! it, and an answer the model could not finish. Native plugins only; no network or LLM.
+//! it, and an answer the model could not finish. Extensions only; no network or LLM.
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -69,7 +69,7 @@ fn saying(text: &str, output: u64) -> ModelReply {
 }
 
 fn noop(ctx: &mut Context<'_>) -> Result<(), PluginError> {
-    let tools = ctx.service::<Tools>(TOOLS)?;
+    let tools = ctx.injected::<Tools>(TOOLS)?;
     let spec = ToolSpec::new(
         "noop",
         "Does nothing.",
@@ -89,7 +89,7 @@ fn harness(provider: Arc<dyn Provider>) -> Result<Harness, HarnessError> {
 fn ends(harness: &Harness) -> Vec<String> {
     harness
         .events()
-        .matching(&Pattern::new("turn/end"))
+        .matching(&Pattern::new("run/end"))
         .into_iter()
         .map(|event| event.payload)
         .collect()
@@ -230,7 +230,7 @@ async fn a_log_that_says_finished_reads_as_finished() {
         .events()
         .into_iter()
         .map(|mut event| {
-            if event.topic == "turn/end" {
+            if event.topic == "run/end" {
                 event.payload = r#"{"status":"finished"}"#.to_owned();
             }
             event
@@ -243,7 +243,7 @@ async fn a_log_that_says_finished_reads_as_finished() {
     assert!(matches!(outcome.status, Status::Finished { .. }));
 }
 
-/// What a run's requests used is added up on its `turn/end` (a prototype: G17 in
+/// What a run's requests used is added up on its `run/end` (a prototype: G17 in
 /// `docs/open-questions.md`). The total is the same whether the run went through in one
 /// process or was picked up from the log by another, and each run has its own.
 #[tokio::test]
@@ -283,7 +283,7 @@ async fn the_end_of_a_run_says_what_its_requests_used_in_all() {
 /// `looking`, one that works until it is told to stop and says that it was.
 fn slow(millis: u64) -> impl Fn(&mut Context<'_>) -> Result<(), PluginError> {
     move |ctx| {
-        let tools = ctx.service::<Tools>(TOOLS)?;
+        let tools = ctx.injected::<Tools>(TOOLS)?;
         let schema = json!({"type": "object"}).to_string();
         let deaf = tool_fn(
             ToolSpec::new("deaf", "Work without looking up.", schema.clone()),

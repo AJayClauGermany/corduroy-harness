@@ -29,9 +29,9 @@ not by what it does. Trust follows from that.
 
 | Tier | What it is | Gets in by | Trusted with | Examples |
 | --- | --- | --- | --- | --- |
-| **Core** | the contract and the rule-keeper | always there | everything | `corduroy-core`, the plugin world (`wit/corduroy.wit`), the WebAssembly host, the loop |
-| **Extension** | a native Rust plugin | rebuilding the command; the agent file turns it on by *kind* | the host's full authority; checked by nothing | shell kernel, model providers, MCP, HTTP client, keychain secrets, the page |
-| **Add-on** | a WebAssembly plugin | dropping in a `.wasm` file, at start or mid-run | only its grants | `pi-tools` (read, write, edit, bash), `approval`, `skills`, `todo`, `memory`, `compact`, `subagents` |
+| **Core** | the contract and the rule-keeper | always there | everything | `corduroy-core`, the add-on world (`wit/corduroy.wit`), the add-on host, the loop |
+| **Extension** | a plugin compiled into the command, in Rust | rebuilding the command; the agent file turns it on by *kind* | the host's full authority; checked by nothing | shell kernel, model providers, MCP, HTTP client, keychain secrets, the page |
+| **Add-on** | a plugin that is a WebAssembly component | dropping in a `.wasm` file, at start or mid-run | only its grants | `pi-tools` (read, write, edit, bash), `approval`, `skills`, `todo`, `memory`, `compact`, `subagents` |
 
 *Plugin* means either of the last two. Rules of thumb:
 
@@ -40,8 +40,9 @@ not by what it does. Trust follows from that.
   holding a secret's value.
 - An extension never widens the sandbox. It gives add-ons **something to ask** (a
   service), never more authority.
-- Old names (`[[plugins]]`, `plugin/load`, the `plugins` capability) say *plugin* and mean
-  add-ons only.
+- A name says which it means: *plugin* where either sort does (`plugin/activated`,
+  `plugin:<name>`), *add-on* where only an add-on does (`[[add-ons]]`, `add-on/load`, the
+  `add-ons` capability).
 
 Some things are in none of the tiers: the **host** (the `corduroy` command, which
 assembles an agent from the agent file and drives its runs), the log's **store**, and data
@@ -66,7 +67,7 @@ that plugins manage (skills, memories).
          models, kernels, secrets, HTTP clients)
               ▲                    ▲
      extensions (native)     add-ons (.wasm), through the
-     register directly       WebAssembly host, which links
+     register directly       add-on host, which links
                              only the granted capabilities
 ```
 
@@ -86,7 +87,7 @@ them on every step; everything that happens is written to the log before anyone 
    command in a **kernel**) is checked against its **grant**'s **scope**.
 5. The step's events go to the log as one **commit**. Then listeners and the next step
    see them.
-6. The run ends with `turn/end`, or it waits (for a person, or for a **signal** such as a
+6. The run ends with `run/end`, or it waits (for a person, or for a **signal** such as a
    child session ending). A wait is in the log, so it survives the process dying.
 
 ## The words that trip people up
@@ -95,8 +96,8 @@ them on every step; everything that happens is written to the log before anyone 
 | --- | --- |
 | **the person** | The human. Never "the user": `user` is an event source and a message role. |
 | **agent** | The whole configured thing one agent file describes. Not just the model. |
-| **host** | The program holding the harness (the command). Also the WebAssembly host, an event source and a network host name: check which. |
-| **core** | Either the crate `corduroy-core` (the thing that *freezes*) or the core tier (crate + plugin world + WebAssembly host + loop: the trusted base). |
+| **host** | The program holding the harness (the command), and only that. `corduroy-wasm` is *the add-on host*, a name on a network is a *host name*, and what the harness itself records has the event source `harness`. |
+| **core** | Either the crate `corduroy-core` (the thing that *freezes*) or the core tier (crate + add-on world + add-on host + loop: the trusted base). |
 | **capability / grant / scope** | A capability is one host interface an add-on may import (sixteen today). A grant gives one to an add-on. The scope is its allow and deny patterns; deny wins. Add-ons only. |
 | **effect** | Something a plugin registered, with its undo. Unloading runs them backwards. |
 | **service** | How plugins call each other across the sandbox: a name, a method, JSON in and out. `sessions` and `compaction` are services. |
@@ -124,12 +125,12 @@ These are settled. An open question is answered *inside* them, not against them.
 
 **The freeze**
 
-- At 1.0 `corduroy-core` and the plugin world's **exports** are **frozen**. The
+- At 1.0 `corduroy-core` and the add-on world's **exports** are **frozen**. The
   capabilities (imports), the loop's traits, the log and the agent file are **stable**.
 - The kinds of thing a plugin contributes are **closed at eight**: tools, prompt parts,
   gates, services, models, kernels, secrets, HTTP clients. Anything new is a service an
   extension provides.
-- The plugin world's exports are **closed at six** (`activate`, `call-tool`, `on-event`,
+- The add-on world's exports are **closed at six** (`activate`, `call-tool`, `on-event`,
   `prompt-part`, `gate`, `handle-call`). New asks of an add-on go through `handle-call`.
 - New capabilities can be added after 1.0; an add-on built for 1.0 loads on every 1.x.
 - The freeze waits on four proofs: a sandboxed kernel, another harness connected as a
@@ -154,8 +155,8 @@ These are settled. An open question is answered *inside* them, not against them.
 ## Reading an open question
 
 Each entry in [Open questions](open-questions.md) has a letter for the part it touches
-(P purpose, A the freeze, B core types, C the log, D gates and capabilities, E the plugin
-world, F the WebAssembly host, G the loop and extensions, H the command and agent file,
+(P purpose, A the freeze, B core types, C the log, D gates and capabilities, E the add-on
+world, F the add-on host, G the loop and extensions, H the command and agent file,
 I add-ons and SDKs). It says what must be decided, why it cannot wait, where the code
 stands, and a *direction*: a recommendation to argue with, not a decision.
 

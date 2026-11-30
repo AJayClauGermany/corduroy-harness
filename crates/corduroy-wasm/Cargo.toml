@@ -1,6 +1,6 @@
 [package]
 name = "corduroy-wasm"
-description = "Loads WebAssembly components as capability-gated corduroy plugins."
+description = "Loads WebAssembly components as capability-gated corduroy add-ons."
 publish = false
 version.workspace = true
 edition.workspace = true

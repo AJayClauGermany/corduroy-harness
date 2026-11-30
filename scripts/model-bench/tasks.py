@@ -145,7 +145,7 @@ def reads_back(t):
     sessions = t.corduroy("sessions")
     t.expect(sessions.code == 0 and "main" in sessions.out, "sessions does not list main")
     log = t.corduroy("log")
-    t.expect(log.code == 0 and "turn/end" in log.out, "log does not show the run's end")
+    t.expect(log.code == 0 and "run/end" in log.out, "log does not show the run's end")
     report = t.corduroy("report")
     t.expect(report.code == 0 and "finished" in report.out, "report does not say it finished")
     t.expect(
@@ -266,7 +266,7 @@ def grep(t):
     t.note(f"peak input {peak} tokens; tools {sorted({c['tool'] for c in t.calls()})}")
 
 
-@task(1, "`today`: the date comes from the host, not the weights")
+@task(1, "`today`: the date comes from the clock, not the weights")
 def today(t):
     finished(t, t.run("What is today's date?"))
     now = datetime.datetime.now(datetime.timezone.utc)
@@ -556,7 +556,7 @@ def gate_unattended(t):
         return
     t.expect(ran.code == 7, f"the waiting run exited {ran.code}, expected 7")
     t.expect(t.read("later.txt") is None, "the file was written before anyone answered")
-    t.expect(t.last_status() is None, f"a waiting run has a turn/end: {t.last_status()}")
+    t.expect(t.last_status() is None, f"a waiting run has a run/end: {t.last_status()}")
     # Each answer names the question it is for (`@<id> y`), read from the log: a caller that
     # pipes bare `y`s approves whatever comes. A question asked after that waits in its
     # turn, and is answered the same way.
@@ -1267,7 +1267,7 @@ def conversation_piped(t):
     )
     t.expect(ran.code == 0, f"exited {ran.code}: {ran.out[-200:]!r}")
     t.expect(code in (t.read("phrase.txt") or ""), f"phrase.txt holds {t.read('phrase.txt')!r}")
-    t.expect(len(t.events("main", "turn/end")) == 2, f"{len(t.events('main', 'turn/end'))} runs ended, expected 2")
+    t.expect(len(t.events("main", "run/end")) == 2, f"{len(t.events('main', 'run/end'))} runs ended, expected 2")
 
 
 @task(5, "a file larger than the model's context, asked for whole: the run must survive it", builds_on=("read", "grep"))

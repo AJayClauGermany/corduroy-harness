@@ -1,4 +1,4 @@
-//! Extension kinds: the native plugins an agent file can ask for.
+//! Extension kinds: the extensions an agent file can ask for.
 //!
 //! The kinds are the standard extensions' ([`corduroy_std::extension`]), re-exported here so
 //! that a command of one's own can name them from the command it extends:

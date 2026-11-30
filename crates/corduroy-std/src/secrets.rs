@@ -34,11 +34,11 @@ pub trait Keep: Send + Sync {
     /// Says why it is still there.
     fn remove(&self, asked: &Asked<'_>) -> Result<bool, String>;
 
-    /// Keep `hosts` beside the value of the entry `asked`, as the hosts it may be sent to:
+    /// Keep `hosts` beside the value of the entry `asked`, as the host names it may be sent to:
     /// each a host name or a pattern over them, as an `http` grant's are. None at all means
     /// the value goes nowhere.
     ///
-    /// A prototype of where a secret's hosts are said when they are not in the agent file
+    /// A prototype of where a secret's host names are said when they are not in the agent file
     /// (B9 in `docs/open-questions.md`). A kind that keeps none says so, which is the
     /// default.
     ///
@@ -47,7 +47,7 @@ pub trait Keep: Send + Sync {
     /// Says why they are not kept.
     fn bind(&self, asked: &Asked<'_>, hosts: &[String]) -> Result<(), String> {
         Err(format!(
-            "`{}` is of a kind that keeps no hosts beside its value ({} named)",
+            "`{}` is of a kind that keeps no host names beside its value ({} named)",
             asked.name,
             hosts.len()
         ))
@@ -85,7 +85,7 @@ impl Keep for InKeychain {
 
     fn remove(&self, asked: &Asked<'_>) -> Result<bool, String> {
         let item = keychain_item(asked)?;
-        // The hosts go with the value they were said for.
+        // The host names go with the value they were said for.
         self.keychain.remove(&hosts_item(item))?;
         self.keychain.remove(item)
     }
@@ -93,7 +93,7 @@ impl Keep for InKeychain {
     fn bind(&self, asked: &Asked<'_>, hosts: &[String]) -> Result<(), String> {
         if let Some(bad) = hosts.iter().find(|host| !host_pattern(host)) {
             return Err(format!(
-                "`{bad}` is no host: a host is a name such as api.example.com, without a \
+                "`{bad}` is no host name: a host name is one such as api.example.com, without a \
                  scheme, a port or a path"
             ));
         }
@@ -147,12 +147,12 @@ pub fn keychain_state(asked: &Asked<'_>, keychain: &dyn Keychain) -> State {
 /// Where a value kept in a keychain may be sent, as the lines kept beside it say.
 fn going(hosts: Option<&str>) -> String {
     let Some(hosts) = hosts else {
-        return "sent wherever an agent file sends it (no hosts were said with `--hosts`)"
+        return "sent wherever an agent file sends it (no host names were said with `--hosts`)"
             .to_owned();
     };
     let hosts: Vec<&str> = hosts.lines().filter(|line| !line.is_empty()).collect();
     if hosts.is_empty() {
-        "sent nowhere (it names no host)".to_owned()
+        "sent nowhere (it lists no host name)".to_owned()
     } else {
         format!("sent only to {}", hosts.join(", "))
     }
@@ -243,7 +243,7 @@ mod tests {
         let hosts = hosts_said(&entry).unwrap().unwrap();
         assert!(hosts.permits("api.example.com") && hosts.permits("x.eu"));
         assert!(!hosts.permits("example.com"));
-        // Saying nothing is not naming none, and what is no host is refused.
+        // Saying nothing is not naming none, and what is no host name is refused.
         let unsaid = json!({"env": "X"});
         assert_eq!(hosts_said(&asked("key", &unsaid, &places)), Ok(None));
         let none = json!({"env": "X", "hosts": []});
@@ -296,10 +296,10 @@ mod tests {
         assert_eq!(keychain.items(), ["anthropic"]);
         assert_eq!(
             keychain_state(&entry, &*keychain).unwrap(),
-            "in a keychain in memory, sent wherever an agent file sends it (no hosts were said \
+            "in a keychain in memory, sent wherever an agent file sends it (no host names were said \
              with `--hosts`)"
         );
-        // The hosts it may go to are kept beside it, and go when it does.
+        // The host names it may go to are kept beside it, and go when it does.
         keep.bind(&entry, &["api.anthropic.com".to_owned()])
             .unwrap();
         assert_eq!(keychain.items(), ["anthropic", "anthropic.hosts"]);
@@ -310,7 +310,7 @@ mod tests {
         keep.bind(&entry, &[]).unwrap();
         assert_eq!(
             keychain_state(&entry, &*keychain).unwrap(),
-            "in a keychain in memory, sent nowhere (it names no host)"
+            "in a keychain in memory, sent nowhere (it lists no host name)"
         );
         assert!(keep.bind(&entry, &["https://x".to_owned()]).is_err());
         assert!(keep.remove(&entry).unwrap());

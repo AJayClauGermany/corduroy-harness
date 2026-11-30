@@ -1,12 +1,12 @@
-//! The model as a service: providers that plugins supply.
+//! The model is asked for by name, never held: providers that plugins supply.
 //!
 //! The loop does not hold a model of its own. It asks the provider registered under a name
 //! (see [`Harness::with_provider`](crate::Harness::with_provider)) in the [`Providers`]
 //! registry, looked up on every request, so loading or unloading a provider plugin swaps the
 //! model between one step and the next. [`provider`] is such a plugin; with the `tokio`
 //! feature it also offers the provider's models to plugins through the core's [`Models`]
-//! registry, as `<provider>/<model>`, which is what the `llm` capability of WebAssembly
-//! plugins reaches. Which of them a plugin may ask is its grant's to say.
+//! registry, as `<provider>/<model>`, which is what the `llm` capability of add-ons
+//! reaches. Which of them a plugin may ask is its grant's to say.
 //!
 //! A request and its reply are the core's ([`ModelRequest`], [`ModelReply`]): the loop and a
 //! plugin fill in the same one. Two ways of asking stay over that one description: a
@@ -42,7 +42,7 @@ use corduroy_core::{
 #[cfg(feature = "tokio")]
 use corduroy_core::{MODELS, Model, ModelError, Models};
 
-/// Name of the service under which the harness provides the [`Providers`] registry.
+/// Name under which the harness provides the [`Providers`] registry.
 pub const PROVIDERS: &str = "providers";
 
 /// The registry of every model provider, by name.
@@ -84,7 +84,7 @@ pub enum ProviderErrorKind {
 }
 
 impl ProviderErrorKind {
-    /// The kind's name, as a `turn/end` event records it: `context-overflow`, `rate-limit`,
+    /// The kind's name, as a `run/end` event records it: `context-overflow`, `rate-limit`,
     /// `auth`, `timeout`, `unreachable` or `other`.
     #[must_use]
     pub const fn name(self) -> &'static str {
@@ -98,7 +98,7 @@ impl ProviderErrorKind {
         }
     }
 
-    /// The kind called `name`. A name this harness does not know, as a later one may
+    /// The kind called `name`. A name this version does not know, as a later one may
     /// write, is [`Other`](Self::Other).
     #[must_use]
     pub fn named(name: &str) -> Self {
@@ -429,8 +429,8 @@ impl fmt::Debug for ProviderPlugin {
 /// With the `tokio` feature the provider's models are also there for plugins to ask, in the
 /// core's [`Models`] registry, each as `<name>/<model>`. A plugin asks a model synchronously
 /// and the provider answers asynchronously, so each such request runs on a thread and tokio
-/// runtime of its own. Nothing here lists the models: a WebAssembly plugin's `llm` grant is
-/// what says which of them it may ask.
+/// runtime of its own. Nothing here lists the models: an add-on's `llm` grant is what
+/// says which of them it may ask.
 pub fn provider(name: impl Into<String>, provider: Arc<dyn Provider>) -> ProviderPlugin {
     let registered_as = name.into();
     ProviderPlugin {
@@ -474,11 +474,11 @@ impl Plugin for ProviderPlugin {
                 described: self.described.clone(),
             })
         };
-        let providers = ctx.service::<Providers>(PROVIDERS)?;
+        let providers = ctx.injected::<Providers>(PROVIDERS)?;
         providers.register(ctx, self.registered_as.clone(), Arc::clone(&provider))?;
         #[cfg(feature = "tokio")]
         {
-            let models = ctx.service::<Models>(MODELS)?;
+            let models = ctx.injected::<Models>(MODELS)?;
             let bridged: Arc<dyn Model> = Arc::new(Bridged { provider });
             models.register(ctx, self.registered_as.clone(), bridged)?;
         }

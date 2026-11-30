@@ -8,7 +8,7 @@ grant, narrowing it, and finding out why an add-on was refused.
 Add the entry with no grants and run `check`:
 
 ```toml
-[[plugins]]
+[[add-ons]]
 name = "notes-js"
 path = "notes_js.wasm"
 ```
@@ -18,7 +18,7 @@ corduroy check
 ```
 
 ```text
-failed    notes-js: plugin `notes-js` was not granted: log, clock, random, state
+failed    notes-js: add-on `notes-js` was not granted: log, clock, random, state
 ```
 
 These are the capabilities its component imports. It will not start until each is granted.
@@ -31,11 +31,11 @@ Each capability is scoped by its own kind of resource (see the
 [table](../reference/capabilities.md#the-imports)):
 
 ```toml
-[plugins.grants]
+[add-ons.grants]
 fs-read = ["{workspace}/docs", "{workspace}/docs/*"]   # a directory and everything below it
 fs-write = ["{workspace}/docs/*"]                      # files below it, not the directory itself
 kernel = "shell"                                       # one kernel, by name
-http = ["api.github.com", "uploads.github.com"]        # hosts
+http = ["api.github.com", "uploads.github.com"]        # host names
 llm = "main/claude-haiku-5-5"                          # a model, as <provider>/<model>
 state = "*"                                            # all of its own keys
 log = ["warn", "error"]                                # only some levels
@@ -46,7 +46,7 @@ log = ["warn", "error"]                                # only some levels
 - To reach a directory and what is in it, list both `dir` and `dir/*` (listing the directory
   itself needs the first).
 - A grant of `"*"` reaches everything the capability covers. Prefer something narrower for
-  `fs-*`, `kernel`, `http` and `plugins`.
+  `fs-*`, `kernel`, `http` and `add-ons`.
 
 ## Carve out exceptions
 
@@ -73,7 +73,7 @@ A refused call shows in the terminal as:
   ! line-count was refused `fs-read` on /etc/hosts
 ```
 
-and is recorded as a `capability/denied` event with the plugin, capability and resource.
+and is recorded as a `capability/denied` event with the add-on, capability and resource.
 To list every refusal so far:
 
 ```bash

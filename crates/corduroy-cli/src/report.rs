@@ -8,8 +8,8 @@
 
 use std::collections::BTreeMap;
 
-use corduroy_harness::MODEL_REQUEST;
 use corduroy_harness::core::{Event, SessionId};
+use corduroy_harness::{MODEL_REQUEST, ends_run};
 use serde_json::Value;
 
 /// The most of one payload a report shows: the log has the rest.
@@ -63,7 +63,7 @@ pub fn below(event: &Event, session: &SessionId) -> bool {
 }
 
 /// The runs of `session` in `events`, oldest first: each from the first event of the session
-/// after the run before it ended, to its `turn/end`, or to the end of the log if it has none.
+/// after the run before it ended, to its `run/end`, or to the end of the log if it has none.
 fn runs<'a>(events: &'a [Event], session: &SessionId) -> Vec<&'a [Event]> {
     let mut found = Vec::new();
     let mut rest = events;
@@ -78,7 +78,7 @@ fn runs<'a>(events: &'a [Event], session: &SessionId) -> Vec<&'a [Event]> {
         let (_, from) = rest.split_at(first);
         let end = from
             .iter()
-            .position(|event| own(event) && event.topic == "turn/end")
+            .position(|event| own(event) && ends_run(&event.topic))
             .map_or(from.len(), |last| last + 1);
         let (run, after) = from.split_at(end);
         found.push(run);
@@ -205,7 +205,7 @@ fn change(event: &Event, session: &str) -> Change {
             ),
         ),
         "usage" => Change::Ended(model, format!("answered: {}", usage(&payload))),
-        "turn/end" => {
+        topic if ends_run(topic) => {
             let (status, reason) = (text(&payload, "status"), text(&payload, "reason"));
             let how = format!("no answer: the run ended as {status} {reason}");
             Change::Ended(model, how.trim_end().to_owned())
@@ -340,7 +340,7 @@ pub fn report(events: &[Event], session: &SessionId, count: usize) -> String {
         let ended = run
             .iter()
             .rev()
-            .find(|event| event.session.as_ref() == Some(session) && event.topic == "turn/end")
+            .find(|event| event.session.as_ref() == Some(session) && ends_run(&event.topic))
             .map_or_else(
                 || "unfinished".to_owned(),
                 |end| {
@@ -429,8 +429,8 @@ mod tests {
         put(
             &stream,
             "main",
-            Source::Host,
-            "turn/end",
+            Source::Harness,
+            "run/end",
             r#"{"status":"finished"}"#,
         );
 
@@ -453,25 +453,25 @@ mod tests {
     #[test]
     fn a_run_says_what_it_waited_on_and_for_how_long() {
         let stream = ticking();
-        let host = || Source::Host;
+        let harness = || Source::Harness;
         put(&stream, "main", Source::User, "message", "{}");
         let asked = r#"{"provider":"p","model":"m","messages":1,"tools":2}"#;
-        put(&stream, "main", host(), "model/request", asked);
+        put(&stream, "main", harness(), "model/request", asked);
         let used = r#"{"model":"m","input_tokens":10,"output_tokens":5,"stop":"tool_calls"}"#;
         put(&stream, "main", Source::Agent, "usage", used);
         put(
             &stream,
             "main",
-            host(),
+            harness(),
             "tool/start",
             r#"{"id":"c1","tool":"bash"}"#,
         );
         put(&stream, "other", Source::User, "message", "{}");
         let result = r#"{"id":"c1","tool":"bash","ok":false,"output":"no"}"#;
         put(&stream, "main", Source::Environment, "tool/result", result);
-        put(&stream, "main", host(), "model/request", asked);
+        put(&stream, "main", harness(), "model/request", asked);
         let failed = r#"{"status":"failed","reason":"401 Unauthorized"}"#;
-        put(&stream, "main", host(), "turn/end", failed);
+        put(&stream, "main", harness(), "run/end", failed);
 
         let said = report(&stream.events(), &SessionId::new("main"), 1);
         assert!(
@@ -497,7 +497,7 @@ mod tests {
         // Each event has its time, and another session's events are left out.
         assert!(
             said.contains(
-                "1970-01-01T00:00:01.250Z +0.250s      0.250s  #2 main [host] model/request"
+                "1970-01-01T00:00:01.250Z +0.250s      0.250s  #2 main [harness] model/request"
             ),
             "{said}"
         );
@@ -511,13 +511,13 @@ mod tests {
         put(
             &stream,
             "main",
-            Source::Host,
-            "turn/end",
+            Source::Harness,
+            "run/end",
             r#"{"status":"finished"}"#,
         );
         put(&stream, "main", Source::User, "message", "{}");
         let asked = r#"{"provider":"p","model":"m","messages":1,"tools":0}"#;
-        put(&stream, "main", Source::Host, "model/request", asked);
+        put(&stream, "main", Source::Harness, "model/request", asked);
         put(
             &stream,
             "main/1",

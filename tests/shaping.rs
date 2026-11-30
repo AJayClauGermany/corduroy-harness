@@ -115,7 +115,7 @@ async fn a_plugin_contributes_a_shaper_and_takes_it_away_when_unloaded() {
     let model = Arc::new(ScriptedProvider::new([say("one"), say("two")]));
     let harness = Harness::new(Arc::<ScriptedProvider>::clone(&model)).unwrap();
     let id = harness.plugin(plugin_fn("trimmer", &[SHAPERS], |ctx| {
-        let shapers = ctx.service::<Shapers>(SHAPERS)?;
+        let shapers = ctx.injected::<Shapers>(SHAPERS)?;
         shapers.register(ctx, "latest", Arc::new(Latest(1)))?;
         Ok(())
     }));

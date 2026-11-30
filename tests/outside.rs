@@ -2,7 +2,7 @@
 //! session, say more than text, raise a plugin's signal, and be taken on by the host.
 //!
 //! **Prototypes**, each the least a front end driven by a program and an extension that
-//! connects another harness needed (X20 and X21 in `docs/prototypes.md`). Native plugins
+//! connects another harness needed (X20 and X21 in `docs/prototypes.md`). Extensions
 //! and a scripted model; no network or LLM.
 
 use std::sync::mpsc;
@@ -32,7 +32,7 @@ fn extension(
 ) -> impl Fn(&mut Context<'_>) -> Result<(), PluginError> {
     move |ctx| {
         *handed.lock().unwrap_or_else(PoisonError::into_inner) =
-            Some(ctx.service::<Outside>(OUTSIDE)?);
+            Some(ctx.injected::<Outside>(OUTSIDE)?);
         let spec = ToolSpec::new("ask", "Ask elsewhere.", r#"{"type":"object"}"#);
         let tool = tool_fn(spec, |_| {
             let id = call::current()
@@ -44,12 +44,12 @@ fn extension(
                 Ok("it cannot wait".to_owned())
             }
         });
-        ctx.service::<Tools>(TOOLS)?
+        ctx.injected::<Tools>(TOOLS)?
             .register(ctx, "ask", Arc::new(tool))?;
         let gate: Arc<dyn Gate> = Arc::new(move |point: &str, _: &str| {
             (asking && point == TOOL_CALL).then(|| Verdict::Ask("it asks elsewhere".into()))
         });
-        ctx.service::<Gates>(GATES)?
+        ctx.injected::<Gates>(GATES)?
             .register(ctx, "careful", gate)?;
         Ok(())
     }
@@ -239,10 +239,7 @@ async fn a_signal_raised_the_moment_its_wait_is_heard_is_not_lost() {
             recorded(&harness, MAIN, "tool/result")[0]["output"],
             "at once"
         );
-        assert_eq!(
-            recorded(&harness, MAIN, "turn/end")[0]["status"],
-            "finished"
-        );
+        assert_eq!(recorded(&harness, MAIN, "run/end")[0]["status"], "finished");
         harness.events().unsubscribe(listener);
     }
 }

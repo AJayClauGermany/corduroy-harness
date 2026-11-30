@@ -43,10 +43,10 @@ use crate::shape::{SHAPERS, Shaped, Shapers};
 use crate::stop::Stop;
 use crate::tools::{NOT_RUN, PluginTools};
 
-/// Name of the service under which the harness provides the [`Operations`] registry.
+/// Name under which the harness provides the [`Operations`] registry.
 pub const OPERATIONS: &str = "operations";
 
-/// Steps of the loop that native plugins contribute.
+/// Steps of the loop that extensions contribute.
 ///
 /// A step is an [`Operation`]: it looks at the session at the start of a step of the loop
 /// and either passes or returns [`Effect`]s for the journal to store. Registered steps are
@@ -54,14 +54,14 @@ pub const OPERATIONS: &str = "operations";
 /// ahead of the built-in ones, so one can act before tools run or the model is asked. A step
 /// registered through a plugin's context leaves with the plugin.
 ///
-/// Operations are native code and run with the host's authority; a WebAssembly plugin
-/// shapes the loop through gates, tools and events instead.
+/// Operations are native code and run with the host's authority; an add-on shapes the loop
+/// through gates, tools and events instead.
 pub type Operations = Registry<dyn Operation>;
 
 /// Why the harness could not be set up or a run could not complete.
 #[derive(Debug)]
 pub enum HarnessError {
-    /// The plugin tree rejected a service or plugin.
+    /// The plugin tree rejected a provision or a plugin.
     Context(ContextError),
     /// The agent loop failed in a way no step recovered from.
     Run(String),
@@ -161,7 +161,7 @@ pub enum Status {
     /// The model was still working when the run had written all it may
     /// ([`Harness::with_output_limit`]).
     OutputLimitReached,
-    /// The model could not be reached or failed. The reason is in the run's `turn/end`.
+    /// The model could not be reached or failed. The reason is in the run's `run/end`.
     Failed {
         /// What went wrong.
         reason: String,
@@ -375,7 +375,7 @@ impl Harness {
     ///
     /// # Errors
     ///
-    /// Returns [`HarnessError::Context`] if the built-in services cannot be provided.
+    /// Returns [`HarnessError::Context`] if the registries cannot be provided.
     pub fn new(provider: Arc<dyn Provider>) -> Result<Self, HarnessError> {
         Self::resume(provider, Arc::new(EventStream::new()))
     }
@@ -393,7 +393,7 @@ impl Harness {
     /// # Errors
     ///
     /// Returns [`HarnessError::Log`] if the stream cannot store the start of the main
-    /// session, or [`HarnessError::Context`] if the built-in services cannot be provided.
+    /// session, or [`HarnessError::Context`] if the registries cannot be provided.
     pub fn resume(
         provider: Arc<dyn Provider>,
         events: Arc<EventStream>,
@@ -603,7 +603,7 @@ impl Harness {
 
     /// Stop waiting for a tool call once it has run for this long: the call is answered as
     /// failed, saying it timed out, and the run goes on with the model told so. The tool
-    /// is told to stop through its call scope ([`corduroy_core::call::stopping`]), as it is
+    /// is told to stop through its current call ([`corduroy_core::call::stopping`]), as it is
     /// when a person stops the run; one that does not look goes on where it runs, and
     /// what it returns then is dropped. A call that waits for a signal has returned, and
     /// is not held to this.
@@ -640,7 +640,7 @@ impl Harness {
     /// first that does something wins, so an operation added here can act before tools run
     /// or the model is called: approve calls, compact history, answer a command.
     ///
-    /// This is for the host. A native plugin registers its steps in [`Operations`] instead
+    /// This is for the host. An extension registers its steps in [`Operations`] instead
     /// ([`operations`](Self::operations)), so that they leave with it.
     #[must_use]
     pub fn with_operation(mut self, operation: Arc<dyn Operation>) -> Self {
@@ -760,7 +760,7 @@ impl Harness {
         self.outside.queue(queueing);
     }
 
-    /// Say that this host shows a person what a gate asks at `plugin/load` and
+    /// Say that this host shows a person what a gate asks at `add-on/load` and
     /// `session/start`, and takes their answers ([`open_asks`](Self::open_asks),
     /// [`answer_ask`](Self::answer_ask)). Until a host says so, an ask there reaches nobody
     /// and is a denial. A prototype: see [`crate::asks`].
@@ -938,7 +938,7 @@ impl Harness {
     /// Ask the run of `session` to stop, and return whether there was one to stop.
     ///
     /// A run that is going (on another task or thread) stops at the next step: a tool that
-    /// is running is told through its call scope ([`corduroy_core::call::stopping`]) and
+    /// is running is told through its current call ([`corduroy_core::call::stopping`]) and
     /// finishes early if it can, the calls of the step not yet begun are answered as not
     /// run, a model request in flight is abandoned, and the child sessions the run is
     /// running stop too. The run then ends as [`Status::Stopped`], and the session takes a

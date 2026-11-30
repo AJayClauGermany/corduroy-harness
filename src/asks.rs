@@ -9,7 +9,7 @@
 //!
 //! A host that will show a person the asks and take their answers says so
 //! ([`Harness::answers_asks`](crate::Harness::answers_asks)). From then on, when a gate
-//! asks at `plugin/load` or `session/start`:
+//! asks at `add-on/load` or `session/start`:
 //!
 //! 1. The ask is recorded as a `gate/decision` with the verdict `ask` and an `ask` id, and
 //!    what was asked about is refused, with a reason that says a person was asked.
@@ -191,7 +191,7 @@ fn note(standing: &mut BTreeMap<String, Standing>, event: &Event) {
         return;
     }
     match (event.topic.as_str(), &event.source) {
-        ("gate/decision", Source::Host) if text("verdict") == "ask" => {
+        ("gate/decision", Source::Harness) if text("verdict") == "ask" => {
             let ask = OpenAsk {
                 id: id.to_owned(),
                 point: text("point").to_owned(),
@@ -203,7 +203,7 @@ fn note(standing: &mut BTreeMap<String, Standing>, event: &Event) {
             standing.insert(id.to_owned(), Standing::Waiting(ask, event.id));
         }
         // The answer was used: the ask is over.
-        ("gate/decision", Source::Host) => drop(standing.remove(id)),
+        ("gate/decision", Source::Harness) => drop(standing.remove(id)),
         ("gate/answer", Source::User) => {
             if let Some(Standing::Waiting(..)) = standing.get(id) {
                 let answered = Standing::Answered {
@@ -227,7 +227,7 @@ impl Asks for LogAsks {
                 "point": point, "ask": id, "request": request, "verdict": verdict,
                 "reason": reason, "gate": decision.gate,
             });
-            let mut draft = Draft::new(Source::Host, "gate/decision");
+            let mut draft = Draft::new(Source::Harness, "gate/decision");
             if let (Some(answer), Some(fields)) = (answer, payload.as_object_mut()) {
                 fields.insert("answer".to_owned(), json!(answer.get()));
                 draft = draft.cause(answer);

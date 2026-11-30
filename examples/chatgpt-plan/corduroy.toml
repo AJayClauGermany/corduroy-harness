@@ -29,69 +29,69 @@ kind = "chatgpt"        # a sign-in with ChatGPT; `corduroy login` makes it
 [kernels.shell]
 kind = "shell"
 
-[[plugins]]
+[[add-ons]]
 name = "pi-tools"
 path = "pi_tools.wasm"
 config = { kernel = "shell" }
-[plugins.grants]
+[add-ons.grants]
 fs-read = ["{workspace}", "{workspace}/*"]
 fs-write = { allow = ["{workspace}", "{workspace}/*"], deny = ["{workspace}/.git/*"] }
 kernel = "shell"
 
-[[plugins]]
+[[add-ons]]
 name = "skills"
 path = "skills.wasm"
 config = { dir = "{data}/skills" }
-[plugins.grants]
+[add-ons.grants]
 fs-read = ["{data}/skills", "{data}/skills/*"]
 fs-write = ["{data}/skills", "{data}/skills/*"]
 events = "skills/*"
 
 # `auto` lets every tool through, so a run needs nobody at the terminal; the workspace grants
 # above still bound what the tools can touch. Use `smart` to be asked before changes.
-[[plugins]]
+[[add-ons]]
 name = "approval"
 path = "approval.wasm"
 config = { mode = "auto" }
 
-[[plugins]]
+[[add-ons]]
 name = "inspect"
 path = "inspect.wasm"
 
-[[plugins]]
+[[add-ons]]
 name = "hints"
 path = "hints.wasm"
 config = { files = ["{workspace}/AGENTS.md", "{workspace}/.goosehints", "{workspace}/CLAUDE.md"] }
 grants = { fs-read = ["{workspace}/AGENTS.md", "{workspace}/.goosehints", "{workspace}/CLAUDE.md"] }
 
-[[plugins]]
+[[add-ons]]
 name = "todo"
 path = "todo.wasm"
 grants = { state = "*", session = "*" }
 
-[[plugins]]
+[[add-ons]]
 name = "memory"
 path = "memory.wasm"
 config = { dir = "{data}/memory" }
 grants = { fs-read = ["{data}/memory", "{data}/memory/*"], fs-write = ["{data}/memory", "{data}/memory/*"] }
 
-[[plugins]]
+[[add-ons]]
 name = "recall"
 path = "recall.wasm"
 grants = { log-read = ["*:message", "*:session/start"] }
 
-[[plugins]]
+[[add-ons]]
 name = "summarize"
 path = "summarize.wasm"
 config = { model = "chatgpt/gpt-6-luna" }   # an add-on names a model as <provider>/<model>
 grants = { fs-read = ["{workspace}", "{workspace}/*"], llm = "chatgpt/gpt-6-luna" }
 
-[[plugins]]
+[[add-ons]]
 name = "subagents"
 path = "subagents.wasm"
 grants = { service = "sessions" }
 
-[[plugins]]
+[[add-ons]]
 name = "compact"
 path = "compact.wasm"
 config = { model = "chatgpt/gpt-6-luna" }

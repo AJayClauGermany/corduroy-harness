@@ -8,7 +8,7 @@ up, and how it leaves. *Plugin*, *extension*, *add-on*, *effect* and *service* a
 
 ### plugin tree
 
-Every loaded plugin, the services they provide and the event stream, as one value: `App`.
+Every loaded plugin, what they provide and the event stream, as one value: `App`.
 The plugins the host loads are its roots, and a plugin loaded by another is that plugin's
 child. The tree is changed only through `&mut App`, or by a
 [request](#request-to-the-plugin-tree) it applies when it next [settles](#settle).
@@ -22,8 +22,8 @@ One loaded plugin's place in the plugin tree. It owns the plugin's
 fiber for each loaded plugin, named by a `FiberId`. The word is Cordis's.
 
 - **Not** a lightweight thread. Nothing runs on a fiber.
-- The core's doc comments also say "plugin instance" for a fiber. That is not an add-on's
-  [instance](add-ons.md#instance).
+- **Not** an add-on's [instance](add-ons.md#instance): an add-on has one fiber and, over
+  its life, many instances.
 
 ### context
 
@@ -36,10 +36,10 @@ state. Whatever is done through it (`ctx.effect`, `ctx.provide`, `ctx.on`, `ctx.
 
 ### emitter
 
-`Emitter` (`Context::emitter`): what a native plugin raises events through once `apply`
+`Emitter` (`Context::emitter`): what an extension raises events through once `apply`
 has returned. It is bound to the plugin's name, so each event says who raised it, and
 gives the event the session a thread serves, or one it is told where the thread serves
-nothing. A **prototype**: without it a native plugin holds the stream and attaches its
+nothing. A **prototype**: without it an extension holds the stream and attaches its
 source and the session by hand.
 
 - **Not** "the emitter" of an event in general, which is whoever raised it.
@@ -54,16 +54,32 @@ plugin registers what it contributes. A plugin may be applied more than once in 
 
 ### inject
 
-A plugin's list of the services it needs (`Plugin::inject`). The plugin is applied only
-while all of them exist, and `Context::service` refuses a service it did not list.
+A plugin's list of the [provisions](#provision) it needs, by name (`Plugin::inject`). The
+plugin is applied only while all of them exist, and `Context::injected`, which hands one
+over, refuses a name the plugin did not list.
 
 - **Not** prompt injection, and not a value passed to a constructor: it is a list of names.
 
 ### provide
 
-To offer a [service](../../GLOSSARY.md#plugins) under a name. A plugin's provision
-(`ctx.provide`) lasts while the plugin is active. The host's (`App::provide`) is never
-removed.
+To offer a value under a name for plugins to inject: to make a [provision](#provision)
+(`ctx.provide`, or `App::provide` for the host).
+
+- A plugin is also said to provide a [service](../../GLOSSARY.md#plugins). That is its
+  entry in the `Services` registry (the `provides` of an add-on's description), and not
+  `ctx.provide`.
+
+### provision
+
+A value provided under a name, which other plugins list in `inject` and then use as the
+type it is (`Context::injected`; `App::provided` for the host). It is typed and native, so
+no add-on reaches one. The registries are provisions (`tools`, `gates`, `services`), and so
+is anything an extension shares with other extensions. A plugin's provision lasts while the
+plugin is active, and the host's is never removed.
+
+- **Not** a [service](../../GLOSSARY.md#plugins), which is called by name with JSON text
+  and is what an add-on reaches. The two are separate mechanisms: the `Services` registry
+  is itself a provision, named `services`.
 
 ### pending, active, failed
 
@@ -71,7 +87,7 @@ The states of a fiber (`FiberState`).
 
 | State | Means |
 | --- | --- |
-| pending | Waiting for an injected service, or for its parent to become active. |
+| pending | Waiting for something it injects, or for its parent to become active. |
 | active | Applied. Its effects are in place. |
 | failed | `apply` returned an error, or the plugin may not go by its name (it is empty, reserved, or held by another). Its effects were rolled back. |
 
@@ -82,8 +98,8 @@ A disposed plugin has no state at all.
 
 ### suspend
 
-To revert a plugin's effects and keep the plugin, pending, because a service it injects
-went away. It is applied again when the service returns. Recorded as `plugin/suspended`.
+To revert a plugin's effects and keep the plugin, pending, because something it injects
+went away. It is applied again when that returns. Recorded as `plugin/suspended`.
 
 - **Not** an add-on that was [stopped](add-ons.md#restart-of-an-add-on) after trapping too
   often, which the tree does not yet show as suspended.
@@ -107,7 +123,7 @@ why a tool a newly loaded add-on registers is offered to the model at the next s
 
 A change to the tree asked for by code that cannot hold `&mut App` (another thread, or a
 plugin that is running), queued through `Requests` and applied the next time the tree
-settles. A load through the `plugins` capability is one. The new plugin has its `FiberId`
+settles. A load through the `add-ons` capability is one. The new plugin has its `FiberId`
 at once.
 
 - **Not** a [model request](models.md#model-request), which lists the other things called
@@ -119,14 +135,14 @@ A plugin's identity. Its events name it as their source, its `state` store is ke
 and a service it calls is told it. So a name belongs to one plugin at a time: a second
 plugin of a name already held is not applied until the first is disposed.
 
-Native plugins take names an add-on would not be given by chance: `kernel-<name>`,
+Extensions take names an add-on would not be given by chance: `kernel-<name>`,
 `provider-<name>`, `mcp-<server>`.
 
 ### reserved names
 
-`host`, `agent`, `user` and `environment`. They are how the other
-[sources](log.md#source) of events are written, so no plugin may take one, nor the empty
-name.
+`harness`, `agent`, `user` and `environment`, and `host`. The first four are how the other
+[sources](log.md#source) of events are written, and `host` is how older logs write
+`harness`, so no plugin may take one, nor the empty name.
 
 ### no impersonation
 
@@ -137,9 +153,9 @@ another loaded plugin holds.
 ### child plugin
 
 A plugin loaded by another plugin, its *loader*, and disposed with it. An add-on loads
-children through the `plugins` capability: each is granted
+children through the `add-ons` capability: each is granted
 [within](capabilities.md#within) what the loader holds, and the load is asked of the gates at
-`plugin/load`.
+`add-on/load`.
 
 - **Not** a [child session](sessions.md#child-session).
 
@@ -183,8 +199,9 @@ The system prompt is the agent file's `system`, then the parts.
 ### HTTP client
 
 What the `http` capability sends a request through (`HttpClient`), registered in
-`HttpClients` by URL scheme. The core checks and records the request; the client sends it.
-A client must not follow redirects, since the host checked one host against the grant.
+`HttpClients` by URL scheme. The core checks and records the request; the client sends it. A
+client must not follow redirects, since the add-on host checked one host name against the
+grant.
 
 ## How an extension gets in
 
@@ -228,18 +245,3 @@ the same set.
 A binary built from the command's library (`corduroy_cli::command::main_with`, or
 `main_standard` over a changed `Standard`) with other kinds or parts. It is how an extension
 kind is added. The agent file still decides which are loaded.
-
-## Older words
-
-### native plugin, WebAssembly plugin
-
-Older wording, still in the design record and the code's doc comments. A *native plugin* is
-an extension and a *WebAssembly plugin* is an add-on.
-
-### names older than the terms
-
-Identifiers that say *plugin* and reach add-ons only: the `[[plugins]]` key, the `plugins`
-capability, the `plugin/load` decision point, the `plugin/trapped`, `plugin/restarted` and
-`plugin/stopped` events, `WasmPlugin`, the `plugins/` workspace, `plugin-manager`, and the
-WIT package `corduroy:plugin`. They stay, most being stable contracts. Read each as
-"plugins, of which only add-ons get here".

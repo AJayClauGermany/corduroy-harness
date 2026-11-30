@@ -34,7 +34,7 @@ edition = "2024"
 crate-type = ["cdylib"]   # a WebAssembly module, which corduroy turns into a component
 
 [dependencies]
-corduroy-guest = { path = "../corduroy-harness/plugins/guest" }
+corduroy-guest = { path = "../corduroy-harness/add-ons/guest" }
 serde = { version = "1", features = ["derive"] }
 
 [profile.release]
@@ -44,7 +44,7 @@ strip = true
 ```
 
 `corduroy-guest` is the crate every Rust add-on builds on. It holds the bindings to the
-plugin world ([`wit/corduroy.wit`](../../wit/corduroy.wit)) and a `Plugin` trait in which
+add-on world ([`wit/corduroy.wit`](../../wit/corduroy.wit)) and an `AddOn` trait in which
 everything has a sensible default.
 
 ## 2. Write the tool
@@ -55,7 +55,7 @@ Replace `src/lib.rs` with:
 //! A tool that counts the lines of a file.
 
 use corduroy_guest::host::fs_read;
-use corduroy_guest::{Plugin, PluginInfo, ToolError, ToolSpec};
+use corduroy_guest::{AddOn, AddOnInfo, ToolError, ToolSpec};
 use serde::Deserialize;
 
 /// The tool's input, as the model sends it.
@@ -72,12 +72,12 @@ const SCHEMA: &str = r#"{
 
 struct LineCount;
 
-impl Plugin for LineCount {
-    fn activate(_config: String) -> Result<PluginInfo, String> {
+impl AddOn for LineCount {
+    fn activate(_config: String) -> Result<AddOnInfo, String> {
         let tool = ToolSpec::new("count_lines", "Count the lines of a text file.", SCHEMA)
             .read_only()
             .replay_safe();
-        Ok(PluginInfo::new("line-count", env!("CARGO_PKG_VERSION")).tool(tool))
+        Ok(AddOnInfo::new("line-count", env!("CARGO_PKG_VERSION")).tool(tool))
     }
 
     fn call_tool(name: String, input: String) -> Result<String, ToolError> {
@@ -100,9 +100,9 @@ Three things to notice:
 - The tool is `read_only` (it changes nothing, so the `approval` gate will not ask you about
   it) and `replay_safe` (calling it twice is the same as once, so after a crash it can simply
   be called again).
-- `fs_read::read` is a **host call**. An add-on has no filesystem of its own; it asks the host,
-  which checks the path against the add-on's grant first. A refusal comes back as an error,
-  and `?` turns it into a tool error the model sees.
+- `fs_read::read` is a **host call**. An add-on has no filesystem of its own; it asks the
+  add-on host, which checks the path against the add-on's grant first. A refusal comes back
+  as an error, and `?` turns it into a tool error the model sees.
 
 ## 3. Build it
 
@@ -121,7 +121,7 @@ cd ~/corduroy-tutorial
 ```
 
 ```toml
-[[plugins]]
+[[add-ons]]
 name = "line-count"
 path = "{home}/line-count/target/wasm32-unknown-unknown/release/line_count.wasm"
 ```
@@ -133,13 +133,13 @@ corduroy check
 ```
 
 ```text
-! plugin line-count did not start: plugin `line-count` was not granted: fs-read
+! plugin line-count did not start: add-on `line-count` was not granted: fs-read
 …
-failed    line-count: plugin `line-count` was not granted: fs-read
+failed    line-count: add-on `line-count` was not granted: fs-read
 ```
 
 The add-on calls `fs_read::read`, so its component imports the `fs-read` capability, and
-corduroy will not start a plugin that imports something it was not granted. Nobody had to
+corduroy will not start an add-on that imports something it was not granted. Nobody had to
 write a manifest: what an add-on needs is read from the add-on itself.
 
 ## 5. Grant it the workspace
@@ -147,7 +147,7 @@ write a manifest: what an add-on needs is read from the add-on itself.
 Add a `grants` line under the entry:
 
 ```toml
-[[plugins]]
+[[add-ons]]
 name = "line-count"
 path = "{home}/line-count/target/wasm32-unknown-unknown/release/line_count.wasm"
 grants = { fs-read = ["{workspace}", "{workspace}/*"] }
@@ -178,9 +178,9 @@ corduroy run "Use count_lines on todo.txt, then on /etc/hosts."
 todo.txt has 4 lines. I'm not allowed to read /etc/hosts.
 ```
 
-Neither call asked you anything: the tool is read-only. The second was refused by the host,
-not by the add-on, and the refusal is on the log as a `capability/denied` event. The model
-was told why, as it is of any tool failure, and carried on.
+Neither call asked you anything: the tool is read-only. The second was refused by the add-on
+host, not by the add-on, and the refusal is on the log as a `capability/denied` event. The
+model was told why, as it is of any tool failure, and carried on.
 
 ## 6. Use one more capability
 
@@ -208,7 +208,7 @@ corduroy check
 ```
 
 ```text
-! plugin line-count did not start: plugin `line-count` was not granted: log
+! plugin line-count did not start: add-on `line-count` was not granted: log
 ```
 
 A new host call is a new import, so a new grant. The `log` capability is scoped by level;
@@ -238,5 +238,5 @@ Where to go from here:
   and the other exports (event handlers, prompt text, gates, services).
 - [Write an add-on in JavaScript, TypeScript or Python](../how-to/write-add-ons-in-js-and-python.md).
 - [Write a gate](../how-to/write-a-gate.md), or [share a service](../how-to/share-a-service.md).
-- The shipped add-ons in [`plugins/`](../../plugins) are complete examples, each a few hundred
-  lines; [`plugins/hints`](../../plugins/hints/src/lib.rs) is a good first read.
+- The shipped add-ons in [`add-ons/`](../../add-ons) are complete examples, each a few hundred
+  lines; [`add-ons/hints`](../../add-ons/hints/src/lib.rs) is a good first read.

@@ -1,0 +1,647 @@
+//! A WebAssembly component as a [`Plugin`].
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use corduroy_core::{
+    ADD_ON_LOAD, CallError, Context, ContextError, Draft, Event, EventStream, GATES, Gate, Gates,
+    Grants, HTTP, HttpClients, KERNELS, Keep, Kernels, LogError, MODELS, Models, PROMPTS, Plugin,
+    PluginError, PromptPart, Prompts, Query, SECRETS, SERVICES, Scope, Secrets, Service, Services,
+    Source, TOOL_CALL, TOOLS, Tool, ToolError, ToolOutput, ToolSpec, Tools, Verdict,
+};
+use serde_json::Value;
+use wasmtime::component::{Component, HasSelf, Linker};
+
+use crate::runtime::{Limits, WasmError, WasmRuntime};
+
+mod bindings;
+mod host;
+mod instance;
+mod paths;
+mod world;
+
+use bindings::corduroy::add_on::{
+    add_ons, clock, events, fs_read, fs_write, http, kernel, llm, log, log_read, random, secret,
+    service, session, state, tools, types,
+};
+use host::{HostState, Lent, Loader};
+use instance::{Blueprint, Heard, Instance};
+use world::Admits;
+
+/// The package every host interface belongs to, as an import names it.
+const PACKAGE: &str = "corduroy:add-on/";
+
+/// The add-on world this add-on host is built against, as `wit/corduroy.wit` names its package: a
+/// guest built against another version is a different world.
+pub const WORLD: &str = "corduroy:add-on@0.1.0";
+
+/// The host interfaces that are capabilities, by the name they are granted under, in the
+/// order the WIT world imports them.
+pub const CAPABILITIES: [&str; 16] = [
+    "fs-read", "fs-write", "kernel", "events", "log", "clock", "random", "tools", "state",
+    "service", "add-ons", "llm", "secret", "http", "log-read", "session",
+];
+
+/// The capabilities whose host functions reach a registry the host provides, and its name.
+const LENT: [(&str, &str); 4] = [
+    ("kernel", KERNELS),
+    ("llm", MODELS),
+    ("secret", SECRETS),
+    ("http", HTTP),
+];
+
+/// The event recording that an add-on was not called for an event too far down a chain of
+/// causes.
+const CASCADE: &str = "add-on/cascade";
+
+/// For each decision point, the capability whose use is decided there. An add-on may not gate
+/// a point and hold its capability: it would be asked about its own calls while making them.
+const DECIDED_BY: [(&str, &str); 2] = [(TOOL_CALL, "tools"), (ADD_ON_LOAD, "add-ons")];
+
+/// An add-on implemented as a WebAssembly component.
+///
+/// Created by [`WasmRuntime::load`] with no capabilities. The component is instantiated
+/// each time the add-on becomes active and dropped when it is unloaded, so a reload starts
+/// from fresh memory.
+pub struct WasmAddOn {
+    runtime: WasmRuntime,
+    name: String,
+    component: Component,
+    requires: Vec<String>,
+    grants: Grants,
+    config: String,
+    /// The names of the tools it offers in the place of tools already registered.
+    replaces: Vec<String>,
+    /// How long its `llm` and `http` calls wait, where that is not the runtime's own time.
+    wait: Option<Duration>,
+    /// The SHA-256 of the component's bytes, in hex.
+    hash: String,
+}
+
+impl fmt::Debug for WasmAddOn {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WasmAddOn")
+            .field("name", &self.name)
+            .field("requires", &self.requires)
+            .field("grants", &self.grants)
+            .finish_non_exhaustive()
+    }
+}
+
+impl WasmAddOn {
+    pub(crate) fn new(
+        runtime: WasmRuntime,
+        name: String,
+        component: Component,
+        hash: String,
+    ) -> Result<Self, WasmError> {
+        // What the component imports: the capabilities it needs, the interfaces this add-on host
+        // does not have, and the version of the world it was built against.
+        let mut requires = Vec::new();
+        let mut unknown = Vec::new();
+        let mut built = None;
+        for (import, _) in component.component_type().imports(runtime.engine()) {
+            let Some((interface, version)) = world::import(import) else {
+                return Err(WasmError::Invalid(format!(
+                    "it imports `{import}`, which no capability provides"
+                )));
+            };
+            built = built.max(version);
+            if CAPABILITIES.contains(&interface) {
+                requires.push(interface.to_owned());
+            } else if interface != "types" {
+                unknown.push(interface.to_owned());
+            }
+        }
+        // Before anything is instantiated, and in the add-on host's own words: an add-on built for
+        // another world would otherwise fail when it is started, with the engine's error.
+        let admits = built.map_or(Admits::Yes, |built| world::admits(world::HOST, built));
+        let built = built.unwrap_or(world::HOST);
+        if let Some(refused) = world::refusal(admits, built, unknown.first().map(String::as_str)) {
+            return Err(WasmError::Invalid(refused));
+        }
+        let add_on = Self {
+            runtime,
+            name,
+            component,
+            requires,
+            grants: Grants::none(),
+            config: "{}".to_owned(),
+            replaces: Vec::new(),
+            wait: None,
+            hash,
+        };
+        // Built for a later version of this major: it loads only if each function it
+        // imports is here too, which the engine can say without instantiating anything.
+        if admits == Admits::IfComplete {
+            add_on
+                .complete()
+                .map_err(|missing| WasmError::Invalid(world::incomplete(built, &missing)))?;
+        }
+        Ok(add_on)
+    }
+
+    /// Use `name` for this add-on in events and diagnostics instead of its file name.
+    #[must_use]
+    pub fn named(mut self, name: impl Into<String>) -> Self {
+        self.name = name.into();
+        self
+    }
+
+    /// Grant one capability within `scope`.
+    #[must_use]
+    pub fn grant(mut self, capability: impl Into<String>, scope: Scope) -> Self {
+        self.grants = self.grants.grant(capability, scope);
+        self
+    }
+
+    /// Replace everything granted so far.
+    #[must_use]
+    pub fn with_grants(mut self, grants: Grants) -> Self {
+        self.grants = grants;
+        self
+    }
+
+    /// Configuration passed to the add-on's `activate`, as JSON text. Defaults to `{}`.
+    #[must_use]
+    pub fn config(mut self, json: impl Into<String>) -> Self {
+        self.config = json.into();
+        self
+    }
+
+    /// Offer the tools named in `tools` in the place of the tools already registered under
+    /// those names, where the add-on would otherwise be refused the names as taken.
+    ///
+    /// A tool takes another's place only if it can be taken for it
+    /// ([`Tools::stand_in`](corduroy_core::Registry::stand_in)): the add-on does not start
+    /// if one of them differs from the tool it would replace, if no tool of that name is
+    /// registered, or if the add-on offers no tool of that name.
+    #[must_use]
+    pub fn replacing(mut self, tools: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.replaces = tools.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Have this add-on's `llm` and `http` calls wait `wait` for an answer, in place of the
+    /// runtime's [`Limits::outbound_wait`](crate::Limits::outbound_wait): for an add-on that
+    /// asks a model slower than that, such as one served on the same machine. The wait is
+    /// still bounded, by `wait`. An add-on this one loads waits the runtime's time.
+    #[must_use]
+    pub const fn waiting(mut self, wait: Duration) -> Self {
+        self.wait = Some(wait);
+        self
+    }
+
+    /// The runtime's limits, with this add-on's own wait where it was given one.
+    fn limits(&self) -> Limits {
+        let limits = self.runtime.limits();
+        Limits {
+            outbound_wait: self.wait.unwrap_or(limits.outbound_wait),
+            ..limits
+        }
+    }
+
+    /// The SHA-256 of the component's bytes, in lowercase hex: what a gate deciding whether to
+    /// load it is shown, and what the compiled code is cached under.
+    #[must_use]
+    pub fn hash(&self) -> &str {
+        &self.hash
+    }
+
+    /// The capabilities this add-on imports, and so must be granted before it can start.
+    #[must_use]
+    pub fn requires(&self) -> &[String] {
+        &self.requires
+    }
+
+    /// Whether this add-on host has every function the component imports. The engine says without
+    /// instantiating anything.
+    fn complete(&self) -> Result<(), String> {
+        let linker = self.linker().map_err(|error| error.to_string())?;
+        linker
+            .instantiate_pre(&self.component)
+            .map(drop)
+            .map_err(|error| format!("{error:#}"))
+    }
+
+    /// A linker holding the interfaces this add-on imports, and nothing else.
+    fn linker(&self) -> Result<Linker<HostState>, PluginError> {
+        let mut linker: Linker<HostState> = Linker::new(self.runtime.engine());
+        types::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state)
+            .map_err(|error| link_error(&error))?;
+        for capability in &self.requires {
+            match capability.as_str() {
+                "fs-read" => fs_read::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state),
+                "fs-write" => fs_write::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state),
+                "kernel" => kernel::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state),
+                "events" => events::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state),
+                "log" => log::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state),
+                "clock" => clock::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state),
+                "random" => random::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state),
+                "tools" => tools::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state),
+                "state" => state::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state),
+                "service" => service::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state),
+                "add-ons" => add_ons::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state),
+                "llm" => llm::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state),
+                "secret" => secret::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state),
+                "http" => http::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state),
+                "log-read" => log_read::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state),
+                "session" => session::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state),
+                _ => Ok(()),
+            }
+            .map_err(|error| link_error(&error))?;
+        }
+        Ok(linker)
+    }
+
+    /// Whether the component imports `capability`.
+    fn imports(&self, capability: &str) -> bool {
+        self.requires.iter().any(|required| required == capability)
+    }
+
+    /// What `get` returns, if this add-on imports `capability`.
+    fn lends<T>(
+        &self,
+        capability: &str,
+        get: impl FnOnce() -> Result<Arc<T>, ContextError>,
+    ) -> Result<Option<Arc<T>>, PluginError> {
+        if self.imports(capability) {
+            Ok(Some(get()?))
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// Instantiate the component with exactly the granted interfaces linked.
+    fn instantiate(&self, ctx: &Context<'_>) -> Result<Instance, PluginError> {
+        let missing: Vec<&str> = self
+            .requires
+            .iter()
+            .map(String::as_str)
+            .filter(|capability| !self.grants.has(capability))
+            .collect();
+        if !missing.is_empty() {
+            return Err(PluginError::new(format!(
+                "add-on `{}` was not granted: {}",
+                self.name,
+                missing.join(", ")
+            )));
+        }
+
+        let lent = Lent {
+            kernels: self.lends("kernel", || ctx.injected::<Kernels>(KERNELS))?,
+            tools: self.lends("tools", || ctx.injected::<Tools>(TOOLS))?,
+            gates: if self.imports("tools") || self.imports("add-ons") {
+                Some(ctx.injected::<Gates>(GATES)?)
+            } else {
+                None
+            },
+            services: self.lends("service", || ctx.injected::<Services>(SERVICES))?,
+            models: self.lends("llm", || ctx.injected::<Models>(MODELS))?,
+            secrets: self.lends("secret", || ctx.injected::<Secrets>(SECRETS))?,
+            http: self.lends("http", || ctx.injected::<HttpClients>(HTTP))?,
+            events: self.imports("log-read").then(|| ctx.events()),
+            state: Arc::new(Mutex::new(
+                stored_state(&ctx.events(), &self.name).map_err(|error| {
+                    PluginError::new(format!("add-on `{}`: {error}", self.name))
+                })?,
+            )),
+            loader: self.imports("add-ons").then(|| Loader {
+                runtime: self.runtime.clone(),
+                requests: ctx.requests(),
+                fiber: ctx.fiber(),
+                children: Arc::default(),
+            }),
+        };
+        let blueprint = Blueprint {
+            name: self.name.clone(),
+            engine: self.runtime.engine().clone(),
+            component: self.component.clone(),
+            linker: self.linker()?,
+            grants: self.grants.clone(),
+            root: self.runtime.root().to_owned(),
+            protected: self.runtime.protected().to_vec(),
+            lent,
+            limits: self.limits(),
+            config: self.config.clone(),
+        };
+        let inner = blueprint.instantiate().map_err(PluginError::new)?;
+        Ok(Instance::new(blueprint, inner, ctx.events()))
+    }
+}
+
+impl Plugin for WasmAddOn {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn inject(&self) -> Vec<String> {
+        // What an add-on contributes is known only once it is running, so every registry it
+        // might contribute to is a dependency.
+        let mut services = vec![
+            TOOLS.to_owned(),
+            PROMPTS.to_owned(),
+            GATES.to_owned(),
+            SERVICES.to_owned(),
+        ];
+        // And so is each registry a capability it imports reaches.
+        for (capability, service) in LENT {
+            if self.imports(capability) {
+                services.push(service.to_owned());
+            }
+        }
+        services
+    }
+
+    fn apply(&mut self, ctx: &mut Context<'_>) -> Result<(), PluginError> {
+        let instance = Arc::new(self.instantiate(ctx)?);
+        let info = instance
+            .call(|add_on, store| add_on.call_activate(store, &self.config))
+            .map_err(PluginError::new)?
+            .map_err(|reason| {
+                PluginError::new(format!("add-on `{}` refused to start: {reason}", self.name))
+            })?;
+
+        let tools = ctx.injected::<Tools>(TOOLS)?;
+        let mut offered = Vec::new();
+        for spec in info.tools {
+            let name = spec.name.clone();
+            let tool = WasmTool {
+                instance: Arc::clone(&instance),
+                spec: said(
+                    ToolSpec::new(spec.name, spec.description, spec.input_schema)
+                        .replay_safe(spec.replay_safe)
+                        .read_only(spec.read_only),
+                    &spec.more,
+                ),
+            };
+            if self.replaces.contains(&name) {
+                offered.push(name);
+                tools.stand_in(ctx, Arc::new(tool))?;
+            } else {
+                tools.register(ctx, name, Arc::new(tool))?;
+            }
+        }
+        if let Some(missing) = self.replaces.iter().find(|name| !offered.contains(name)) {
+            return Err(PluginError::new(format!(
+                "add-on `{}` is to replace the tool `{missing}`, and offers no tool of that \
+                 name",
+                self.name
+            )));
+        }
+
+        for topics in info.subscriptions {
+            let listener = Arc::clone(&instance);
+            ctx.on(topics, move |event| deliver(&listener, event));
+        }
+
+        if info.prompt {
+            let prompts = ctx.injected::<Prompts>(PROMPTS)?;
+            let part: Arc<dyn PromptPart> = Arc::new(WasmPrompt(Arc::clone(&instance)));
+            prompts.register(ctx, self.name.clone(), part)?;
+        }
+
+        self.register_gate(ctx, &instance, info.gates)?;
+
+        let services = ctx.injected::<Services>(SERVICES)?;
+        for name in info.provides {
+            let provider: Arc<dyn Service> = Arc::new(WasmService {
+                instance: Arc::clone(&instance),
+                name: name.clone(),
+            });
+            services.register(ctx, name, provider)?;
+        }
+        Ok(())
+    }
+}
+
+impl WasmAddOn {
+    /// Register the add-on as a gate at `points`, if it named any.
+    fn register_gate(
+        &self,
+        ctx: &mut Context<'_>,
+        instance: &Arc<Instance>,
+        points: Vec<String>,
+    ) -> Result<(), PluginError> {
+        if points.is_empty() {
+            return Ok(());
+        }
+        let gates = ctx.injected::<Gates>(GATES)?;
+        // A gate for a point nobody asks at would guard nothing, and say nothing about it.
+        if let Some(unknown) = points.iter().find(|point| !gates.declared(point)) {
+            return Err(PluginError::new(format!(
+                "add-on `{}` wants to gate `{unknown}`, which is not a declared decision \
+                 point; the points are: {}",
+                self.name,
+                gates.points().join(", ")
+            )));
+        }
+        // An add-on's own tool calls and loads pass the gates, so it would be asked about them
+        // while it runs. Gating a kind of call and making it are kept apart.
+        for (point, capability) in DECIDED_BY {
+            if points.iter().any(|gated| gated == point) && self.imports(capability) {
+                return Err(PluginError::new(format!(
+                    "add-on `{}` gates `{point}` and imports `{capability}`: an add-on may \
+                     decide such calls or make them, not both",
+                    self.name
+                )));
+            }
+        }
+        let gate: Arc<dyn Gate> = Arc::new(WasmGate {
+            instance: Arc::clone(instance),
+            points,
+        });
+        gates.register(ctx, self.name.clone(), gate)?;
+        Ok(())
+    }
+}
+
+/// The `state` store of the add-on `name`, as its `state/set` and `state/remove` events in
+/// the log behind `events` leave it.
+fn stored_state(events: &EventStream, name: &str) -> Result<BTreeMap<String, String>, LogError> {
+    /// How many events one read of the log asks for.
+    const PAGE: usize = 1000;
+    let source = Source::Plugin(name.to_owned());
+    let mut writes = Vec::new();
+    let mut query = Query::first(PAGE).topics("state/*");
+    loop {
+        let page = events.read_where(&query, |event| event.source == source)?;
+        let full = page.len() >= PAGE;
+        if let Some(last) = page.last() {
+            query = query.after(last.id);
+        }
+        writes.extend(page);
+        if !full {
+            break;
+        }
+    }
+    let mut store = BTreeMap::new();
+    for event in writes {
+        let Ok(payload) = serde_json::from_str::<Value>(&event.payload) else {
+            continue;
+        };
+        let Some(key) = payload.get("key").and_then(Value::as_str) else {
+            continue;
+        };
+        match (
+            event.topic.as_str(),
+            payload.get("value").and_then(Value::as_str),
+        ) {
+            ("state/set", Some(value)) => store.insert(key.to_owned(), value.to_owned()),
+            ("state/remove", _) => store.remove(key),
+            _ => None,
+        };
+    }
+    Ok(store)
+}
+
+fn link_error(error: &wasmtime::Error) -> PluginError {
+    PluginError::new(format!("{error:#}"))
+}
+
+/// `spec` with what an add-on said about its tool by name. A name this add-on host does not know,
+/// or a value it cannot read, is passed over: a later world says more there.
+fn said(spec: ToolSpec, more: &[types::NamedValue]) -> ToolSpec {
+    let value = |name: &str| {
+        more.iter()
+            .find(|named| named.name == name)
+            .map(|named| named.value.as_str())
+    };
+    let Some(tokens) = value(host::RESULT_TOKENS).and_then(|tokens| tokens.parse().ok()) else {
+        return spec;
+    };
+    let keep = value(host::RESULT_KEEP)
+        .and_then(Keep::parse)
+        .unwrap_or_default();
+    spec.result(tokens, keep)
+}
+
+/// Hand an event to an add-on's `on-event`, unless the add-on raised it itself. An add-on in
+/// a call hears it when the call returns.
+fn deliver(instance: &Instance, event: &Event) {
+    if event.source == Source::Plugin(instance.name().to_owned()) {
+        return;
+    }
+    if instance.too_deep(event.id) {
+        // A cascade's own record is deeper still, so answering it with another would never
+        // end for an add-on that listens to it.
+        if event.topic == CASCADE {
+            return;
+        }
+        let payload = format!(
+            "{{\"add-on\":{},\"event\":{}}}",
+            corduroy_core::json::string(instance.name()),
+            event.id.get()
+        );
+        let stopped = Draft::new(Source::Harness, CASCADE)
+            .cause(event.id)
+            .payload(payload);
+        drop(instance.events().emit(stopped));
+        return;
+    }
+    instance.hear(Heard {
+        cause: event.id,
+        session: event.session.clone(),
+        event: host::event_of(event),
+    });
+}
+
+struct WasmTool {
+    instance: Arc<Instance>,
+    spec: ToolSpec,
+}
+
+impl Tool for WasmTool {
+    fn spec(&self) -> ToolSpec {
+        self.spec.clone()
+    }
+
+    fn call(&self, input: &str) -> Result<ToolOutput, ToolError> {
+        self.instance
+            .call(|add_on, store| add_on.call_call_tool(store, &self.spec.name, input))
+            .map_err(ToolError::Failed)?
+            .map(|blocks| blocks.into_iter().map(host::content_from).collect())
+            .map_err(|error| match error {
+                types::ToolError::UnknownTool(name) => ToolError::UnknownTool(name),
+                types::ToolError::InvalidInput(reason) => ToolError::InvalidInput(reason),
+                types::ToolError::Failed(reason) => ToolError::Failed(reason),
+                types::ToolError::Denied(reason) => ToolError::Denied(reason),
+            })
+    }
+}
+
+struct WasmPrompt(Arc<Instance>);
+
+impl PromptPart for WasmPrompt {
+    fn render(&self) -> Option<String> {
+        self.0
+            .call(|add_on, store| add_on.call_prompt_part(store))
+            .ok()
+            .flatten()
+    }
+}
+
+/// An add-on's `gate` export, asked only at the points the add-on listed.
+struct WasmGate {
+    instance: Arc<Instance>,
+    points: Vec<String>,
+}
+
+impl Gate for WasmGate {
+    fn check(&self, point: &str, request: &str) -> Option<Verdict> {
+        if !self.points.iter().any(|guarded| guarded == point) {
+            return None;
+        }
+        let verdict = self
+            .instance
+            .call(|add_on, store| add_on.call_gate(store, point, request));
+        // A gate that cannot answer fails closed: a policy that trapped is no reason to let
+        // through what it was there to stop.
+        Some(match verdict {
+            Ok(types::Verdict::Allow) => Verdict::Allow,
+            Ok(types::Verdict::Ask(reason)) => Verdict::Ask(reason),
+            Ok(types::Verdict::Deny(reason)) => Verdict::Deny(reason),
+            Err(trapped) => Verdict::Deny(trapped),
+        })
+    }
+}
+
+/// A service the add-on provides, answered by its `handle-call` export.
+struct WasmService {
+    instance: Arc<Instance>,
+    name: String,
+}
+
+impl Service for WasmService {
+    fn call(&self, caller: &str, method: &str, payload: &str) -> Result<String, CallError> {
+        let call = types::ServiceCall {
+            caller: caller.to_owned(),
+            service: self.name.clone(),
+            method: method.to_owned(),
+            payload: payload.to_owned(),
+        };
+        self.instance
+            .call(|add_on, store| add_on.call_handle_call(store, &call))
+            .map_err(CallError::Failed)?
+            .map_err(|error| match error {
+                types::CallError::Unknown(what) => CallError::Unknown(what),
+                types::CallError::InvalidInput(reason) => CallError::InvalidInput(reason),
+                types::CallError::Failed(reason) => CallError::Failed(reason),
+                types::CallError::Denied(reason) => CallError::Denied(reason),
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_world_is_the_package_the_wit_file_names() {
+        let wit = include_str!("../../../wit/corduroy.wit");
+        assert!(
+            wit.starts_with(&format!("package {};", super::WORLD)),
+            "{wit:.40}"
+        );
+    }
+}
