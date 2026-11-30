@@ -1118,12 +1118,14 @@ pub fn assemble_from(
     // The log is kept as the file's switches say, if they say.
     let standard = &file.experimental.standard(standard);
     let log = file.log_path(places);
-    let events = standard
-        .open_log(&log)
-        .map_err(|error| AgentError::new(format!("log {}: {error}", log.display())))?;
+    let events = standard.open_log(&log).map_err(|error| {
+        let holder = holder(standard, &log);
+        AgentError::new(format!("log {}: {error}{holder}", log.display()))
+    })?;
     // What this process runs as, before anything else it writes.
     let platform = format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS);
-    let mut process = ProcessInfo::new("corduroy", env!("CARGO_PKG_VERSION"), platform);
+    let mut process =
+        ProcessInfo::new("corduroy", env!("CARGO_PKG_VERSION"), platform).pid(std::process::id());
     if standard.addons() {
         process = process.world(WORLD);
     }
@@ -1158,6 +1160,24 @@ pub fn assemble_from(
         source: places.file.clone(),
         log,
         failed,
+    })
+}
+
+/// Which process last opened the log at `log`, said after why it could not be opened: the
+/// one that holds it, where another does. A prototype (H17 in `docs/open-questions.md`):
+/// a program that did not start the run can then send that process the signal that stops
+/// it. Nothing, where the log cannot be read alongside its writer or names no process.
+fn holder(standard: &Standard, log: &Path) -> String {
+    let opened = standard.read_log(log).ok().and_then(|events| {
+        let start = events
+            .iter()
+            .rev()
+            .find(|event| event.topic == "process/start")?;
+        let said: Value = serde_json::from_str(&start.payload).ok()?;
+        said.get("pid")?.as_u64()
+    });
+    opened.map_or_else(String::new, |pid| {
+        format!(" (the process that last opened it is {pid})")
     })
 }
 

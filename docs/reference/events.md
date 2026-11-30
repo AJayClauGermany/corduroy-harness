@@ -103,7 +103,7 @@ These belong to no session.
 
 | Topic | Source | Payload |
 | --- | --- | --- |
-| `process/start` | host | `{"program", "version", "world", "platform"}`: what the process that opened the log runs as, recorded before anything else it writes; `world` (the plugin world, such as `corduroy:plugin@0.1.0`) only if it hosts add-ons |
+| `process/start` | host | `{"program", "version", "world", "platform", "pid"}`: what the process that opened the log runs as, recorded before anything else it writes; `world` (the plugin world, such as `corduroy:plugin@0.1.0`) only if it hosts add-ons; `pid` is the process's id, which the signal that stops a run it is working on is sent to ([a prototype](../prototypes.md#x23-the-process-that-holds-the-log-is-named)) |
 | `session/removed` | user | `{"session"}`: a person removed that session from the log (`corduroy sessions remove`), with the sessions it started, each leaving one of these |
 
 ## Plugins

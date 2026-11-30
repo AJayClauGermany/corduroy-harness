@@ -991,6 +991,13 @@ fn the_log_is_read_while_another_corduroy_holds_it() {
 
     let second = corduroy(&workspace, &["run", "again"], "").unwrap();
     assert_eq!(second.status.code(), Some(1));
+    // The refusal names the process that holds it, which a signal stops.
+    let holds = format!("the process that last opened it is {}", held.id());
+    assert!(
+        text(&second.stderr).contains(&holds),
+        "{}",
+        text(&second.stderr)
+    );
     assert!(
         text(&second.stderr).contains("another process holds it"),
         "{}",

@@ -35,7 +35,7 @@
 //!
 //! | Topic | Source | Payload |
 //! | --- | --- | --- |
-//! | `process/start` | `host` | `{"program", "version", "world", "platform"}`, `world` only if the process hosts add-ons: see [`ProcessInfo`] |
+//! | `process/start` | `host` | `{"program", "version", "world", "platform", "pid"}`, `world` only if the process hosts add-ons and `pid` only if the host says: see [`ProcessInfo`] |
 //! | `session/removed` | `user` | `{"session"}`: a person removed that session's events from the log, with the sessions it started: see [`removal`] |
 //!
 //! While a program runs the log only grows. Between runs a store may remove whole sessions,
@@ -325,6 +325,10 @@ pub struct ProcessInfo {
     pub world: Option<String>,
     /// What it runs on, as `<architecture>-<operating system>`, such as `x86_64-linux`.
     pub platform: String,
+    /// Its id, as the operating system names it, where the host says: what a signal that
+    /// stops a run it is working on is sent to. A prototype (H17 in
+    /// `docs/open-questions.md`).
+    pub pid: Option<u32>,
 }
 
 impl ProcessInfo {
@@ -340,7 +344,15 @@ impl ProcessInfo {
             version: version.into(),
             world: None,
             platform: platform.into(),
+            pid: None,
         }
+    }
+
+    /// Record that the process is `pid` to its operating system.
+    #[must_use]
+    pub const fn pid(mut self, pid: u32) -> Self {
+        self.pid = Some(pid);
+        self
     }
 
     /// Record that the process hosts add-ons built against the plugin world `world`.
@@ -360,6 +372,9 @@ impl ProcessInfo {
         });
         if let (Some(world), Some(fields)) = (&self.world, payload.as_object_mut()) {
             fields.insert("world".to_owned(), json!(world));
+        }
+        if let (Some(pid), Some(fields)) = (self.pid, payload.as_object_mut()) {
+            fields.insert("pid".to_owned(), json!(pid));
         }
         Draft::new(Source::Host, PROCESS_START).payload(payload.to_string())
     }
