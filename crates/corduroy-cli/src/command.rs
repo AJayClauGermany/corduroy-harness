@@ -12,11 +12,14 @@
 //! corduroy [options] sessions branch <name> [event]
 //!                                    start a session that begins as --session stood (a prototype)
 //! corduroy [options] experiments     list the [experimental] switches and which are on
+//! corduroy [options] acp             be driven over the Agent Client Protocol (a prototype)
 //! corduroy [options] log             print the event log, or with --session one session's part
 //! corduroy [options] report [N]      what the session's last run (or last N) did, with timings
 //! corduroy [options] doctor          try the agent for real: its secrets, kernels and models
 //! corduroy init [vendor] [--secrets keychain|env]
 //!                                    write the default agent file to edit
+//! corduroy init --url URL --model NAME [--kind KIND] [--key-env VAR | --key keychain]
+//!                                    write it for a model served at URL (a prototype)
 //! corduroy [options] secrets         list the agent's secrets and how each stands
 //! corduroy [options] secrets set [name] [--hosts a,b]
 //!                                    put a secret's value in the keychain, typed without showing
@@ -56,8 +59,11 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 
-use corduroy_harness::core::{Event, EventId, EventStream, Message, Part, Query, SessionId};
-use corduroy_harness::{Harness, MAIN, Status};
+use corduroy_harness::core::{
+    Event, EventId, EventStream, Message, Part, Pattern, Query, SessionId,
+};
+use corduroy_harness::{Arrivals, Front, Harness, HarnessError, MAIN, Status};
+use tokio::sync::Notify;
 
 use corduroy_std::{SignIn, Standard};
 
@@ -68,8 +74,9 @@ use crate::terminal::{self, Lines, Out, say};
 
 const USAGE: &str = "usage: corduroy [--agent FILE] [--workspace DIR] [--session NAME] \
                      [--model NAME] [--provider NAME] [--progress stdout|stderr] [--attach IMAGE] [--version] [run PROMPT | continue | stop | check | sessions | \
-                     sessions remove NAME | sessions branch NAME [EVENT] | experiments | log | report [N] | doctor | \
+                     sessions remove NAME | sessions branch NAME [EVENT] | experiments | acp | log | report [N] | doctor | \
                      init [anthropic|openai|chatgpt|ollama] [--secrets keychain|env] | \
+                     init --url URL --model NAME [--kind KIND] [--key-env VAR | --key keychain] | \
                      secrets | secrets set [SECRET] [--hosts HOSTS] | secrets remove [SECRET] | \
                      login [SECRET] | logout [SECRET] | codes [CODE] | help [COMMAND]]\n\
                      `corduroy help` says what each does";
@@ -347,6 +354,10 @@ fn agent_file(options: &Options, workspace: PathBuf) -> Result<Described, Box<dy
         }
         file.provider.clone_from(provider);
     }
+    // The front end `corduroy acp` answers through is an extension the command adds.
+    if options.command == ["acp"] {
+        crate::experimental::acp_front(&mut file)?;
+    }
     let file_path = file_path.map(|path| path.canonicalize()).transpose()?;
     let places = Places::new(workspace, file_path);
     Ok(Described { file, places })
@@ -533,9 +544,15 @@ async fn run(
     if let Some(done) = between_runs(&command, &options, &workspace, standard, console) {
         return done;
     }
-    let driving = matches!(command.as_slice(), [] | ["run" | "continue", ..]);
+    let acp = command == ["acp"];
+    let driving = acp || matches!(command.as_slice(), [] | ["run" | "continue", ..]);
     let answers = &Arc::clone(&console.out);
-    let out = &progress(driving, &options, console);
+    // The protocol has standard output to itself: whatever else is said goes beside it.
+    let out = &if acp {
+        Arc::clone(&console.err)
+    } else {
+        progress(driving, &options, console)
+    };
     if let Some(done) = alongside(&command, &options, &workspace, standard, out) {
         return done;
     }
@@ -610,6 +627,14 @@ async fn carry_out(
             let _shown = terminal::watch(harness, &session, answers, out, shown.live);
             let outcome = terminal::resume(harness, &session, input, out).await?;
             Ok(finish(&outcome.status, shown))
+        }
+        ["acp"] => {
+            stay_up(
+                harness,
+                &crate::experimental::acp_front_of(&agent.file),
+                out,
+            )
+            .await
         }
         ["stop"] => stop(harness, &session, out),
         ["check"] => Ok(check(agent, out)),
@@ -1067,6 +1092,65 @@ async fn chat(
         }
     }
     said.close(harness);
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Stay up for the front end `front`: take on whatever is recorded for any session from
+/// outside its run, until that front end has closed. A prototype of the mode that stays
+/// up (`docs/design.md`, "What an extension can reach"), for the front end `corduroy acp`
+/// loads. Nothing is read from standard input or written to standard output here: both
+/// are the front end's.
+async fn stay_up(harness: &Harness, front: &str, out: &Out) -> Done {
+    let front = harness
+        .fronts()
+        .get(front)
+        .ok_or_else(|| format!("the front end `{front}` did not start"))?;
+    let arrivals = harness.arrivals();
+    harness.takes_messages(true);
+    // A front end that closes records something as it does, so whatever is committed is a
+    // reason to look whether it has.
+    let committed = Arc::new(Notify::new());
+    let told = Arc::clone(&committed);
+    let listener = harness
+        .events()
+        .subscribe(Pattern::any(), move |_| told.notify_one());
+    let ended = serve(harness, &*front, &arrivals, &committed, out).await;
+    harness.events().unsubscribe(listener);
+    harness.takes_messages(false);
+    ended
+}
+
+/// Take on each session something arrives for, one at a time, until `front` has closed or
+/// the person interrupts while nothing runs.
+async fn serve(
+    harness: &Harness,
+    front: &dyn Front,
+    arrivals: &Arrivals,
+    committed: &Notify,
+    out: &Out,
+) -> Done {
+    // Without a way to hear Ctrl-C, there is nothing to wait for it with.
+    let mut interruptible = true;
+    while !front.closed() {
+        tokio::select! {
+            session = arrivals.next() => {
+                let run = harness.take_on(&session);
+                match terminal::stoppable(harness, &session, run).await {
+                    Ok(_) => {}
+                    // A log that takes no more ends everything this process can do.
+                    Err(error @ HarnessError::Log(_)) => return Err(error.into()),
+                    Err(error) => say(out, &format!("! `{session}`: {error}")),
+                }
+            }
+            () = committed.notified() => {}
+            pressed = tokio::signal::ctrl_c(), if interruptible => {
+                if pressed.is_ok() {
+                    return Ok(codes::of(&Status::Stopped).into());
+                }
+                interruptible = false;
+            }
+        }
+    }
     Ok(ExitCode::SUCCESS)
 }
 

@@ -163,6 +163,10 @@ another corduroy is to be connected through the Agent Client Protocol
 speaking it as the agent, and an editor that speaks the same protocol could then drive it.
 Whether that side is built before 1.0 is open.
 
+*Prototype.* [X20](prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol): corduroy speaking the protocol as the agent, as a front end and a
+command that stays up for it, `corduroy acp`. Another corduroy has driven it; no editor
+has been pointed at it yet.
+
 ### P16. Who keeps it going after 1.0?
 
 A frozen core is most useful if someone answers for it: reviews fixes, holds the line on
@@ -308,6 +312,10 @@ names, with the few plain variables the kernel gives every process, is all a pro
 says how it ended and has an error stream of its own. Each can be a method with a default,
 added later.
 
+*Found by use.* [X21](prototypes.md#x21-another-harness-connected-as-a-plugin) starts another harness through `Kernel::spawn`. One that cannot
+start says why on its error stream, which a `Process` does not have and the shell kernel
+sends nowhere, so this side learns only that its process ended.
+
 ### B8. Is an HTTP exchange always one whole body?
 
 `HttpClient::send` returns the whole response or a `String` error
@@ -431,6 +439,11 @@ extension's own thread, outside any call.
 scope, or is told it when there is no call, so there is one convention before extensions
 settle on their own.
 
+*Prototype.* [X21](prototypes.md#x21-another-harness-connected-as-a-plugin): `Context::emitter`, an `Emitter` bound to the plugin's name, with
+`emit` (the session the thread serves) and `emit_for` (a session it is told). The
+connected harness used only the second: everything it records is recorded on a thread of
+its own, which serves nothing.
+
 ### B17. Does the call scope follow work to another thread?
 
 It is thread-local (`core/call.rs:56`). An extension that hands a tool call to another
@@ -510,6 +523,11 @@ the harness holds a result to it, and what happens to one that does not fit; whe
 model is told it; or whether it is only what a replacement is compared by. A tool like
 `bash` or `read` returns free text and would have nothing to declare.
 
+*Found by use.* [X20](prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol): the Agent Client Protocol tells a client each tool call's kind
+(read, edit, delete, move, search, execute, think, fetch), by which an edit is drawn as a
+diff and a command as a terminal. A tool here says only whether it reads, so every call is
+told as `read` or `other`. A kind is one more thing a tool could declare in that tail.
+
 ### B27. Can code in a kernel call back into the agent?
 
 Code mode ("left for later" in the design) needs it: "the kernel-to-host bridge".
@@ -540,6 +558,10 @@ something the harness vouches for
 
 *Direction.* Reserve the other prefixes the core and the loop use, and give add-ons a rule
 (`<plugin>/…`).
+
+*Found by use.* [X21](prototypes.md#x21-another-harness-connected-as-a-plugin) is the first extension with topics of its own (`connected/…`). The
+prefix is one it chose, nothing reserved it, and the check that holds the events reference
+to the code had to be told of it by hand.
 
 ### C9. What is the frozen thing: the log file, or the event?
 
@@ -643,6 +665,11 @@ page shows one yet ([H7](#h7-are-the-agent-files-older-names-final)).
 lost, in which the call fails and is made again, for `plugin/load` and `session/start`.
 What it found is why the other was chosen. The code stays until the decided form is built.
 
+*Found by use.* [X21](prototypes.md#x21-another-harness-connected-as-a-plugin) asks the gates at a point of its own, for a harness that is waiting
+on the answer in another process. An ask there reaches a person only in the form that
+lost, and the other side is refused meanwhile; the decided form, in which what was asked
+for waits, is what a permission the other side is waiting for wants.
+
 ### C21. What does the stream hold once a store keeps part of the log back?
 
 The read side is built ([What the record promises](design.md#what-the-record-promises)):
@@ -686,6 +713,13 @@ turn it on for itself, as a prototype: `store = "folder"` in its `[experimental]
 `session/start`, what the request has to hold is decided: where the session starts, what it
 can do as the difference from its starter, and how it ends
 ([What a session runs on](design.md#what-a-session-runs-on)). Its fields' names are not.
+
+*Prototype.* [X21](prototypes.md#x21-another-harness-connected-as-a-plugin): the first decision point an extension of the standard set declares,
+`connected/permission`, asked before a connected harness is given a permission it asked
+for. Its request holds the harness, the session here, and the tool call as the other side
+describes it. It found that a point belongs to the one plugin that declared it: two
+harnesses ask at the same point, and unloading the one that declared it takes it from the
+other.
 
 ### D4. Is name order, first strictest, the final rule?
 
@@ -767,6 +801,11 @@ the grant is scoped by (the part of the name after the plugin's is the natural r
 Its first users are a tool that waits for a person's answer to an ask
 ([C15](#c15-can-a-person-answer-an-ask-at-pluginload)) and the tool that asks the person
 ([D10](#d10-what-form-does-a-tools-question-to-the-person-take)).
+
+*Found by use.* [X21](prototypes.md#x21-another-harness-connected-as-a-plugin) is the first to wait for a signal that is no session's end, natively.
+What it met bears on the shape: a signal can come before the step that recorded its wait
+is over, which the loop lost and now does not; what a signal brings is text, and the
+result it becomes always says it succeeded; and nothing bounds the wait.
 
 ### E8. How does a model call cross the boundary?
 
@@ -977,6 +1016,10 @@ workspace, which is not in that workspace's log; the field by which a gate flags
 that repeats what was refused; and the commands' names
 ([H7](#h7-are-the-agent-files-older-names-final)).
 
+*Found by use.* [X20](prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol): the Agent Client Protocol puts a gate's question to a client with
+four answers, allow or reject, once or always. Only the two that mean once can be offered:
+an `Answer` has no way to say that it lasts.
+
 ### G7. Is `anyhow` part of the contract?
 
 `Operation::run` and `Journal`'s methods return `anyhow::Result`.
@@ -1052,6 +1095,9 @@ was dropped without a word for any model the provider's library does not know to
 whatever the agent file stated; that is mended, and what is left is that a part the model
 is not sent is said to the model and not to the person.
 
+*Prototype.* [X20](prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol) adds the same for a front end: `Outside::say_message`, since a prompt
+of the Agent Client Protocol may hold a picture and `Outside::say` took text alone.
+
 ### G15. Does the harness bound a tool call?
 
 It awaits a tool with no limit of its own (`src/tools.rs:67`); each tool is trusted to
@@ -1086,6 +1132,10 @@ and whether `Outcome` carries the total.
 *Prototype.* [X7](prototypes.md#x7-what-a-run-used-on-its-end): a `turn/end` holds `used`,
 the run's own requests added up. It does not yet count an add-on's model calls, which the
 decision asks for, and holds no cost.
+
+*Found by use.* [X21](prototypes.md#x21-another-harness-connected-as-a-plugin): what a connected harness spent on a task is in its own log and
+nowhere in this one, so a reader's sum over everything a run started has nothing to add
+for it.
 
 ### G19. Who decides what the model sees?
 
@@ -1307,6 +1357,11 @@ that there is no second loop to choose yet, and that the table mixes settings of
 harness, parts of the `Standard` and extensions, which is the sorting this question asks
 for.
 
+*Found by use.* [X20](prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol) met two of these again. The command that stays up takes on one
+session at a time, for want of anywhere to say how many. And the protocol has modes a
+client switches a session between, which here is how much the `approval` add-on asks: an
+add-on's configuration, the same for every session.
+
 ### H5. Can the `Standard`'s own types grow?
 
 `Asked` and `Places` (`crates/corduroy-std/src/`), `Transport` (`corduroy-mcp`),
@@ -1421,6 +1476,26 @@ ACP agent is built before 1.0, since an agent that drives it through that protoc
 none of this. `help log` names an event's fields and those topics meanwhile, which a second
 driver found enough to read a run's answer, end and tool calls from.
 
+*Prototype.* [X20](prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol): `corduroy acp`, the command driven over the protocol on standard input
+and output, by a front end that is an extension. A client is told the tool calls, a gate's
+question and how a run ended as messages, and reads neither the output's conventions nor
+the log. It found fourteen places where this harness's shape and the protocol's differ, a
+session's directory and an answer that lasts among them, and a fault in the loop that only
+a client quicker than a person meets.
+
+*Another direction, not built.* The protocol's own messages, one way: `run` writing the
+`session/update`s a client would have been sent, a line each, and the answer to
+`session/prompt` last, with nothing read back. It is no format of our own, and a model
+that drives the command knows the protocol's shapes already, where it has to learn the
+log's. Against it: a gate's question cannot be answered on a stream that goes one way, so
+a run that asks ends waiting, as it does now; and what a model reads, it pays for. One run
+was measured both ways (a task handed to a connected harness, and its answer): 117 bytes
+of answer and some 250 of progress as the command writes them now, 1,225 bytes as the
+protocol's messages, with the model's reply in one piece. Told as it is written, every
+few words of a reply are a message of their own. The stream can be had today from
+`corduroy acp` and a client of some forty lines that sends one prompt and prints what
+comes back, which is how it was measured.
+
 ### H17. What reaches a run that another process drives?
 
 One process writes a workspace's log (decided), and `log`, `sessions` and `report` read it
@@ -1436,6 +1511,10 @@ process holds the log (its id, in `process/start`, a field added) so that the re
 name it, as the decision on one writer says it should. A stop from a connected harness is
 the protocol's (`session/cancel`); something to stop runs from outside the process,
 without one, is a front end.
+
+*Prototype.* [X23](prototypes.md#x23-the-process-that-holds-the-log-is-named): a
+`process/start` holds the process's id, and a process refused the log is told which
+process last opened it. SIGTERM was not tried.
 
 ### H18. How does another agent set corduroy up for a person?
 
@@ -1456,6 +1535,12 @@ the model and where its key comes from, so that one command writes a working age
 models and keys a person has set up elsewhere) or only be told it, keeping to "a
 credential's source is written in the agent file". The help is written for an agent that
 has nothing else to read; keep it so as commands are added.
+
+*Prototype.* [X22](prototypes.md#x22-an-agent-written-for-a-model-init-is-told-of):
+`corduroy init --url URL --model NAME`, with `--kind` and where a key comes from, writes
+an agent that asks that model for everything. It found that the file still names its model
+seven times, so the next change is seven edits again, and that reading what another
+harness has set up is untouched.
 
 ### H19. May a run go on without a part that did not start?
 

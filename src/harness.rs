@@ -19,9 +19,8 @@ use corduroy_core::call::Serve;
 use corduroy_core::sync::Lock;
 use corduroy_core::{
     App, Asks, ContextError, EventId, EventStream, FiberId, GATES, Gates, HTTP, HttpClients,
-    LogError, MODELS, Message, ModelInfo, ModelRequest, Models, PROMPTS, Part, Plugin, Prompts,
-    Registry, Role, SECRETS, SERVICES, Secrets, Services, SessionId, TOOLS, ToolCall, ToolResult,
-    Tools,
+    LogError, MODELS, Message, ModelInfo, ModelRequest, Models, PROMPTS, Plugin, Prompts, Registry,
+    Role, SECRETS, SERVICES, Secrets, Services, SessionId, TOOLS, ToolCall, ToolResult, Tools,
 };
 #[cfg(feature = "std")]
 use corduroy_core::{KERNELS, Kernels};
@@ -35,7 +34,7 @@ use crate::hearing::{Checkpoints, Heard, Unanswered};
 use crate::live::Watch;
 use crate::loops::{DEFAULT_LOOP, LOOPS, Loops, Run, StandardLoop, Step};
 use crate::operation::{Next, Operation};
-use crate::outside::{FRONTS, Fronts, OUTSIDE, Outside, Queueing};
+use crate::outside::{Arrivals, FRONTS, Fronts, OUTSIDE, Outside, Queueing, said_by_a_person};
 use crate::provider::{DEFAULT_PROVIDER, PROVIDERS, Provider, Providers};
 use crate::session::{
     Answer, Ask, Effect, End, Journal, MAIN, Progress, Session, SessionInfo, Sessions, Wait, ended,
@@ -327,6 +326,10 @@ impl Budget {
         }
     }
 }
+
+/// How many times in a row a run is stepped again because what it waited for came while
+/// the step that found it waiting was returning.
+const OVERTAKEN: u8 = 3;
 
 /// Results for the unanswered tool calls of `journal`'s session that must not simply be
 /// run: those the log already has a result for, and those that were started and are not
@@ -736,6 +739,13 @@ impl Harness {
         self.outside.hears(takes);
     }
 
+    /// What is recorded for sessions from outside their runs from now on, for this host to
+    /// take on ([`take_on`](Self::take_on)). A prototype: see [`Arrivals`].
+    #[must_use]
+    pub fn arrivals(&self) -> Arrivals {
+        Arrivals::listen(&self.events)
+    }
+
     /// Say what becomes of a message recorded from outside a run ([`Outside::say`]) for a
     /// session that is working or waiting: it is refused, unless this says it is kept.
     /// Kept, it waits in the log (`message/waiting`), and the driver that has the run lets
@@ -908,12 +918,7 @@ impl Harness {
         session: &SessionId,
         message: Message,
     ) -> Result<Outcome, HarnessError> {
-        let said = message.role == Role::User
-            && message
-                .parts
-                .iter()
-                .all(|part| matches!(part, Part::Text(_) | Part::Image { .. }));
-        if !said || message.is_empty() {
+        if !said_by_a_person(&message) {
             return Err(HarnessError::Run(
                 "a run begins with what a person says: text and images, and at least one"
                     .to_owned(),
@@ -1203,18 +1208,39 @@ impl Harness {
     /// it then waits for, and go on once they end.
     async fn drive(&self, journal: &Arc<Journal>, stop: &Stop) -> Result<Outcome, HarnessError> {
         let running = self.running_as(journal.id(), stop);
+        // How many times in a row a step found the run waiting and, here, nothing waited.
+        let mut overtaken = 0_u8;
         loop {
-            match self.step_once(journal, stop).await? {
-                Step::Applied(_) => continue,
+            let waits = match self.step_once(journal, stop).await? {
+                Step::Applied(_) => {
+                    overtaken = 0;
+                    continue;
+                }
                 // A message that waited for this run to end begins the next.
                 Step::End(end) if Self::ended(journal, &end, stop)? => continue,
-                Step::Wait | Step::End(_) => {}
-            }
+                Step::Wait => true,
+                Step::End(_) => false,
+            };
             let awaiting = journal.awaiting();
-            if awaiting.is_empty() || !self.run_children(journal, &awaiting, stop).await? {
-                drop(running);
-                return Ok(self.outcome_of(journal));
+            if !awaiting.is_empty() && self.run_children(journal, &awaiting, stop).await? {
+                continue;
             }
+            let outcome = self.outcome_of(journal);
+            // What a run waits for comes from outside it, on another thread, and may come
+            // between the step that found the run waiting and here. Then nothing waits any
+            // more and the run has not ended: it goes on, as if what it waited for had come
+            // a step later. A loop that says it waits and records nothing to wait for is
+            // not asked again for ever.
+            let came = waits
+                && journal.unfinished()
+                && !matches!(outcome.status, Status::Waiting { .. })
+                && overtaken < OVERTAKEN;
+            if came {
+                overtaken = overtaken.saturating_add(1);
+                continue;
+            }
+            drop(running);
+            return Ok(outcome);
         }
     }
 
@@ -1305,6 +1331,10 @@ impl Harness {
                     journal.apply(effects)?;
                     return Ok(Some(Self::halted(journal)));
                 }
+                Next::Wait(effects) => {
+                    journal.apply(effects)?;
+                    return Ok(Some(Self::waited(journal, operation.name())));
+                }
             }
         }
         Ok(None)
@@ -1325,6 +1355,17 @@ impl Harness {
         let results = tools.run(journal, calls, stop).await?;
         journal.apply(vec![Effect::from(results)])?;
         Ok(Step::Applied("tools".to_owned()))
+    }
+
+    /// How a run stands once the step `name` has stopped it to wait: waiting, unless what
+    /// it waits for came while that was recorded, in which case the step did something and
+    /// the run goes on.
+    fn waited(journal: &Journal, name: &str) -> Step {
+        if journal.waiting().is_empty() && journal.awaiting().is_empty() {
+            Step::Applied(name.to_owned())
+        } else {
+            Step::Wait
+        }
     }
 
     /// How a run whose last step stopped it stands: waiting, if a call waits for a person

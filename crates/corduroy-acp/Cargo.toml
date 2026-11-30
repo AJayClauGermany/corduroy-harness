@@ -1,0 +1,25 @@
+[package]
+name = "corduroy-acp"
+description = "A prototype: corduroy speaking the Agent Client Protocol, as the agent another harness drives and as the client that drives another."
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+corduroy-harness = { workspace = true, features = ["std"] }
+# A picture in a prompt is base64 on the wire and bytes in the harness.
+base64 = { workspace = true, features = ["std"] }
+serde_json = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+corduroy-harness = { workspace = true, features = ["std", "tokio"] }
+tokio = { workspace = true, features = ["time"] }

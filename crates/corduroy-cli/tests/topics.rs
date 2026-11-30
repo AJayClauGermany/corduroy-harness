@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 /// What the topics of the core, the loop and the standard extensions begin with. An
 /// add-on's own topics (`skills/…`) are its own, and are not looked for.
-const PREFIXES: [&str; 14] = [
+const PREFIXES: [&str; 15] = [
     "session",
     "tool",
     "gate",
@@ -30,11 +30,22 @@ const PREFIXES: [&str; 14] = [
     "process",
     "secret",
     "message",
+    "connected",
 ];
 
 /// Literals of a topic's form that are something else: `plugin/load` is a decision point
-/// that no event is named after.
-const NOT_TOPICS: [&str; 1] = ["plugin/load"];
+/// that no event is named after, and the rest are methods of the Agent Client Protocol,
+/// which `corduroy-acp` speaks and whose names begin as some topics do.
+const NOT_TOPICS: [&str; 8] = [
+    "plugin/load",
+    "session/new",
+    "session/update",
+    "session/load",
+    "session/resume",
+    "session/list",
+    "session/prompt",
+    "session/cancel",
+];
 
 /// Whether `text` has the form of one of the harness's topics.
 fn is_topic(text: &str) -> bool {

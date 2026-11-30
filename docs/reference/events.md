@@ -61,7 +61,7 @@ Source: the table in [`src/session.rs`](../../src/session.rs).
 
 | Topic | Source | Payload |
 | --- | --- | --- |
-| `session/start` | host | `{"parent", "task"}`, each only if there is one; with `"from"`, the id of an event of `parent`, for a session that [branched](../prototypes.md#x8-a-session-that-branches-from-another) from it there (a prototype): it begins with the conversation `parent` held once that event was stored |
+| `session/start` | host | `{"parent", "task"}`, each only if there is one; with `"from"`, the id of an event of `parent`, for a session that [branched](../prototypes.md#x8-a-session-that-branches-from-another) from it there (a prototype): it begins with the conversation `parent` held once that event was stored; with `"via"`, the plugin a person started the session through, where it was a front end and not the host ([a prototype](../prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol)) |
 | `message` | user, agent or environment | the message: `{"role", "parts"}`; with `"via"`, the plugin a person's message was given through (the page), where it was not typed at the terminal. One caused by a `message/waiting` is that message, said now |
 | `message/waiting` | user | the same payload as a `message`: what a person said to a session whose run was under way, kept until its time comes. It is not part of the conversation. The `message` it becomes names it as its cause, and until one does it waits: for the run to end, or for the model's next request, as the host said. A [prototype](../prototypes.md#x14-a-message-for-a-session-that-is-working) |
 | `tool/call` | agent | `{"id", "tool", "input"}`, caused by its `message` |
@@ -103,7 +103,7 @@ These belong to no session.
 
 | Topic | Source | Payload |
 | --- | --- | --- |
-| `process/start` | host | `{"program", "version", "world", "platform"}`: what the process that opened the log runs as, recorded before anything else it writes; `world` (the plugin world, such as `corduroy:plugin@0.1.0`) only if it hosts add-ons |
+| `process/start` | host | `{"program", "version", "world", "platform", "pid"}`: what the process that opened the log runs as, recorded before anything else it writes; `world` (the plugin world, such as `corduroy:plugin@0.1.0`) only if it hosts add-ons; `pid` is the process's id, which the signal that stops a run it is working on is sent to ([a prototype](../prototypes.md#x23-the-process-that-holds-the-log-is-named)) |
 | `session/removed` | user | `{"session"}`: a person removed that session from the log (`corduroy sessions remove`), with the sessions it started, each leaving one of these |
 
 ## Plugins
@@ -119,7 +119,7 @@ These belong to no session.
 | `plugin/trapped`, `plugin/restarted`, `plugin/stopped` | host | an add-on's instance trapped; it was restarted; it trapped too often and is stopped until reloaded |
 | `plugin/cascade` | host | an event was not delivered because it was too many causes deep |
 | `plugin/missed` | host | `{"plugin", "event"}`, caused by that event: an add-on did not hear the event, because it was in a call and as many events were already kept for it as the host keeps (1024 unless the host says otherwise). An event that arrives while an add-on is in a call is otherwise kept, and heard when the call returns |
-| `plugin/log` | the plugin | a line it wrote with the `log` capability |
+| `plugin/log` | the plugin | `{"level", "message", "truncated"}`: a line an add-on wrote with the `log` capability, or an extension noted as itself (a front end whose client left, say) |
 | `capability/denied` | host | `{"plugin", "capability", "resource"}`, and `"call"`, the id of the tool call the plugin was serving, where it was serving one: a call outside a grant. For `service` the resource is `<service>:<method>` |
 | `secret/refused` | host | `{"plugin", "secret", "host"}`, and `"call"` as above: a secret was not written into an add-on's request, because it names the hosts it may be sent to and the request's was not one. A [prototype](../prototypes.md#x1-a-secret-names-the-hosts-it-may-go-to) |
 | `state/set`, `state/remove` | the plugin | a write to its `state` store; the store is rebuilt from these |
@@ -128,6 +128,22 @@ These belong to no session.
 
 Add-ons may emit topics of their own through the `events` capability (`skills/changed`,
 `skills/review-due`) and subscribe to any topic by glob in their `plugin-info`.
+
+## A connected harness
+
+Another harness connected as a plugin
+([a prototype](../prototypes.md#x21-another-harness-connected-as-a-plugin), turned on with
+[`harnesses`](agent-file.md#experimental)) records what the other side does for a task as
+events of the session the task is for. Their source is the plugin, `plugin:harness-<name>`.
+`harness` is the name it is connected under, `call` the id of the tool call that handed the
+task over, and `remote_session` the other side's own session.
+
+| Topic | Payload |
+| --- | --- |
+| `connected/start` | `{"harness", "call", "remote_session"}`: the other side has a session for the task, and was prompted |
+| `connected/update` | `{"harness", "call", "remote_session", "update"}`: something the other side did, as the protocol's update of a session says it (`tool_call`, `tool_call_update`, `plan`), or what it wrote since the last one, joined into one `agent_message_chunk`. An update longer than 4096 bytes keeps what names it and says `"cut": true`. What the other side's model thinks is not recorded |
+| `connected/permission` | `{"harness", "call", "remote_session", "tool", "kind", "verdict", "gate", "reason"}`: the other side asked permission for a tool call of its own (`tool` is its title, `kind` the protocol's kind), the gates here were asked at `connected/permission`, and this is what was answered: `allow` or `deny`, the gate that said it, and why. No gate with an opinion is a `deny` with no gate |
+| `connected/end` | `{"harness", "call", "remote_session", "stop"}`: the other side's work on the task is over. `stop` is its reason for stopping (`end_turn`, `max_tokens`, `max_turn_requests`, `refusal`, `cancelled`), `failed` (it refused, or did not start a session in time) or `lost` (it could not be started, went away, or belonged to an earlier process). The `signal` that brings the call its result follows |
 
 ## Compatibility
 

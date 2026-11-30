@@ -36,7 +36,7 @@ use core::error::Error;
 use core::fmt;
 use core::mem;
 
-use crate::event::{Draft, Event, EventId, EventStream, ListenerId, LogError, Source};
+use crate::event::{Draft, Event, EventId, EventStream, ListenerId, LogError, SessionId, Source};
 use crate::json;
 use crate::pattern::Pattern;
 use crate::sync::Lock;
@@ -741,6 +741,80 @@ impl App {
     }
 }
 
+/// What a native plugin emits events through once `apply` has returned.
+///
+/// It is bound to the plugin's name, so every event it raises says who raised it, and it
+/// takes the session from what the thread serves ([`call::current`](crate::call::current)),
+/// or from what it is told where nothing is served, as on a thread of the plugin's own.
+///
+/// **A prototype** of the direction of B16 in `docs/open-questions.md`: without it a native
+/// plugin holds the stream, names its own [`Source`] and attaches the session by hand, each
+/// its own way. Its name and its two methods are not promised; `docs/prototypes.md` says
+/// what it found.
+#[derive(Clone)]
+pub struct Emitter {
+    events: Arc<EventStream>,
+    plugin: String,
+}
+
+impl fmt::Debug for Emitter {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Emitter")
+            .field("plugin", &self.plugin)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Emitter {
+    /// The plugin every event raised here names as its source.
+    #[must_use]
+    pub fn plugin(&self) -> &str {
+        &self.plugin
+    }
+
+    /// Emit an event of the session this thread serves, or of none if it serves nothing.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`LogError`] if the event could not be stored.
+    pub fn emit(
+        &self,
+        topic: impl Into<String>,
+        payload: impl Into<String>,
+    ) -> Result<EventId, LogError> {
+        let session = crate::call::current().map(|scope| scope.session);
+        self.raise(session, topic.into(), payload.into())
+    }
+
+    /// Emit an event of `session`, whatever this thread serves: for work on a thread of
+    /// the plugin's own, which serves nothing.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`LogError`] if the event could not be stored.
+    pub fn emit_for(
+        &self,
+        session: &SessionId,
+        topic: impl Into<String>,
+        payload: impl Into<String>,
+    ) -> Result<EventId, LogError> {
+        self.raise(Some(session.clone()), topic.into(), payload.into())
+    }
+
+    fn raise(
+        &self,
+        session: Option<SessionId>,
+        topic: String,
+        payload: String,
+    ) -> Result<EventId, LogError> {
+        let draft = Draft::new(Source::Plugin(self.plugin.clone()), topic).payload(payload);
+        self.events.emit(match session {
+            Some(session) => draft.session(session),
+            None => draft,
+        })
+    }
+}
+
 /// A plugin's handle on the [`App`]. Everything registered through it belongs to the plugin
 /// and is reverted when the plugin is unloaded.
 pub struct Context<'app> {
@@ -848,6 +922,17 @@ impl Context<'_> {
         Arc::clone(&self.app.events)
     }
 
+    /// A handle that emits events with this plugin as their source after `apply` has
+    /// returned, for the session a thread serves or one it is told. A prototype: see
+    /// [`Emitter`].
+    #[must_use]
+    pub fn emitter(&self) -> Emitter {
+        Emitter {
+            events: Arc::clone(&self.app.events),
+            plugin: self.name().to_owned(),
+        }
+    }
+
     /// A handle for changing the plugin tree after `apply` has returned, for example to load
     /// a child plugin from a later call. See [`Requests`].
     #[must_use]
@@ -886,6 +971,48 @@ mod tests {
 
     fn entries(journal: &Journal) -> Vec<String> {
         journal.lock().unwrap().clone()
+    }
+
+    #[test]
+    fn an_emitter_raises_events_as_its_plugin_for_the_session_served_or_the_one_named() {
+        use crate::call::Serve;
+
+        let mut app = App::new();
+        let kept: Arc<Mutex<Option<Emitter>>> = Arc::default();
+        let handed = Arc::clone(&kept);
+        app.plugin(plugin_fn("watcher", &[], move |ctx| {
+            *handed.lock().unwrap() = Some(ctx.emitter());
+            Ok(())
+        }));
+        let emitter = kept.lock().unwrap().clone().unwrap();
+        assert_eq!(emitter.plugin(), "watcher");
+
+        // On a thread of the plugin's own, long after `apply`: no session is served.
+        emitter.emit("watcher/seen", "{}").unwrap();
+        emitter
+            .emit_for(&SessionId::new("side"), "watcher/seen", "{}")
+            .unwrap();
+        // On the chain of a call, the session is the one being served.
+        let main = SessionId::new("main");
+        let (raised, _) = Serve::session(main.clone()).run(|| emitter.emit("watcher/seen", "{}"));
+        raised.unwrap();
+
+        let seen: Vec<_> = app
+            .events()
+            .events()
+            .into_iter()
+            .filter(|event| event.topic == "watcher/seen")
+            .map(|event| (event.source, event.session))
+            .collect();
+        let watcher = Source::Plugin("watcher".to_owned());
+        assert_eq!(
+            seen,
+            [
+                (watcher.clone(), None),
+                (watcher.clone(), Some(SessionId::new("side"))),
+                (watcher, Some(main)),
+            ]
+        );
     }
 
     /// A plugin that journals `+name` when applied and `-name` when reverted.

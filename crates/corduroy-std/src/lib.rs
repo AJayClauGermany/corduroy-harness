@@ -50,6 +50,7 @@ use std::fmt;
 use std::path::Path;
 use std::sync::Arc;
 
+pub use corduroy_acp as acp;
 pub use corduroy_chatgpt as chatgpt;
 use corduroy_harness::core::{Event, EventStream, LogError, SessionId};
 pub use corduroy_harness::wasm;

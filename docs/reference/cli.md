@@ -12,8 +12,11 @@ corduroy [options] sessions remove <name>
 corduroy [options] log             print the event log, or with --session one session's part
 corduroy [options] report [N]      what the session's last run (or last N) did, with timings
 corduroy [options] doctor          try the agent for real: its secrets, kernels and models
+corduroy [options] acp             be driven over the Agent Client Protocol (a prototype)
 corduroy init [vendor] [--secrets keychain|env]
                                    write the default agent file to edit
+corduroy init --url URL --model NAME [--kind KIND] [--key-env VAR | --key keychain]
+                                   write it for a model served at URL (a prototype)
 corduroy [options] secrets         list the agent's secrets and how each stands
 corduroy [options] secrets set [name] [--hosts a,b]
                                    put a secret's value in the keychain, typed without showing
@@ -70,6 +73,12 @@ answer once standard input has given what it has, the prompt is not run: the com
 `! the prompt was not run: …` and exits 7, and the prompt is not in the log. `continue` or
 `stop` the run that waits, then give the prompt again.
 
+A run that waits for a signal a plugin of the agent will bring (a task handed to a
+[connected harness](agent-file.md#experimental), a prototype) is stayed with: `run`,
+`continue` and the conversation wait for it, since leaving would end the connection it is
+to come on. Ctrl-C while a run only waits leaves it waiting, in the log, and the command
+exits 7.
+
 **`continue`** Pick up the session's unfinished run: one cut short by a crash or a killed
 process (each time counted as a restart; past five the run fails), or one waiting for your
 answer to a gate, which is asked again. Answers are read from standard input, a line each;
@@ -110,6 +119,42 @@ begin a branch only where the conversation is whole: after an answer of the mode
 run's end, and not between a tool call and its result. `corduroy log` shows the events'
 numbers. A [prototype](../prototypes.md#x8-a-session-that-branches-from-another): the
 command, and what a branch is in the log, are not promised.
+
+**`acp`** Be driven by a program that speaks the
+[Agent Client Protocol](https://agentclientprotocol.com): an editor, another agent
+harness, a script. The command reads JSON-RPC, a message to a line, on standard input and
+writes it on standard output, and stays until its input ends; whatever else it says goes
+to standard error. A [prototype](../prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol):
+the command and what it speaks are not promised.
+
+| The client sends | The agent |
+| --- | --- |
+| `initialize` | says it speaks version 1, and what it can do |
+| `session/new` | starts a session, named `acp-1`, `acp-2` and so on |
+| `session/load`, `session/resume` | takes up a session the log holds; `load` first tells the client everything said in it |
+| `session/list` | lists the sessions a person started |
+| `session/prompt` | runs it: text, pictures and resources as what the person says. Answered when the run ends, with `stopReason` (`end_turn`, `max_tokens`, `max_turn_requests`, `refusal` or `cancelled`) and, beside it under `_meta.corduroy.status`, the ending as a `turn/end` has it. A run that failed is answered with an error |
+| `session/cancel` | asks the run to stop |
+
+While a run goes the client is sent `session/update`: what the model writes as it writes
+it (`agent_message_chunk`, `agent_thought_chunk`), and each tool call as asked for,
+running and done (`tool_call`, `tool_call_update`). A gate's question is sent as
+`session/request_permission`, with two answers, allow and reject, each for that call
+alone; anything but the allow is a no.
+
+- *One workspace.* A session works where the command was started (`--workspace`), and a
+  `cwd` that is another directory is refused, with where that is.
+- *The agent file's servers.* MCP servers a client hands a session are not connected: the
+  answer to `session/new` says so under `_meta.corduroy.mcpServers`.
+- *Its own tools.* The client's files and terminals (`fs/*`, `terminal/*`) are not used.
+- *One run at a time.* A prompt for a second session runs when the first run has ended or
+  waits.
+- *When the client leaves,* a run it was waiting for is asked to stop, a run that waits
+  for an answer stays waiting in the log, and the command exits 0.
+
+The front end that answers is an extension (the kind `x-acp-agent`), which the command
+adds under the name `acp` unless the agent file has one of that kind. What a client does
+is in the log with that name as `via`.
 
 **`experiments`** List the switches of the agent file's
 [`[experimental]`](agent-file.md#experimental) table: for each, whether this agent has it
@@ -199,6 +244,17 @@ a ChatGPT plan's is followed by what to do about it, as after a run.
 `init` writes where a key comes from, never the key. It prints the command that puts it
 there (`corduroy secrets set anthropic`, or `corduroy login chatgpt`) and, when the vendor's
 variable is set where you ran it, a line that copies it in.
+
+**`init --url URL --model NAME [--kind KIND] [--key-env VAR | --key keychain]`** Write the
+default agent for a model `init` is told of: one served at `URL` (the provider's
+`base_url`, such as `http://127.0.0.1:8080/v1`) under the name `NAME`. `KIND` is the
+provider kind, `openai-compatible` unless said, or `anthropic-compatible`, `openai`,
+`anthropic` or `ollama`. `NAME` is written everywhere the agent names a model, so nothing
+is left to change by hand. A key is read from the variable `VAR` or, with
+`--key keychain`, from the keychain as the secret `main` (`corduroy secrets set main` puts
+it there); with neither, the server is asked without one. Not together with a vendor's
+word. A [prototype](../prototypes.md#x22-an-agent-written-for-a-model-init-is-told-of): the
+options are not promised.
 
 The agent used when there is no agent file is the same one for Ollama: it asks a model
 served on this machine (`qwen3`), names no secret and reads no key, whatever the environment
@@ -295,8 +351,10 @@ whole, once it is finished.
 
 One process writes a workspace's log. A second `corduroy` that would write it, to drive a
 run, `stop` one, or `check` or `doctor` the agent, is refused while the first runs, with
-`… another process holds it, and a log has one writer at a time`. Two agents at once are two
-workspaces. `log`, `sessions` and `report` only read: they read every commit stored whole,
+`… another process holds it, and a log has one writer at a time`, and which process last
+opened it (its id, which each process records in its `process/start`; a
+[prototype](../prototypes.md#x23-the-process-that-holds-the-log-is-named)). Two agents at
+once are two workspaces. `log`, `sessions` and `report` only read: they read every commit stored whole,
 whichever process is writing, and change nothing, so a program that started a run can
 follow it from another. On Windows the writer's lock keeps other processes from reading the
 file too, so there they work only while no other `corduroy` has it open. A log kept as a

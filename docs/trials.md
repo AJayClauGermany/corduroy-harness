@@ -15,7 +15,8 @@ Nothing here is a promise. The names and defaults on trial are the ones marked a
 in [How people meet it](design.md#how-people-meet-it). From T9 on, a trial is a
 [prototype](prototypes.md#switching-them-on) that a key of the agent file's
 `[experimental]` table turns on: the two ways are the key set and the key left out (or set
-to the value that turns it off), and `corduroy experiments` says which an agent has. A trial keeps its number, so a gap is
+to the value that turns it off), and `corduroy experiments` says which an agent has. T17
+and T19 are commands, tried beside the commands there were. A trial keeps its number, so a gap is
 one that was answered: T1 (`init` puts keys in the keychain, and what it prints is enough),
 T2 (`secrets set` puts a value in; `login` is for what is signed in to), T3 (a sign-in is
 kept in the keychain unless its entry says `keep = "file"`), T6 (`doctor` is a command
@@ -362,5 +363,126 @@ not in the folder, and are there again when the key is taken out. Then everythin
 usually do (`run`, `continue`, `sessions`, `sessions remove`, `log`, `report`), looking for
 what is slower or missing. One thing is known to be: after a restart, the words a person
 refused a call with are not told to the model (X11, finding 2).
+
+> Found:
+
+## T17. Driven by a program: over the Agent Client Protocol, or read from its output?
+
+*Answers:* [H16](open-questions.md#h16-what-does-a-program-that-drives-the-command-read-until-it-speaks-acp),
+by [X20](prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol). Two ways for
+another program to drive the agent. The first is the command as it was: a prompt an
+invocation, the answer on standard output, the exit code, and the rest read from the log.
+The second is one process that stays up and speaks the protocol.
+
+```bash
+corduroy --session task-1 run "say what this folder holds"; corduroy codes $?
+```
+
+```bash
+corduroy acp
+```
+
+`acp` reads a message a line on standard input. The least that does something, typed or
+piped in, with the folder you are in as `cwd`:
+
+```
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1}}
+{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/home/you/corduroy-trials","mcpServers":[]}}
+{"jsonrpc":"2.0","id":3,"method":"session/prompt","params":{"sessionId":"acp-1","prompt":[{"type":"text","text":"say what this folder holds"}]}}
+```
+
+Better: point something that already speaks the protocol at it (an editor, or another
+agent harness), with `corduroy` as the command and `acp` as its argument, and
+`--workspace` where that program does not start it in the folder it works on.
+
+*Look at:* what the other program shows of a run, and what it cannot: a write is told as
+a tool call of the kind `other`, not as an edit with a diff; a gate's question offers
+allow and reject, once, and no "always"; a second folder is refused; servers the program
+hands a session are not connected. Then the same task both ways: is there anything the
+log gave the first way that the second does not?
+
+> Seen when it was built: one `corduroy` drove another through it, and a test client the
+> approval gate's question. No editor and no other harness has been pointed at it.
+
+> Found:
+
+## T18. A task handed to another harness
+
+*Answers:* the second of the four proofs
+[the freeze waits on](design.md#what-the-freeze-waits-on), by
+[X21](prototypes.md#x21-another-harness-connected-as-a-plugin). Left out, the agent works
+alone, or hands a task to a session of its own (`delegate`). With an entry, it can hand
+one to another harness, which works with its own model, tools and log.
+
+Another corduroy is the one other side known to work. Give it a folder and an agent of
+its own, then connect it from this one:
+
+```bash
+mkdir -p ~/corduroy-other && corduroy --workspace ~/corduroy-other init
+```
+
+```toml
+[experimental.harnesses.other]
+command = "corduroy"
+args = ["--workspace", "/home/you/corduroy-other", "acp"]
+cwd = "/home/you/corduroy-other"
+permissions = "gated"       # "allowed" to give it what it asks permission for
+purpose = "It keeps the notes in its own folder."
+```
+
+```bash
+corduroy run "have the other agent write a note that says hello, and tell me what it answered"
+```
+
+*Look at:* `corduroy log` on this side, for the `connected/…` events between the
+`tool/wait` and the `signal`; and `corduroy --workspace ~/corduroy-other log` for the
+other side's own account. With `gated`, what the other side's gate asks about is refused
+here: is that what you want from an agent you connected yourself? Press Ctrl-C while it
+works, and look at how the other side's run ended. Stop this side while it waits
+(Ctrl-C), run `corduroy continue`, and read what the model is told became of the task.
+Then try a harness that is not corduroy, if you have one that speaks the protocol.
+OpenCode is one, with a model of its own choosing:
+
+```toml
+[experimental.harnesses.opencode]
+command = "opencode"
+args = ["acp", "--cwd", "/home/you/some-project"]
+cwd = "/home/you/some-project"
+```
+
+It asks permission only where its own configuration says `ask` (`"permission": { "edit":
+"ask", "bash": "ask" }` in its `opencode.json`); read what this side's model is told when
+it is refused.
+
+> Seen when it was built (a fake model on each side): the other side wrote its file in
+> its own folder, its tool call and answer were in this side's log, and this side's model
+> went on with the answer. Tried since with OpenCode 1.19.6, its model a scripted one: a
+> task and its answer, a file refused under `gated` and written under `allowed`, and a
+> stop that reached it
+> ([X21](prototypes.md#x21-another-harness-connected-as-a-plugin), "Tried with OpenCode").
+
+> Found:
+
+## T19. An agent set up in one command
+
+*Answers:* [H18](open-questions.md#h18-how-does-another-agent-set-corduroy-up-for-a-person),
+by [X22](prototypes.md#x22-an-agent-written-for-a-model-init-is-told-of). The first way
+writes the default agent for a vendor `init` knows, to be edited for anything else. The
+second is told where the model is.
+
+```bash
+corduroy init ollama
+```
+
+```bash
+corduroy init --url http://127.0.0.1:8080/v1 --model lfm3-1.7b
+```
+
+With `scripts/local-model.sh start` running, the second is a working agent as it stands:
+`corduroy doctor` says so. `--key-env VAR` or `--key keychain` says where a key comes
+from, and `--kind` which API the server speaks, where it is not OpenAI's.
+
+*Look at:* whether what it wrote is the agent you wanted, or one with too much in it for
+the model you named; and what you still had to open the file for.
 
 > Found:

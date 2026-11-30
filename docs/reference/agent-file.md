@@ -202,9 +202,10 @@ know.
 
 A command of your own can add kinds; see [Add an extension kind](../how-to/add-an-extension-kind.md).
 
-The command has five more kinds, whose names begin with `x-`: the extensions the
-[`[experimental]`](#experimental) table loads. They are prototypes, named so that nobody
-takes them for part of this format, and the table is the way to turn them on.
+The command has seven more kinds, whose names begin with `x-`: the extensions the
+[`[experimental]`](#experimental) table loads, and `x-acp-agent`, which
+[`corduroy acp`](cli.md#commands) loads. They are prototypes, named so that nobody takes
+them for part of this format, and the table and that command are the way to turn them on.
 
 ## `[[plugins]]`
 
@@ -280,6 +281,20 @@ line beginning `trying` for each that is.
 | `queue` | string | `"off"`, or left out | What becomes of a message for a session that is working or waiting, typed on the [page](#extensionsname): `"after"` keeps it in the log and begins the next run with it when this one has ended; `"steer"` says it before the model's next request, in the run under way. Off, it is refused. ([X14](../prototypes.md#x14-a-message-for-a-session-that-is-working)) |
 | `store` | string | `"file"`, or left out | `"folder"`: the log is kept as a folder, `{data}/log` unless `log` names another, with a file for each session. Each store keeps a log of its own, so changing this begins an empty one and changing it back finds the old one. ([X11](../prototypes.md#x11-the-log-as-a-folder)) |
 | `loop` | string | `""`, or left out | The loop that takes each step, by the name an extension registered it under. `"default"` is the standard loop. A name nothing registered is an error when the agent is put together. ([X19](../prototypes.md#x19-prototypes-switched-on-from-the-agent-file)) |
+| `harnesses` | a table for each, `[experimental.harnesses.<name>]` | none, or left out | Another agent harness that speaks the Agent Client Protocol as the agent, connected under `<name>`. The model is offered the tool `<name>__prompt`, which hands it a task (`prompt`, and to go on in an earlier conversation the `session` its answer named) and waits for its answer; the run waits, in the log, and the command stays until the answer comes. The other harness is started when a task is first handed to it. What it does is recorded as [`connected/…` events](events.md#a-connected-harness), and stopping the run stops it. ([X21](../prototypes.md#x21-another-harness-connected-as-a-plugin)) |
+
+An entry of `harnesses` has these keys, and refuses any other:
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `command` | string | required | The program that speaks the protocol on its standard input and output: `corduroy`, for another corduroy. |
+| `args` | list of strings | none | Its arguments: `["--workspace", "/other/work", "acp"]`. |
+| `env` | table of strings | none | Variables set for it. It starts from the kernel's empty environment, with the plain variables and these. |
+| `kernel` | string | `"shell"` | The kernel that starts it. What that kernel does to what it starts, it does to the other harness. |
+| `cwd` | string | `{workspace}` | The directory its sessions are started for. Another corduroy takes a session only for its own workspace, so for one started with `--workspace` this is that directory. |
+| `permissions` | string | `"gated"` | What it is answered when it asks permission for a tool call of its own, where no gate here says: `"gated"` refuses, `"allowed"` allows. Either way the gates are asked first, at the decision point `connected/permission`, and the strictest wins. |
+| `timeout_seconds` | integer | `60` | How long it has to start, and to start a session. A task has no bound. |
+| `purpose` | string | none | What it is for, added to what the model is told of the tool. |
 
 ```toml
 [experimental]

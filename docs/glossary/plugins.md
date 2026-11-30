@@ -34,6 +34,16 @@ state. Whatever is done through it (`ctx.effect`, `ctx.provide`, `ctx.on`, `ctx.
 - **Not** a model's context, which is how many tokens it holds at once: see
   [context (of a model)](models.md#context-of-a-model).
 
+### emitter
+
+`Emitter` (`Context::emitter`): what a native plugin raises events through once `apply`
+has returned. It is bound to the plugin's name, so each event says who raised it, and
+gives the event the session a thread serves, or one it is told where the thread serves
+nothing. A **prototype**: without it a native plugin holds the stream and attaches its
+source and the session by hand.
+
+- **Not** "the emitter" of an event in general, which is whoever raised it.
+
 ### apply
 
 What the tree does to make a plugin active: it calls `Plugin::apply` with a context, and the

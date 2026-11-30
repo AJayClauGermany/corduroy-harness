@@ -33,11 +33,15 @@ is recorded, so a run any loop took reads back, resumes and stops the same way.
 
 What a step came to. A loop's step returns a `Step`: something was *applied* and the run
 goes on, the run *waits*, or the run *ends* with an ending. An operation returns a `Next`:
-*pass* (the next is tried), *continue* with effects, or *stop* with effects.
+*pass* (the next is tried), *continue* with effects, *stop* with effects, or *wait* with
+effects.
 
 - `Next::Stop` does not end a run as `stopped`. The run ends as finished, cut-off or
   yielded, according to what the conversation then ends with, or it waits. Only a person's
   [stop](runs.md#stop) gives the ending `stopped`.
+- `Next::Wait` never ends a run. It is what a step answers that stops because a call waits
+  for a person or a signal, as the gates step does: where what was waited for has come by
+  the time the step is recorded, the run goes on.
 
 ### effect (of a step)
 

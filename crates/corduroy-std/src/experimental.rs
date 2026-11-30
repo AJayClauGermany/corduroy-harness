@@ -12,6 +12,8 @@
 //! | [`shapers`] | G19 | two steps that change what the model is sent: old tool results sent as stubs, and tools described in a sentence |
 //! | [`go_on`] | G10 | a step that asks the model to go on after an answer that was cut off |
 //! | [`fallback`] | G21 | a provider made of two: the second answers when the first cannot |
+//! | [`corduroy_acp::agent()`] | H16 | the agent as something a program drives over the Agent Client Protocol, on standard input and output |
+//! | [`corduroy_acp::connected()`] | the connected harness | another harness connected as a plugin, over the same protocol: a tool that hands it a task and waits for its answer |
 //!
 //! Each is an extension like any other (a native plugin, registered through its
 //! `Context`), and each is an extension kind of the [`Standard`](crate::Standard), under a
@@ -22,6 +24,11 @@ pub mod go_on;
 pub mod input;
 pub mod shapers;
 
+use std::path::PathBuf;
+use std::time::Duration;
+
+use corduroy_acp::{Connect, Permissions};
+use corduroy_harness::core::Spawn;
 use serde_json::Value;
 
 use crate::extension::{Asked, Built, Extensions};
@@ -40,6 +47,14 @@ pub const GO_ON: &str = "x-go-on";
 
 /// The extension kind of [`fallback::fallback`].
 pub const FALLBACK: &str = "x-fallback";
+
+/// The extension kind of [`corduroy_acp::agent()`]: the front end that speaks the Agent
+/// Client Protocol as the agent. `corduroy acp` loads it.
+pub const ACP_AGENT: &str = "x-acp-agent";
+
+/// The extension kind of [`corduroy_acp::connected()`]: another harness connected as a
+/// plugin, which this agent hands tasks to.
+pub const ACP_CLIENT: &str = "x-acp-client";
 
 /// A whole number under `key` of `asked`, or `default` where the entry has no such key.
 fn count(asked: &Asked<'_>, key: &str, default: usize) -> Result<usize, String> {
@@ -62,6 +77,47 @@ fn needed<'a>(asked: &'a Asked<'_>, key: &str) -> Result<&'a str, String> {
         .ok_or_else(|| format!("`{key}` is required"))
 }
 
+/// The harness an entry of the kind [`ACP_CLIENT`] connects: the `command` a kernel starts
+/// (`shell` unless it names another), with the directory its sessions are for, what its
+/// requests for permission are answered with where no gate says, and what it is for.
+fn connected_in(asked: &Asked<'_>) -> Built {
+    asked.only(&[
+        "command",
+        "args",
+        "env",
+        "kernel",
+        "cwd",
+        "permissions",
+        "timeout_seconds",
+        "purpose",
+    ])?;
+    let spawn = Spawn {
+        program: needed(asked, "command")?.to_owned(),
+        args: asked.texts("args")?,
+        env: asked.table("env")?.into_iter().collect(),
+    };
+    let cwd = asked
+        .text("cwd")
+        .map_or_else(|| asked.places.workspace.clone(), PathBuf::from);
+    let permissions = match asked.config.get("permissions").map(Value::as_str) {
+        None | Some(Some("gated")) => Permissions::Gated,
+        Some(Some("allowed")) => Permissions::Allowed,
+        Some(_) => return Err("`permissions` is \"gated\" or \"allowed\"".to_owned()),
+    };
+    let seconds = match asked.config.get("timeout_seconds") {
+        None => corduroy_acp::DEFAULT_TIMEOUT.as_secs(),
+        Some(seconds) => seconds
+            .as_u64()
+            .filter(|seconds| *seconds > 0)
+            .ok_or("`timeout_seconds` is a whole number, 1 or more")?,
+    };
+    let connect = Connect::new(asked.text("kernel").unwrap_or("shell"), spawn, cwd)
+        .permissions(permissions)
+        .timeout(Duration::from_secs(seconds))
+        .purpose(asked.text("purpose").unwrap_or_default());
+    Ok(Box::new(corduroy_acp::connected(asked.name, connect)))
+}
+
 /// `kinds` with the kinds of this module added, each built from its entry's keys:
 ///
 /// | Kind | Configuration | What it adds |
@@ -71,6 +127,8 @@ fn needed<'a>(asked: &'a Asked<'_>, key: &str) -> Result<&'a str, String> {
 /// | `x-short-tools` | none | [`shapers::short_descriptions`] |
 /// | `x-go-on` | `times` (2) | [`go_on::go_on`] |
 /// | `x-fallback` | `first`, `second` (providers), `model` (the second's) | [`fallback::fallback`] |
+/// | `x-acp-agent` | none | [`corduroy_acp::agent()`], for the agent's workspace |
+/// | `x-acp-client` | `command`, `args`, `env`, `kernel` (`shell`), `cwd` (`{workspace}`), `permissions` (`gated` or `allowed`), `timeout_seconds` (60), `purpose` | [`corduroy_acp::connected()`], under the entry's name |
 #[must_use]
 pub fn kinds(kinds: Extensions) -> Extensions {
     kinds
@@ -92,6 +150,12 @@ pub fn kinds(kinds: Extensions) -> Extensions {
             let times = count(asked, "times", go_on::TIMES)?;
             Ok(Box::new(go_on::go_on(asked.name.to_owned(), times)))
         })
+        .kind(ACP_AGENT, |asked| -> Built {
+            asked.only(&[])?;
+            let workspace = asked.places.workspace.clone();
+            Ok(Box::new(corduroy_acp::agent(asked.name, workspace)))
+        })
+        .kind(ACP_CLIENT, connected_in)
         .kind(FALLBACK, |asked| -> Built {
             asked.only(&["first", "second", "model"])?;
             let both = fallback::Both::new(

@@ -514,6 +514,136 @@ impl Vendor {
     }
 }
 
+/// Where the key of a model `init` is told of comes from. See [`Served`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeyFrom {
+    /// This variable of the environment of whoever starts the command.
+    Environment(String),
+    /// The system's keychain, as the item `main`.
+    Keychain,
+}
+
+/// A model `init` is told of and does not know: where it is served, what it is called
+/// there, which API it speaks and where its key comes from, if it has one.
+///
+/// **A prototype** of the direction of H18 in `docs/open-questions.md`: an agent that sets
+/// corduroy up for a person knows these four things, and without this had to write the
+/// default agent and then change the model's name in seven places. Its form, the options
+/// of `init` that fill it in included, is promised to nobody.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Served {
+    /// The provider kind: one of [`Served::KINDS`].
+    pub kind: String,
+    /// The address the provider is reached at, as its `base_url`.
+    pub url: String,
+    /// The model's name there.
+    pub model: String,
+    /// Where its key comes from, if it needs one.
+    pub key: Option<KeyFrom>,
+}
+
+impl Served {
+    /// The provider kinds a model can be said to be served as: the five the agent file
+    /// promises.
+    pub const KINDS: [&'static str; 5] = [
+        "openai-compatible",
+        "anthropic-compatible",
+        "openai",
+        "anthropic",
+        "ollama",
+    ];
+
+    /// The name of the secret its key is, where it has one.
+    pub const SECRET: &'static str = "main";
+
+    /// What is wrong with it as something to write into an agent file, if anything is: a
+    /// kind that is none, or a value that would not stay inside the quotes it is written in.
+    ///
+    /// # Errors
+    ///
+    /// Names what is wrong and what it may be.
+    pub fn check(&self) -> Result<(), String> {
+        if !Self::KINDS.contains(&self.kind.as_str()) {
+            return Err(format!(
+                "`{}` is not a kind of provider: one of {}",
+                self.kind,
+                Self::KINDS.join(", ")
+            ));
+        }
+        let variable = match &self.key {
+            Some(KeyFrom::Environment(variable)) => variable.as_str(),
+            _ => "KEY",
+        };
+        for (what, value) in [
+            ("--url", self.url.as_str()),
+            ("--model", self.model.as_str()),
+            ("--key-env", variable),
+        ] {
+            let plain = !value.is_empty()
+                && !value
+                    .chars()
+                    .any(|character| character.is_control() || "\"\\ ".contains(character));
+            if !plain {
+                return Err(format!(
+                    "{what} `{value}` cannot be written into an agent file: it is empty, or \
+                     holds a space, a quote, a backslash or a control character"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// The agent file: the default agent, asking this model for everything a model is
+    /// asked for.
+    #[must_use]
+    pub fn text(&self) -> String {
+        let secret = Self::SECRET;
+        let (credential, secrets) = match &self.key {
+            None => (String::new(), String::new()),
+            Some(KeyFrom::Environment(variable)) => (
+                format!("secret = \"{secret}\"   # its key: [secrets.{secret}], below\n"),
+                format!(
+                    "\n# Read from the environment of whoever starts corduroy.\n\
+                     [secrets.{secret}]\nenv = \"{variable}\"\n"
+                ),
+            ),
+            Some(KeyFrom::Keychain) => (
+                format!("secret = \"{secret}\"   # its key: [secrets.{secret}], below\n"),
+                format!(
+                    "\n# Read from your keychain, never from this file. Put it there with \
+                     `corduroy secrets set {secret}`.\n[secrets.{secret}]\nkind = \
+                     \"keychain\"\n"
+                ),
+            ),
+        };
+        let reached = format!("base_url = \"{}\"\n{credential}", self.url);
+        let (shell, said) = shell_of_this_system();
+        DEFAULT
+            .replace("{{reviewer}}", "")
+            .replace("{{secrets}}", &secrets)
+            .replace("{{credential}}", &reached)
+            .replace(
+                "{{review_said}}",
+                "The same model, with fresh eyes, reviews",
+            )
+            .replace("{{review_model}}", &format!("main/{}", self.model))
+            .replace("{{kind}}", &self.kind)
+            .replace("{{model}}", &self.model)
+            .replace("{{shell}}", shell)
+            .replace("{{shell_said}}", said)
+    }
+}
+
+/// The kind of the kernel the default agent's shell is on this system, and what its
+/// system prompt says of it.
+const fn shell_of_this_system() -> (&'static str, &'static str) {
+    if cfg!(windows) {
+        ("powershell", " Commands run in PowerShell.")
+    } else {
+        ("shell", "")
+    }
+}
+
 /// Where the default agent's keys come from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Keys {
@@ -665,11 +795,7 @@ impl Starter {
                 "Another vendor's model reviews",
             )
         });
-        let (shell, said) = if cfg!(windows) {
-            ("powershell", " Commands run in PowerShell.")
-        } else {
-            ("shell", "")
-        };
+        let (shell, said) = shell_of_this_system();
         DEFAULT
             .replace("{{reviewer}}", &reviewer)
             .replace("{{secrets}}", &self.secrets_text())
@@ -992,12 +1118,14 @@ pub fn assemble_from(
     // The log is kept as the file's switches say, if they say.
     let standard = &file.experimental.standard(standard);
     let log = file.log_path(places);
-    let events = standard
-        .open_log(&log)
-        .map_err(|error| AgentError::new(format!("log {}: {error}", log.display())))?;
+    let events = standard.open_log(&log).map_err(|error| {
+        let holder = holder(standard, &log);
+        AgentError::new(format!("log {}: {error}{holder}", log.display()))
+    })?;
     // What this process runs as, before anything else it writes.
     let platform = format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS);
-    let mut process = ProcessInfo::new("corduroy", env!("CARGO_PKG_VERSION"), platform);
+    let mut process =
+        ProcessInfo::new("corduroy", env!("CARGO_PKG_VERSION"), platform).pid(std::process::id());
     if standard.addons() {
         process = process.world(WORLD);
     }
@@ -1032,6 +1160,24 @@ pub fn assemble_from(
         source: places.file.clone(),
         log,
         failed,
+    })
+}
+
+/// Which process last opened the log at `log`, said after why it could not be opened: the
+/// one that holds it, where another does. A prototype (H17 in `docs/open-questions.md`):
+/// a program that did not start the run can then send that process the signal that stops
+/// it. Nothing, where the log cannot be read alongside its writer or names no process.
+fn holder(standard: &Standard, log: &Path) -> String {
+    let opened = standard.read_log(log).ok().and_then(|events| {
+        let start = events
+            .iter()
+            .rev()
+            .find(|event| event.topic == "process/start")?;
+        let said: Value = serde_json::from_str(&start.payload).ok()?;
+        said.get("pid")?.as_u64()
+    });
+    opened.map_or_else(String::new, |pid| {
+        format!(" (the process that last opened it is {pid})")
     })
 }
 
@@ -1496,6 +1642,51 @@ mod tests {
     }
 
     #[test]
+    fn a_model_init_is_told_of_is_asked_for_everything_and_its_key_comes_from_where_said() {
+        let served = |key| Served {
+            kind: "openai-compatible".to_owned(),
+            url: "http://127.0.0.1:8080/v1".to_owned(),
+            model: "lfm3-1.7b".to_owned(),
+            key,
+        };
+        // One command's worth: nothing left to change by hand, and it reads as an agent.
+        let local = served(None);
+        local.check().unwrap();
+        let file = AgentFile::parse(&local.text()).unwrap();
+        assert_eq!(
+            (file.provider.as_str(), file.model.as_str()),
+            ("main", "lfm3-1.7b")
+        );
+        let main = &file.providers["main"].spec;
+        assert_eq!(main.kind, "openai-compatible");
+        assert_eq!(main.base_url.as_deref(), Some("http://127.0.0.1:8080/v1"));
+        assert_eq!(main.secret, None);
+        assert!(file.secrets.is_empty());
+        // Every add-on that asks a model asks this one, in its config and in its grant.
+        let text = local.text();
+        assert!(!text.contains("qwen3") && !text.contains("{{"), "{text}");
+        assert_eq!(text.matches("main/lfm3-1.7b").count(), 6, "{text}");
+
+        let kept = served(Some(KeyFrom::Environment("GATEWAY_KEY".to_owned())));
+        let file = AgentFile::parse(&kept.text()).unwrap();
+        assert_eq!(file.providers["main"].spec.secret.as_deref(), Some("main"));
+        assert_eq!(secrets_of(&file)[0].0, "main");
+        assert!(kept.text().contains("env = \"GATEWAY_KEY\""));
+        let kept = served(Some(KeyFrom::Keychain));
+        let file = AgentFile::parse(&kept.text()).unwrap();
+        assert_eq!(file.secrets["main"].extension(), "keychain-secret");
+
+        // What would not stay inside its quotes, or is no kind, is refused before a file
+        // is written.
+        let mut odd = served(None);
+        odd.model = "a\"b".to_owned();
+        assert!(odd.check().unwrap_err().contains("--model"));
+        odd = served(None);
+        odd.kind = "gemini".to_owned();
+        assert!(odd.check().unwrap_err().contains("openai-compatible"));
+    }
+
+    #[test]
     fn with_one_key_the_same_model_reviews() {
         for (anthropic, openai) in [(true, false), (false, true), (false, false)] {
             let (main, review, providers) = reviewing(anthropic, openai);
@@ -1569,8 +1760,8 @@ mod tests {
             error,
             "extension `box`: this command has no extension kind `docker-kernel` (it has: \
              chatgpt-secret, env-secret, http-client, keychain-secret, mcp, nudges, \
-             page, powershell-kernel, shell-kernel, x-fallback, x-go-on, x-short-tools, \
-             x-tool-input, x-trim-results)"
+             page, powershell-kernel, shell-kernel, x-acp-agent, x-acp-client, x-fallback, \
+             x-go-on, x-short-tools, x-tool-input, x-trim-results)"
         );
 
         let refusing = Extensions::none().kind("picky", |_| Err("`image` is required".into()));

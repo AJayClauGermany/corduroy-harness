@@ -27,18 +27,23 @@
 //! needs first: reading the questions that wait, answering one, saying something to a
 //! session that is doing nothing, and stopping a run.
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, VecDeque};
 use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
+use core::future::poll_fn;
 use core::sync::atomic::{AtomicBool, Ordering};
+use core::task::{Poll, Waker};
 
 use corduroy_core::sync::Lock;
-use corduroy_core::{Message, Registry, SessionId};
+use corduroy_core::{
+    Event, EventStream, ListenerId, Message, Part, Pattern, Registry, Role, SessionId, Source,
+};
+use serde_json::Value;
 
 use crate::harness::{HarnessError, settled};
 use crate::live::{Live, Watch};
-use crate::session::{Answer, Ask, End, Journal, Sessions, ended};
+use crate::session::{Answer, Ask, End, Journal, MESSAGE, SIGNAL, Sessions, Wait, ended};
 use crate::stop::Stop;
 use crate::tools::NOT_RUN;
 
@@ -102,6 +107,17 @@ impl Runs {
         journal.end_turn(&End::Stopped)?;
         Ok(())
     }
+}
+
+/// Whether `message` is what a person says: theirs, with text and images and at least one
+/// of them, and no tool call or result.
+pub(crate) fn said_by_a_person(message: &Message) -> bool {
+    message.role == Role::User
+        && !message.is_empty()
+        && message
+            .parts
+            .iter()
+            .all(|part| matches!(part, Part::Text(_) | Part::Image { .. }))
 }
 
 /// Name under which the harness provides [`Outside`] to native plugins.
@@ -204,13 +220,25 @@ impl Outside {
     }
 
     /// The tool calls a gate asked about that nobody has answered yet, in every session.
+    ///
+    /// Each session is read once its journal holds everything it has stored, so a question
+    /// heard a moment ago is among them. Like everything here that reads or records, it is
+    /// not to be called from a listener, which runs before that and would wait for itself.
     #[must_use]
     pub fn asks(&self) -> Vec<Ask> {
+        self.journals()
+            .into_iter()
+            .flat_map(|journal| journal.waiting())
+            .collect()
+    }
+
+    /// The journal of every session, each caught up with what it has stored.
+    fn journals(&self) -> Vec<Arc<Journal>> {
         self.sessions
             .list()
             .into_iter()
             .filter_map(|info| self.sessions.journal(&info.id).ok())
-            .flat_map(|journal| journal.waiting())
+            .inspect(|journal| journal.caught_up())
             .collect()
     }
 
@@ -235,6 +263,8 @@ impl Outside {
         answer: &Answer,
     ) -> Result<(), HarnessError> {
         let journal = self.sessions.journal(session)?;
+        // The question may have been heard before the journal held it.
+        journal.caught_up();
         let answered = self
             .recording
             .with(|()| journal.answer(call, answer, Some(via)))?;
@@ -269,31 +299,56 @@ impl Outside {
     /// way and such a message is not kept, or [`HarnessError::Log`] if the message could
     /// not be recorded.
     pub fn say(&self, via: &str, session: &SessionId, text: &str) -> Result<(), HarnessError> {
+        if text.trim().is_empty() && self.is_heard() {
+            return Err(HarnessError::Run("there is nothing to say".into()));
+        }
+        self.say_message(via, session, &Message::user().text(text))
+    }
+
+    /// As [`say`](Self::say), for what a person says that is more than text: `message` is
+    /// theirs, so it holds text and images and no tool call or result.
+    ///
+    /// **A prototype**, as [`Harness::run_message_in`](crate::Harness::run_message_in) is
+    /// (G13 in `docs/open-questions.md`): a front end that is handed a picture had nowhere
+    /// to record it.
+    ///
+    /// # Errors
+    ///
+    /// As [`say`](Self::say), and [`HarnessError::Run`] if `message` is not a person's.
+    pub fn say_message(
+        &self,
+        via: &str,
+        session: &SessionId,
+        message: &Message,
+    ) -> Result<(), HarnessError> {
         if !self.is_heard() {
             return Err(HarnessError::Run(
                 "nobody is here to run it: the host runs one prompt and leaves".into(),
             ));
         }
-        if text.trim().is_empty() {
-            return Err(HarnessError::Run("there is nothing to say".into()));
+        if !said_by_a_person(message) {
+            return Err(HarnessError::Run(
+                "a run begins with what a person says: text and images, and at least one".into(),
+            ));
         }
         let journal = self.sessions.journal(session)?;
-        self.recording.with(|()| self.begin(&journal, text, via))
+        // A run's end may have been heard before the journal held it.
+        journal.caught_up();
+        self.recording.with(|()| self.begin(&journal, message, via))
     }
 
-    /// Record `text` as said to the session of `journal` through `via`: as what begins a
-    /// run, if it is doing nothing, and as a message that waits, if it is not and such
+    /// Record `message` as said to the session of `journal` through `via`: as what begins
+    /// a run, if it is doing nothing, and as a message that waits, if it is not and such
     /// messages are kept.
-    fn begin(&self, journal: &Journal, text: &str, via: &str) -> Result<(), HarnessError> {
+    fn begin(&self, journal: &Journal, message: &Message, via: &str) -> Result<(), HarnessError> {
         let session = journal.id();
-        let message = Message::user().text(text);
         let waiting = !journal.waiting().is_empty() || !journal.awaiting().is_empty();
         let running = self
             .runs
             .running
             .with(|running| running.contains_key(session));
         if !(waiting || running || journal.unfinished()) {
-            journal.record_from(&message, Some(via))?;
+            journal.record_from(message, Some(via))?;
             return Ok(());
         }
         if self.queueing() == Queueing::Refused {
@@ -303,8 +358,75 @@ impl Outside {
                 HarnessError::Unfinished(session.clone())
             });
         }
-        journal.queue(&message, Some(via))?;
+        journal.queue(message, Some(via))?;
         Ok(())
+    }
+
+    /// Start a session called `id` for the person, at the front end `via`: its
+    /// `session/start` names the plugin it was started through. It has no parent and an
+    /// empty conversation, as one the host starts has.
+    ///
+    /// **A prototype.** That something outside a run may start a session is decided
+    /// (`docs/design.md`, "What an extension can reach"); this is the least a front end
+    /// needs of it, for a person who begins a conversation there, and it is given nothing
+    /// to be started with. A session an extension starts on its own account, which passes
+    /// the gate at `session/start`, is not this.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`HarnessError::DuplicateSession`] if `id` is taken, or
+    /// [`HarnessError::Log`] if the start could not be stored.
+    pub fn start(&self, via: &str, id: impl Into<SessionId>) -> Result<SessionId, HarnessError> {
+        self.recording
+            .with(|()| self.sessions.start_outside(id.into(), via))
+    }
+
+    /// The tool calls that wait for a signal, in every session: what a plugin reads to
+    /// find the waits that are its own to answer.
+    #[must_use]
+    pub fn waits(&self) -> Vec<Wait> {
+        self.journals()
+            .into_iter()
+            .flat_map(|journal| journal.awaiting())
+            .collect()
+    }
+
+    /// Raise the signal `name` for the calls of `session` that wait for it, bringing each
+    /// `payload` as its result, on behalf of the plugin `via`. Returns whether any call
+    /// waited; if none did, nothing is recorded.
+    ///
+    /// A signal is named `<plugin>/<what>`, and a plugin raises only those under its own
+    /// name. The signal is recorded and nothing more: the host's driver takes the run on
+    /// ([`Harness::take_on`](crate::Harness::take_on)).
+    ///
+    /// **A prototype** of what is decided (`docs/design.md`, "What an extension can
+    /// reach"). One part of the decision is not here: a signal that arrives before its
+    /// wait was recorded is not kept, so whoever raises one waits to hear the `tool/wait`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`HarnessError::Run`] if `name` is not under the plugin's own name,
+    /// [`HarnessError::UnknownSession`] if there is no such session, or
+    /// [`HarnessError::Log`] if the signal could not be recorded.
+    pub fn signal(
+        &self,
+        via: &str,
+        session: &SessionId,
+        name: &str,
+        payload: &str,
+    ) -> Result<bool, HarnessError> {
+        let own = name
+            .strip_prefix(via)
+            .is_some_and(|what| what.starts_with('/') && what.len() > 1);
+        if !own {
+            return Err(HarnessError::Run(alloc::format!(
+                "the plugin `{via}` raises only signals named `{via}/…`, not `{name}`"
+            )));
+        }
+        let journal = self.sessions.journal(session)?;
+        // The wait may have been heard before the journal held it.
+        journal.caught_up();
+        Ok(self.recording.with(|()| journal.signal(name, payload))?)
     }
 
     /// Ask the run of `session` to stop, through the plugin `via` (the stop's event names
@@ -321,6 +443,116 @@ impl Outside {
     }
 }
 
+/// What was recorded for sessions from outside their runs and waits for the host to take
+/// the run on: the sessions, in the order something arrived for each.
+///
+/// Three things arrive: a message a person said at a front end, which began a run; a
+/// person's answer to a gate's question, given at one; and a plugin's signal, which
+/// brought a waiting call its result. Each is in the log already. A host that stays up
+/// reads these and calls [`Harness::take_on`](crate::Harness::take_on) for each, which is
+/// the whole of a driver: it runs nothing for a session whose run still waits or has
+/// ended.
+///
+/// **A prototype** of the one driver `docs/design.md` decides the host runs ("What an
+/// extension can reach"): it takes on what arrives while it listens, one session at a
+/// time, and not what a log holds ready from an earlier process. On any executor: whoever
+/// waits leaves its waker. It stops listening when dropped.
+pub struct Arrivals {
+    events: Arc<EventStream>,
+    listener: ListenerId,
+    arrived: Arc<Lock<Arrived>>,
+}
+
+/// The sessions something arrived for and nobody took yet, and whoever waits for one.
+#[derive(Default)]
+struct Arrived {
+    sessions: VecDeque<SessionId>,
+    waiting: Option<Waker>,
+}
+
+impl Arrived {
+    /// Keep `session` for whoever takes it, and hand back whoever waits, to be woken.
+    fn take_in(&mut self, session: SessionId) -> Option<Waker> {
+        // Two things for one session, one after the other, are one run to take on.
+        if self.sessions.back() != Some(&session) {
+            self.sessions.push_back(session);
+        }
+        self.waiting.take()
+    }
+
+    /// The oldest session kept, or `waker` left to be woken when there is one.
+    fn poll_take(&mut self, waker: &Waker) -> Poll<SessionId> {
+        let Some(session) = self.sessions.pop_front() else {
+            self.waiting = Some(waker.clone());
+            return Poll::Pending;
+        };
+        Poll::Ready(session)
+    }
+}
+
+impl core::fmt::Debug for Arrivals {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Arrivals").finish_non_exhaustive()
+    }
+}
+
+/// The session `event` records something for from outside its run, if it does.
+fn arrived_for(event: &Event) -> Option<SessionId> {
+    let payload: Value = serde_json::from_str(&event.payload).ok()?;
+    let given_through = |payload: &Value| {
+        payload
+            .get("via")
+            .and_then(Value::as_str)
+            .is_some_and(|via| !via.is_empty())
+    };
+    let arrived = match event.topic.as_str() {
+        // A message that waited for a run to end is said by the driver that has the run.
+        MESSAGE => event.source == Source::User && event.cause.is_none() && given_through(&payload),
+        "gate/answer" => given_through(&payload),
+        // A child's end is the harness's own signal, which whoever drives the child brings.
+        SIGNAL => payload
+            .get("name")
+            .and_then(Value::as_str)
+            .is_some_and(|name| ended(name).is_none()),
+        _ => false,
+    };
+    arrived.then(|| event.session.clone()).flatten()
+}
+
+impl Arrivals {
+    /// Listen on `events` for what arrives.
+    pub(crate) fn listen(events: &Arc<EventStream>) -> Self {
+        let arrived = Arc::new(Lock::new(Arrived::default()));
+        let kept = Arc::clone(&arrived);
+        let listener = events.subscribe(Pattern::any(), move |event| {
+            let Some(session) = arrived_for(event) else {
+                return;
+            };
+            let waiting = kept.with(|arrived| arrived.take_in(session));
+            // Woken outside the lock: a waker may run code that reads this.
+            if let Some(waker) = waiting {
+                waker.wake();
+            }
+        });
+        Self {
+            events: Arc::clone(events),
+            listener,
+            arrived,
+        }
+    }
+
+    /// The next session something arrived for, waiting until there is one.
+    pub async fn next(&self) -> SessionId {
+        poll_fn(|cx| self.arrived.with(|arrived| arrived.poll_take(cx.waker()))).await
+    }
+}
+
+impl Drop for Arrivals {
+    fn drop(&mut self) {
+        self.events.unsubscribe(self.listener);
+    }
+}
+
 /// Something other than the host's own terminal that a person reaches the agent through.
 pub trait Front: Send + Sync {
     /// Begin, now that the host is about to drive runs, and say where the person finds it:
@@ -334,6 +566,18 @@ pub trait Front: Send + Sync {
     /// Why it could not begin, for the host to show in the line's place. The agent runs
     /// without it.
     fn open(&self) -> Result<String, String>;
+
+    /// Whether the person can no longer reach the agent through it: a front end that is one
+    /// connection (a pipe to a program that drives the agent) says so once that has ended.
+    /// One that is always there to come back to, as a page is, never does, which is the
+    /// default.
+    ///
+    /// **A prototype.** A host that stays up only for one front end has to learn that it
+    /// is gone, and nothing else tells it: it looks here whenever an event is committed,
+    /// so a front end that closes records something as it does.
+    fn closed(&self) -> bool {
+        false
+    }
 }
 
 /// The front ends of an agent, by the name of the plugin that registered each.

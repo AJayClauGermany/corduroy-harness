@@ -121,7 +121,7 @@ pub use hearing::{CHECKPOINT_TOKENS, Checkpoints};
 pub use live::{Live, Seen, Shown, Watch};
 pub use loops::{DEFAULT_LOOP, LOOPS, Loop, Loops, Run, StandardLoop, Step};
 pub use operation::{Next, Operation};
-pub use outside::{FRONTS, Front, Fronts, OUTSIDE, Outside, Queueing};
+pub use outside::{Arrivals, FRONTS, Front, Fronts, OUTSIDE, Outside, Queueing};
 pub use provider::{
     Asking, BY_PROVIDER, CallPiece, DEFAULT_PROVIDER, PROVIDERS, Piece, Provider, ProviderError,
     ProviderErrorKind, ProviderPlugin, Providers, Reports, Retry, pieces_of, provider,

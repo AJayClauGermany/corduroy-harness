@@ -89,6 +89,19 @@ const ENTRIES: &[Entry] = &[
                a name is wrong.",
     },
     Entry {
+        word: "init",
+        usage: "init --url URL --model NAME [--kind KIND] [--key-env VAR | --key keychain]",
+        does: "write the default agent for a model served at URL, in one go (a prototype)",
+        more: "For whoever already knows where the model is: URL is the provider's \
+               base_url (http://HOST:PORT/v1), NAME what the server calls the model, and \
+               KIND one of openai-compatible (the default: llama.cpp, vLLM, LM Studio, a \
+               gateway), anthropic-compatible, openai, anthropic or ollama. NAME is written \
+               everywhere the agent names a model, so nothing is left to change by hand. A \
+               key is read from the variable VAR, or from the keychain, where `secrets set \
+               main` puts it; with neither, the server is asked without one. `doctor` then \
+               tries it.",
+    },
+    Entry {
         word: "sessions",
         usage: "sessions",
         does: "list the sessions in the log, each with the one it was started from",
@@ -132,6 +145,24 @@ const ENTRIES: &[Entry] = &[
         usage: "experiments",
         does: "list the [experimental] switches of the agent file, and which are on",
         more: "",
+    },
+    Entry {
+        word: "acp",
+        usage: "acp",
+        does: "be driven by a program that speaks the Agent Client Protocol (a prototype)",
+        more: "For an editor or another agent harness that starts corduroy as its agent. It \
+               sends JSON-RPC, a message a line, on standard input and reads standard \
+               output; whatever else corduroy says goes to standard error. The client \
+               starts a session (`session/new`; they are named acp-1, acp-2 and so on) or \
+               takes up one the log holds (`session/load`, `session/list`), prompts it \
+               (`session/prompt`, answered when the run ends, with why), is told what the \
+               model writes and what each tool call does (`session/update`), is asked what \
+               a gate asks (`session/request_permission`) and stops a run \
+               (`session/cancel`). A session works in the workspace the command was started \
+               for, and one that names another directory is refused: start the command with \
+               --workspace DIR there. It stays until its input ends, and exits 0; a run the \
+               client had prompted is stopped then, unless it waits for an answer to a \
+               gate's question, which stays in the log for whoever comes next.",
     },
     Entry {
         word: "secrets",
@@ -225,7 +256,8 @@ const DRIVEN: &str = "driven by a program:
   exits 130; `stop` ends only a run that waits or was cut short. Everything a run does is
   in the log (`corduroy help log`), which `log`, `sessions` and `report` read even while
   another corduroy runs in the workspace. Only one corduroy at a time drives runs in a
-  workspace: two at once are two workspaces.";
+  workspace: two at once are two workspaces. A program that speaks the Agent Client
+  Protocol drives it through `corduroy acp` instead (a prototype), and parses none of this.";
 
 /// The lines of `entry`: how it is written and what it does.
 fn line(entry: &Entry) -> String {

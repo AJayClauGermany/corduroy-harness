@@ -108,7 +108,7 @@ work on a topic reads and changes one file.
 
 | Topic | Its words |
 | --- | --- |
-| [Plugins](docs/glossary/plugins.md) | plugin tree, fiber, context, apply, inject, provide, pending, active, failed, suspend, dispose, settle, request (to the tree), name, reserved names, no impersonation, child plugin, registry, authority does not travel, kinds of contribution, prompt part, HTTP client, implementation, host configuration, extension kind, standard, command of one's own, native plugin, WebAssembly plugin, names older than the terms |
+| [Plugins](docs/glossary/plugins.md) | plugin tree, fiber, context, emitter, apply, inject, provide, pending, active, failed, suspend, dispose, settle, request (to the tree), name, reserved names, no impersonation, child plugin, registry, authority does not travel, kinds of contribution, prompt part, HTTP client, implementation, host configuration, extension kind, standard, command of one's own, native plugin, WebAssembly plugin, names older than the terms |
 | [Capabilities](docs/glossary/capabilities.md) | plugin world, component, guest, import, export, activate, host call, WASI, linked, resource, pattern, empty scope, within, protected path |
 | [Add-ons](docs/glossary/add-ons.md) | instance, blueprint, trap, restart, memory (of an instance), state, fuel, limits, cascade, re-entry, missed event, script host, automation, package, manifest, promote, shipped add-on, plugin path, skill, hint file, memory (saved) |
 | [Kernels](docs/glossary/kernels.md) | cell, spawn, plain variables, plain shell, confined shell, sandbox |
@@ -120,8 +120,8 @@ work on a topic reads and changes one file.
 | [Sessions](docs/glossary/sessions.md) | session id, parent, unit of concurrency, child session, sub-agent, starter, sessions service, branch, conversation, message, projection, role, part, thinking |
 | [Runs](docs/glossary/runs.md) | unfinished, interrupted, waiting, ending, failure kind, limits of a run, wait, placeholder, stop, queue, resume, restart |
 | [The loop](docs/glossary/loop.md) | standard loop, operation, parts of a run, step result, effect (of a step), journal, compaction, shaping, nudge |
-| [The command and the agent file](docs/glossary/command.md) | command, `check` and `doctor`, `continue` and `stop`, `log` and `report`, `init`, chat command, answer and progress, exit code, entry, kind, key, placeholder, default agent, data directory, switch, account level, project level, request (of a workspace) |
-| [Front ends](docs/glossary/front-ends.md) | front end, terminal, page, token, outside, drive, take on |
+| [The command and the agent file](docs/glossary/command.md) | command, `check` and `doctor`, `continue` and `stop`, `log` and `report`, `init`, `acp`, chat command, answer and progress, exit code, entry, kind, key, placeholder, default agent, data directory, switch, account level, project level, request (of a workspace) |
+| [Front ends](docs/glossary/front-ends.md) | front end, terminal, page, Agent Client Protocol, token, outside, drive, arrival, take on |
 | [The project's own words](docs/glossary/project.md) | 1.0, freeze, contract, marked for growth, promise, direction, changed from the plan, decided against, open question, decided since, what is missing, as it stands, trial, spike, proof, demonstration, two uses, property that leads, six guarantees, trusted base, tier, coding task, Goose baseline, test-driven pair, six inspirations, connected harness, code mode, shipped, embed, eval, outcome, local model, conformance, definition of done |
 
 ## Words that are not what they seem
