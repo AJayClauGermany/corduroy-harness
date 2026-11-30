@@ -89,6 +89,8 @@ use alloc::string::ToString;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
+use core::sync::atomic::{AtomicU32, Ordering};
+
 use anyhow::{Context as _, Result};
 use corduroy_core::ModelRequest;
 use corduroy_core::sync::Lock;
@@ -632,6 +634,44 @@ impl Sessions {
             // Stored while the table is locked, so two callers cannot both start the same id.
             // A listener for `session/start` must therefore not come back to this table.
             self.events.emit(info.start())?;
+            let id = info.id.clone();
+            known.insert(
+                id.clone(),
+                Known {
+                    info,
+                    journal: None,
+                },
+            );
+            Ok(id)
+        })
+    }
+
+    /// Start a session called `id` for a person at a front end: it has no parent, and its
+    /// `session/start` names the plugin `via` it was started through. A prototype: see
+    /// [`Outside::start`](crate::Outside::start).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`HarnessError::DuplicateSession`] if `id` is taken, or [`HarnessError::Log`]
+    /// if the start could not be stored.
+    pub(crate) fn start_outside(
+        &self,
+        id: SessionId,
+        via: &str,
+    ) -> Result<SessionId, HarnessError> {
+        let info = SessionInfo {
+            id,
+            parent: None,
+            task: None,
+        };
+        self.known.with(|known| {
+            if known.contains_key(&info.id) {
+                return Err(HarnessError::DuplicateSession(info.id));
+            }
+            let start = Draft::new(Source::Host, SESSION_START)
+                .session(info.id.clone())
+                .payload(json!({"via": via}).to_string());
+            self.events.emit(start)?;
             let id = info.id.clone();
             known.insert(
                 id.clone(),
@@ -1644,6 +1684,33 @@ pub struct Journal {
     id: SessionId,
     events: Arc<EventStream>,
     state: Lock<State>,
+    /// How many times something stored here is still to be taken into `state`. An event is
+    /// heard by whoever listens before that; what comes from outside the run on another
+    /// thread, woken by the event, waits for this to be none ([`caught_up`](Self::caught_up)).
+    settling: AtomicU32,
+}
+
+/// Let another thread run, and say whether there may be one.
+#[cfg(feature = "std")]
+fn give_way() -> bool {
+    std::thread::yield_now();
+    true
+}
+
+/// Without the standard library there is one thread, and nobody to give way to.
+#[cfg(not(feature = "std"))]
+const fn give_way() -> bool {
+    false
+}
+
+/// While alive, the journal it is of has stored something its own account does not hold
+/// yet.
+struct Settling<'journal>(&'journal AtomicU32);
+
+impl Drop for Settling<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 impl core::fmt::Debug for Journal {
@@ -1670,7 +1737,33 @@ impl Journal {
             id,
             events,
             state: Lock::new(state),
+            settling: AtomicU32::new(0),
         })
+    }
+
+    /// Note, for as long as what is returned lives, that something is being stored whose
+    /// event is heard before this journal's own account of the session holds it.
+    fn settling(&self) -> Settling<'_> {
+        self.settling.fetch_add(1, Ordering::SeqCst);
+        Settling(&self.settling)
+    }
+
+    /// Wait until this journal's account of the session holds everything it has stored.
+    ///
+    /// An event is delivered to whoever listens as soon as it is stored, and the journal
+    /// takes it into its own account only then. So something woken by the event on another
+    /// thread (an extension told that a call waits, or that a gate asked) may come back
+    /// with an answer before the journal knows there is anything to answer, and the answer
+    /// would find nothing waiting. Whatever records from outside a run calls this first.
+    /// It must not be called from a listener, which runs before the account is brought up
+    /// to date and would wait for itself. Without the standard library there is one thread
+    /// and nothing to wait for.
+    pub(crate) fn caught_up(&self) {
+        while self.settling.load(Ordering::SeqCst) > 0 {
+            if !give_way() {
+                return;
+            }
+        }
     }
 
     /// The session as it stands.
@@ -1722,6 +1815,7 @@ impl Journal {
     ///
     /// Fails if the event cannot be stored.
     pub fn queue(&self, message: &Message, via: Option<&str>) -> Result<EventId> {
+        let _settling = self.settling();
         let draft = Draft::new(Source::User, MESSAGE_WAITING)
             .session(self.id.clone())
             .payload(said(message, via).to_string());
@@ -2032,6 +2126,7 @@ impl Journal {
     /// Record that the tool behind `call` is about to run. This is its own commit, so that
     /// after a crash the log tells a call that was running from one that never began.
     pub(crate) fn start_call(&self, call: &str) -> Result<()> {
+        let _settling = self.settling();
         let (draft, tool) = self.about_call(call, Source::Host, "tool/start");
         self.events
             .emit(draft.payload(json!({"id": call, "tool": tool}).to_string()))?;
@@ -2059,6 +2154,7 @@ impl Journal {
         output: &ToolOutput,
         budget: Option<ResultBudget>,
     ) -> Result<()> {
+        let _settling = self.settling();
         let (draft, tool) = self.about_call(call, Source::Environment, "tool/result");
         let mut payload = result_payload(call, &tool, ok, output);
         if let (Some(budget), Some(fields)) = (budget, payload.as_object_mut()) {
@@ -2079,6 +2175,7 @@ impl Journal {
     /// Record that the call `call` waits for `signal`. Returns the placeholder that stands
     /// for its result until the signal comes.
     pub(crate) fn wait_call(&self, call: &str, signal: &str) -> Result<String> {
+        let _settling = self.settling();
         let (draft, tool) = self.about_call(call, Source::Host, TOOL_WAIT);
         let payload = json!({"id": call, "tool": tool, "signal": signal});
         self.events.emit(draft.payload(payload.to_string()))?;
@@ -2098,6 +2195,7 @@ impl Journal {
     ///
     /// Fails if the signal cannot be stored.
     pub fn signal(&self, name: &str, payload: &str) -> Result<bool> {
+        let _settling = self.settling();
         let results: Vec<Draft> = self.state(|state| {
             state
                 .waits
@@ -2265,6 +2363,7 @@ impl Journal {
 
     /// Record that the run is over, and how it ended.
     pub(crate) fn end_turn(&self, end: &End) -> Result<()> {
+        let _settling = self.settling();
         let mut payload = end.payload();
         // A prototype (G17): what the run's own model requests used, added up here.
         let used = self.state(|state| state.used.total());
@@ -2286,6 +2385,7 @@ impl Journal {
     /// Record that the unfinished run is being picked up again. Returns how many times that
     /// has now happened.
     pub(crate) fn restart(&self) -> Result<u32> {
+        let _settling = self.settling();
         let attempt = self.state(|state| state.restarts.saturating_add(1));
         let draft = Draft::new(Source::Host, RESTART)
             .session(self.id.clone())
@@ -2297,6 +2397,7 @@ impl Journal {
 
     /// Store `batch` as one commit of this session, then bring the projection up to date.
     fn commit(&self, mut batch: Batch) -> Result<Vec<EventId>> {
+        let _settling = self.settling();
         let drafts = core::mem::take(&mut batch.drafts)
             .into_iter()
             .map(|draft| draft.session(self.id.clone()));

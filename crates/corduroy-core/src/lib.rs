@@ -88,8 +88,8 @@ pub mod tool;
 
 pub use capability::{Denied, Grants, Scope};
 pub use context::{
-    App, Context, ContextError, FiberId, FiberInfo, FiberState, FnPlugin, Plugin, PluginError,
-    RESERVED_NAMES, Requests, plugin_fn,
+    App, Context, ContextError, Emitter, FiberId, FiberInfo, FiberState, FnPlugin, Plugin,
+    PluginError, RESERVED_NAMES, Requests, plugin_fn,
 };
 pub use event::{
     Draft, Event, EventId, EventStream, ListenerId, Log, LogError, Query, SessionId, Source,
