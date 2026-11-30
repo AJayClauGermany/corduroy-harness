@@ -1418,7 +1418,8 @@ reads, which C9 and C11 already ask (the frozen thing, the frozen topics): name 
 events reference the few topics a caller needs (`message`, `tool/call`, `tool/result`,
 `gate/decision`, `turn/end`) as the ones it may rely on. Then decide whether corduroy as an
 ACP agent is built before 1.0, since an agent that drives it through that protocol needs
-none of this.
+none of this. `help log` names an event's fields and those topics meanwhile, which a second
+driver found enough to read a run's answer, end and tool calls from.
 
 ### H17. What reaches a run that another process drives?
 
@@ -1444,7 +1445,10 @@ corduroy, not to learn its file. From the command alone that works today
 the errors name the keys. But `init` knows four vendors, a model served behind an
 OpenAI-compatible endpoint (llama.cpp, vLLM, LM Studio, the person's own gateway) is
 reached only by editing the provider entry by hand, and every agent written has every
-add-on, with secrets for vendors that are not used.
+add-on, with secrets for vendors that are not used. The model is named in seven places
+(`model`, and each add-on that asks a model, in its config and its `llm` grant), so changing
+it is seven edits, and `doctor` cannot catch one missed where the server answers to any
+name.
 
 *Direction.* Let `init` take what an agent already knows: the provider kind, its address,
 the model and where its key comes from, so that one command writes a working agent and

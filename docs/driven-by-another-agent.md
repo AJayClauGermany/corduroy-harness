@@ -54,6 +54,31 @@ answer and the exit code had to come from the log, whose shape it worked out fro
 | Two sessions of one workspace cannot run at once | major | Decided: one process writes a workspace's log, and two agents are two workspaces | [What the record promises](design.md#what-the-record-promises) |
 | `init` knows no OpenAI-compatible server; the key's name had to be guessed from an error | minor | `help init` says how; what `init` should take is open | [H18](open-questions.md#h18-how-does-another-agent-set-corduroy-up-for-a-person) |
 
+## A second trial, on the fixes
+
+A fresh agent, under the same rule and with a shorter list (set up, a file task answered
+from a pipe, the results as a program reads them, and what another process can do while a
+run goes), was handed the build with the fixes. It met all four in about fourteen commands,
+and stopped a working run from a second process with SIGINT, as the error told it to. It
+also checked the new help against what the command did, and found it wrong in four places,
+corrected since:
+
+- `help init` said to change `model` alone; the add-ons that ask a model name it too
+  (`main/qwen3`, in their config and their `llm` grant), so it now says to change each.
+- `continue` did not say that a run that ended (stopped, say) is not taken on again.
+- `report` did not say it begins with what `check` prints.
+- `stop` did not say, where it is listed, that a run that is working is beyond it.
+
+It also found `help log` too thin to parse the log from, which now names an event's fields
+and the topics a caller reads, and that a stopped or refused call stays in the session's
+conversation, where the model may make it again on the next prompt, so `help run` says to
+give unrelated tasks a session each. Two findings are design, and are in the open
+questions: an agent file names its model in seven places, and `doctor` cannot tell a model
+name is wrong when the server answers to any
+([H18](open-questions.md#h18-how-does-another-agent-set-corduroy-up-for-a-person)); and
+the process that holds the log is not recorded, so a program that did not start the run has
+to look for it ([H17](open-questions.md#h17-what-reaches-a-run-that-another-process-drives)).
+
 ## Left for later
 
 Found, rated minor, and not done here:

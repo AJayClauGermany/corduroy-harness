@@ -38,7 +38,9 @@ const ENTRIES: &[Entry] = &[
                on in the same conversation; --session NAME runs in another. If the session \
                has a run that waits for an answer, the prompt is not run, and says so: \
                `continue` or `stop` that run first. The exit code says how the run ended \
-               (`corduroy codes`).",
+               (`corduroy codes`). What a session held, refused and stopped calls included, \
+               is in its conversation from then on: a program handing over tasks that do \
+               not follow from each other gives each a --session of its own.",
     },
     Entry {
         word: "continue",
@@ -48,12 +50,14 @@ const ENTRIES: &[Entry] = &[
                standard input, a line each: `y` allows, anything else refuses, and words \
                other than `n` are the reason the model is given. `@ID y` answers the \
                question about the tool call ID alone. When the input ends, the run waits \
-               again (exit code 7).",
+               again (exit code 7). A run that ended (finished, failed, stopped, or at a \
+               limit) is not taken on again: a new `run` goes on in the conversation.",
     },
     Entry {
         word: "stop",
         usage: "stop",
-        does: "end a run that was cut short or waits, without finishing it",
+        does: "end a run that was cut short or waits, without finishing it (not one that is \
+               working)",
         more: "A run that is working is stopped in the process that drives it: Ctrl-C there \
                (SIGINT) records the stop, and that process exits 130.",
     },
@@ -77,9 +81,12 @@ const ENTRIES: &[Entry] = &[
         more: "Without a vendor, the one whose key the environment holds, else Ollama on this \
                machine. For another server that speaks OpenAI's chat completions (llama.cpp, \
                vLLM, LM Studio): `init ollama`, then in [providers.main] set \
-               kind = \"openai-compatible\" and base_url = \"http://HOST:PORT/v1\", and set \
-               model to the name the server answers to. `check` then says what the agent \
-               has, and `doctor` asks the model.",
+               kind = \"openai-compatible\" and base_url = \"http://HOST:PORT/v1\", and put \
+               the name the server answers to in place of `qwen3` everywhere the file has it: \
+               `model`, and each `main/qwen3` (the add-ons that ask a model, in their config \
+               and their `llm` grant). `check` then says what the agent has, and `doctor` \
+               asks each model; a server that answers to any name cannot tell `doctor` that \
+               a name is wrong.",
     },
     Entry {
         word: "sessions",
@@ -104,13 +111,20 @@ const ENTRIES: &[Entry] = &[
         usage: "log",
         does: "print the event log, or with --session that session's part",
         more: "The log is .corduroy/log.jsonl in the workspace: a header line, then one line \
-               for each commit, a JSON array of the events stored together. A run's end is \
-               its `turn/end` event; a run that waits has none.",
+               for each commit, a JSON array of the events stored together. An event is \
+               {id, time, session, source, cause, topic, payload}. A run begins with the \
+               `message` of the prompt (source `user`); the model's answers are `message` \
+               events too, with parts of kind text, thinking and tool_call. Each tool call is \
+               a `tool/call` and a `tool/result` (`ok`, `output`), and what a gate asked is a \
+               `gate/decision` (`verdict`), answered by a `gate/answer`. A run's end is its \
+               `turn/end`, whose `status` says how it ended, in the names `corduroy codes` \
+               lists with their exit codes (and `yielded`); a run that waits has none.",
     },
     Entry {
         word: "report",
         usage: "report [N]",
-        does: "what the session's last run (or last N) did, with timings",
+        does: "what `check` says of the agent, then what the session's last run (or last N) \
+               did, with timings",
         more: "",
     },
     Entry {
@@ -206,7 +220,9 @@ const DRIVEN: &str = "driven by a program:
   the tools called, what a gate asks and how the run ended go to standard error. The exit
   code says how the run ended: 0 finished, 7 waiting for an answer, and the rest are listed
   by `corduroy codes`. A run that waits asks again on `continue`, which reads the answers
-  from standard input; with no answer there, nothing is waited for. Everything a run does is
+  from standard input; with no answer there, nothing is waited for. A run that is working is
+  stopped with Ctrl-C (SIGINT) to the process that drives it, which records the stop and
+  exits 130; `stop` ends only a run that waits or was cut short. Everything a run does is
   in the log (`corduroy help log`), which `log`, `sessions` and `report` read even while
   another corduroy runs in the workspace. Only one corduroy at a time drives runs in a
   workspace: two at once are two workspaces.";
