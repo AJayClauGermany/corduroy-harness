@@ -216,6 +216,12 @@ prototypes an agent file can switch on, a key each in its `[experimental]` table
 [`examples/haiku/`](examples/haiku/corduroy.toml) are agents for a small model with them on.
 [Trials](docs/trials.md) says how to try each and what to look at; none of it is promised.
 
+Two of those prototypes are for other programs. `corduroy acp` lets one that speaks the
+[Agent Client Protocol](https://agentclientprotocol.com) (an editor, another agent harness)
+drive the agent over its standard input and output, and `[experimental.harnesses.<name>]`
+connects another such harness to this one, to be handed tasks
+([Command](docs/reference/cli.md#commands), [Agent file](docs/reference/agent-file.md#experimental)).
+
 ## Layout
 
 | Path | Purpose |
