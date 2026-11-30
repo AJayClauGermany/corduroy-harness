@@ -35,7 +35,8 @@ const FAILED: Code = Code {
     meaning: "The run failed: the model could not be asked or gave no answer, or the run was \
               picked up too often. Also any error of the command itself, which it says on \
               standard error after `corduroy: `, and `check` finding a plugin that did not \
-              start. The reason is in the last line printed, and in the run's `turn/end`.",
+              start, which also keeps `run`, `continue` and the conversation from starting. \
+              The reason is in the last line printed, and in the run's `turn/end`.",
 };
 const TURN_LIMIT: Code = Code {
     number: 3,

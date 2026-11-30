@@ -71,6 +71,11 @@ happen.
 A gate that cannot answer denies: one that failed, one that trapped, and the registry
 itself when the point asked at was never declared.
 
+The command carries this to a part of the agent that did not start (an add-on, an
+extension, a kernel, a secret, an MCP server): it may have been a gate, so no run is driven
+until it starts or is taken out of the agent file. A provider the loop does not ask is the
+one exception.
+
 ### a gate does not make tool calls
 
 An add-on that gates `tool/call` and imports `tools` is refused at activation, as is one

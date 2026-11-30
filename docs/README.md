@@ -113,6 +113,9 @@ Working on corduroy itself:
 - [Prototypes](prototypes.md): open questions for which one form of an answer has been
   built to be tried: what was built, what it found, what was decided since and what is
   still to decide, with a list of what the prototypes found missing. Promised to nobody.
+- [Driven by another agent](driven-by-another-agent.md): whether an agent with the command
+  and nothing else can set corduroy up and drive it; what it found, what was fixed and
+  what is open.
 - [What a small local model does in the harness](local-model-findings.md): the command
   driven from outside through 75 tasks against the local model, several times each: what
   works, what fails and how often, and what the log does not record.

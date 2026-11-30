@@ -25,6 +25,7 @@
 //! corduroy [options] login [name]    sign in for a secret of the agent that needs it (a ChatGPT plan)
 //! corduroy [options] logout [name]   sign out again: revoke and forget what was kept
 //! corduroy codes [N]                 what each exit code of this command means, or what N does
+//! corduroy help [command]            what each command does, and how a program drives them
 //!
 //! options: --agent <file>  --workspace <dir>  --session <name>  --model <name>  --provider <name>
 //!          --progress stdout|stderr  --attach <image> (with run; a prototype)
@@ -45,6 +46,7 @@
 
 pub mod codes;
 mod doctor;
+mod help;
 mod init;
 mod secrets;
 
@@ -54,7 +56,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 
-use corduroy_harness::core::{Event, EventId, Message, Part, Query, SessionId};
+use corduroy_harness::core::{Event, EventId, EventStream, Message, Part, Query, SessionId};
 use corduroy_harness::{Harness, MAIN, Status};
 
 use corduroy_std::{SignIn, Standard};
@@ -69,7 +71,8 @@ const USAGE: &str = "usage: corduroy [--agent FILE] [--workspace DIR] [--session
                      sessions remove NAME | sessions branch NAME [EVENT] | experiments | log | report [N] | doctor | \
                      init [anthropic|openai|chatgpt|ollama] [--secrets keychain|env] | \
                      secrets | secrets set [SECRET] [--hosts HOSTS] | secrets remove [SECRET] | \
-                     login [SECRET] | logout [SECRET] | codes [CODE]]";
+                     login [SECRET] | logout [SECRET] | codes [CODE] | help [COMMAND]]\n\
+                     `corduroy help` says what each does";
 
 /// `corduroy` and its version, with the commit it was built from when the build said
 /// (`CORDUROY_COMMIT`, set by the release workflow).
@@ -94,6 +97,8 @@ struct Options {
     /// Pictures to send with the prompt of `run`. A prototype (G13).
     attach: Vec<PathBuf>,
     version: bool,
+    /// Whether `-h` or `--help` was given.
+    help: bool,
     command: Vec<String>,
 }
 
@@ -119,7 +124,7 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options, String> {
                     }
                 });
             }
-            "-h" | "--help" | "help" => return Err(USAGE.to_owned()),
+            "-h" | "--help" => options.help = true,
             "-V" | "--version" => options.version = true,
             // `cargo corduroy -- check` passes one on; it means nothing here.
             "--" => {}
@@ -222,10 +227,58 @@ pub fn run_on(
         say(&console.out, &version());
         return Ok(ExitCode::SUCCESS);
     }
+    if let Some(asked) = help_asked(&options) {
+        let topic = match asked {
+            Help::All => None,
+            Help::Of(word) => Some(word),
+        };
+        return help::help(topic, &console.out).map_err(|error| error.to_string());
+    }
     let runtime = tokio::runtime::Runtime::new().map_err(|error| error.to_string())?;
     runtime
         .block_on(run(options, standard, &mut console))
         .map_err(|error| error.to_string())
+}
+
+/// What help the command line asks for.
+enum Help<'a> {
+    /// All of it.
+    All,
+    /// The part about one command.
+    Of(&'a str),
+}
+
+/// What help the command line asks for, if it asks: `help`, `help <command>`, `-h` or
+/// `--help` before a command or none, and `<command> --help` (`run --help` included).
+fn help_asked(options: &Options) -> Option<Help<'_>> {
+    let command: Vec<&str> = options.command.iter().map(String::as_str).collect();
+    match command.as_slice() {
+        ["help"] => Some(Help::All),
+        ["help", topic, ..] => Some(Help::Of(topic)),
+        [word, "--help" | "-h", ..] if help::is_command(word) => Some(Help::Of(word)),
+        [] if options.help => Some(Help::All),
+        [word, ..] if options.help => Some(Help::Of(word)),
+        _ => None,
+    }
+}
+
+/// What is wrong with `command`, which the command does not carry out.
+fn not_carried_out(command: &[&str]) -> Box<dyn Error> {
+    match command {
+        [word, ..] if help::is_command(word) => format!(
+            "`corduroy {}` is not how `{word}` is given, which is: {} (`corduroy help {word}` \
+             says more)",
+            command.join(" "),
+            help::forms(word)
+                .iter()
+                .map(|form| format!("`corduroy {form}`"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        [word, ..] => format!("there is no command `{word}`: `corduroy help` lists them"),
+        [] => USAGE.to_owned(),
+    }
+    .into()
 }
 
 /// An agent file and the places it is read against.
@@ -319,6 +372,26 @@ fn load(
     Ok(Loaded { agent, places })
 }
 
+/// Refuse to drive runs with `agent` if a part it cannot do without did not start
+/// ([`Agent::missing`]): that part may have been a gate, and nothing would then ask what it
+/// was there to ask.
+fn whole(agent: &Agent) -> Result<(), Box<dyn Error>> {
+    let missing: Vec<String> = agent
+        .missing()
+        .map(|unstarted| format!("`{}`", unstarted.plugin))
+        .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "no run is driven while part of the agent did not start ({}): it may have been a \
+         gate, and nothing would then ask what it was there to ask. Fix its entry in the \
+         agent file or take it out; `corduroy check` says why each did not start",
+        missing.join(", ")
+    )
+    .into())
+}
+
 /// How a command ended: the process's exit code, or what went wrong.
 type Done = Result<ExitCode, Box<dyn Error>>;
 
@@ -368,6 +441,67 @@ fn between_runs(
     }
 }
 
+/// Carry out `command` if it only reads the log: `log`, `sessions` and `report`. The log is
+/// read alongside the process that writes it, if one does, and the agent is not put
+/// together for it but for `report`'s description of it. Where the store cannot be read so,
+/// nothing is done here, and the command is carried out with the agent put together.
+fn alongside(
+    command: &[&str],
+    options: &Options,
+    workspace: &Path,
+    standard: &Standard,
+    out: &Out,
+) -> Option<Done> {
+    let reads = matches!(command, ["log" | "sessions" | "report"] | ["report", _]);
+    if !reads {
+        return None;
+    }
+    let harness = match read_alongside(options, workspace, standard) {
+        Ok(Some(harness)) => harness,
+        Ok(None) => return None,
+        Err(error) => return Some(Err(error)),
+    };
+    Some(match command {
+        ["sessions"] => Ok(list_sessions(&harness, out)),
+        ["log"] => {
+            let session = SessionId::new(options.session.as_deref().unwrap_or(MAIN));
+            print_log(&harness, options.session.as_ref().map(|_| &session), out)
+        }
+        [_, count @ ..] => {
+            let session = SessionId::new(options.session.as_deref().unwrap_or(MAIN));
+            let count = count.first().copied().unwrap_or("1");
+            let agent = load(options, workspace.to_owned(), standard, out);
+            let described = agent.as_ref().map_or_else(
+                |error| vec![format!("agent     not put together here: {error}")],
+                |loaded| described(&loaded.agent),
+            );
+            print_report(&harness, &described, &session, count, out)
+        }
+        [] => Err(not_carried_out(command)),
+    })
+}
+
+/// A harness over the events of the log the options name, read alongside the process that
+/// writes it, holding nothing and writing nothing; `None` where the store cannot be read so.
+fn read_alongside(
+    options: &Options,
+    workspace: &Path,
+    standard: &Standard,
+) -> Result<Option<Harness>, Box<dyn Error>> {
+    let Described { file, places } = agent_file(options, workspace.to_owned())?;
+    let log = file.log_path(&places);
+    let events = if log.exists() {
+        // The log is kept as the file's switches say, if they say.
+        match file.experimental.standard(standard).read_log(&log) {
+            Ok(events) => events,
+            Err(_) => return Ok(None),
+        }
+    } else {
+        Vec::new()
+    };
+    Ok(Some(Harness::open(Arc::new(EventStream::load(events)))?))
+}
+
 /// Where everything but the agent's answers is written.
 ///
 /// While runs are driven that is progress, kept apart from the answers where a program
@@ -392,13 +526,27 @@ async fn run(
     }
     .canonicalize()?;
     let command: Vec<&str> = options.command.iter().map(String::as_str).collect();
+    // Said before the agent is put together: nothing it has changes what is wrong.
+    if command.first().is_some_and(|word| !help::is_command(word)) || command == ["run"] {
+        return Err(not_carried_out(&command));
+    }
     if let Some(done) = between_runs(&command, &options, &workspace, standard, console) {
         return done;
     }
     let driving = matches!(command.as_slice(), [] | ["run" | "continue", ..]);
     let answers = &Arc::clone(&console.out);
     let out = &progress(driving, &options, console);
-    let Loaded { agent, places } = load(&options, workspace, standard, out)?;
+    if let Some(done) = alongside(&command, &options, &workspace, standard, out) {
+        return done;
+    }
+    let Loaded { agent, places } = match load(&options, workspace, standard, out) {
+        Ok(loaded) => loaded,
+        Err(error) if command == ["stop"] => return Err(format!("{error}\n{WORKING}").into()),
+        Err(error) => return Err(error),
+    };
+    if driving {
+        whole(&agent)?;
+    }
     let harness = &agent.harness;
     let session = SessionId::new(options.session.as_deref().unwrap_or(MAIN));
     if !harness.session_list().iter().any(|info| info.id == session) {
@@ -422,30 +570,58 @@ async fn run(
         unfiled,
         live: !console.piped && Arc::ptr_eq(answers, out),
     };
-    match command.as_slice() {
-        [] => chat(harness, session, input, &shown).await,
+    carry_out(
+        &command, &options, &agent, &places, standard, session, input, &shown,
+    )
+    .await
+}
+
+/// How a run that is working is stopped, said where `stop` cannot reach it: another
+/// process drives it and holds the log.
+const WORKING: &str = "if another corduroy is running in this workspace, a run it is working \
+                       on is stopped there: Ctrl-C (SIGINT) to that process records the stop, \
+                       and it exits 130";
+
+/// Carry out `command` with `agent`, put together, for `session`.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the parts of one invocation, which each command takes what it needs of"
+)]
+async fn carry_out(
+    command: &[&str],
+    options: &Options,
+    agent: &Agent,
+    places: &Places,
+    standard: &Standard,
+    session: SessionId,
+    input: &mut Lines,
+    shown: &Shown<'_>,
+) -> Done {
+    let (harness, out, answers) = (&agent.harness, shown.out, shown.answers);
+    match command {
+        [] => chat(harness, session, input, shown).await,
         ["run", words @ ..] if !words.is_empty() => {
             let _shown = terminal::watch(harness, &session, answers, out, shown.live);
             let said = attached(&words.join(" "), &options.attach)?;
             let outcome = terminal::prompt_with(harness, &session, said, input, out).await?;
-            Ok(finish(&outcome.status, &shown))
+            Ok(finish(&outcome.status, shown))
         }
         ["continue"] => {
             let _shown = terminal::watch(harness, &session, answers, out, shown.live);
             let outcome = terminal::resume(harness, &session, input, out).await?;
-            Ok(finish(&outcome.status, &shown))
+            Ok(finish(&outcome.status, shown))
         }
         ["stop"] => stop(harness, &session, out),
-        ["check"] => Ok(check(&agent, out)),
-        ["doctor"] => Ok(doctor::doctor(&agent, &places, standard, out)),
+        ["check"] => Ok(check(agent, out)),
+        ["doctor"] => Ok(doctor::doctor(agent, places, standard, out)),
         ["sessions"] => Ok(list_sessions(harness, out)),
         ["sessions", "branch", name] => branch(harness, &session, name, None, out),
         ["sessions", "branch", name, event] => branch(harness, &session, name, Some(event), out),
         // Everything, unless a session was named: then that session and those it started.
         ["log"] => print_log(harness, options.session.as_ref().map(|_| &session), out),
-        ["report"] => print_report(&agent, &session, "1", out),
-        ["report", count] => print_report(&agent, &session, count, out),
-        _ => Err(USAGE.into()),
+        ["report"] => print_report(harness, &described(agent), &session, "1", out),
+        ["report", count] => print_report(harness, &described(agent), &session, count, out),
+        _ => Err(not_carried_out(command)),
     }
 }
 
@@ -561,10 +737,12 @@ fn print_log(
     Ok(ExitCode::SUCCESS)
 }
 
-/// Print what there is to hand over about the last `count` runs of `session`: the build, the
-/// agent as `check` describes it, then the runs with their timings.
+/// Print what there is to hand over about the last `count` runs of `session` in the log of
+/// `harness`: the build, the agent as `described` says (as `check` describes it), then the
+/// runs with their timings.
 fn print_report(
-    agent: &Agent,
+    harness: &Harness,
+    described: &[String],
     session: &SessionId,
     count: &str,
     out: &Out,
@@ -573,10 +751,10 @@ fn print_report(
         .parse()
         .map_err(|_| format!("`{count}` is not a number of runs\n{USAGE}"))?;
     say(out, &version());
-    for line in described(agent) {
-        say(out, &line);
+    for line in described {
+        say(out, line);
     }
-    say(out, &report(&all_events(&agent.harness)?, session, count));
+    say(out, &report(&all_events(harness)?, session, count));
     Ok(ExitCode::SUCCESS)
 }
 

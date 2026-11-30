@@ -51,7 +51,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 pub use corduroy_chatgpt as chatgpt;
-use corduroy_harness::core::{EventStream, LogError, SessionId};
+use corduroy_harness::core::{Event, EventStream, LogError, SessionId};
 pub use corduroy_harness::wasm;
 pub use corduroy_http as http;
 pub use corduroy_jsonl as jsonl;
@@ -72,6 +72,9 @@ pub use sign_in::SignIn;
 /// Opens the event log kept at a path.
 type OpenLog = dyn Fn(&Path) -> Result<EventStream, String> + Send + Sync;
 
+/// Reads the events of the event log kept at a path, alongside whatever process writes it.
+type ReadLog = dyn Fn(&Path) -> Result<Vec<Event>, String> + Send + Sync;
+
 /// Removes a session, with the sessions it started, from the event log kept at a path.
 type RemoveSession = dyn Fn(&Path, &SessionId) -> Result<Vec<SessionId>, String> + Send + Sync;
 
@@ -81,6 +84,7 @@ pub struct Standard {
     kinds: Extensions,
     defaults: Vec<String>,
     log: Arc<OpenLog>,
+    read: Arc<ReadLog>,
     remove: Arc<RemoveSession>,
     sign_ins: BTreeMap<String, Arc<dyn SignIn>>,
     keeps: BTreeMap<String, Arc<dyn Keep>>,
@@ -116,6 +120,7 @@ impl Standard {
             kinds: Extensions::none(),
             defaults: vec!["http-client".to_owned()],
             log: Arc::new(|path| jsonl::open(path).map_err(|error| error.to_string())),
+            read: Arc::new(|path| jsonl::read(path).map_err(|error| error.to_string())),
             remove: Arc::new(|path, session| {
                 let removed = jsonl::remove(path, |events| {
                     corduroy_harness::removal(events, session)
@@ -245,14 +250,30 @@ impl Standard {
 
     /// Keep the event log with `open`, which opens (or creates) the log at a path and returns
     /// the stream over it, rather than in a JSON Lines file. Such a log cannot have sessions
-    /// removed from it unless [`with_removal`](Self::with_removal) says how.
+    /// removed from it unless [`with_removal`](Self::with_removal) says how, nor be read
+    /// alongside its writer unless [`with_reading`](Self::with_reading) does.
     #[must_use]
     pub fn with_log(
         mut self,
         open: impl Fn(&Path) -> Result<EventStream, String> + Send + Sync + 'static,
     ) -> Self {
         self.log = Arc::new(open);
+        self.read = Arc::new(|_| {
+            Err("this event log cannot be read while another process has it open".to_owned())
+        });
         self.remove = Arc::new(|_, _| Err("this event log cannot remove sessions".to_owned()));
+        self
+    }
+
+    /// Read the event log with `read`, which returns the events of the log at a path without
+    /// changing it, while another process may be writing it: every commit stored whole, in
+    /// order.
+    #[must_use]
+    pub fn with_reading(
+        mut self,
+        read: impl Fn(&Path) -> Result<Vec<Event>, String> + Send + Sync + 'static,
+    ) -> Self {
+        self.read = Arc::new(read);
         self
     }
 
@@ -301,6 +322,17 @@ impl Standard {
     /// Why the log could not be opened.
     pub fn open_log(&self, path: &Path) -> Result<EventStream, String> {
         (self.log)(path)
+    }
+
+    /// The events of the event log at `path`, read alongside the process that writes it, if
+    /// one does, and changing nothing.
+    ///
+    /// # Errors
+    ///
+    /// Why the log could not be read: it is not there, or not a log, or this store cannot be
+    /// read alongside its writer (on Windows the JSON Lines file cannot while it is open).
+    pub fn read_log(&self, path: &Path) -> Result<Vec<Event>, String> {
+        (self.read)(path)
     }
 
     /// Remove `session`, and every session started from it, from the event log at `path`,

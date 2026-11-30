@@ -923,6 +923,16 @@ pub struct Agent {
     pub failed: Vec<Unstarted>,
 }
 
+impl Agent {
+    /// The parts that did not start and that a run cannot do without: every one but a
+    /// provider the loop does not ask. Any of them may have been a gate, and an agent
+    /// without its gate would allow what the gate was there to ask about, so no run is
+    /// driven while one is missing.
+    pub fn missing(&self) -> impl Iterator<Item = &Unstarted> {
+        self.failed.iter().filter(|unstarted| unstarted.needed)
+    }
+}
+
 /// A plugin that was loaded but did not start.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unstarted {
@@ -930,6 +940,9 @@ pub struct Unstarted {
     pub plugin: String,
     /// Why not.
     pub reason: String,
+    /// Whether a run needs it: false only for a provider the loop does not ask, which the
+    /// agent can do without.
+    pub needed: bool,
 }
 
 /// Put the agent `file` describes together in `places`, from the standard extensions. See
@@ -1157,6 +1170,7 @@ fn providers(harness: &Harness, file: &AgentFile) -> Result<Vec<Unstarted>, Agen
             Err(error) => failed.push(Unstarted {
                 plugin: format!("provider {name}"),
                 reason: error.to_string(),
+                needed: false,
             }),
         }
     }
@@ -1224,7 +1238,11 @@ fn unstarted(harness: &Harness, loaded: Vec<(String, FiberId)>) -> Vec<Unstarted
                 FiberState::Active => return None,
                 other => format!("it is {other:?}"),
             };
-            Some(Unstarted { plugin, reason })
+            Some(Unstarted {
+                plugin,
+                reason,
+                needed: true,
+            })
         })
         .collect()
 }

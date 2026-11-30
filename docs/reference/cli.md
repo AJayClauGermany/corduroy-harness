@@ -22,6 +22,7 @@ corduroy [options] secrets remove [name]
 corduroy [options] login [name]    sign in for a secret that needs it (a ChatGPT plan)
 corduroy [options] logout [name]   sign out again
 corduroy codes [N]                 what each exit code of this command means, or what N does
+corduroy help [command]            what each command does, and how a program drives them
 corduroy --version                 print the version (and commit) of this build
 ```
 
@@ -40,10 +41,17 @@ already ends in `--`). Source:
 | `--provider <name>` | the file's `provider` | Ask this provider instead; it must be one of the file's `[providers.*]`, and a name that is not is refused with those it has. Give `--model` with it: each provider has its own names for its models. |
 | `--progress stdout\|stderr` | `stdout` at a terminal, `stderr` when standard output is piped or a file | Where [progress](#what-is-shown-while-a-run-goes) is written while runs are driven (`run`, `continue`, the conversation). The agent's answers always go to standard output. |
 | `--attach <picture>` | none | With `run`: a picture (`.png`, `.jpg`, `.gif` or `.webp`) sent with the prompt. May be given more than once. A model is sent it only if it [takes images](agent-file.md#providersnamemodelsmodel). A [prototype](../prototypes.md#x19-prototypes-switched-on-from-the-agent-file): the option's name and form are not promised. |
-| `-h`, `--help` | | Print the usage line. |
+| `-h`, `--help` | | Print the [help](#commands), or with a command (`run --help`, `--help run`) that command's part of it. |
 | `-V`, `--version` | | Print the version, and the commit a [ready-made build](../how-to/install-a-build.md) was made from. |
 
 ## Commands
+
+No run is driven (`run`, `continue`, the conversation) while a part of the agent did not
+start: an add-on, an extension, a kernel, a secret or an MCP server. Any of them may have
+been a [gate](../../GLOSSARY.md), and without it nothing would ask what it was there to ask,
+so the command says which did not start and exits 1 without asking the model. A provider
+the loop does not ask is the one exception: the agent can do without it, and `check` lists
+it. `check` says why each did not start.
 
 **(none)** Talk to the agent. First finishes the session's run if one was left unfinished,
 then reads prompts until end of input or `/exit`. Typed commands:
@@ -57,7 +65,10 @@ then reads prompts until end of input or `/exit`. Typed commands:
 | `/exit`, `/quit`, Ctrl-D | leave |
 
 **`run <prompt>`** Run one prompt to its end. The words after `run` are the prompt. If the
-session has an unfinished run, that is finished first.
+session has an unfinished run, that is finished first. If that run still waits for an
+answer once standard input has given what it has, the prompt is not run: the command says
+`! the prompt was not run: …` and exits 7, and the prompt is not in the log. `continue` or
+`stop` the run that waits, then give the prompt again.
 
 **`continue`** Pick up the session's unfinished run: one cut short by a crash or a killed
 process (each time counted as a restart; past five the run fails), or one waiting for your
@@ -66,6 +77,9 @@ a program that gives them names the question each is for
 ([Answering a question by its id](#answering-a-question-by-its-id)).
 
 **`stop`** End the session's unfinished run without finishing it. Says whether there was one.
+It cannot reach a run that another `corduroy` is working on, since that process holds the
+log: such a run is stopped where it is driven, with Ctrl-C, or SIGINT sent to that process,
+which records the stop and exits 130. The error says so.
 
 **`check`** Load the agent, every plugin included, and print the agent file it read, its
 model, log, providers, kernels, gates, decision points, front ends, extra loop steps and
@@ -84,7 +98,9 @@ did not.
   `(replaces another add-on's)` for one an add-on offers in another's place
   ([`replaces`](agent-file.md#plugins)).
 
-**`sessions`** List the sessions in the log, each with the session it was started from.
+**`sessions`** List the sessions in the log, each with the session it was started from. Like
+`log` and `report`, it reads the log [alongside](#reading-the-log-alongside-a-run) whatever
+process writes it, and writes nothing.
 
 **`sessions branch <name> [event]`** Start the session `<name>` as a branch of `--session`
 (`main` unless said): it begins with the conversation that session held once the event of
@@ -113,7 +129,9 @@ sessions it started. See [Events](events.md) for how to read a line. The first l
 `process/start`: what program, version and platform wrote what follows.
 
 **`report [N]`** Print what there is to hand to whoever looks into a problem, about the
-session's last run, or its last `N`: the version, what `check` prints, and for each run
+session's last run, or its last `N`: the version, what `check` prints (or, where the agent
+cannot be put together, such as while another `corduroy` holds the log, a line
+`agent     not put together here: …` saying why), and for each run
 
 - how it ended and how long it took;
 - what wrote it (the `process/start` before it);
@@ -131,6 +149,13 @@ Nothing is asked of a model, and the keys are not in it: the log never holds a s
 value. It does hold what you typed and what the tools returned, so read it before you send
 it. `corduroy report > report.txt` keeps it as a file. Model requests are timed in runs
 made by a build that records `model/request`; older runs show the rest.
+
+**`help [command]`** Print what each command does, the options, and how a program drives
+the command (what goes to standard output, the exit codes, answering a gate, the log), on
+standard output, exiting 0. With a command, that command's part: its forms and what more
+there is to know about it. `corduroy <command> --help` is the same. A word that names no
+command is refused with exit 1, as is a command given in a form it does not take, which is
+told the forms it does.
 
 **`doctor`** Try the agent for real, part by part, and say what works. The two are kept
 apart on purpose: `check` says what the agent *has*, and asks nothing of the outside;
@@ -257,6 +282,7 @@ whole, once it is finished.
 | `  [plugin:<name>] message` | an add-on wrote to its log |
 | `  ! plugin <name> failed/stopped: reason` | an add-on could not start, or trapped too often |
 | `  ↻ picking up a run that was cut short` | a restart |
+| `! the prompt was not run: …` | `run` was given a prompt for a session whose run still waits for an answer: the prompt was not run, and is not in the log |
 | `  [<session>] …` | a line from a sub-agent's session |
 | `no corduroy.toml here: this is the default agent, …` | before a run, when there is no agent file: the model is one Ollama serves on this machine, no key is read, and `corduroy init` writes an agent for another |
 | `Using ChatGPT plan. Manage usage: <address>` | before a run, when the model's provider is paid by a [ChatGPT sign-in](agent-file.md#secretsname): whose account the run is on, and where to see and limit what it uses |
@@ -264,6 +290,18 @@ whole, once it is finished.
 | `  ! the answer was cut off at the most the model may write: …` then `cut off: …` | the model's answer stopped at its `max_tokens`, so the run did not finish: say "go on", or raise the limit |
 | `the run failed: …` | the run ended as failed, with why. Where the service's own answer came quoted as JSON, its message and its code are shown in its place; the log has the reason whole |
 | a line after `the run failed: …` | when such a run fails for a reason that is the plan's (its usage limit, a sign-in no longer accepted, something a plan does not pay for): what you can do about it. Where OpenAI's reason carries no code, the line is a guess and says "if" |
+
+### Reading the log alongside a run
+
+One process writes a workspace's log. A second `corduroy` that would write it, to drive a
+run, `stop` one, or `check` or `doctor` the agent, is refused while the first runs, with
+`… another process holds it, and a log has one writer at a time`. Two agents at once are two
+workspaces. `log`, `sessions` and `report` only read: they read every commit stored whole,
+whichever process is writing, and change nothing, so a program that started a run can
+follow it from another. On Windows the writer's lock keeps other processes from reading the
+file too, so there they work only while no other `corduroy` has it open. A log kept as a
+[folder](agent-file.md#experimental) (a prototype) is read by putting the agent together, as
+before.
 
 ### Answering a question by its id
 
@@ -296,7 +334,7 @@ meaning: a new ending takes a new number.
 | Code | Ending | When |
 | --- | --- | --- |
 | 0 | `finished` | the run ended with the model's answer, or with nothing left to do; or the command did what it was asked |
-| 1 | `failed` | the run failed (the model could not be asked or gave no answer, or the run was picked up too often); `check` found a plugin that did not start; any error of the command itself, said on standard error after `corduroy: ` |
+| 1 | `failed` | the run failed (the model could not be asked or gave no answer, or the run was picked up too often); `check` found a plugin that did not start, which also keeps `run`, `continue` and the conversation from starting; any error of the command itself, said on standard error after `corduroy: ` |
 | 3 | `turn-limit` | the model was still working at [`max_turns`](agent-file.md#top-level-keys) |
 | 4 | `time-limit` | the model was still working at `max_seconds` |
 | 5 | `output-limit` | the model was still working when it had written `max_output_tokens` |

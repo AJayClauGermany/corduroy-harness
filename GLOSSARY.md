@@ -116,7 +116,7 @@ work on a topic reads and changes one file.
 | [Gates](docs/glossary/gates.md) | hook, decision point, declare, request (to a gate), caller, verdict, strictest wins, decision, fail closed, a gate does not make tool calls, ask, answer, ask at any point, policy, guard, permission mode, unattended run, rewrite |
 | [Models](docs/glossary/models.md) | model request, `Provider` and `Model`, model name, provider kind, completion, scripted provider, oi-kit, usage, stop reason, retry, model description, context, token, shown, piece, live channel, checkpoint |
 | [Secrets](docs/glossary/secrets.md) | secret, credential, handle, reveal, stands, hosts, keychain, env secret, sign-in, keep, vault, `secrets set` and `login`, absent, masked, passed through |
-| [The log](docs/glossary/log.md) | event stream, store, record, schema version, from memory, topic, payload, source, user, cause, via, event of no session, batch, commit then deliver, listener, replay, removal, process start |
+| [The log](docs/glossary/log.md) | event stream, store, record, schema version, from memory, topic, payload, source, user, cause, via, event of no session, batch, commit then deliver, listener, replay, removal, process start, read alongside |
 | [Sessions](docs/glossary/sessions.md) | session id, parent, unit of concurrency, child session, sub-agent, starter, sessions service, branch, conversation, message, projection, role, part, thinking |
 | [Runs](docs/glossary/runs.md) | unfinished, interrupted, waiting, ending, failure kind, limits of a run, wait, placeholder, stop, queue, resume, restart |
 | [The loop](docs/glossary/loop.md) | standard loop, operation, parts of a run, step result, effect (of a step), journal, compaction, shaping, nudge |

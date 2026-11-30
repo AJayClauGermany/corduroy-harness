@@ -32,7 +32,8 @@
 //! `write` and flushed to the device before the stream shows them to anyone. A crash can therefore leave at most one unfinished
 //! last line, which [`JsonlLog::open`] cuts off, so a commit is in the log whole or not at all.
 //!
-//! The file is locked while it is open: a log has one writer.
+//! The file is locked while it is open: a log has one writer. Others may [`read`] it
+//! alongside, where the system lets them.
 //!
 //! While a stream writes to it the file only grows. Between runs, [`remove`] takes whole
 //! sessions out of it, as maintenance a person asks for: the file is written again without
@@ -59,7 +60,7 @@
 
 use std::collections::BTreeSet;
 use std::fmt;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 
@@ -152,23 +153,21 @@ fn open_locked(path: &Path) -> Result<Opened, LogError> {
         .truncate(false)
         .open(path)
         .map_err(|error| fail("cannot open", &error))?;
-    file.try_lock()
-        .map_err(|error| fail("cannot lock", &error))?;
+    file.try_lock().map_err(|error| match error {
+        TryLockError::WouldBlock => fail(
+            "cannot lock",
+            &"another process holds it, and a log has one writer at a time",
+        ),
+        TryLockError::Error(error) => fail("cannot lock", &error),
+    })?;
     let bytes = read_locked(&mut file).map_err(|error| fail("cannot read", &error))?;
-
-    // Everything after the last newline is a write that never finished. It may end in the
-    // middle of a character, so it is set aside before the rest is read as text.
-    let kept = bytes
-        .iter()
-        .rposition(|byte| *byte == b'\n')
-        .map_or(0, |newline| newline + 1);
-    let (whole, torn) = bytes.split_at_checked(kept).unwrap_or((&[], &bytes));
-    let whole = str::from_utf8(whole).map_err(|error| fail("cannot read", &error))?;
-    let mut lines = whole.lines();
-    let Some(first) = lines.next() else {
-        if !header().as_bytes().starts_with(torn) {
-            return Err(fail("cannot use", &"it is not a corduroy log"));
-        }
+    let Read {
+        commits,
+        kept,
+        torn,
+        version,
+    } = parse(&bytes).map_err(|(what, error)| fail(&what, &error))?;
+    let Some(version) = version else {
         cut(&mut file, 0)
             .and_then(|()| file.write_all(format!("{}\n", header()).as_bytes()))
             .and_then(|()| file.sync_data())
@@ -179,17 +178,7 @@ fn open_locked(path: &Path) -> Result<Opened, LogError> {
             older: false,
         });
     };
-    let version = check_header(first).map_err(|error| fail("cannot use", &error))?;
-
-    let mut commits: Vec<Vec<Event>> = Vec::new();
-    let mut last = 0;
-    for (number, line) in lines.enumerate() {
-        let commit = parse_commit(line, last)
-            .map_err(|error| fail(&format!("line {} of", number + 2), &error))?;
-        last = commit.last().map_or(last, |event| event.id.get());
-        commits.push(commit);
-    }
-    if !torn.is_empty() {
+    if torn {
         cut(&mut file, kept as u64)
             .and_then(|()| file.sync_data())
             .map_err(|error| fail("cannot repair", &error))?;
@@ -199,6 +188,82 @@ fn open_locked(path: &Path) -> Result<Opened, LogError> {
         commits,
         older: version < SCHEMA_VERSION,
     })
+}
+
+/// What the bytes of a log hold.
+struct Read {
+    /// Its commits, in order, without an unfinished last line.
+    commits: Vec<Vec<Event>>,
+    /// How many bytes the whole lines take.
+    kept: usize,
+    /// Whether an unfinished last line follows them.
+    torn: bool,
+    /// The schema version its header names; none for a log with no header yet.
+    version: Option<u64>,
+}
+
+/// Read the commits of the log whose bytes are `bytes`, setting aside an unfinished last
+/// line. An error says what could not be done, and why.
+fn parse(bytes: &[u8]) -> Result<Read, (String, String)> {
+    let failed = |what: &str, why: String| (what.to_owned(), why);
+    // Everything after the last newline is a write that never finished. It may end in the
+    // middle of a character, so it is set aside before the rest is read as text.
+    let kept = bytes
+        .iter()
+        .rposition(|byte| *byte == b'\n')
+        .map_or(0, |newline| newline + 1);
+    let (whole, torn) = bytes.split_at_checked(kept).unwrap_or((&[], bytes));
+    let whole = str::from_utf8(whole).map_err(|error| failed("cannot read", error.to_string()))?;
+    let mut lines = whole.lines();
+    let Some(first) = lines.next() else {
+        if !header().as_bytes().starts_with(torn) {
+            return Err(failed("cannot use", "it is not a corduroy log".to_owned()));
+        }
+        return Ok(Read {
+            commits: Vec::new(),
+            kept: 0,
+            torn: !torn.is_empty(),
+            version: None,
+        });
+    };
+    let version = check_header(first).map_err(|error| failed("cannot use", error))?;
+    let mut commits: Vec<Vec<Event>> = Vec::new();
+    let mut last = 0;
+    for (number, line) in lines.enumerate() {
+        let commit = parse_commit(line, last)
+            .map_err(|error| failed(&format!("line {} of", number + 2), error))?;
+        last = commit.last().map_or(last, |event| event.id.get());
+        commits.push(commit);
+    }
+    Ok(Read {
+        commits,
+        kept,
+        torn: !torn.is_empty(),
+        version: Some(version),
+    })
+}
+
+/// Read the events of the log at `path` alongside the process that writes it, if one does.
+///
+/// Every whole commit is read, without taking the lock and without changing the file. An
+/// unfinished last line, a commit still being written or one a crash cut short, is left out.
+///
+/// On Windows the writer's lock keeps every other process from reading the file, so there
+/// this succeeds only while nothing has the log open.
+///
+/// # Errors
+///
+/// Returns a [`LogError`] if the file cannot be read, is not a corduroy log, has a schema
+/// version outside [`OLDEST_READ`] to [`SCHEMA_VERSION`], or holds a complete line that is
+/// not a valid commit.
+pub fn read(path: impl AsRef<Path>) -> Result<Vec<Event>, LogError> {
+    let path = path.as_ref();
+    let fail = |what: &str, error: &dyn fmt::Display| {
+        LogError::new(format!("{what} {}: {error}", path.display()))
+    };
+    let bytes = fs::read(path).map_err(|error| fail("cannot read", &error))?;
+    let Read { commits, .. } = parse(&bytes).map_err(|(what, error)| fail(&what, &error))?;
+    Ok(commits.into_iter().flatten().collect())
 }
 
 /// The lines of a log, for a store that keeps them somewhere other than one file.
@@ -647,6 +712,36 @@ mod tests {
         assert_eq!(open(&path).unwrap().len(), 1);
     }
 
+    /// The writer's lock keeps every other process from reading on Windows, so reading
+    /// alongside is for the others.
+    #[cfg(not(windows))]
+    #[test]
+    fn a_log_is_read_alongside_its_writer_whole_commits_only() {
+        let path = log_in("jsonl-alongside");
+        let stream = open(&path).unwrap();
+        stream.emit(user("first")).unwrap();
+        stream.emit(user("second")).unwrap();
+
+        assert_eq!(read(&path).unwrap().len(), 2);
+
+        // A commit half written is left out, and the file is not touched.
+        let mut file = OpenOptions::new().append(true).open(&path).unwrap();
+        file.write_all(br#"[{"id":3,"#).unwrap();
+        let before = fs::read(&path).unwrap();
+        assert_eq!(read(&path).unwrap().len(), 2);
+        assert_eq!(fs::read(&path).unwrap(), before);
+        drop(stream);
+    }
+
+    #[test]
+    fn reading_a_log_that_is_not_one_says_so() {
+        let path = log_in("jsonl-read-other");
+        fs::write(&path, "hello\n").unwrap();
+        let error = read(&path).unwrap_err();
+        assert!(error.to_string().contains("not a corduroy log"), "{error}");
+        assert!(read(path.with_extension("none")).is_err());
+    }
+
     #[test]
     fn a_log_has_one_writer() {
         let path = log_in("jsonl-writer");
@@ -655,6 +750,10 @@ mod tests {
         let error = open(&path).unwrap_err();
 
         assert!(error.to_string().contains("cannot lock"), "{error}");
+        assert!(
+            error.to_string().contains("another process holds it"),
+            "{error}"
+        );
     }
 
     #[test]

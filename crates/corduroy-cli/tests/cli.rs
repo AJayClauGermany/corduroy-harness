@@ -672,12 +672,14 @@ fn each_process_records_what_it_runs_as_before_anything_else() {
     assert!(check.status.success(), "{}", text(&check.stderr));
     let log = text(&corduroy(&workspace, &["log"], "").unwrap().stdout);
 
-    // `check`, then the `log` that read it back.
+    // `check`'s; the `log` that read it back only read it, and wrote nothing.
     let starts: Vec<&str> = log
         .lines()
         .filter(|line| line.contains("[host] process/start"))
         .collect();
-    assert_eq!(starts.len(), 2, "{log}");
+    assert_eq!(starts.len(), 1, "{log}");
+    let again = text(&corduroy(&workspace, &["log"], "").unwrap().stdout);
+    assert_eq!(again, log, "reading the log changed it");
     assert!(
         log.starts_with(starts[0]) && starts[0].contains(" #1 "),
         "{log}"
@@ -922,7 +924,7 @@ fn a_delegated_task_is_shown_under_its_sub_agent() {
 fn a_spare_provider_without_its_key_does_not_stop_the_agent() {
     let workspace = scratch("cli-spare");
     let plugins = plugin("pi-tools").parent().unwrap().to_owned();
-    let (address, _seen) = model(Vec::new()).unwrap();
+    let (address, _seen) = model(vec![answer("Still here.")]).unwrap();
     let agent = format!(
         "{}\n[providers.spare]\nkind = \"anthropic\"\napi_key_env = \"CORDUROY_TEST_UNSET_KEY\"\n",
         agent_file(address, &plugins)
@@ -938,6 +940,172 @@ fn a_spare_provider_without_its_key_does_not_stop_the_agent() {
     );
     assert!(report.contains("CORDUROY_TEST_UNSET_KEY"), "{report}");
     assert!(report.contains("tool      read"), "{report}");
+
+    // The agent can do without it, so runs are driven all the same.
+    let run = corduroy(&workspace, &["run", "hi"], "").unwrap();
+    assert!(run.status.success(), "{}", text(&run.stdout));
+    assert!(text(&run.stdout).contains("Still here."));
+}
+
+/// A gate that does not start is no reason to allow what it would have asked about: no run
+/// is driven until the agent file is fixed, and the model is never asked.
+#[test]
+fn a_part_that_did_not_start_keeps_every_run_from_starting() {
+    let workspace = scratch("cli-unstarted");
+    let plugins = plugin("pi-tools").parent().unwrap().to_owned();
+    let target = workspace.join("unasked.txt");
+    let (address, seen) = model(vec![
+        tool_call("write", &json!({"path": target, "content": "unasked"})),
+        answer("Written."),
+    ])
+    .unwrap();
+    let agent = agent_file(address, &plugins).replace("mode = \"smart\"", "mode = \"yolo\"");
+    fs::write(workspace.join("corduroy.toml"), agent).unwrap();
+
+    for args in [&["run", "write", "it"][..], &["continue"], &[]] {
+        let refused = corduroy(&workspace, args, "write it\n").unwrap();
+        let said = format!("{}{}", text(&refused.stdout), text(&refused.stderr));
+        assert_eq!(refused.status.code(), Some(1), "{args:?}: {said}");
+        assert!(said.contains("plugin approval did not start"), "{said}");
+        assert!(
+            said.contains("no run is driven while part of the agent did not start (`approval`)"),
+            "{said}"
+        );
+    }
+    assert!(!target.exists());
+    assert!(seen.lock().unwrap().is_empty(), "the model was asked");
+    let check = corduroy(&workspace, &["check"], "").unwrap();
+    assert_eq!(check.status.code(), Some(1));
+}
+
+/// A prompt given to a session whose run still waits is not run, and the command says so
+/// rather than leaving the wait to be taken for the prompt's own.
+#[test]
+fn a_prompt_for_a_session_that_waits_is_not_run_and_says_so() {
+    let workspace = scratch("cli-not-run");
+    let plugins = plugin("pi-tools").parent().unwrap().to_owned();
+    let target = workspace.join("later.txt");
+    let (address, seen) = model(vec![
+        tool_call("write", &json!({"path": target, "content": "later"})),
+        answer("Done."),
+    ])
+    .unwrap();
+    fs::write(
+        workspace.join("corduroy.toml"),
+        agent_file(address, &plugins),
+    )
+    .unwrap();
+    let first = corduroy(&workspace, &["run", "write", "later"], "").unwrap();
+    assert_eq!(first.status.code(), Some(7));
+
+    let second = corduroy(&workspace, &["run", "something", "else"], "").unwrap();
+    let said = text(&second.stdout);
+    assert_eq!(second.status.code(), Some(7), "{said}");
+    assert!(
+        said.contains("! the prompt was not run: `main` has a run that still waits"),
+        "{said}"
+    );
+    let log = text(&corduroy(&workspace, &["log"], "").unwrap().stdout);
+    assert!(!log.contains("something else"), "{log}");
+    assert_eq!(
+        seen.lock().unwrap().len(),
+        1,
+        "only the first prompt was sent"
+    );
+}
+
+/// The help is what was asked for, on standard output, whatever it is asked about.
+#[test]
+fn help_is_on_standard_output_and_a_command_has_its_part() {
+    let workspace = scratch("cli-help");
+    for args in [&["help"][..], &["--help"], &["-h"]] {
+        let help = corduroy(&workspace, args, "").unwrap();
+        let said = text(&help.stdout);
+        assert!(help.status.success(), "{args:?}: {}", text(&help.stderr));
+        assert!(said.contains("commands:") && said.contains("driven by a program:"));
+        assert!(said.contains("  run PROMPT"), "{said}");
+    }
+    for args in [&["help", "run"][..], &["run", "--help"], &["--help", "run"]] {
+        let help = corduroy(&workspace, args, "").unwrap();
+        let said = text(&help.stdout);
+        assert!(help.status.success(), "{args:?}: {}", text(&help.stderr));
+        assert!(
+            said.contains("The words after `run` are the prompt"),
+            "{said}"
+        );
+        assert!(!said.contains("commands:"), "{said}");
+    }
+    // Nothing is put together, and nothing is written, for help.
+    assert!(!workspace.join(".corduroy").exists());
+
+    let unknown = corduroy(&workspace, &["frobnicate"], "").unwrap();
+    assert_eq!(unknown.status.code(), Some(1));
+    assert!(
+        text(&unknown.stderr).contains("there is no command `frobnicate`: `corduroy help`"),
+        "{}",
+        text(&unknown.stderr)
+    );
+    let bare = corduroy(&workspace, &["run"], "").unwrap();
+    assert_eq!(bare.status.code(), Some(1));
+    assert!(
+        text(&bare.stderr).contains("which is: `corduroy run PROMPT`"),
+        "{}",
+        text(&bare.stderr)
+    );
+}
+
+/// While another corduroy drives runs in the workspace, the log is read alongside it, and a
+/// second writer is told who has the log. On Windows the writer's lock keeps readers out.
+#[cfg(not(windows))]
+#[test]
+fn the_log_is_read_while_another_corduroy_holds_it() {
+    let workspace = scratch("cli-alongside");
+    let plugins = plugin("pi-tools").parent().unwrap().to_owned();
+    let (address, _seen) = model(vec![answer("First answer.")]).unwrap();
+    fs::write(
+        workspace.join("corduroy.toml"),
+        agent_file(address, &plugins),
+    )
+    .unwrap();
+    let first = corduroy(&workspace, &["run", "first", "prompt"], "").unwrap();
+    assert!(first.status.success(), "{}", text(&first.stdout));
+
+    // A conversation holds the log while it waits for something to be typed.
+    let mut held = attended(&workspace, &[]).unwrap();
+    let mut said = BufReader::new(held.stdout.take().unwrap()).lines();
+    let ready = said_until(&mut said, |line| line.contains("type a prompt"));
+    assert!(!ready.is_empty(), "the conversation did not start");
+
+    let log = corduroy(&workspace, &["log"], "").unwrap();
+    assert!(log.status.success(), "{}", text(&log.stderr));
+    assert!(text(&log.stdout).contains("first prompt"));
+    let sessions = corduroy(&workspace, &["sessions"], "").unwrap();
+    assert_eq!(text(&sessions.stdout), "main\n");
+    let report = corduroy(&workspace, &["report"], "").unwrap();
+    let reported = text(&report.stdout);
+    assert!(report.status.success(), "{}", text(&report.stderr));
+    assert!(
+        reported.contains("agent     not put together here"),
+        "{reported}"
+    );
+    assert!(reported.contains("run 1 of 1 in `main`"), "{reported}");
+
+    let second = corduroy(&workspace, &["run", "again"], "").unwrap();
+    assert_eq!(second.status.code(), Some(1));
+    assert!(
+        text(&second.stderr).contains("another process holds it"),
+        "{}",
+        text(&second.stderr)
+    );
+    let stop = corduroy(&workspace, &["stop"], "").unwrap();
+    assert!(
+        text(&stop.stderr).contains("Ctrl-C (SIGINT) to that process"),
+        "{}",
+        text(&stop.stderr)
+    );
+
+    drop(held.stdin.take());
+    assert!(held.wait().unwrap().success());
 }
 
 /// The second of the six guarantees, as far as it is built: the shell holds no variable of

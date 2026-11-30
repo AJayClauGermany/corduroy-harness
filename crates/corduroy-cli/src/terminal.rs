@@ -671,7 +671,17 @@ pub async fn prompt_with(
     out: &Out,
 ) -> Result<Outcome, HarnessError> {
     let outcome = resume(harness, session, input, out).await?;
+    // The run before it still waits, so the prompt is not run, and says so: a program that
+    // gave it would otherwise take the wait for the prompt's own.
     if matches!(outcome.status, Status::Waiting { .. }) {
+        say(
+            out,
+            &format!(
+                "! the prompt was not run: `{session}` has a run that still waits. \
+                 `corduroy continue` takes that run on and `corduroy stop` ends it; then give \
+                 the prompt again"
+            ),
+        );
         return Ok(outcome);
     }
     let run = harness.run_message_in(session, said);
