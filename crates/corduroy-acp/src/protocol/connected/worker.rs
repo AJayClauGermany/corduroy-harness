@@ -68,6 +68,8 @@ pub(super) struct Task {
     said: String,
     /// The part of it not yet recorded as an event.
     unsent: String,
+    /// What it asked permission for and was refused here, each with why.
+    refused: Vec<String>,
     /// When it reached its stage.
     since: Instant,
 }
@@ -89,6 +91,7 @@ impl Task {
             stage: Stage::Handed,
             said: String::new(),
             unsent: String::new(),
+            refused: Vec::new(),
             since: Instant::now(),
         }
     }
@@ -184,8 +187,29 @@ pub(super) struct Worker {
     tasks: BTreeMap<String, Task>,
 }
 
+/// How many refusals a call's result names; the rest are counted.
+const NAMED: usize = 3;
+
+/// What the other side was `refused` here while it worked, for the last line of a call's
+/// result. The model here is told, since the other side may end its turn without a word
+/// when it is refused: the first harness that was not this one did, when it was connected.
+fn refusals(refused: &[String]) -> String {
+    if refused.is_empty() {
+        return String::new();
+    }
+    let named: Vec<&str> = refused.iter().take(NAMED).map(String::as_str).collect();
+    let more = match refused.len().saturating_sub(NAMED) {
+        0 => String::new(),
+        more => format!(", and {more} more"),
+    };
+    format!(
+        "; it was refused permission here for {}{more}",
+        named.join(", ")
+    )
+}
+
 /// What a tool call is answered with when the other side answered: what it said, and the
-/// session it said it in, with how it stopped.
+/// session it said it in, with how it stopped and what it was refused here.
 fn answer(name: &str, task: &Task, stop: &str) -> String {
     let how = match stop {
         "end_turn" => "it finished",
@@ -197,8 +221,9 @@ fn answer(name: &str, task: &Task, stop: &str) -> String {
     };
     let session = task.remote.as_deref().unwrap_or_default();
     format!(
-        "{}\n\n[{name}, session `{session}`: {how}]",
-        task.said.trim_end()
+        "{}\n\n[{name}, session `{session}`: {how}{}]",
+        task.said.trim_end(),
+        refusals(&task.refused)
     )
 }
 
@@ -640,25 +665,26 @@ impl Worker {
 
     /// The other side asked this side for `method`: for permission, which is put to the
     /// gates, or for something this side does not offer.
-    fn asked(&self, id: &Value, method: &str, params: &Value) {
+    fn asked(&mut self, id: &Value, method: &str, params: &Value) {
+        let outcome = (method == "session/request_permission").then(|| self.permit(params));
         let Some(link) = &self.link else {
             return;
         };
-        if method == "session/request_permission" {
-            link.sender
-                .respond(id, &json!({"outcome": self.permit(params)}));
-        } else {
-            link.sender.fail(id, &Failure::no_method(method));
+        match outcome {
+            Some(outcome) => link.sender.respond(id, &json!({"outcome": outcome})),
+            None => link.sender.fail(id, &Failure::no_method(method)),
         }
     }
 
     /// Put the permission the other side asks for to the gates here, record what they
-    /// said, and choose the answer: once, and never for good.
-    fn permit(&self, params: &Value) -> Value {
+    /// said, keep a refusal for the call's result, and choose the answer: once, and never
+    /// for good.
+    fn permit(&mut self, params: &Value) -> Value {
         let remote = text(params, "sessionId");
-        let Some(task) = self.tasks.values().find(|task| task.works_in(remote)) else {
+        let Some((signal, task)) = self.tasks.iter().find(|(_, task)| task.works_in(remote)) else {
             return json!({"outcome": "cancelled"});
         };
+        let signal = signal.clone();
         let call = params.get("toolCall").unwrap_or(&Value::Null);
         let kind = text(call, "kind");
         let request = json!({
@@ -679,10 +705,13 @@ impl Worker {
         self.record(task, PERMISSION, decided);
         let options = params.get("options").unwrap_or(&Value::Null);
         if verdict == "allow" {
-            chosen(options, "allow_once")
-        } else {
-            chosen(options, "reject_once")
+            return chosen(options, "allow_once");
         }
+        let refused = format!("`{}` ({reason})", text(call, "title"));
+        if let Some(task) = self.tasks.get_mut(&signal) {
+            task.refused.push(refused);
+        }
+        chosen(options, "reject_once")
     }
 
     /// What the gates here say of `request` at [`POINT`], asked for `session`: `allow` or

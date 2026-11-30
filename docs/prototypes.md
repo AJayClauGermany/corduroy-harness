@@ -1700,9 +1700,49 @@ through the shell kernel;
     the model passes the session an earlier answer named. Whether a connected harness
     should be one conversation for a session here is not said anywhere.
 
+**Tried with OpenCode.** OpenCode 1.19.6 (`opencode acp`) was connected by an entry alone,
+with nothing changed here for it, and its model a scripted one on loopback:
+
+```toml
+[experimental.harnesses.opencode]
+command = "opencode"
+args = ["acp", "--cwd", "/the/work"]
+cwd = "/the/work"
+```
+
+A task was handed over and its answer came back as the call's result. Its tool calls were
+events of the session here. What it asked permission for (a file written and a command
+run, with `"permission": { "edit": "ask", "bash": "ask" }` in its own configuration) was
+refused under `gated` and done under `allowed`. A stop here reached it: it answered
+`cancelled` 30 ms after the `run/stop`, and the command it was running had ended. So the
+three parts of the proof shown between two corduroys hold for a harness of another make.
+It showed four things another corduroy had not:
+
+15. *Refused, it ends its turn without a word.* Its turn ended as `end_turn` with nothing
+    written, and the call's result here was an empty answer that had "finished": the
+    model here could not know that nothing was done. Mended: the last line of the result
+    names what the other side was refused here and why, three at most and the rest
+    counted.
+16. *What it asks permission for is named by what it touches.* The request's title was the
+    file's path, or the command, and the tool's name was nowhere in it;
+    `connected/permission` records that title as `tool`. A gate here can go by the `kind`
+    (`edit`, `execute`) and the input, and not by a tool's name.
+17. *It asks for what this side said it does not offer.* Told at `initialize` that this
+    side gives it no files, it still asked this side to write the file
+    (`fs/write_text_file`), having written it itself. It was told there is no such method
+    here, said so on its error stream (finding 7), and went on.
+18. *Which model does the work is its own affair, and the log here does not say.* Its
+    answer to `session/new` names the model it will ask, which its own configuration
+    chose, among every model it knows. Left to itself it asks a hosted model of its
+    maker's.
+
+Not tried with it: a real model, a second task in a session of its it had answered in, and
+a wait across a restart.
+
 **Still to decide.** Whether this is the proof, given finding 2, or what the first of the
 four has to mean. Of the harnesses the design names to connect first (Claude Code, Codex,
-OpenCode, Pi and Hermes), none was tried: only another corduroy was. The names: the tool
+OpenCode, Pi and Hermes), OpenCode was tried, with a scripted model; the others were not.
+The names: the tool
 (`<name>__prompt`) and its input, the point and its request, the four topics, the keys of
 an entry and `permissions`. Whether a harness is connected at start, to be found broken
 early, or at first use, as here.

@@ -348,9 +348,9 @@ async fn a_task_is_handed_over_and_its_answer_comes_back_through_a_wait() {
 }
 
 /// Hand a task to another corduroy whose gate asks about its `poke`, with what it asks
-/// permission for answered here as `permissions` says, and return what was decided here
-/// and what the other side's tool call came to.
-async fn permitted(permissions: Permissions) -> Result<(Value, Value), Failed> {
+/// permission for answered here as `permissions` says, and return what was decided here,
+/// what the other side's tool call came to, and the result of the call that handed it over.
+async fn permitted(permissions: Permissions) -> Result<(Value, Value, Value), Failed> {
     let far = Far::Corduroy {
         replies: vec![call("p1", "poke", &json!({})), say("that is that")],
         hangs: false,
@@ -363,30 +363,38 @@ async fn permitted(permissions: Permissions) -> Result<(Value, Value), Failed> {
     let last = recorded(&harness, UPDATE)
         .into_iter()
         .rfind(|update| at(update, "/update/sessionUpdate") == "tool_call_update");
+    let result = recorded(&harness, "tool/result").into_iter().next();
     Ok((
         decided.ok_or("nothing was decided")?,
         last.ok_or("no update")?,
+        result.ok_or("no result")?,
     ))
 }
 
 #[tokio::test]
 async fn what_the_other_side_asks_permission_for_is_refused_unless_a_gate_here_allows() {
-    let (decided, call) = permitted(Permissions::Gated).await.unwrap();
+    let (decided, call, result) = permitted(Permissions::Gated).await.unwrap();
 
     assert_eq!(decided["verdict"], "deny");
     assert_eq!(decided["tool"], "poke {}");
     let why = decided["reason"].as_str().unwrap();
     assert!(why.starts_with("no gate here answers"), "{why}");
     assert_eq!(call["update"]["status"], "failed");
+    // The model here is told, whatever the other side says of it.
+    let told = result["output"].as_str().unwrap();
+    let refused = "it finished; it was refused permission here for `poke {}` (no gate here";
+    assert!(told.contains(refused), "{told}");
 }
 
 #[tokio::test]
 async fn a_harness_connected_as_allowed_is_given_what_it_asks_for_by_a_gate_of_its_own() {
-    let (decided, call) = permitted(Permissions::Allowed).await.unwrap();
+    let (decided, call, result) = permitted(Permissions::Allowed).await.unwrap();
 
     assert_eq!(decided["verdict"], "allow");
     assert_eq!(decided["gate"], "harness-far");
     assert_eq!(call["update"]["status"], "completed");
+    let told = result["output"].as_str().unwrap();
+    assert!(told.ends_with(": it finished]"), "{told}");
 }
 
 #[tokio::test]

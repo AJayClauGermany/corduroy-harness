@@ -1483,6 +1483,19 @@ the log. It found fourteen places where this harness's shape and the protocol's 
 session's directory and an answer that lasts among them, and a fault in the loop that only
 a client quicker than a person meets.
 
+*Another direction, not built.* The protocol's own messages, one way: `run` writing the
+`session/update`s a client would have been sent, a line each, and the answer to
+`session/prompt` last, with nothing read back. It is no format of our own, and a model
+that drives the command knows the protocol's shapes already, where it has to learn the
+log's. Against it: a gate's question cannot be answered on a stream that goes one way, so
+a run that asks ends waiting, as it does now; and what a model reads, it pays for. One run
+was measured both ways (a task handed to a connected harness, and its answer): 117 bytes
+of answer and some 250 of progress as the command writes them now, 1,225 bytes as the
+protocol's messages, with the model's reply in one piece. Told as it is written, every
+few words of a reply are a message of their own. The stream can be had today from
+`corduroy acp` and a client of some forty lines that sends one prompt and prints what
+comes back, which is how it was measured.
+
 ### H17. What reaches a run that another process drives?
 
 One process writes a workspace's log (decided), and `log`, `sessions` and `report` read it

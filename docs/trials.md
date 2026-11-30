@@ -441,10 +441,25 @@ here: is that what you want from an agent you connected yourself? Press Ctrl-C w
 works, and look at how the other side's run ended. Stop this side while it waits
 (Ctrl-C), run `corduroy continue`, and read what the model is told became of the task.
 Then try a harness that is not corduroy, if you have one that speaks the protocol.
+OpenCode is one, with a model of its own choosing:
+
+```toml
+[experimental.harnesses.opencode]
+command = "opencode"
+args = ["acp", "--cwd", "/home/you/some-project"]
+cwd = "/home/you/some-project"
+```
+
+It asks permission only where its own configuration says `ask` (`"permission": { "edit":
+"ask", "bash": "ask" }` in its `opencode.json`); read what this side's model is told when
+it is refused.
 
 > Seen when it was built (a fake model on each side): the other side wrote its file in
 > its own folder, its tool call and answer were in this side's log, and this side's model
-> went on with the answer. Only another corduroy was connected.
+> went on with the answer. Tried since with OpenCode 1.19.6, its model a scripted one: a
+> task and its answer, a file refused under `gated` and written under `allowed`, and a
+> stop that reached it
+> ([X21](prototypes.md#x21-another-harness-connected-as-a-plugin), "Tried with OpenCode").
 
 > Found:
 
