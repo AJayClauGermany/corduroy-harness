@@ -78,6 +78,22 @@ stream's reads promise, that one process writes a log and what a session's id ma
 [What the freeze waits on](design.md#what-the-freeze-waits-on); and the demonstration is in
 [What it is for](design.md#what-it-is-for).
 
+A round on 1 December 2026 took questions that are the person's to answer and no trial's.
+That a skill is not a rung of its own, and who keeps the project and under which licence,
+are in [What it is for](design.md#what-it-is-for). That the pattern syntax is final is in
+[Capabilities](design.md#capabilities). That the command line tightens and never loosens,
+and how a run is said to be unattended, are in
+[Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks).
+Which machines 1.0 is held to, that an editor does not hold it up, and that `init` reads
+another harness's setup only when told to are in
+[How people meet it](design.md#how-people-meet-it). What a stop does, that
+steering is built from a queue and an interrupt, and that a guard is known before it
+starts are in [What an extension can reach](design.md#what-an-extension-can-reach) and
+[Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks).
+That a model's thinking is kept in a
+checkpoint whole is in [What the record promises](design.md#what-the-record-promises), and
+which models the demonstration runs with is in [What it is for](design.md#what-it-is-for).
+
 ## P. Purpose and place
 
 There are many agent harnesses, and this one is assembled from ideas found in six of them.
@@ -112,24 +128,6 @@ not share all the shell has, and needs no kernel of its own for it.
 thing. Then the traffic the other way: whether this harness's tools are offered to other
 agents over MCP. Nothing needs it yet.
 
-### P6. Do six borrowed mechanisms add up to one thesis?
-
-Each idea was taken because it "solves a problem the others leave open". That explains each
-part and not the whole. Without a problem that needs all six solved together, the result is
-a well-made collection.
-
-The thesis is written without naming any of the six
-([What it is for](design.md#what-it-is-for)), and three of the four ideas to test against
-it have their answer. Running without the standard library is "also possible": a direction
-and no promise. The Goose baseline is a test that the plugin system can express enough, and
-not a goal ([The six inspirations](design.md#goose-a-loop-of-steps-over-the-persisted-conversation)).
-Kernels stay in the story: a kernel is where a session's working state lives from one cell
-to the next, which code mode needs
-([What a session runs on](design.md#what-a-session-runs-on)).
-
-*Direction.* What is left is skills: whether text the agent writes for itself is part of
-the core's story, or something an add-on also happens to offer.
-
 ### P10. Who writes add-ons: people or the agent?
 
 The design says the purpose of the plugin system is that the agent adapts the harness to its
@@ -161,20 +159,12 @@ until there is someone other than its author to reach. One thing bears on it mea
 another corduroy is to be connected through the Agent Client Protocol
 ([What the freeze waits on](design.md#what-the-freeze-waits-on)), which means corduroy
 speaking it as the agent, and an editor that speaks the same protocol could then drive it.
-Whether that side is built before 1.0 is open.
+That side may be built before 1.0 and does not hold it up
+([How people meet it](design.md#how-people-meet-it)).
 
 *Prototype.* [X20](prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol): corduroy speaking the protocol as the agent, as a front end and a
 command that stays up for it, `corduroy acp`. Another corduroy has driven it; no editor
 has been pointed at it yet.
-
-### P16. Who keeps it going after 1.0?
-
-A frozen core is most useful if someone answers for it: reviews fixes, holds the line on
-what does not change, speaks for the world's next version. Whether that is a company, a few
-maintainers or a foundation changes what "stable" is worth to someone building on it.
-
-*Direction.* Say who, and what they commit to, together with
-[A11](#a11-what-may-still-change-after-10).
 
 ## A. What the freeze is
 
@@ -234,8 +224,12 @@ patch).
 Every crate has `publish = false`. Nothing is on crates.io, npm or PyPI, and there is no
 built command to download. The licence is `BSL-1.0`, the Boost licence.
 
+The licence is confirmed: the Boost licence is the one meant
+([What it is for](design.md#what-it-is-for)).
+
 *Direction.* Decide names and channels before 1.0, since a crate's name is the first thing
-to freeze, and confirm the licence is the one meant.
+to freeze. Adoption is not a goal of 1.0, so nothing need be published for it: the source
+and a built command to download may be all there is until someone asks for a crate.
 
 ### A11. What may still change after 1.0?
 
@@ -243,8 +237,12 @@ One thing is decided: a flaw that breaks one of the six guarantees may be fixed 
 that breaks a frozen contract, announced as one
 ([What is safe by default](design.md#what-is-safe-by-default)).
 
+Who keeps it is decided as well: its author, alone
+([What it is for](design.md#what-it-is-for)).
+
 *Direction.* Say how such a fix is announced, how long a 1.x release is supported, and
-whether anything but a broken guarantee may break a frozen contract.
+whether anything but a broken guarantee may break a frozen contract: what one person
+keeping it commits to, said plainly.
 
 ### A12. Is there a conformance kit?
 
@@ -380,27 +378,6 @@ a scope over the one registry, and not a registry of its own
 
 *Direction.* What is left is ownership: confirm that which plugin registered a tool can be
 added later as a new method.
-
-### B12. What does a pattern mean, for good?
-
-`*` matches any run of characters, `/` included; there is no other syntax and no escape
-(`core/pattern.rs:6-9`). Patterns are written in agent files as grants, so any syntax added
-later changes what an existing grant reaches.
-
-The working syntax is decided ([Capabilities](design.md#capabilities)), and not built: `*`
-within one segment and `**` across segments, as in a `.gitignore`; segments divided by `/`
-or, in a host name, by `.`; in a host name a wildcard for whole labels only; a `*` by
-itself still everything; no `?`, no `[a-z]` and no `!`; and `:` refused in a service's and
-a method's name. `sessions`, `sessions:*` and `*` are the same grant, by a test.
-
-*Direction.* What is left is whether it is final. Square brackets and `?` were looked at
-and left out for now, as something that may be wanted later. If they may come, the
-characters they would use have to be refused in a pattern today, or a grant written now
-changes its meaning then; and refusing `[` today refuses a path that holds one
-(`app/[slug]/page.tsx`), which then needs an escape, which is more syntax. If they may not
-come, say the syntax is final, and let anything richer arrive as a new form of entry in the
-agent file and never as new characters in a string. Say also what `**` means beside other
-characters in a segment (`a**b`), and whether `/work/**` reaches `/work` itself.
 
 ### B14. Do the closure implementations stay?
 
@@ -1035,12 +1012,13 @@ never answered leaves what it had written
 ([What the record promises](design.md#what-the-record-promises)). That was tried against a
 streamed response on loopback and not yet against a provider over the network.
 
-*Direction.* Three things are left. Whether a tool call is told as it is written or only
-whole: the piece has room for either, and oi-kit gives it whole. Whether the checkpoint
-interval is a key of the agent file or stays the host's to set
-([H3](#h3-what-of-the-harness-can-the-agent-file-set)). And whether what a model thinks
-belongs in a checkpoint at all, or only its length: it is the larger part of what a small
-model writes, and a signed one is of no use to a reader.
+That what a model thinks is kept in a checkpoint whole is decided
+([What the record promises](design.md#what-the-record-promises)).
+
+*Direction.* Two things are left. Whether a tool call is told as it is written or only
+whole: the piece has room for either, and oi-kit gives it whole. And whether the
+checkpoint interval is a key of the agent file or stays the host's to set
+([H3](#h3-what-of-the-harness-can-the-agent-file-set)).
 
 ### G10. Why did the model stop, and why did it fail?
 
@@ -1282,6 +1260,11 @@ in nothing, and [what it found](c-extensions.md) adds to the list:
 10. *How a provision crosses.* What an extension provides to others is an `Arc<T>`
     found by type, so only the registries the mirror has a function for can be reached.
 
+One of these is answered (1 December 2026), the third: the interface does not freeze with
+1.0 and is no condition of it. It is wanted as something good to have, for code against a
+platform's own interfaces (Swift on macOS, say, where no Rust binding will do), and the
+prototype stays a prototype, free to change.
+
 *Direction.* Study it before deciding, with the questions above as the brief. The
 recommendation to argue with: in the process, linked at build time, covering tools,
 services, gates, prompt parts, secrets and listeners first; the header generated from the
@@ -1302,10 +1285,23 @@ and the harness does not promise. A person who sees the agent going the wrong wa
 it and cannot say "not that": of what a harness is expected to give, this is the one most
 missed in use.
 
+Three more things are decided (the same section). A stop is the panic button: what waits
+is kept and begins nothing, and what would have woken the session is silent until the
+person speaks to it. A stop goes downwards only, to the sessions a session started.
+And steering stays an extension's to build, from two parts 1.0 gives: a step that can take
+what waits, and an interrupt, which cuts short what is being done and lets the run go on.
+
 *Direction.* Build the decided form: a topic for a message that waits, and the `message`
-it becomes naming it. Then say what a stop does to what waits (begin it, keep it, or drop
-it), whether `Harness::run_in` on a busy session queues in place of failing, and what a
-step needs to be handed for steering to be an extension's to build.
+it becomes naming it. Then the two parts, tried as a prototype before they are the
+loop's: what a step is handed to read the queue and take from it; and the interrupt. A
+tool call is cut short at once and its result is an error, decided as well. For the
+interrupt, say how it is recorded and what the model is told was cut short; what is done
+where a tool does not heed it, since the harness can stop waiting and cannot stop a tool
+([G15](#g15-does-the-harness-bound-a-tool-call)); and that a turn's counts do not begin
+again with it. Say also whether `Harness::run_in` on a busy session queues in
+place of failing, and how a stop keeps a timer or an event from starting work: the
+session is marked stopped in the log, and whatever starts a run for it is refused until a
+`message` of the person's.
 
 *Prototype.* [X14](prototypes.md#x14-a-message-for-a-session-that-is-working): both ways,
 switched on with `queue` (`after` or `steer`). The decided form needed one topic,
@@ -1332,9 +1328,16 @@ loop, instructions and limits, holding everything the file allows
 become a key, and the turn limit one entry of a set. How many sessions the driver runs side
 by side is a setting with nowhere to be written yet.
 
+What the command line may say is decided
+([Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks)):
+it tightens and never loosens, it sets no add-on's configuration by name, and that nobody
+is there is a setting of the harness's own which a gate reads, under which an ask is a
+refusal.
+
 *Direction.* Add the loop and the number of sessions run at once. Decide which of the rest
-become keys and which are a `Standard` part, and which of them the command line may also
-say for a new session.
+become keys and which are a `Standard` part. Then the form of what is decided: the flags'
+names, how a gate reads that a run is unattended (an add-on's gate through the request it
+is handed, most likely), and the agent file's key for the same.
 
 *Found by use.* An agent driving the command with no documentation
 ([Driven by another agent](driven-by-another-agent.md)) wanted to set, for one run, the
@@ -1389,18 +1392,22 @@ the agent file's `[[add-ons]]` among them
 ([Three tiers](design.md#three-tiers-core-extensions-add-ons)). What is left is the names
 that do not exist yet.
 
-New names arrive with [How people meet it](design.md#how-people-meet-it). Two are chosen:
-a value is put into the keychain with `corduroy secrets set`, with `login` kept for what is
-signed in to; and the command that tries an agent for real is `corduroy doctor`. The others
-are not: the keychain's kind (a `[secrets.*]` entry picks its kind with `kind`), `secret` on
-an MCP entry, the manifest's file name and keys, the key by which an agent file lists a
-package, and the command that promotes one. A later round added more to name: the commands
-that list a person's answers, take one back and promote one; the one that takes a guard
-out; and the one that calls a loaded tool with no model.
+Chosen ([How people meet it](design.md#how-people-meet-it)): `corduroy secrets set`,
+with `login` kept for what is signed in to; `corduroy doctor`; `corduroy answers` and
+`answers forget`; `corduroy promote`; `corduroy unguard`; `corduroy call`; and
+`[[packages]]` in an agent file; `gates` on an entry that guards; and *keyring* for the
+operating system's store of secrets, in place of *keychain*, which is one vendor's word.
 
-Three of those are built under names that are not yet confirmed: `kind = "keychain"`,
-`secret` on an MCP entry, and `keep` on a `chatgpt` secret (`keychain`, or `file` where
-that is said).
+Not chosen: the manifest's file name and its keys. `add-on.toml` says what the folder is;
+`corduroy-add-on.toml` also says whose, should something else come to have add-ons, and
+is long. Try both in a folder before choosing. And two that are built under names not yet
+confirmed: `secret` on an MCP entry, and `keep` on a `chatgpt` secret.
+
+Not yet done: the renaming to *keyring*. It reaches the crate `corduroy-keychain`, the
+`Keychain` trait, `Standard::keychain`, `kind = "keychain"`, `keep = "keychain"`, the
+variable `CORDUROY_REQUIRE_KEYCHAIN`, the glossary and every page. An agent file that
+still says `keychain` is then refused, with the line to change: the old word is not read
+for a while as a second spelling.
 
 *Direction.* Choose them in one sitting, saying *add-on* where an add-on is meant and
 *plugin* only where an extension is meant as well, and by the rule the two chosen ones
@@ -1436,10 +1443,14 @@ session with a keyring made for it. The
 Windows store's pieces (a value longer than one credential holds) are tested everywhere
 against a small store, and against the real one only there.
 
-*Direction.* Decide whether the full suite on all three is a condition of 1.0, and whether
-that one test against the real keychain is enough for the keychain kinds. Find out
-what Windows offers for confining a process, and then either promise a confined shell
-there or say that 1.0's shell on Windows is the plain one, chosen by the person.
+The tiers are decided ([How people meet it](design.md#how-people-meet-it)): macOS and
+Linux define 1.0 and run the whole suite; Windows does not hold 1.0 up, and 1.0 has to say
+what a person gets there.
+
+*Direction.* What is left is what is said of Windows. Find out what it offers for confining
+a process, and then either promise a confined shell there or say that 1.0's shell on
+Windows is the plain one, chosen by the person. Say how much of the suite runs there. And
+whether that one test against the real keychain is enough for the keychain kinds.
 
 ### H15. Which outside conventions does 1.0 commit to?
 
@@ -1468,9 +1479,10 @@ as the agent is a front end not yet built (P14).
 *Direction.* Add no output format of the command's own. Make the log the thing a program
 reads, which C9 and C11 already ask (the frozen thing, the frozen topics): name in the
 events reference the few topics a caller needs (`message`, `tool/call`, `tool/result`,
-`gate/decision`, `run/end`) as the ones it may rely on. Then decide whether corduroy as an
-ACP agent is built before 1.0, since an agent that drives it through that protocol needs
-none of this. `help log` names an event's fields and those topics meanwhile, which a second
+`gate/decision`, `run/end`) as the ones it may rely on. Corduroy as an ACP agent may be
+built before 1.0 and is not promised by it
+([How people meet it](design.md#how-people-meet-it)), so the log is what a program can
+count on. `help log` names an event's fields and those topics meanwhile, which a second
 driver found enough to read a run's answer, end and tool calls from.
 
 *Prototype.* [X20](prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol): `corduroy acp`, the command driven over the protocol on standard input
@@ -1528,10 +1540,14 @@ name.
 
 *Direction.* Let `init` take what an agent already knows: the provider kind, its address,
 the model and where its key comes from, so that one command writes a working agent and
-`doctor` proves it. Say whether `init` may read another harness's configuration (the
-models and keys a person has set up elsewhere) or only be told it, keeping to "a
-credential's source is written in the agent file". The help is written for an agent that
-has nothing else to read; keep it so as commands are added.
+`doctor` proves it. The help is written for an agent that has nothing else to read; keep
+it so as commands are added.
+
+Reading what another harness has set up is decided
+([How people meet it](design.md#how-people-meet-it)): only when the person says so and
+names what to take, with a line from `init` saying that it can be asked for. What is left
+is its form: the flag's name, which harnesses' setups can be read, and whether each is a
+kind of the `Standard`, so that a command of one's own adds another.
 
 *Prototype.* [X22](prototypes.md#x22-an-agent-written-for-a-model-init-is-told-of):
 `corduroy init --url URL --model NAME`, with `--kind` and where a key comes from, writes
@@ -1548,10 +1564,16 @@ A provider the loop does not ask is the one exception. That is safe and strict: 
 server that is down, or an add-on that only adds a tool, stops the agent as a missing gate
 does.
 
-*Direction.* Keep the refusal the default. If a part is to be let go, the agent file says
-so on its entry (as `enabled` takes it out), and a part that gates is never one: what an
-add-on gates is known once it has started, so a part that declares nothing it gates could
-be let go where its entry says it may.
+Part is decided ([Who asks, who answers and who
+speaks](design.md#who-asks-who-answers-and-who-speaks)): a guard is known to be one before
+it starts; one that does not start keeps every run from starting; any other part is asked
+about, and an ask nobody answers is a refusal.
+
+How it is said is decided too: a `gates` key on the entry in the agent file, which the
+add-on host holds an add-on to.
+
+*Direction.* What is left is small: how the question is put at start, at the terminal and
+at a front end, and whether a yes may last ("go on without it from now on").
 
 ## I. Add-ons and the guest SDKs
 
@@ -1584,7 +1606,11 @@ The script host is promised already: what a script is handed (the `host` object)
 add-on object it returns hold for all of 1.x
 ([How the add-on world grows](design.md#how-the-add-on-world-grows)).
 
-*Direction.* Name the first-class ones among the compiled languages. Write the script
+Which are promised is decided (1 December 2026): Rust, JavaScript or TypeScript, and
+Python, the three there are SDKs for. No other compiled language is first-class at 1.0,
+and one is added when something needs it.
+
+*Direction.* Write the script
 host's `host` object down as a reference page before 1.0, since it is now a contract and
 is described only in `sdk/js/script-host/host.js`.
 

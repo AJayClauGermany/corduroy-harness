@@ -126,8 +126,31 @@ reference to the topics the code raises, where a person used to read both.
   gated and with its trail, as the person's call. A scheduler is not needed for it.
 - *Its standing.* It is run before the freeze, as a trial of the surface
   ([What the freeze waits on](#what-the-freeze-waits-on)): what it finds missing may be the
-  core's. Its figures are no condition of 1.0. Which models it is run with is still to
-  choose.
+  core's. Its figures are no condition of 1.0.
+- *Which models* (decided 1 December 2026). Models served on this machine, and no hosted
+  one: what is shown has to be something a person can run with no network, and the point
+  is how far a model on one's own machine goes with a harness tuned for it. The smallest is
+  LFM3 1.7B, which the evals already run against. Two larger ones stand for a machine
+  with the memory or the graphics card for them:
+  [Qwen3.8 27B](https://huggingface.co/Qwen/Qwen3.8-27B) and
+  [Inkling 2 Mini](https://huggingface.co/thinkingmachines/Inkling-2-Mini).
+
+**A skill is not a rung of its own** (decided 1 December 2026). Text the agent writes for
+itself is not part of the thesis and is not shown as a stage of growth. The hypothesis is
+that whatever could be a skill can be code: kept, adapted, passed on and built upon, with
+prose around it as its documentation, where a skill is prose with code inside it. What
+looks like a skill and is not code is something else already: a person's preferences are
+memory, and a naming convention is a check. The `skills` add-on stays, as an add-on like
+any other. What [Hermes](#hermes-skills-the-agent-writes-for-itself) shows with skills is
+the mark to reach or pass: what its agent learns by writing text, this one should learn by
+writing code.
+
+**Who keeps it** (decided 1 December 2026). Its author, in their own time, with whatever
+help agents give. Contributions from outside are not looked for before 1.0, and one that
+comes is talked through in person and not sent as a change. The licence is the Boost
+Software License, and that is the one meant: as near to the public domain as a licence
+gets, asking only that the notice stays with the source. So anyone may take it and go
+their own way, its author included, should it later be kept by more people than one.
 
 **What is left out.** Nothing is refused for good. The test for anything proposed is whether
 it serves the agent adapting itself, for this use; what does not is neither built in nor
@@ -413,15 +436,25 @@ and `.` included, and there is nothing else. The syntax being worked to is a
   what every grant written so far means by it.
 - *Nothing else is taken:* no `?`, no `[a-z]`, and no `!`, which a scope's `deny` already
   says.
+- *`**` stands for no segment as well as for many* (decided 1 December 2026). `/work/**`
+  reaches `/work` itself and everything below it, and `**.example.org` reaches
+  `example.org` and every name under it, so the two read alike. What lies below a folder
+  and not the folder is said with a `deny`.
+- *`**` is a whole segment.* Beside other characters (`a**b`) it is refused when the grant
+  is read, and the refusal says to write `*`.
+- *The syntax is final* (decided 1 December 2026). Neither `?` nor `[a-z]` is to come:
+  each is a convenience over listing the entries one by one, and nothing they say cannot be
+  said with the two stars, an allow and a `deny`. So `?` and `[` in a pattern are ordinary
+  characters, a path that holds one (`app/[slug]/page.tsx`) needs no escape, and a grant
+  written today means the same for good. Anything richer arrives as a new form of entry in
+  the agent file, never as new characters in a string, and never as regular expressions.
 - *`:` is refused in a service's name and in a method's,* so that `service:method` divides
   one way.
 - *What it changes.* Every `/work/*` already written narrows to what lies directly in
   `/work`. That fails safe, granting less and never more, and `corduroy check` is to point
   at each such line.
 
-It is the working syntax. Whether it is declared final, and what would then keep a later
-addition from changing what a grant reaches, is still open (B12 in
-[Open questions](open-questions.md)).
+It is final, as said above, and not yet built.
 
 - **Declared by imports.** An add-on's requirements are its component's imports;
   `WasmAddOn::requires` reports them, and there is no separate manifest to fall out of step.
@@ -1104,9 +1137,29 @@ from inside a tool call, gains three things that work from anywhere:
 
 - *The same holds for the person.* A message typed while a run is under way waits in the log
   for the run to end. A run is still what lies between its first message and its `run/end`.
-- *Steering is not promised.* Slipping a message in before the model's next request is
-  something an extension can build as a step of the loop. What the harness promises is the
-  queue.
+- *Steering is not promised; what it is built from is* (decided 1 December 2026, not
+  built). Steering, a message that matters now and not when the run has ended, stays
+  something an extension builds, after 1.0 if it likes. A
+  [prototype](prototypes.md#x14-a-message-for-a-session-that-is-working) found that it
+  could not be built from what a step is handed, so 1.0 gives the two parts that were
+  missing, beside the queue. *A step can take what waits:* it reads the session's waiting
+  messages and says one in the run under way. *A run can be interrupted:* what is being
+  done now (the model's answer as it is written, or a tool call) is cut short and the run
+  goes on to its next step, where a stop would have ended it. What was cut short is
+  recorded as that. A tool call is cut short at once, whether or not it is safe to repeat:
+  it is told to stop as a stop tells it, its result is an error that says it was
+  interrupted, and nothing calls it again. Picking up what it was doing is a new call,
+  which the model or the person makes knowing the first did not finish. A message typed while the agent works is then queued, or said at once
+  behind an interrupt, as the front end and the person choose.
+- *A stop is the panic button* (decided 1 December 2026). Nothing of the session goes any
+  further: the model's answer, its tool calls, and whatever would have woken it. A message
+  that waits stays waiting and begins nothing. A timer or an event that would start work
+  in the session starts none until the person speaks to it again; whether what was
+  silenced is then taken up again is for an extension to offer. The session can be picked
+  up later, as any stopped run can.
+- *A stop goes downwards only.* Stopping a session stops the sessions it started, and
+  theirs. Stopping a child stops neither its starter nor the other children, and no stop
+  reaches a session that is not below the one stopped.
 - *Add-ons too.* It is one service, reached through the `service` grant as `delegate`
   reaches it today. An extension reaches the same three, and reading (which sessions there
   are, how each stands, which calls wait for its signals), through a handle it lists in
@@ -1311,6 +1364,18 @@ wait, and nothing has to be asked for twice.
   ask, or the limits a session is started with. It is counted from the time the ask was
   recorded, so it holds across restarts, and when it passes the harness records a refusal
   that says nobody answered in time. A bound never turns into a yes.
+- *The command line tightens and never loosens* (decided 1 December 2026). A run may be
+  given, on the command line, less than its agent file allows: fewer turns, less time, a
+  gate that refuses more. Nothing said there gives more than the file does, and none of it
+  sets an add-on's configuration by name, since whatever can start the command could then
+  loosen a guard.
+- *That nobody is there is said to the harness, and a gate reads it.* An unattended run is
+  a setting of the harness's own, the same for every gate, and not one add-on's
+  configuration. In such a run an ask is a refusal at once, since nobody is coming to
+  answer it. It only tightens. Whether an unattended run may ever be given leave to go
+  ahead where it would have asked is not decided, and is left until it is wanted: a
+  refusal can be loosened later, and a yes given now could not be taken back from those
+  who came to lean on it.
 
 **An answer that lasts is one of two kinds, and the host records both.** That an answer may
 last, and may be wider or narrower than its question, is
@@ -1364,6 +1429,22 @@ the agent may do.
   guards a point is the exception: when its code changes the person is asked again, since a
   guard rewritten to allow everything would hold the same grants.
 - *It is the one thing the agent built and cannot remove by itself.*
+- *A guard is known to be one before it starts* (decided 1 December 2026, not built).
+  Today a plugin says which points it guards only once it has started, so one that did
+  not start may have been a guard, and every part that fails to start keeps every run from
+  starting. A guard is to be said up front, where the host reads it without running the
+  plugin: the agent file says it, with a key on the entry that lists the points
+  (`gates = ["tool/call"]`), as it says grants. An add-on that answers with a point its
+  entry does not list is refused, so an entry that lists none cannot be a guard, and no
+  add-on is trusted to say what it is. A package's manifest asks for its points and the
+  person's yes puts them in. An extension's kind says it in the `Standard`. Nothing has to
+  load first, and a guard may depend on other plugins. An MCP server contributes tools
+  alone: whatever it checks inside itself reaches its own tools and nothing else, so it is
+  never a guard here. An agent file written before the key has to gain it, and is told
+  which line. Then *a guard that does not start keeps every run from starting,* as today, and
+  *any other part that does not start is asked about:* the person says whether to go on
+  without it. An ask nobody answers within its bound is a refusal, and in an unattended
+  run it is one at once. Nothing is ever let go without a word.
 - *A refusal that lasts is then safe.* The host records it, and the gate that applies it
   cannot be dropped by the agent.
 - *Three decision points at 1.0:* `tool/call`, `add-on/load` and the loop's
@@ -2074,6 +2155,11 @@ The shape, as built for a model's answer and tried against a streamed response o
   five seconds unless said). The first piece starts the clock, so an answer that comes
   whole, or within one interval, has none. Where there is no clock, one is written for
   every 2048 tokens.
+- *What a model thought is kept in a checkpoint whole* (decided 1 December 2026), and not
+  only its length: an open model gives its whole reasoning, and that is worth reading
+  back. Where a provider gives a summary and a signed or encrypted part to hand back, the
+  summary is what a checkpoint holds; the part to hand back is the `message`'s, which
+  already keeps it for the next request.
 - *What a request that never answered had written is `model/partial`*, once and whole, with
   why: `stopped`, `time-limit` or `failed` and the failure's kind. Neither topic is part of
   the conversation: the model is never shown them, and a tool call in one is never asked
@@ -2728,6 +2814,14 @@ Driving the harness from another program still means linking it.
   and an answer has to come from the page itself. The address is never recorded, because
   the record is within reach of the agent's own tools, and an agent that read it there
   could answer its own questions.
+- *The terminal comes first and the page is the convenience.* Other agents drive the
+  terminal and it is there on every machine, so it is what is finished first. A full-screen
+  terminal interface is not planned: the page stands where one would.
+- *An editor may come before 1.0 and does not hold it up* (decided 1 December 2026).
+  Corduroy speaking the Agent Client Protocol as the agent exists as a
+  [prototype](prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol), because
+  connecting another harness needed it, and an editor that speaks the protocol can be
+  pointed at it to try it. Nothing of it is promised by 1.0, and 1.0 does not wait for it.
 - *What two connected harnesses speak is their plugins' own.* The
   [proof](#what-the-freeze-waits-on) that connects another harness has to put something on
   the wire before 1.0. It tests the core, and promises no format: what the two plugins say
@@ -2755,6 +2849,12 @@ of a kernel; and any source of secrets but those two.
   start and grows with every agent that ever ran. With a file for each session, starting
   does not grow with history and removing a session is deleting a file, which is what a
   workspace where several agents work needs.
+- *Which machines 1.0 is held to* (decided 1 December 2026). In tiers. The first is macOS
+  and Linux: what does not work there is not 1.0, and the whole suite runs on both. The
+  second is Windows: it does not hold 1.0 up, and 1.0 says plainly what a person gets
+  there and what they do not. The third is anything else the code could be built for
+  (a browser, Android), and beyond it what is harder still (iOS, a games console): the
+  design allows them, and 1.0 says nothing of them.
 - *Code mode may be built before 1.0 and is not among its promises.* What it leans on is
   there already: a kernel does not know who calls it, so add-ons written in different
   languages that serve one session reach the same shell and what it holds. Between sessions
@@ -2844,6 +2944,11 @@ followed whatever the provider library accepts. What is promised is a named list
 - *`corduroy init` may look.* The person ran it, so it may see which of the well-known
   variables are set and offer them. It writes where the credential comes from, never the
   value.
+- *It reads what another harness has set up only when told to* (decided 1 December 2026).
+  A person who has models and keys set up in another tool may have `init` take them from
+  there, by saying so and naming what to take. `init` by itself searches for nothing; it
+  says, in a line, that this can be asked for, so that it is found. What is taken is still
+  written as where a credential comes from, never its value.
 - *Which keys.* Those that say how a provider is reached are ours, and stay: `kind`,
   `base_url`, `secret`, `headers` and `timeout_seconds`. Those that describe a model
   (`[providers.<name>.models.<model>]`) were decided
@@ -2951,6 +3056,16 @@ is there today, and nothing has to load it again.
   a whole tree in one may be allowed a single folder in another. It is asked for once in
   each, and the answer is kept for that workspace
   ([Who asks, who answers and who speaks](#who-asks-who-answers-and-who-speaks)).
+
+**Names chosen for what is not yet built** (1 December 2026). `corduroy answers` lists
+the answers a person gave that last, and `corduroy answers forget` takes one back.
+`corduroy promote` makes a package, or an answer, hold in every workspace. `corduroy
+unguard` takes a guard out, which only the person may. `corduroy call` calls a loaded tool
+with no model: *call* is for a tool and *run* for a model, so the two are not taken for
+each other. An agent file lists a package under `[[packages]]`. The operating system's
+store of secrets is to be called the *keyring*, the word no vendor owns, where the code,
+the agent file and these pages say *keychain* today; the macOS Keychain keeps its own
+name. The renaming is not yet done.
 
 **What is not promised.**
 

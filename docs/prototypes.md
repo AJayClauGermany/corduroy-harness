@@ -193,8 +193,9 @@ run: the request is refused before the key is sent, saying which secret and whic
    scheme, not the port. A secret named for `api.example.com` also goes to
    `http://api.example.com:81`.
 6. *`*` crosses dots.* The pattern is the grant's, so `*.example.org` does not reach
-   `example.org`, and `*example.org` reaches `evilexample.org`. That is B12's question,
-   met again with a credential behind it.
+   `example.org`, and `*example.org` reaches `evilexample.org`. That is what the pattern
+   syntax, since decided ([Capabilities](design.md#capabilities)), puts right, met again
+   with a credential behind it.
 7. *The three refusals are recorded three ways.* An add-on's is an event of its own
    (`secret/refused`); a provider's ends the run as failed, with the reason; an MCP
    server's stops the server from starting. None is offered to the person, which the
@@ -203,7 +204,7 @@ run: the request is refused before the key is sent, saying which secret and whic
    with a wide `http` grant to the host names listed. They do nothing against the file
    itself, which is as decided: such a file is one the person wrote or accepted.
 
-**Still to decide.** Exact names or patterns, and with which syntax (B12). Whether the port
+**Still to decide.** Exact names or patterns. Whether the port
 and the scheme are part of what a secret names. One keychain item or two. The names: the key
 `hosts`, the flag `--hosts`, the item `<name>.hosts`, the topic `secret/refused`. What
 becomes of a value put in before it had host names, and when "nothing said" stops being
@@ -1749,6 +1750,14 @@ The names: the tool
 an entry and `permissions`. Whether a harness is connected at start, to be found broken
 early, or at first use, as here.
 
+**Seen once, not yet looked into** (1 December 2026). One of its tests,
+`a_harness_connected_as_allowed_is_given_what_it_asks_for_by_a_gate_of_its_own`
+(`crates/corduroy-acp/tests/connected.rs`), failed once in CI with "nothing was decided":
+the run here had ended and no `connected/permission` was in the record. It passed on the
+commits before and after, and eighty runs on another machine did not show it again, half
+of them with the processors kept busy. The guess, unconfirmed, is that a run can end
+before the worker thread has recorded what was decided.
+
 ## X22. An agent written for a model `init` is told of
 
 *For:* [H18](open-questions.md#h18-how-does-another-agent-set-corduroy-up-for-a-person).
@@ -1900,8 +1909,8 @@ on purpose and not inherited.
 (`Scope::permits_part`, `Grants::check_part`) and the add-on host. A pattern that
 matches a service's name speaks for every method of it, for `deny` as for `allow`.
 
-- [B12](open-questions.md#b12-what-does-a-pattern-mean-for-good) asks what `:` means in a
-  service's or a method's name. Nothing refuses one yet, so a service named `a:b` and the
+- `:` is to be refused in a service's name and in a method's
+  ([Capabilities](design.md#capabilities)). Nothing refuses one yet, so a service named `a:b` and the
   method `b` of a service `a` are one resource. `sessions`, `sessions:*` and `*` are the
   same grant, and a test says so.
 
