@@ -434,6 +434,12 @@ and `.` included, and there is nothing else. The syntax being worked to is a
   what every grant written so far means by it.
 - *Nothing else is taken:* no `?`, no `[a-z]`, and no `!`, which a scope's `deny` already
   says.
+- *`**` stands for no segment as well as for many* (decided 1 December 2026). `/work/**`
+  reaches `/work` itself and everything below it, and `**.example.org` reaches
+  `example.org` and every name under it, so the two read alike. What lies below a folder
+  and not the folder is said with a `deny`.
+- *`**` is a whole segment.* Beside other characters (`a**b`) it is refused when the grant
+  is read, and the refusal says to write `*`.
 - *The syntax is final* (decided 1 December 2026). Neither `?` nor `[a-z]` is to come:
   each is a convenience over listing the entries one by one, and nothing they say cannot be
   said with the two stars, an allow and a `deny`. So `?` and `[` in a pattern are ordinary
@@ -1131,9 +1137,26 @@ from inside a tool call, gains three things that work from anywhere:
 
 - *The same holds for the person.* A message typed while a run is under way waits in the log
   for the run to end. A run is still what lies between its first message and its `run/end`.
-- *Steering is not promised.* Slipping a message in before the model's next request is
-  something an extension can build as a step of the loop. What the harness promises is the
-  queue.
+- *Steering is not promised; what it is built from is* (decided 1 December 2026, not
+  built). Steering, a message that matters now and not when the run has ended, stays
+  something an extension builds, after 1.0 if it likes. A
+  [prototype](prototypes.md#x14-a-message-for-a-session-that-is-working) found that it
+  could not be built from what a step is handed, so 1.0 gives the two parts that were
+  missing, beside the queue. *A step can take what waits:* it reads the session's waiting
+  messages and says one in the run under way. *A run can be interrupted:* what is being
+  done now (the model's answer as it is written, or a tool call) is cut short and the run
+  goes on to its next step, where a stop would have ended it. What was cut short is
+  recorded as that. A message typed while the agent works is then queued, or said at once
+  behind an interrupt, as the front end and the person choose.
+- *A stop is the panic button* (decided 1 December 2026). Nothing of the session goes any
+  further: the model's answer, its tool calls, and whatever would have woken it. A message
+  that waits stays waiting and begins nothing. A timer or an event that would start work
+  in the session starts none until the person speaks to it again; whether what was
+  silenced is then taken up again is for an extension to offer. The session can be picked
+  up later, as any stopped run can.
+- *A stop goes downwards only.* Stopping a session stops the sessions it started, and
+  theirs. Stopping a child stops neither its starter nor the other children, and no stop
+  reaches a session that is not below the one stopped.
 - *Add-ons too.* It is one service, reached through the `service` grant as `delegate`
   reaches it today. An extension reaches the same three, and reading (which sessions there
   are, how each stands, which calls wait for its signals), through a handle it lists in
@@ -1403,6 +1426,14 @@ the agent may do.
   guards a point is the exception: when its code changes the person is asked again, since a
   guard rewritten to allow everything would hold the same grants.
 - *It is the one thing the agent built and cannot remove by itself.*
+- *A guard is known to be one before it starts* (decided 1 December 2026, not built).
+  Today a plugin says which points it guards only once it has started, so one that did
+  not start may have been a guard, and every part that fails to start keeps every run from
+  starting. A guard is to be said up front, where the host reads it without running the
+  plugin. Then *a guard that does not start keeps every run from starting,* as today, and
+  *any other part that does not start is asked about:* the person says whether to go on
+  without it. An ask nobody answers within its bound is a refusal, and in an unattended
+  run it is one at once. Nothing is ever let go without a word.
 - *A refusal that lasts is then safe.* The host records it, and the gate that applies it
   cannot be dropped by the agent.
 - *Three decision points at 1.0:* `tool/call`, `add-on/load` and the loop's
@@ -2772,6 +2803,9 @@ Driving the harness from another program still means linking it.
   and an answer has to come from the page itself. The address is never recorded, because
   the record is within reach of the agent's own tools, and an agent that read it there
   could answer its own questions.
+- *The terminal comes first and the page is the convenience.* Other agents drive the
+  terminal and it is there on every machine, so it is what is finished first. A full-screen
+  terminal interface is not planned: the page stands where one would.
 - *An editor may come before 1.0 and does not hold it up* (decided 1 December 2026).
   Corduroy speaking the Agent Client Protocol as the agent exists as a
   [prototype](prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol), because
@@ -3011,6 +3045,13 @@ is there today, and nothing has to load it again.
   a whole tree in one may be allowed a single folder in another. It is asked for once in
   each, and the answer is kept for that workspace
   ([Who asks, who answers and who speaks](#who-asks-who-answers-and-who-speaks)).
+
+**Names chosen for what is not yet built** (1 December 2026). `corduroy answers` lists
+the answers a person gave that last, and `corduroy answers forget` takes one back.
+`corduroy promote` makes a package, or an answer, hold in every workspace. `corduroy
+unguard` takes a guard out, which only the person may. `corduroy call` calls a loaded tool
+with no model: *call* is for a tool and *run* for a model, so the two are not taken for
+each other. An agent file lists a package under `[[packages]]`.
 
 **What is not promised.**
 

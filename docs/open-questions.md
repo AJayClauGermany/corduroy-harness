@@ -86,7 +86,11 @@ and how a run is said to be unattended, are in
 [Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks).
 Which machines 1.0 is held to, that an editor does not hold it up, and that `init` reads
 another harness's setup only when told to are in
-[How people meet it](design.md#how-people-meet-it). That a model's thinking is kept in a
+[How people meet it](design.md#how-people-meet-it). What a stop does, that
+steering is built from a queue and an interrupt, and that a guard is known before it
+starts are in [What an extension can reach](design.md#what-an-extension-can-reach) and
+[Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks).
+That a model's thinking is kept in a
 checkpoint whole is in [What the record promises](design.md#what-the-record-promises), and
 which models the demonstration runs with is in [What it is for](design.md#what-it-is-for).
 
@@ -374,26 +378,6 @@ a scope over the one registry, and not a registry of its own
 
 *Direction.* What is left is ownership: confirm that which plugin registered a tool can be
 added later as a new method.
-
-### B12. What does a pattern mean, for good?
-
-`*` matches any run of characters, `/` included; there is no other syntax and no escape
-(`core/pattern.rs:6-9`). Patterns are written in agent files as grants, so any syntax added
-later changes what an existing grant reaches.
-
-The working syntax is decided ([Capabilities](design.md#capabilities)), and not built: `*`
-within one segment and `**` across segments, as in a `.gitignore`; segments divided by `/`
-or, in a host name, by `.`; in a host name a wildcard for whole labels only; a `*` by
-itself still everything; no `?`, no `[a-z]` and no `!`; and `:` refused in a service's and
-a method's name. `sessions`, `sessions:*` and `*` are the same grant, by a test.
-
-That it is final is decided too (the same section): no `?` and no `[a-z]`, now or later,
-so those characters are ordinary ones in a pattern and need no escape.
-
-*Direction.* What is left is two edges. What `**` means beside other characters in a
-segment (`a**b`): refusing it when the grant is read is the simplest. And whether `**`
-stands for no segment as well as for many: whether `/work/**` reaches `/work` itself, and
-`**.example.org` the bare `example.org`.
 
 ### B14. Do the closure implementations stay?
 
@@ -1301,10 +1285,22 @@ and the harness does not promise. A person who sees the agent going the wrong wa
 it and cannot say "not that": of what a harness is expected to give, this is the one most
 missed in use.
 
+Three more things are decided (the same section). A stop is the panic button: what waits
+is kept and begins nothing, and what would have woken the session is silent until the
+person speaks to it. A stop goes downwards only, to the sessions a session started.
+And steering stays an extension's to build, from two parts 1.0 gives: a step that can take
+what waits, and an interrupt, which cuts short what is being done and lets the run go on.
+
 *Direction.* Build the decided form: a topic for a message that waits, and the `message`
-it becomes naming it. Then say what a stop does to what waits (begin it, keep it, or drop
-it), whether `Harness::run_in` on a busy session queues in place of failing, and what a
-step needs to be handed for steering to be an extension's to build.
+it becomes naming it. Then the two parts, tried as a prototype before they are the
+loop's: what a step is handed to read the queue and take from it; and the interrupt. For
+the interrupt, say how it is recorded and what the model is told was cut short; what
+becomes of a tool call cut short that is not safe to repeat, or whether an interrupt
+waits for a running call and reaches only the model's answer; and that a turn's counts do
+not begin again with it. Say also whether `Harness::run_in` on a busy session queues in
+place of failing, and how a stop keeps a timer or an event from starting work: the
+session is marked stopped in the log, and whatever starts a run for it is refused until a
+`message` of the person's.
 
 *Prototype.* [X14](prototypes.md#x14-a-message-for-a-session-that-is-working): both ways,
 switched on with `queue` (`after` or `steer`). The decided form needed one topic,
@@ -1395,18 +1391,17 @@ the agent file's `[[add-ons]]` among them
 ([Three tiers](design.md#three-tiers-core-extensions-add-ons)). What is left is the names
 that do not exist yet.
 
-New names arrive with [How people meet it](design.md#how-people-meet-it). Two are chosen:
-a value is put into the keychain with `corduroy secrets set`, with `login` kept for what is
-signed in to; and the command that tries an agent for real is `corduroy doctor`. The others
-are not: the keychain's kind (a `[secrets.*]` entry picks its kind with `kind`), `secret` on
-an MCP entry, the manifest's file name and keys, the key by which an agent file lists a
-package, and the command that promotes one. A later round added more to name: the commands
-that list a person's answers, take one back and promote one; the one that takes a guard
-out; and the one that calls a loaded tool with no model.
+Chosen ([How people meet it](design.md#how-people-meet-it)): `corduroy secrets set`,
+with `login` kept for what is signed in to; `corduroy doctor`; `corduroy answers` and
+`answers forget`; `corduroy promote`; `corduroy unguard`; `corduroy call`; and
+`[[packages]]` in an agent file.
 
-Three of those are built under names that are not yet confirmed: `kind = "keychain"`,
-`secret` on an MCP entry, and `keep` on a `chatgpt` secret (`keychain`, or `file` where
-that is said).
+Not chosen: the manifest's file name (`add-on.toml`, which says what the folder is, or
+`manifest.toml`) and its keys. And three that are built under names not yet confirmed:
+`kind = "keychain"`, `secret` on an MCP entry, and `keep` on a `chatgpt` secret
+(`keychain`, or `file` where that is said). *Keychain* is Apple's name for its own;
+Windows has the Credential Manager and Linux the Secret Service, or a keyring. The word
+is used here for all three.
 
 *Direction.* Choose them in one sitting, saying *add-on* where an add-on is meant and
 *plugin* only where an extension is meant as well, and by the rule the two chosen ones
@@ -1563,10 +1558,25 @@ A provider the loop does not ask is the one exception. That is safe and strict: 
 server that is down, or an add-on that only adds a tool, stops the agent as a missing gate
 does.
 
-*Direction.* Keep the refusal the default. If a part is to be let go, the agent file says
-so on its entry (as `enabled` takes it out), and a part that gates is never one: what an
-add-on gates is known once it has started, so a part that declares nothing it gates could
-be let go where its entry says it may.
+Part is decided ([Who asks, who answers and who
+speaks](design.md#who-asks-who-answers-and-who-speaks)): a guard is known to be one before
+it starts; one that does not start keeps every run from starting; any other part is asked
+about, and an ask nobody answers is a refusal.
+
+*Direction.* What is left is how a guard is said up front. The recommendation to argue
+with: the agent file says it, a key on the entry (`gates = ["tool/call"]`), as it says
+grants and `replaces`. An add-on that answers `activate` with a point its entry does not
+list is refused, so an entry that lists none cannot be a guard, and its failing to start
+loses tools or prompt text and never a check. A package's manifest asks for the points and
+the person's yes puts them in, as for a grant. Nothing has to load first and a guard may
+depend on other plugins: the host needs only to know, not to order. An extension's kind
+says it in the `Standard`, being compiled in. An MCP server contributes tools alone, so it
+is never a guard and is always asked about, unless
+[P5](#p5-how-is-an-mcp-server-held-to-what-it-was-allowed) finds otherwise. Other forms:
+the add-on says it in its manifest alone (a bare `.wasm` has none); or the host remembers
+what each part guarded when it last started (nothing to write, but wrong for a first start
+and after the code changes). Then how the question is put at start, at the terminal and
+at a front end, and whether a yes may last ("go on without it from now on").
 
 ## I. Add-ons and the guest SDKs
 

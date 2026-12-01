@@ -1900,8 +1900,8 @@ on purpose and not inherited.
 (`Scope::permits_part`, `Grants::check_part`) and the add-on host. A pattern that
 matches a service's name speaks for every method of it, for `deny` as for `allow`.
 
-- [B12](open-questions.md#b12-what-does-a-pattern-mean-for-good) asks what `:` means in a
-  service's or a method's name. Nothing refuses one yet, so a service named `a:b` and the
+- `:` is to be refused in a service's name and in a method's
+  ([Capabilities](design.md#capabilities)). Nothing refuses one yet, so a service named `a:b` and the
   method `b` of a service `a` are one resource. `sessions`, `sessions:*` and `*` are the
   same grant, and a test says so.
 
