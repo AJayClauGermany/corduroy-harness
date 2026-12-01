@@ -437,6 +437,12 @@ and whether a wait said on the other thread reaches the call by itself.
 said on the other thread does not reach the call unless the tool says it again, and that
 nothing makes a tool carry its call.
 
+*Found by review.* A tool whose work is a future
+([G29](#g29-how-does-a-tool-do-work-that-outlasts-its-call)) is polled on whichever thread
+its executor chooses, so it has to enter the call around every poll and not once around the
+work. That is the case X6 lists as not tried, and the first a native tool on a runtime
+meets. Say whether the handle is meant for it.
+
 ### B19. Is polling the only way to learn of a stop?
 
 `call::stopping()` is asked "now and then". Nothing wakes work that is blocked. A plugin
@@ -514,6 +520,37 @@ and what was asked for waits
 ([Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks)).
 Kernel snapshots (planned as defaulted `snapshot` and `restore`) raise the same kind of
 question, and want the same proof.
+
+### B29. Is call and wait confirmed with what it costs?
+
+[What the core is made of](design.md#what-the-core-is-made-of) decides that whatever a
+plugin contributes is called and waited for, for good, and that no asynchronous form of a
+core trait is marked for growth. One reason given for it is that the core should not depend
+on a runtime such as tokio. It does not need that reason: a method that returns a future
+needs no runtime (`Future` is in Rust's `core`), and the loop is asynchronous, builds
+without `std` and is driven by a dozen lines in `tests/executor.rs`. What does hold it up is
+that an add-on is called and returns in every guest language, and that a wait in the log
+survives a restart.
+
+So what is confirmed is the cost, which a review of the core and the loop (1 December 2026)
+put together:
+
+- A call under way holds a thread for as long as it runs (`src/tools.rs:109`).
+- Nothing ends a call that does not look ([G15](#g15-does-the-harness-bound-a-tool-call),
+  [B19](#b19-is-polling-the-only-way-to-learn-of-a-stop)). Work that is a future can be
+  dropped where it waits; a call cannot.
+- What a call is served for rides on its thread
+  ([B17](#b17-does-the-current-call-follow-work-to-another-thread)).
+- On a device with one thread, a tool that waits for a network holds the loop, a stop
+  included.
+
+*Direction.* Confirm it. Work that outlasts its call says so with a wait
+([G29](#g29-how-does-a-tool-do-work-that-outlasts-its-call)), and what a runtime gives is
+the loop's to ask the host for
+([G26](#g26-where-does-the-loop-get-what-a-runtime-gives)). What is left to decide is
+whether anything is marked before the freeze so that the choice stays open after it: one
+method on `Tool` with a default, the same call handed what it is served for and not reading
+it from its thread. Or nothing is marked, and the four costs are carried for good.
 
 ## C. Core: the event stream and the log
 
@@ -928,6 +965,31 @@ events (`Limits::missed_events`) and drops the oldest with an `add-on/missed`; i
 trap, and the instance started in its place hears what was kept; a stopped add-on's is
 dropped.
 
+### F7. May an add-on have more than one instance for a session?
+
+An add-on serves one call at a time (`crates/corduroy-wasm/src/add_on/instance.rs:483`): a
+second call waits for the first. An instance for each session is decided, which stops one
+session holding another, and the same decision says that calls to one add-on still take
+turns within a session
+([What an extension can reach](design.md#what-an-extension-can-reach)). So eight `read`s
+asked for in one message run one after another whatever the loop does
+([G25](#g25-may-a-loop-run-the-calls-of-one-step-side-by-side)), and so do a `bash` and a
+`read`, since `pi-tools` has both.
+
+An instance for each session was said early because it could not be said later: an add-on
+that came to count on one memory for the whole agent would break. The same holds one step
+further. An add-on that came to count on one memory for its session could never be given a
+second instance.
+
+*Direction.* Say now that the add-on host may serve two calls of one session with two
+instances, and build none of it for 1.0. An instance's memory is already a cache
+([What a session runs on](design.md#what-a-session-runs-on)), so nothing less is promised
+than today. Say with it what a guard kept in memory then does: `write` and `edit` would
+refuse a file that another instance read, with "read it first", which fails closed and is a
+nuisance; whether what such a guard has seen belongs in `state`. The other answer is that a
+session has one instance of an add-on, promised, and calls to one add-on take turns for
+good.
+
 ## G. The loop and the extension tier
 
 ### G5. Which harness types are in the stable set?
@@ -1314,6 +1376,140 @@ whose run still waits for an answer. It did not run the prompt and said nothing,
 program that gave it took the wait for its own; it now says the prompt was not run and
 exits 7 ([Driven by another agent](driven-by-another-agent.md)). With the decided queue it
 could keep the prompt instead. Say which `run` does.
+
+### G25. May a loop run the calls of one step side by side?
+
+[What an extension can reach](design.md#what-an-extension-can-reach) says there are no
+parallel tool calls in the loop at 1.0, and that the record lets the trails of different
+calls interleave so that a form in the loop can come later. A loop an extension wrote can
+do it already. One that calls `Run::call_tools` once for each call and waits for them
+together ran three calls of 300, 150 and 150 ms in 0.30 s on tokio, where `StandardLoop`
+took 0.60 s, and the run ended as any other. It is the only way `Run` leaves, and it works
+by accident:
+
+- Each call's result is recorded as a `message` of its own, in the order the calls
+  finished, and not as one message in the order the model asked. The model is still sent
+  one, since `Session::for_model` joins them.
+- The bound on a step's results together
+  ([Keeping within what the model holds](design.md#keeping-within-what-the-model-holds))
+  is held for each call alone.
+- With no tokio runtime the calls run one after another, where the loop runs
+  ([G26](#g26-where-does-the-loop-get-what-a-runtime-gives)).
+
+`Run` is to gain a single tool call that leaves its whole trail (decided, not built). The
+shape of that part answers this question.
+
+*Direction.* The single call returns the call's result and records no message. A second
+part records a step's results as one message, in the model's order, held to the step's
+bound. Whether calls run in order or together is then a loop's choice; `StandardLoop` stays
+in order at 1.0, and of a loop that does otherwise nothing is promised beyond each call's
+trail. Decide with it:
+
+- whether each `tool/start` stays a commit of its own, or a step's may be one;
+- what says that a tool may run beside another: nothing, `read_only`, or a word of its own
+  in `ToolSpec`, which can be added later;
+- that the gates are asked about every call of a message before any of them runs, as today;
+- what two calls of one session do in one kernel, where a shell for each session takes
+  them in turn, and in one add-on
+  ([F7](#f7-may-an-add-on-have-more-than-one-instance-for-a-session));
+- what a stop or an interrupt does to the calls under way: each is told.
+
+*Found by review* (1 December 2026). The figures are from a loop written for the review and
+not kept. No test holds this down.
+
+### G26. Where does the loop get what a runtime gives?
+
+The loop is plain `async` and chooses no executor. Three things an executor would give it
+are each fixed inside the crate all the same:
+
+- *Somewhere for work that blocks.* `tools::blocking` (`src/tools.rs:162`) uses tokio's
+  blocking pool on a tokio runtime, and anywhere else runs the work where the loop runs.
+  Only tool calls and the `compaction` service go through it: a gate (`src/gates.rs:79`)
+  and a prompt part (`src/harness.rs:1503`), an add-on's included, are called on the loop's
+  own thread.
+- *A timer.* Each limit of time is a thread that sleeps (`src/stop.rs:184`), and without
+  `std` a limit of time is not kept.
+- *A task of its own.* A model a plugin asks starts a thread and a tokio runtime for each
+  request (`src/provider.rs:541`), and is there only with the `tokio` feature
+  ([What is missing](prototypes.md#what-is-missing), 10).
+
+So a host on another runtime builds, and gets tools that hold its executor, no bound on a
+call ([G15](#g15-does-the-harness-bound-a-tool-call)) and no model for a plugin to ask.
+
+*Direction.* One trait in the loop, which the host hands the harness: run this work that
+blocks somewhere else, wake me after this long, and perhaps run this future. Tokio is its
+default implementation, and a device hands in its own timer and has its limits kept. Decide
+what it holds (whether starting a task is in it), whether every call into a plugin goes
+through it or only the long ones, and whether the `tokio` feature then changes any public
+item ([G8](#g8-may-the-api-differ-by-feature)).
+
+### G27. Who runs the children of a waiting run together?
+
+That children are run together, and no longer one after another, is decided, with how many
+at once a setting ([What an extension can reach](design.md#what-an-extension-can-reach)).
+Today `Harness::drive` runs them in turn (`run_children`, `src/harness.rs:1515`), outside
+any loop, so no extension can change it: three `delegate` calls in one message take three
+times as long as one.
+
+There are two places to do it. The run that waits can wait for its children together, in
+its own task, which asks nothing of a runtime and is the same on a device. Or the host's
+driver takes each child on as it takes on any session that is ready, which is the one place
+that can say how many run at once, and needs the driver, and somewhere to run a task
+([G26](#g26-where-does-the-loop-get-what-a-runtime-gives)).
+
+*Direction.* The driver, since "how many at once" has to hold for the person's run, a
+session started from outside and a child alike; and the waiting run's own task until the
+driver is built. Say what a child's time is counted against while it waits its turn, and
+that a stop of the starter still reaches every child.
+
+### G28. Can a loop ask the model and look before the answer is recorded?
+
+`Run::ask_model` records the model's answer as a `message` and says the step applied
+(`src/harness.rs:1468`). A loop that checks an answer and asks again, asks two models and
+keeps one, or asks a small model first, has no part for it. It can go around, through
+`Run::harness` and the `Providers` registry, and then nothing records the request, no limit
+of time or output holds, a stop does not end it and whoever watches sees nothing written.
+Two decided changes close the way round as well: a loop is not handed the whole harness,
+and does not write on the journal
+([What an extension can reach](design.md#what-an-extension-can-reach)).
+
+*Direction.* A part of `Run` that asks and returns the reply. The request and what it cost
+are recorded as for any request, under the run's limits and its stop, and the answer joins
+the conversation only when the loop says so. Decide how an answer that was not kept is
+recorded (it was paid for; `model/partial` holds a like case), how a loop records the one
+it keeps without writing on the journal, and whether asking twice for one step is a retry,
+to be told as one ([G21](#g21-who-retries-and-who-falls-back)). Add the part before the
+write side is closed, not after.
+
+### G29. How does a tool do work that outlasts its call?
+
+Call and wait leaves one way
+([B29](#b29-is-call-and-wait-confirmed-with-what-it-costs)): the call says its result will
+come with a signal, and returns. A connected harness does it over a connection
+([X21](prototypes.md#x21-another-harness-connected-as-a-plugin)). A tool that starts work
+on a task of its own in the same process, and raises the signal when the work is done, is
+the same thing. It is also how several calls of one step are under way together while each
+is made in its turn ([G25](#g25-may-a-loop-run-the-calls-of-one-step-side-by-side)). Four
+things stand in its way, of which [What is missing](prototypes.md#what-is-missing) lists
+three:
+
+- A signal brings text, and the result it becomes says it succeeded
+  ([E6](#e6-can-an-add-ons-tool-call-wait-for-a-signal); 18).
+- A signal that comes before its wait is recorded is dropped (decided, not built; 16).
+- When the process ends, the work ends and the wait does not. Nothing will bring the
+  signal, and the run waits until the plugin says the wait was lost, if it does (17).
+- `Harness::run_in` returns with the run waiting, so the host takes it on again when the
+  signal comes (`Arrivals`, `take_on`). The command does (`terminal::settle`); a program
+  that embeds the harness writes it.
+
+*Direction.* Decide three things. Whether a signal brings what a tool returns: whether it
+succeeded, and blocks of content. Whether a wait may say that it ends with the process that
+recorded it, so that a run picked up by another process
+([X23](prototypes.md#x23-the-process-that-holds-the-log-is-named) names each) treats the
+call as one that was started and never finished: made again if its tool says that is safe,
+and answered as interrupted otherwise. And whether the loop gives a host "stay with a run
+that waits for a signal", or each host writes it. A tool made of an asynchronous function
+is then a few lines of an extension, and need not be shipped.
 
 ## H. The standard set, the command and the agent file
 
