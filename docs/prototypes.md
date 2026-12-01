@@ -1750,6 +1750,14 @@ The names: the tool
 an entry and `permissions`. Whether a harness is connected at start, to be found broken
 early, or at first use, as here.
 
+**Seen once, not yet looked into** (1 December 2026). One of its tests,
+`a_harness_connected_as_allowed_is_given_what_it_asks_for_by_a_gate_of_its_own`
+(`crates/corduroy-acp/tests/connected.rs`), failed once in CI with "nothing was decided":
+the run here had ended and no `connected/permission` was in the record. It passed on the
+commits before and after, and eighty runs on another machine did not show it again, half
+of them with the processors kept busy. The guess, unconfirmed, is that a run can end
+before the worker thread has recorded what was decided.
+
 ## X22. An agent written for a model `init` is told of
 
 *For:* [H18](open-questions.md#h18-how-does-another-agent-set-corduroy-up-for-a-person).

@@ -1405,8 +1405,9 @@ confirmed: `secret` on an MCP entry, and `keep` on a `chatgpt` secret.
 
 Not yet done: the renaming to *keyring*. It reaches the crate `corduroy-keychain`, the
 `Keychain` trait, `Standard::keychain`, `kind = "keychain"`, `keep = "keychain"`, the
-variable `CORDUROY_REQUIRE_KEYCHAIN`, the glossary and every page. Say whether an agent
-file that still says `keychain` is refused with the line to change, or read for a while.
+variable `CORDUROY_REQUIRE_KEYCHAIN`, the glossary and every page. An agent file that
+still says `keychain` is then refused, with the line to change: the old word is not read
+for a while as a second spelling.
 
 *Direction.* Choose them in one sitting, saying *add-on* where an add-on is meant and
 *plugin* only where an extension is meant as well, and by the rule the two chosen ones

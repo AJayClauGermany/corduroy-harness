@@ -130,8 +130,10 @@ reference to the topics the code raises, where a person used to read both.
 - *Which models* (decided 1 December 2026). Models served on this machine, and no hosted
   one: what is shown has to be something a person can run with no network, and the point
   is how far a model on one's own machine goes with a harness tuned for it. The smallest is
-  LFM3 1.7B, which the evals already run against. One or two larger ones stand for a
-  machine with the memory or the graphics card for them; which is still to choose.
+  LFM3 1.7B, which the evals already run against. Two larger ones stand for a machine
+  with the memory or the graphics card for them:
+  [Qwen3.8 27B](https://huggingface.co/Qwen/Qwen3.8-27B) and
+  [Inkling 2 Mini](https://huggingface.co/thinkingmachines/Inkling-2-Mini).
 
 **A skill is not a rung of its own** (decided 1 December 2026). Text the agent writes for
 itself is not part of the thesis and is not shown as a stage of growth. The hypothesis is
