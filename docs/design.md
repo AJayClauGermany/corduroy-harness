@@ -452,9 +452,7 @@ and `.` included, and there is nothing else. The syntax being worked to is a
   `/work`. That fails safe, granting less and never more, and `corduroy check` is to point
   at each such line.
 
-It is the working syntax. Whether it is declared final, and what would then keep a later
-addition from changing what a grant reaches, is still open (B12 in
-[Open questions](open-questions.md)).
+It is final, as said above, and not yet built.
 
 - **Declared by imports.** An add-on's requirements are its component's imports;
   `WasmAddOn::requires` reports them, and there is no separate manifest to fall out of step.

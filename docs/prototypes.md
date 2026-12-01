@@ -193,8 +193,9 @@ run: the request is refused before the key is sent, saying which secret and whic
    scheme, not the port. A secret named for `api.example.com` also goes to
    `http://api.example.com:81`.
 6. *`*` crosses dots.* The pattern is the grant's, so `*.example.org` does not reach
-   `example.org`, and `*example.org` reaches `evilexample.org`. That is B12's question,
-   met again with a credential behind it.
+   `example.org`, and `*example.org` reaches `evilexample.org`. That is what the pattern
+   syntax, since decided ([Capabilities](design.md#capabilities)), puts right, met again
+   with a credential behind it.
 7. *The three refusals are recorded three ways.* An add-on's is an event of its own
    (`secret/refused`); a provider's ends the run as failed, with the reason; an MCP
    server's stops the server from starting. None is offered to the person, which the
@@ -203,7 +204,7 @@ run: the request is refused before the key is sent, saying which secret and whic
    with a wide `http` grant to the host names listed. They do nothing against the file
    itself, which is as decided: such a file is one the person wrote or accepted.
 
-**Still to decide.** Exact names or patterns, and with which syntax (B12). Whether the port
+**Still to decide.** Exact names or patterns. Whether the port
 and the scheme are part of what a secret names. One keychain item or two. The names: the key
 `hosts`, the flag `--hosts`, the item `<name>.hosts`, the topic `secret/refused`. What
 becomes of a value put in before it had host names, and when "nothing said" stops being
