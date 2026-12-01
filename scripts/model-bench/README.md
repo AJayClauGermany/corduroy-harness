@@ -58,8 +58,8 @@ scratch directory beside it, which holds the shell's `HOME` and `TMPDIR`; only t
 written, and your own temporary directory (`/var/folders/.../T`), which `cc` and the
 developer tools write to whatever `TMPDIR` says: what other programs of yours keep there is
 in the agent's reach. Loopback is open, since a task starts a server and fetches from it, so a service of
-your own on loopback is in reach too; nothing further out is. `--keychain-secret NAME` has
-the command read the key from the keychain (`corduroy secrets set NAME`) and not from the
+your own on loopback is in reach too; nothing further out is. `--keyring-secret NAME` has
+the command read the key from the keyring (`corduroy secrets set NAME`) and not from the
 environment.
 
 ### Started by something else

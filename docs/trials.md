@@ -17,9 +17,9 @@ in [How people meet it](design.md#how-people-meet-it). From T9 on, a trial is a
 `[experimental]` table turns on: the two ways are the key set and the key left out (or set
 to the value that turns it off), and `corduroy experiments` says which an agent has. T17
 and T19 are commands, tried beside the commands there were. A trial keeps its number, so a gap is
-one that was answered: T1 (`init` puts keys in the keychain, and what it prints is enough),
+one that was answered: T1 (`init` puts keys in the keyring, and what it prints is enough),
 T2 (`secrets set` puts a value in; `login` is for what is signed in to), T3 (a sign-in is
-kept in the keychain unless its entry says `keep = "file"`), T6 (`doctor` is a command
+kept in the keyring unless its entry says `keep = "file"`), T6 (`doctor` is a command
 of its own, under that name) and T8 (both sums stay: a run's end holds what its own session
 spent, and `corduroy report` adds up what a run started).
 
@@ -69,8 +69,8 @@ before writing down what it does.
 
 **Where it has been run.** For real against the Secret Service (GNOME Keyring) on Linux
 and, by hand, against the macOS Keychain: `init`, `secrets set`, `doctor`, a run, and a
-ChatGPT sign-in moved into the keychain. CI keeps, reads and removes an item in the real
-keychain on Linux, macOS and Windows. The command itself has not been used on Windows.
+ChatGPT sign-in moved into the keyring. CI keeps, reads and removes an item in the real
+keyring on Linux, macOS and Windows. The command itself has not been used on Windows.
 
 ---
 
@@ -78,9 +78,9 @@ keychain on Linux, macOS and Windows. The command itself has not been used on Wi
 
 *Answers:* how a build from a checkout lives with the Keychain, which decides what the
 how-to says and whether reading a secret once for a run is enough
-([T5](#t5-read-once-for-a-run-or-for-every-request)). The Keychain lets the program that
+([T5](#t5-read-once-for-a-run-or-for-every-request)). The Keyring lets the program that
 put an item in read it back unasked. A build made again after a change should be, to the
-Keychain, another program, and be asked: that is the part nobody has seen yet.
+Keyring, another program, and be asked: that is the part nobody has seen yet.
 
 Put a key in with one build, change anything in the code, build again, and read it:
 
@@ -126,14 +126,14 @@ the file.
 
 *Answers:* what `secret` promises about a value that changes
 ([agent file](reference/agent-file.md#secretsname)). A secret from the environment is read
-for every request. One from the keychain is read once and kept until the command exits,
-because a keychain may ask you each time it is read.
+for every request. One from the keyring is read once and kept until the command exits,
+because a keyring may ask you each time it is read.
 
 Start a chat (`corduroy`), then in another terminal put a wrong key in
 (`echo wrong | corduroy secrets set anthropic`) and send another prompt in the chat.
 
 *Look at:* the chat keeps working on the key it read. Is that what you expect, or should a
-changed key be picked up, at the cost of the keychain being read (and perhaps asking) for
+changed key be picked up, at the cost of the keyring being read (and perhaps asking) for
 every request?
 
 > Found:
@@ -143,7 +143,7 @@ every request?
 *Answers:* the key's name on an MCP entry
 ([H7](open-questions.md#h7-which-names-are-still-to-choose)).
 
-**A.** `secret = "docs-mcp"` with a `[secrets.docs-mcp]` entry (`kind = "keychain"`, or
+**A.** `secret = "docs-mcp"` with a `[secrets.docs-mcp]` entry (`kind = "keyring"`, or
 `env`). **B.** `bearer_token_env = "DOCS_MCP_TOKEN"`, as before.
 
 See [Add an MCP server](how-to/add-an-mcp-server.md) for the entry.
@@ -479,7 +479,7 @@ corduroy init --url http://127.0.0.1:8080/v1 --model lfm3-1.7b
 ```
 
 With `scripts/local-model.sh start` running, the second is a working agent as it stands:
-`corduroy doctor` says so. `--key-env VAR` or `--key keychain` says where a key comes
+`corduroy doctor` says so. `--key-env VAR` or `--key keyring` says where a key comes
 from, and `--kind` which API the server speaks, where it is not OpenAI's.
 
 *Look at:* whether what it wrote is the agent you wanted, or one with too much in it for

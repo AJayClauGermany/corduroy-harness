@@ -332,7 +332,7 @@ and a broad `http` scope can send that secret to any host name its scope reaches
 
 What it means is decided ([What is safe by default](design.md#what-is-safe-by-default)): a
 secret lists the host names it may go to, in the core before the freeze; one that lists none
-goes nowhere; a secret in the keychain has its host names beside its value, said by the
+goes nowhere; a secret in the keyring has its host names beside its value, said by the
 person when they put it in, and one from the environment or a file says them in the agent
 file; and a host name a secret does not name is offered to the person, never taken.
 
@@ -352,10 +352,10 @@ says where.
 *Prototype.* [X1](prototypes.md#x1-a-secret-lists-the-host-names-it-may-go-to):
 `Secret::hosts` as a scope over host names, checked for an add-on's request, a provider's
 key and an MCP server's token; `hosts` in an environment secret's entry; `corduroy secrets
-set --hosts`, kept beside a keychain value. A secret that says nothing is still sent as
+set --hosts`, kept beside a keyring value. A secret that says nothing is still sent as
 before, so the part of the decision that stops it is not on yet. It found, among other
-things, that `hosts()` cannot fail where a keychain can, and that host names kept as a
-second item are a second read of the keychain.
+things, that `hosts()` cannot fail where a keyring can, and that host names kept as a
+second item are a second read of the keyring.
 
 ### B10. In what order are prompt parts rendered?
 
@@ -1403,12 +1403,6 @@ Not chosen: the manifest's file name and its keys. `add-on.toml` says what the f
 is long. Try both in a folder before choosing. And two that are built under names not yet
 confirmed: `secret` on an MCP entry, and `keep` on a `chatgpt` secret.
 
-Not yet done: the renaming to *keyring*. It reaches the crate `corduroy-keychain`, the
-`Keychain` trait, `Standard::keychain`, `kind = "keychain"`, `keep = "keychain"`, the
-variable `CORDUROY_REQUIRE_KEYCHAIN`, the glossary and every page. An agent file that
-still says `keychain` is then refused, with the line to change: the old word is not read
-for a while as a second spelling.
-
 *Direction.* Choose them in one sitting, saying *add-on* where an add-on is meant and
 *plugin* only where an extension is meant as well, and by the rule the two chosen ones
 follow: a name is as far in meaning from every other command's as it can be, so that no two
@@ -1430,15 +1424,15 @@ A confined shell is promised on Linux and macOS
 test, so those tests run on both. What confines a shell on Windows has not been looked
 into; until one exists the shell there is opt-in, and the file tools work as everywhere.
 
-The keychain is in the standard set on all three
+The keyring is in the standard set on all three
 ([How people meet it](design.md#how-people-meet-it)): the macOS Keychain, the Windows
 Credential Manager, and the Secret Service on Linux, which a machine with nobody logged in
 does not run.
 
-How the keychain kinds are tested is built one way: everything above the system's own store
-runs against a keychain in memory, on every platform; one test keeps, reads and removes a
+How the keyring kinds are tested is built one way: everything above the system's own store
+runs against a keyring in memory, on every platform; one test keeps, reads and removes a
 throwaway item in the real one, and runs only where it is asked for
-(`CORDUROY_REQUIRE_KEYCHAIN`): in CI on macOS, on Windows, and on Linux inside a D-Bus
+(`CORDUROY_REQUIRE_KEYRING`): in CI on macOS, on Windows, and on Linux inside a D-Bus
 session with a keyring made for it. The
 Windows store's pieces (a value longer than one credential holds) are tested everywhere
 against a small store, and against the real one only there.
@@ -1450,7 +1444,7 @@ what a person gets there.
 *Direction.* What is left is what is said of Windows. Find out what it offers for confining
 a process, and then either promise a confined shell there or say that 1.0's shell on
 Windows is the plain one, chosen by the person. Say how much of the suite runs there. And
-whether that one test against the real keychain is enough for the keychain kinds.
+whether that one test against the real keyring is enough for the keyring kinds.
 
 ### H15. Which outside conventions does 1.0 commit to?
 

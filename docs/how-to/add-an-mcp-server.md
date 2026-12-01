@@ -29,10 +29,10 @@ url = "https://mcp.example.com/mcp"
 secret = "docs-mcp"                   # sent as the bearer token
 
 [secrets.docs-mcp]
-kind = "keychain"                     # put there with: corduroy secrets set docs-mcp
+kind = "keyring"                     # put there with: corduroy secrets set docs-mcp
 ```
 
-The token is whatever the `[secrets.<name>]` entry says: kept in your keychain, as here, or
+The token is whatever the `[secrets.<name>]` entry says: kept in your keyring, as here, or
 read from a variable (`env = "DOCS_MCP_TOKEN"`). `bearer_token_env = "DOCS_MCP_TOKEN"` on the
 server's own entry still names a variable directly; give one or the other. The token is read
 when the server is connected to, so a server whose token is missing does not start, and

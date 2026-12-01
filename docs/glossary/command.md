@@ -98,7 +98,7 @@ A word with several uses, each a closed or growing list of names.
 | --- | --- | --- |
 | extension | which compiled-in extension an entry is built from | `shell-kernel`, `mcp`, `page` |
 | kernel entry | which kernel; `<kind>` builds `<kind>-kernel` | `shell`, `powershell` |
-| secret entry | where the value comes from; `<kind>` builds `<kind>-secret` | `keychain`, `env`, `chatgpt` |
+| secret entry | where the value comes from; `<kind>` builds `<kind>-secret` | `keyring`, `env`, `chatgpt` |
 | provider entry | which protocol the provider speaks | `anthropic`, `openai-compatible` |
 | content | what a model takes or returns | `text`, `image`, `pdf` |
 | failure | why a model gave no answer | `rate-limit`, `timeout` |

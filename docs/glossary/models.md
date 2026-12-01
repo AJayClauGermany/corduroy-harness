@@ -140,7 +140,7 @@ A fragment of an answer told while the model is still writing it (`Piece`): more
 thinking, more of a tool call, or what the request has cost so far. A provider *tells*
 pieces through `Reports::piece`. Pieces are a preview: the reply still comes whole.
 
-- **Not** the numbered pieces a long keychain value is kept as.
+- **Not** the numbered pieces a long keyring value is kept as.
 
 ### live channel
 

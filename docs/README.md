@@ -35,7 +35,7 @@ Using the `corduroy` command:
   Linux, macOS or Windows, without Rust, or from the flake with Nix.
 - [Connect a model](how-to/connect-a-model.md): Anthropic, OpenAI, Ollama, any compatible
   endpoint, a ChatGPT plan, or a small model on your own machine, with its key kept in your
-  keychain.
+  keyring.
 - [Have a second model review the work](how-to/review-with-a-second-model.md): Claude writes,
   GPT reviews, or the other way round.
 - [Grant an add-on what it needs](how-to/grant-capabilities.md), and find out why one did not

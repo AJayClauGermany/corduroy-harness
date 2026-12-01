@@ -31,7 +31,7 @@ fn users(file: &AgentFile, name: &str) -> Vec<String> {
 pub(super) struct Standing {
     /// Whether the value can be had.
     pub(super) good: bool,
-    /// What it is: `anthropic (keychain)`.
+    /// What it is: `anthropic (keyring)`.
     pub(super) what: String,
     /// How it stands, and what to do if badly.
     pub(super) state: String,
@@ -117,8 +117,8 @@ fn those(described: &Described, does: impl Fn(&str) -> bool) -> Vec<String> {
 }
 
 /// How to add what there is nothing of, for the error.
-const ADD_KEPT: &str = "this agent has no secret kept in the keychain. To keep a key there, \
-                        add:\n\n[secrets.anthropic]\nkind = \"keychain\"\n\nand name it as a \
+const ADD_KEPT: &str = "this agent has no secret kept in the keyring. To keep a key there, \
+                        add:\n\n[secrets.anthropic]\nkind = \"keyring\"\n\nand name it as a \
                         provider's `secret`";
 const ADD_SIGNED: &str = "this agent has no secret that is signed in to. For a ChatGPT plan, \
                           add:\n\n[secrets.chatgpt]\nkind = \"chatgpt\"\n\nand name it as a \
@@ -192,7 +192,7 @@ pub(super) fn change(
             format!("it is signed in to: `corduroy login {name}`")
         } else {
             "its value is set where its kind reads it (an environment variable, for `env`); \
-             `kind = \"keychain\"` makes it one that is put in here"
+             `kind = \"keyring\"` makes it one that is put in here"
                 .to_owned()
         };
         return Err(format!("the value of `{name}` is not put in with this command: {how}").into());
@@ -301,7 +301,7 @@ mod tests {
         let meant = |named: Option<&str>, secrets: &str| {
             signed(named, &described(secrets), &standard).map_err(|error| error.to_string())
         };
-        let kept = "[secrets.key]\nkind = \"keychain\"\n";
+        let kept = "[secrets.key]\nkind = \"keyring\"\n";
         let plan = "[secrets.plan]\nkind = \"chatgpt\"\n";
         let env = "[secrets.token]\nenv = \"TOKEN\"\n";
 
@@ -314,7 +314,7 @@ mod tests {
             meant(None, &two),
             Err("say which secret, one of: other, plan".to_owned())
         );
-        // With no sign-in, what to add is said; and where there is a key in the keychain,
+        // With no sign-in, what to add is said; and where there is a key in the keyring,
         // the command that puts its value in.
         let none = meant(None, env).unwrap_err();
         assert!(

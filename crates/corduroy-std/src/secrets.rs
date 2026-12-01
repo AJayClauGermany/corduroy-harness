@@ -2,7 +2,7 @@
 //! stands.
 //!
 //! A secret read from the environment is set wherever the person sets their variables. One
-//! kept in the system's keychain has to be put there, by the person, with a command that
+//! kept in the system's keyring has to be put there, by the person, with a command that
 //! does not show it: a [`Keep`] is how the command does that for one kind of secret.
 //! Whatever its kind, a secret can say how it stands without giving its value away (the
 //! variable is set, the item is there, somebody is signed in), which is what the command
@@ -13,9 +13,9 @@
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use corduroy_keychain::{Keychain, hosts_item};
+use corduroy_keyring::{Keyring, hosts_item};
 
-use crate::extension::{Asked, chatgpt_in, env_variable, host_pattern, keychain_item};
+use crate::extension::{Asked, chatgpt_in, env_variable, host_pattern, keyring_item};
 
 /// How a person puts in, and takes out, the value of one kind of secret.
 pub trait Keep: Send + Sync {
@@ -55,39 +55,39 @@ pub trait Keep: Send + Sync {
 }
 
 /// Keeping the value of a `[secrets.<name>]` entry of the kind
-/// [`KEYCHAIN_SECRET`](crate::KEYCHAIN_SECRET) in a keychain.
+/// [`KEYRING_SECRET`](crate::KEYRING_SECRET) in a keyring.
 #[derive(Clone)]
-pub struct InKeychain {
-    keychain: Arc<dyn Keychain>,
+pub struct InKeyring {
+    keyring: Arc<dyn Keyring>,
 }
 
-impl std::fmt::Debug for InKeychain {
+impl std::fmt::Debug for InKeyring {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("InKeychain")
-            .field("keychain", &self.keychain.name())
+        f.debug_struct("InKeyring")
+            .field("keyring", &self.keyring.name())
             .finish()
     }
 }
 
-impl InKeychain {
-    /// Keeping in `keychain`.
+impl InKeyring {
+    /// Keeping in `keyring`.
     #[must_use]
-    pub const fn new(keychain: Arc<dyn Keychain>) -> Self {
-        Self { keychain }
+    pub const fn new(keyring: Arc<dyn Keyring>) -> Self {
+        Self { keyring }
     }
 }
 
-impl Keep for InKeychain {
+impl Keep for InKeyring {
     fn put(&self, asked: &Asked<'_>, value: &str) -> Result<String, String> {
-        self.keychain.set(keychain_item(asked)?, value)?;
-        Ok(self.keychain.name())
+        self.keyring.set(keyring_item(asked)?, value)?;
+        Ok(self.keyring.name())
     }
 
     fn remove(&self, asked: &Asked<'_>) -> Result<bool, String> {
-        let item = keychain_item(asked)?;
+        let item = keyring_item(asked)?;
         // The host names go with the value they were said for.
-        self.keychain.remove(&hosts_item(item))?;
-        self.keychain.remove(item)
+        self.keyring.remove(&hosts_item(item))?;
+        self.keyring.remove(item)
     }
 
     fn bind(&self, asked: &Asked<'_>, hosts: &[String]) -> Result<(), String> {
@@ -97,8 +97,8 @@ impl Keep for InKeychain {
                  scheme, a port or a path"
             ));
         }
-        self.keychain
-            .set(&hosts_item(keychain_item(asked)?), &hosts.join("\n"))
+        self.keyring
+            .set(&hosts_item(keyring_item(asked)?), &hosts.join("\n"))
     }
 }
 
@@ -123,28 +123,28 @@ pub fn env_state(asked: &Asked<'_>) -> State {
     }
 }
 
-/// How a secret kept in `keychain` stands: whether its item is there.
+/// How a secret kept in `keyring` stands: whether its item is there.
 ///
 /// # Errors
 ///
-/// As a [`State`]: nothing is kept, or the keychain cannot be reached.
-pub fn keychain_state(asked: &Asked<'_>, keychain: &dyn Keychain) -> State {
-    let item = keychain_item(asked)?;
-    match keychain.get(item)? {
+/// As a [`State`]: nothing is kept, or the keyring cannot be reached.
+pub fn keyring_state(asked: &Asked<'_>, keyring: &dyn Keyring) -> State {
+    let item = keyring_item(asked)?;
+    match keyring.get(item)? {
         Some(_) => Ok(format!(
             "in {}, {}",
-            keychain.name(),
-            going(keychain.get(&hosts_item(item))?.as_deref())
+            keyring.name(),
+            going(keyring.get(&hosts_item(item))?.as_deref())
         )),
         None => Err(format!(
             "{} holds nothing as `{item}`: put the value there with `corduroy secrets set {}`",
-            keychain.name(),
+            keyring.name(),
             asked.name
         )),
     }
 }
 
-/// Where a value kept in a keychain may be sent, as the lines kept beside it say.
+/// Where a value kept in a keyring may be sent, as the lines kept beside it say.
 fn going(hosts: Option<&str>) -> String {
     let Some(hosts) = hosts else {
         return "sent wherever an agent file sends it (no host names were said with `--hosts`)"
@@ -162,14 +162,14 @@ fn going(hosts: Option<&str>) -> String {
 /// token is good for.
 ///
 /// Nothing is asked of `OpenAI`. A sign-in still in the file it was kept in before the
-/// keychain was where one goes is said to be there, with what moves it.
+/// keyring was where one goes is said to be there, with what moves it.
 ///
 /// # Errors
 ///
 /// As a [`State`]: nobody is signed in, the plan may not be used, or what is kept cannot
 /// be read.
-pub fn chatgpt_state(asked: &Asked<'_>, keychain: &Arc<dyn Keychain>) -> State {
-    let chatgpt = chatgpt_in(asked, keychain)?;
+pub fn chatgpt_state(asked: &Asked<'_>, keyring: &Arc<dyn Keyring>) -> State {
+    let chatgpt = chatgpt_in(asked, keyring)?;
     let store = chatgpt.store();
     let Some(record) = store.load()? else {
         // Looked for only where a file is not what this entry reads.
@@ -216,7 +216,7 @@ pub fn chatgpt_state(asked: &Asked<'_>, keychain: &Arc<dyn Keychain>) -> State {
 
 #[cfg(test)]
 mod tests {
-    use corduroy_keychain::{Memory, Missing};
+    use corduroy_keyring::{Memory, Missing};
     use serde_json::{Value, json};
 
     use super::*;
@@ -279,38 +279,38 @@ mod tests {
     }
 
     #[test]
-    fn a_value_is_put_in_the_keychain_seen_there_and_taken_out() {
+    fn a_value_is_put_in_the_keyring_seen_there_and_taken_out() {
         let places = Places::new("/work".into(), None);
         let none = json!({});
         let entry = asked("anthropic", &none, &places);
-        let keychain = Arc::new(Memory::new());
-        let keep = InKeychain::new(Arc::<Memory>::clone(&keychain));
+        let keyring = Arc::new(Memory::new());
+        let keep = InKeyring::new(Arc::<Memory>::clone(&keyring));
 
-        let missing = keychain_state(&entry, &*keychain).unwrap_err();
+        let missing = keyring_state(&entry, &*keyring).unwrap_err();
         assert_eq!(
             missing,
-            "a keychain in memory holds nothing as `anthropic`: put the value there with \
+            "a keyring in memory holds nothing as `anthropic`: put the value there with \
              `corduroy secrets set anthropic`"
         );
-        assert_eq!(keep.put(&entry, "sk-1").unwrap(), "a keychain in memory");
-        assert_eq!(keychain.items(), ["anthropic"]);
+        assert_eq!(keep.put(&entry, "sk-1").unwrap(), "a keyring in memory");
+        assert_eq!(keyring.items(), ["anthropic"]);
         assert_eq!(
-            keychain_state(&entry, &*keychain).unwrap(),
-            "in a keychain in memory, sent wherever an agent file sends it (no host names were said \
+            keyring_state(&entry, &*keyring).unwrap(),
+            "in a keyring in memory, sent wherever an agent file sends it (no host names were said \
              with `--hosts`)"
         );
         // The host names it may go to are kept beside it, and go when it does.
         keep.bind(&entry, &["api.anthropic.com".to_owned()])
             .unwrap();
-        assert_eq!(keychain.items(), ["anthropic", "anthropic.hosts"]);
+        assert_eq!(keyring.items(), ["anthropic", "anthropic.hosts"]);
         assert_eq!(
-            keychain_state(&entry, &*keychain).unwrap(),
-            "in a keychain in memory, sent only to api.anthropic.com"
+            keyring_state(&entry, &*keyring).unwrap(),
+            "in a keyring in memory, sent only to api.anthropic.com"
         );
         keep.bind(&entry, &[]).unwrap();
         assert_eq!(
-            keychain_state(&entry, &*keychain).unwrap(),
-            "in a keychain in memory, sent nowhere (it lists no host name)"
+            keyring_state(&entry, &*keyring).unwrap(),
+            "in a keyring in memory, sent nowhere (it lists no host name)"
         );
         assert!(keep.bind(&entry, &["https://x".to_owned()]).is_err());
         assert!(keep.remove(&entry).unwrap());
@@ -321,18 +321,18 @@ mod tests {
         assert!(keep.put(&asked("anthropic", &odd, &places), "v").is_err());
         let dotted = keep.put(&asked("chatgpt-sign-in.plan", &none, &places), "v");
         assert!(dotted.unwrap_err().contains("only letters, digits"));
-        assert_eq!(keychain.items(), Vec::<String>::new());
+        assert_eq!(keyring.items(), Vec::<String>::new());
     }
 
     #[test]
-    fn a_machine_without_a_keychain_keeps_nothing_and_says_so() {
+    fn a_machine_without_a_keyring_keeps_nothing_and_says_so() {
         let places = Places::new("/work".into(), None);
         let none = json!({});
         let entry = asked("anthropic", &none, &places);
         let missing = Missing::new("nobody is logged in");
-        let said = "this machine has no keychain (nobody is logged in)";
-        assert_eq!(keychain_state(&entry, &missing).unwrap_err(), said);
-        let keep = InKeychain::new(Arc::new(missing));
+        let said = "this machine has no keyring (nobody is logged in)";
+        assert_eq!(keyring_state(&entry, &missing).unwrap_err(), said);
+        let keep = InKeyring::new(Arc::new(missing));
         assert_eq!(keep.put(&entry, "sk-1").unwrap_err(), said);
     }
 

@@ -27,7 +27,7 @@ $C --help            # one-line usage, exit 1 (same for `help`, `-h`)
 $C --version         # "corduroy 0.1.0", exit 0
 $C codes             # table of exit codes and their meaning (very good)
 cd ws1 && $C init openai
-#   wrote corduroy.toml; warns: no keychain → keys from env; $OPENAI_API_KEY not set
+#   wrote corduroy.toml; warns: no keyring → keys from env; $OPENAI_API_KEY not set
 ```
 The template's provider comment says `kind = "openai" # anthropic, openai, ollama, *-compatible, ...`. I tried `kind = "openai-compatible"` with a guessed field `url = ...`. The error listed the real fields: `unknown field 'url', expected one of 'kind', 'base_url', 'api_key_env', 'secret', 'headers', 'timeout_seconds', 'streaming', 'max_tokens', 'temperature', 'thinking'`.
 
