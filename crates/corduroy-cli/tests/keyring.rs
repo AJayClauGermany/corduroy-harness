@@ -1,7 +1,7 @@
-//! Secrets kept in a keychain, through the command itself: a value typed in, seen to be
+//! Secrets kept in a keyring, through the command itself: a value typed in, seen to be
 //! there, sent by a provider, and taken out again. The command runs in this process with a
-//! keychain in memory in place of the system's, against a fake Responses endpoint on the
-//! loopback interface. No network, no model, and nobody's real keychain.
+//! keyring in memory in place of the system's, against a fake Responses endpoint on the
+//! loopback interface. No network, no model, and nobody's real keyring.
 
 #[path = "support/responses.rs"]
 pub mod responses;
@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 
 use corduroy_cli::command::{Console, run_on};
 use corduroy_std::Standard;
-use corduroy_std::keychain::{Keychain, Memory, Missing};
+use corduroy_std::keyring::{Keyring, Memory, Missing};
 use corduroy_test_support::scratch;
 
 use crate::responses::endpoint;
@@ -69,11 +69,11 @@ fn corduroy(standard: &Standard, workspace: &Path, args: &[&str], typed: &str) -
     Ran { ended, said }
 }
 
-/// The standard set with a keychain in memory, and that keychain.
-fn with_keychain() -> (Standard, Arc<Memory>) {
-    let keychain = Arc::new(Memory::new());
-    let standard = Standard::new().with_keychain(Arc::<Memory>::clone(&keychain));
-    (standard, keychain)
+/// The standard set with a keyring in memory, and that keyring.
+fn with_keyring() -> (Standard, Arc<Memory>) {
+    let keyring = Arc::new(Memory::new());
+    let standard = Standard::new().with_keyring(Arc::<Memory>::clone(&keyring));
+    (standard, keyring)
 }
 
 /// An agent whose provider, at `address`, sends the secret `token`, described by `secret`.
@@ -87,14 +87,14 @@ fn agent(address: SocketAddr, secret: &str) -> String {
 
 #[test]
 fn a_key_put_in_with_its_hosts_is_sent_to_no_other_whatever_the_agent_file_says() {
-    let workspace = scratch("cli-keychain-hosts");
+    let workspace = scratch("cli-keyring-hosts");
     let (address, seen) = endpoint("Hello.").unwrap();
     fs::write(
         workspace.join("corduroy.toml"),
-        agent(address, "kind = \"keychain\""),
+        agent(address, "kind = \"keyring\""),
     )
     .unwrap();
-    let (standard, keychain) = with_keychain();
+    let (standard, keyring) = with_keyring();
     let set = |hosts: &str| {
         corduroy(
             &standard,
@@ -109,14 +109,14 @@ fn a_key_put_in_with_its_hosts_is_sent_to_no_other_whatever_the_agent_file_says(
     assert!(put.succeeded(), "{}", put.all());
     assert_eq!(
         put.said,
-        "kept `token` in a keychain in memory, to be sent only to api.openai.com, \
+        "kept `token` in a keyring in memory, to be sent only to api.openai.com, \
          *.example.org\n"
     );
-    assert_eq!(keychain.items(), ["token", "token.hosts"]);
+    assert_eq!(keyring.items(), ["token", "token.hosts"]);
     let listed = corduroy(&standard, &workspace, &["secrets"], "");
     assert_eq!(
         listed.said,
-        "✓ token (keychain, for provider plan): in a keychain in memory, sent only to \
+        "✓ token (keyring, for provider plan): in a keyring in memory, sent only to \
          api.openai.com, *.example.org\n"
     );
     let ran = corduroy(&standard, &workspace, &["run", "say hello"], "");
@@ -144,19 +144,19 @@ fn a_key_put_in_with_its_hosts_is_sent_to_no_other_whatever_the_agent_file_says(
     );
     let removed = corduroy(&standard, &workspace, &["secrets", "remove", "token"], "");
     assert!(removed.succeeded(), "{}", removed.all());
-    assert_eq!(keychain.items(), Vec::<String>::new());
+    assert_eq!(keyring.items(), Vec::<String>::new());
 }
 
 #[test]
-fn a_key_typed_into_the_keychain_is_what_the_provider_sends_and_is_shown_nowhere() {
-    let workspace = scratch("cli-keychain-run");
+fn a_key_typed_into_the_keyring_is_what_the_provider_sends_and_is_shown_nowhere() {
+    let workspace = scratch("cli-keyring-run");
     let (address, seen) = endpoint("Hello.").unwrap();
     fs::write(
         workspace.join("corduroy.toml"),
-        agent(address, "kind = \"keychain\""),
+        agent(address, "kind = \"keyring\""),
     )
     .unwrap();
-    let (standard, keychain) = with_keychain();
+    let (standard, keyring) = with_keyring();
 
     // Typed (or pasted, with the space and line end pasting brings), it is kept.
     let set = corduroy(
@@ -166,20 +166,20 @@ fn a_key_typed_into_the_keychain_is_what_the_provider_sends_and_is_shown_nowhere
         "  sk-typed \n",
     );
     assert!(set.succeeded(), "{}", set.all());
-    assert_eq!(set.said, "kept `token` in a keychain in memory\n");
-    assert_eq!(keychain.items(), ["token"]);
-    assert_eq!(keychain.get("token").unwrap().as_deref(), Some("sk-typed"));
+    assert_eq!(set.said, "kept `token` in a keyring in memory\n");
+    assert_eq!(keyring.items(), ["token"]);
+    assert_eq!(keyring.get("token").unwrap().as_deref(), Some("sk-typed"));
 
     let listed = corduroy(&standard, &workspace, &["secrets"], "");
     assert!(listed.succeeded(), "{}", listed.all());
     assert_eq!(
         listed.said,
-        "✓ token (keychain, for provider plan): in a keychain in memory, sent wherever an \
+        "✓ token (keyring, for provider plan): in a keyring in memory, sent wherever an \
          agent file sends it (no host names were said with `--hosts`)\n"
     );
 
-    // A run sends it, and reads the keychain once however many requests it makes.
-    let before = keychain.reads();
+    // A run sends it, and reads the keyring once however many requests it makes.
+    let before = keyring.reads();
     let ran = corduroy(&standard, &workspace, &["run", "say hello"], "");
     assert!(ran.succeeded(), "{}", ran.all());
     assert!(ran.said.contains("Hello."), "{}", ran.said);
@@ -187,7 +187,7 @@ fn a_key_typed_into_the_keychain_is_what_the_provider_sends_and_is_shown_nowhere
     assert_eq!(requests[0].authorization, "Bearer sk-typed");
     assert_eq!(requests[0].body["model"], "gpt-6-fake");
     // Once for the value, and once for the host names it may go to, which are an item beside it.
-    assert_eq!(keychain.reads(), before + 2);
+    assert_eq!(keyring.reads(), before + 2);
 
     // The value is in nothing the command printed, and not in the log.
     let log = corduroy(&standard, &workspace, &["log"], "");
@@ -203,21 +203,21 @@ fn a_key_typed_into_the_keychain_is_what_the_provider_sends_and_is_shown_nowhere
     // Taken out again: the only secret kept there need not be named.
     let removed = corduroy(&standard, &workspace, &["secrets", "remove"], "");
     assert_eq!(removed.said, "removed the value of `token`\n");
-    assert_eq!(keychain.items(), Vec::<String>::new());
+    assert_eq!(keyring.items(), Vec::<String>::new());
     let again = corduroy(&standard, &workspace, &["secrets", "remove"], "");
     assert_eq!(again.said, "no value was kept for `token`\n");
 }
 
 #[test]
-fn a_key_that_is_not_in_the_keychain_fails_the_run_and_says_the_command_that_puts_it_there() {
-    let workspace = scratch("cli-keychain-empty");
+fn a_key_that_is_not_in_the_keyring_fails_the_run_and_says_the_command_that_puts_it_there() {
+    let workspace = scratch("cli-keyring-empty");
     let (address, seen) = endpoint("Hello.").unwrap();
     fs::write(
         workspace.join("corduroy.toml"),
-        agent(address, "kind = \"keychain\""),
+        agent(address, "kind = \"keyring\""),
     )
     .unwrap();
-    let (standard, _keychain) = with_keychain();
+    let (standard, _keyring) = with_keyring();
 
     // Nothing is there yet: the list says so and what to do, and a run fails the same way
     // without anything being sent.
@@ -225,7 +225,7 @@ fn a_key_that_is_not_in_the_keychain_fails_the_run_and_says_the_command_that_put
     assert_eq!(listed.ended, Ok(false));
     assert_eq!(
         listed.said,
-        "✗ token (keychain, for provider plan): a keychain in memory holds nothing as `token`: \
+        "✗ token (keyring, for provider plan): a keyring in memory holds nothing as `token`: \
          put the value there with `corduroy secrets set token`\n"
     );
     let failed = corduroy(&standard, &workspace, &["run", "say hello"], "");
@@ -241,14 +241,14 @@ fn a_key_that_is_not_in_the_keychain_fails_the_run_and_says_the_command_that_put
 
 #[test]
 fn a_key_is_not_signed_in_to_and_nothing_typed_or_unknown_changes_nothing() {
-    let workspace = scratch("cli-keychain-login");
+    let workspace = scratch("cli-keyring-login");
     let (address, _seen) = endpoint("Hello.").unwrap();
     fs::write(
         workspace.join("corduroy.toml"),
-        agent(address, "kind = \"keychain\""),
+        agent(address, "kind = \"keyring\""),
     )
     .unwrap();
-    let (standard, keychain) = with_keychain();
+    let (standard, keyring) = with_keyring();
 
     // `login` is for what is signed in to. For a key it says the command that is.
     let said = "its value is put in with `corduroy secrets set token`";
@@ -266,7 +266,7 @@ fn a_key_is_not_signed_in_to_and_nothing_typed_or_unknown_changes_nothing() {
     );
     let logout = corduroy(&standard, &workspace, &["logout", "token"], "");
     assert!(logout.ended.unwrap_err().ends_with(said));
-    assert_eq!(keychain.items(), Vec::<String>::new());
+    assert_eq!(keyring.items(), Vec::<String>::new());
 
     // Nothing typed changes nothing, and says so.
     let empty = corduroy(&standard, &workspace, &["secrets", "set"], "\n");
@@ -274,40 +274,40 @@ fn a_key_is_not_signed_in_to_and_nothing_typed_or_unknown_changes_nothing() {
         empty.ended,
         Err("no value was given, so nothing was changed".to_owned())
     );
-    assert_eq!(keychain.items(), Vec::<String>::new());
-    // A name the file does not have is no item of the keychain either.
+    assert_eq!(keyring.items(), Vec::<String>::new());
+    // A name the file does not have is no item of the keyring either.
     let unknown = corduroy(&standard, &workspace, &["secrets", "set", "other"], "v\n");
     assert_eq!(
         unknown.ended,
         Err("the agent has no [secrets.other]".to_owned())
     );
-    assert_eq!(keychain.items(), Vec::<String>::new());
+    assert_eq!(keyring.items(), Vec::<String>::new());
 }
 
 #[test]
-fn a_secret_that_says_nothing_about_itself_is_one_kept_in_the_keychain() {
-    let workspace = scratch("cli-keychain-default");
+fn a_secret_that_says_nothing_about_itself_is_one_kept_in_the_keyring() {
+    let workspace = scratch("cli-keyring-default");
     let (address, seen) = endpoint("Hello.").unwrap();
     // `[secrets.token]` and no more.
     fs::write(workspace.join("corduroy.toml"), agent(address, "")).unwrap();
-    let (standard, keychain) = with_keychain();
+    let (standard, keyring) = with_keyring();
 
     let listed = corduroy(&standard, &workspace, &["secrets"], "");
     assert!(
-        listed.said.starts_with(
-            "✗ token (keychain, for provider plan): a keychain in memory holds nothing"
-        ),
+        listed
+            .said
+            .starts_with("✗ token (keyring, for provider plan): a keyring in memory holds nothing"),
         "{}",
         listed.all()
     );
     let set = corduroy(&standard, &workspace, &["secrets", "set"], "sk-default\n");
     assert_eq!(
         set.said,
-        "kept `token` in a keychain in memory\n",
+        "kept `token` in a keyring in memory\n",
         "{}",
         set.all()
     );
-    assert_eq!(keychain.items(), ["token"]);
+    assert_eq!(keyring.items(), ["token"]);
     let ran = corduroy(&standard, &workspace, &["run", "say hello"], "");
     assert!(ran.succeeded(), "{}", ran.all());
     assert_eq!(seen.lock().unwrap()[0].authorization, "Bearer sk-default");
@@ -315,14 +315,14 @@ fn a_secret_that_says_nothing_about_itself_is_one_kept_in_the_keychain() {
 
 #[test]
 fn a_secret_of_another_kind_is_not_put_in_and_the_message_says_where_its_value_goes() {
-    let workspace = scratch("cli-keychain-env");
+    let workspace = scratch("cli-keyring-env");
     let (address, _seen) = endpoint("Hello.").unwrap();
     fs::write(
         workspace.join("corduroy.toml"),
         agent(address, "env = \"CORDUROY_TEST_NEVER_SET\""),
     )
     .unwrap();
-    let (standard, keychain) = with_keychain();
+    let (standard, keyring) = with_keyring();
 
     let listed = corduroy(&standard, &workspace, &["secrets"], "");
     assert_eq!(listed.ended, Ok(false));
@@ -334,30 +334,30 @@ fn a_secret_of_another_kind_is_not_put_in_and_the_message_says_where_its_value_g
     let error = set.ended.unwrap_err();
     assert!(
         error.starts_with("the value of `token` is not put in with this command")
-            && error.contains("kind = \"keychain\""),
+            && error.contains("kind = \"keyring\""),
         "{error}"
     );
-    // With none named and none kept in the keychain, what to add is said.
+    // With none named and none kept in the keyring, what to add is said.
     let none = corduroy(&standard, &workspace, &["secrets", "set"], "v\n");
     assert!(
         none.ended
             .unwrap_err()
-            .contains("[secrets.anthropic]\nkind = \"keychain\"")
+            .contains("[secrets.anthropic]\nkind = \"keyring\"")
     );
-    assert_eq!(keychain.items(), Vec::<String>::new());
+    assert_eq!(keyring.items(), Vec::<String>::new());
 }
 
 #[test]
-fn on_a_machine_without_a_keychain_nothing_is_kept_anywhere_else() {
-    let workspace = scratch("cli-keychain-missing");
+fn on_a_machine_without_a_keyring_nothing_is_kept_anywhere_else() {
+    let workspace = scratch("cli-keyring-missing");
     let (address, seen) = endpoint("Hello.").unwrap();
     fs::write(
         workspace.join("corduroy.toml"),
-        agent(address, "kind = \"keychain\""),
+        agent(address, "kind = \"keyring\""),
     )
     .unwrap();
-    let standard = Standard::new().with_keychain(Missing::new("nobody is logged in"));
-    let none = "this machine has no keychain (nobody is logged in)";
+    let standard = Standard::new().with_keyring(Missing::new("nobody is logged in"));
+    let none = "this machine has no keyring (nobody is logged in)";
 
     let listed = corduroy(&standard, &workspace, &["secrets"], "");
     assert_eq!(listed.ended, Ok(false));
@@ -386,34 +386,34 @@ fn written(workspace: &Path) -> String {
 }
 
 #[test]
-fn init_writes_keys_into_the_keychain_where_there_is_one_and_the_environment_where_not() {
-    let (standard, keychain) = with_keychain();
+fn init_writes_keys_into_the_keyring_where_there_is_one_and_the_environment_where_not() {
+    let (standard, keyring) = with_keyring();
 
-    // A keychain: the entry names it, and the person is told the one command to run.
-    let kept = scratch("cli-init-keychain");
+    // A keyring: the entry names it, and the person is told the one command to run.
+    let kept = scratch("cli-init-keyring");
     let init = corduroy(&standard, &kept, &["init", "anthropic"], "");
     assert!(init.succeeded(), "{}", init.all());
     let file = written(&kept);
     assert!(
-        file.contains("[secrets.anthropic]\nkind = \"keychain\"\n"),
+        file.contains("[secrets.anthropic]\nkind = \"keyring\"\n"),
         "{file}"
     );
     assert!(file.contains("secret = \"anthropic\""), "{file}");
     assert!(
         init.said.contains(
-            "put the key `anthropic` in a keychain in memory:  corduroy secrets set anthropic"
+            "put the key `anthropic` in a keyring in memory:  corduroy secrets set anthropic"
         ) && init.said.contains("corduroy doctor"),
         "{}",
         init.said
     );
     // It only writes where a key comes from: nothing is put anywhere.
-    assert_eq!(keychain.items(), Vec::<String>::new());
+    assert_eq!(keyring.items(), Vec::<String>::new());
     // What it wrote is an agent the command accepts, whose secret is listed as missing.
     let listed = corduroy(&standard, &kept, &["secrets"], "");
     assert!(
         listed
             .said
-            .contains("✗ anthropic (keychain, for provider main)"),
+            .contains("✗ anthropic (keyring, for provider main)"),
         "{}",
         listed.all()
     );
@@ -429,10 +429,10 @@ fn init_writes_keys_into_the_keychain_where_there_is_one_and_the_environment_whe
 }
 
 #[test]
-fn init_on_a_machine_without_a_keychain_writes_the_environment_and_says_why() {
-    let without = Standard::new().with_keychain(Missing::new("nobody is logged in"));
+fn init_on_a_machine_without_a_keyring_writes_the_environment_and_says_why() {
+    let without = Standard::new().with_keyring(Missing::new("nobody is logged in"));
 
-    // No keychain: the environment, and why. A sign-in is then kept in a file.
+    // No keyring: the environment, and why. A sign-in is then kept in a file.
     let bare = scratch("cli-init-environment");
     let init = corduroy(&without, &bare, &["init", "anthropic"], "");
     assert!(init.succeeded(), "{}", init.all());
@@ -443,7 +443,7 @@ fn init_on_a_machine_without_a_keychain_writes_the_environment_and_says_why() {
     );
     assert!(
         init.said.contains(
-            "this machine has no keychain (nobody is logged in), so its keys are read from the \
+            "this machine has no keyring (nobody is logged in), so its keys are read from the \
              environment"
         ),
         "{}",
@@ -465,22 +465,22 @@ fn init_on_a_machine_without_a_keychain_writes_the_environment_and_says_why() {
     let init = corduroy(
         &without,
         &refused,
-        &["init", "anthropic", "--secrets", "keychain"],
+        &["init", "anthropic", "--secrets", "keyring"],
         "",
     );
     assert!(
         init.ended
             .unwrap_err()
-            .contains("this machine has no keychain")
+            .contains("this machine has no keyring")
     );
     assert_eq!(written(&refused), "");
 }
 
 #[test]
 fn init_takes_the_vendor_and_where_keys_come_from_as_said() {
-    let (standard, _keychain) = with_keychain();
+    let (standard, _keyring) = with_keyring();
 
-    // The environment by choice, where there is a keychain.
+    // The environment by choice, where there is a keyring.
     let chosen = scratch("cli-init-chosen");
     let init = corduroy(
         &standard,
@@ -491,7 +491,7 @@ fn init_takes_the_vendor_and_where_keys_come_from_as_said() {
     assert!(init.succeeded(), "{}", init.all());
     assert!(written(&chosen).contains("[secrets.openai]\nenv = \"OPENAI_API_KEY\"\n"));
 
-    // A ChatGPT plan: a sign-in kept in the keychain, and the command that makes it.
+    // A ChatGPT plan: a sign-in kept in the keyring, and the command that makes it.
     let paid = scratch("cli-init-plan");
     let init = corduroy(&standard, &paid, &["init", "chatgpt"], "");
     assert!(init.succeeded(), "{}", init.all());
@@ -509,7 +509,7 @@ fn init_takes_the_vendor_and_where_keys_come_from_as_said() {
     assert!(
         listed.said.contains(
             "✗ chatgpt (chatgpt, for provider main): nobody is signed in to ChatGPT (looked in \
-             a keychain in memory): run `corduroy login chatgpt`"
+             a keyring in memory): run `corduroy login chatgpt`"
         ),
         "{}",
         listed.all()
@@ -522,10 +522,10 @@ fn doctor_tries_each_secret_kernel_and_model_and_says_which_does_not_work() {
     let (address, seen) = endpoint("ok").unwrap();
     fs::write(
         workspace.join("corduroy.toml"),
-        agent(address, "kind = \"keychain\""),
+        agent(address, "kind = \"keyring\""),
     )
     .unwrap();
-    let (standard, keychain) = with_keychain();
+    let (standard, keyring) = with_keyring();
 
     // Without the key: the secret and the model that needs it fail, the kernel works.
     let sick = corduroy(&standard, &workspace, &["doctor"], "");
@@ -536,7 +536,7 @@ fn doctor_tries_each_secret_kernel_and_model_and_says_which_does_not_work() {
     );
     assert!(
         lines[1].starts_with(
-            "✗ secret   token (keychain, for provider plan): a keychain in memory holds nothing"
+            "✗ secret   token (keyring, for provider plan): a keyring in memory holds nothing"
         ),
         "{}",
         sick.said
@@ -555,12 +555,12 @@ fn doctor_tries_each_secret_kernel_and_model_and_says_which_does_not_work() {
     assert!(seen.lock().unwrap().is_empty());
 
     // With it: everything works, and the model was asked with the key.
-    keychain.set("token", "sk-kept").unwrap();
+    keyring.set("token", "sk-kept").unwrap();
     let well = corduroy(&standard, &workspace, &["doctor"], "");
     assert!(well.succeeded(), "{}", well.all());
     assert!(
         well.said
-            .contains("✓ secret   token (keychain, for provider plan): in a keychain in memory")
+            .contains("✓ secret   token (keyring, for provider plan): in a keyring in memory")
             && well
                 .said
                 .contains("✓ model    plan/gpt-6-fake: answered in ")

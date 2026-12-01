@@ -224,7 +224,7 @@ under `[extensions.<name>]` names one, and the sections with names of their own 
 too: `[kernels.<name>]` with `kind = "shell"` builds `shell-kernel`.
 
 The shipped kinds are `shell-kernel`, `powershell-kernel`, `mcp`, `env-secret`,
-`keychain-secret`, `chatgpt-secret`, `http-client`, `nudges` and `page`. Kinds are compiled
+`keyring-secret`, `chatgpt-secret`, `http-client`, `nudges` and `page`. Kinds are compiled
 in, so a new one means a [command of one's own](#command-of-ones-own).
 
 - **Not** one of the [eight kinds of contribution](#kinds-of-contribution).
@@ -233,7 +233,7 @@ in, so a new one means a [command of one's own](#command-of-ones-own).
 
 `corduroy_std::Standard`: what the shipped command carries over the core and the loop, as
 one value whose *parts* can each be swapped. The parts are the extension kinds an agent file
-can ask for, the extensions every agent gets, the log's store, the keychain, the sign-ins,
+can ask for, the extensions every agent gets, the log's store, the keyring, the sign-ins,
 and whether add-ons are loaded at all. *The standard set* and *the standard extensions* mean
 the same set.
 

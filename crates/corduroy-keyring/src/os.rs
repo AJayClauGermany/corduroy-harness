@@ -1,4 +1,4 @@
-//! The system's own keychain.
+//! The system's own keyring.
 
 mod pieces;
 
@@ -9,9 +9,9 @@ use keyring_core::api::CredentialStore;
 use keyring_core::{Entry, Error};
 
 use self::pieces::Raw;
-use crate::{Keychain, SERVICE, item_name};
+use crate::{Keyring, SERVICE, item_name};
 
-/// The keychain of the system this runs on.
+/// The keyring of the system this runs on.
 ///
 /// The macOS Keychain, the Windows Credential Manager, or the Secret Service on Linux and
 /// other Unix systems. It is reached when first asked, and a machine without one says so
@@ -27,7 +27,7 @@ impl std::fmt::Debug for Os {
     }
 }
 
-/// What the system's keychain is called.
+/// What the system's keyring is called.
 #[cfg(target_os = "macos")]
 const NAME: &str = "the macOS Keychain";
 #[cfg(windows)]
@@ -38,7 +38,7 @@ const NAME: &str = "the Windows Credential Manager";
 ))]
 const NAME: &str = "the Secret Service keyring";
 #[cfg(not(any(windows, all(unix, not(any(target_os = "ios", target_os = "android"))))))]
-const NAME: &str = "no keychain";
+const NAME: &str = "no keyring";
 
 /// The most bytes one item takes: the Credential Manager's 2560, less room to spare.
 #[cfg(windows)]
@@ -81,7 +81,7 @@ fn open() -> Result<Arc<CredentialStore>, String> {
     Err("this system has none".to_owned())
 }
 
-/// What went wrong, for a person. A keychain's errors may carry the bytes it held, which
+/// What went wrong, for a person. A keyring's errors may carry the bytes it held, which
 /// are never repeated.
 fn why(error: &Error) -> String {
     match error {
@@ -90,7 +90,7 @@ fn why(error: &Error) -> String {
             "what is kept there is not text".to_owned()
         }
         Error::NoStorageAccess(cause) => {
-            format!("the keychain is locked or refused access: {cause}")
+            format!("the keyring is locked or refused access: {cause}")
         }
         Error::PlatformFailure(cause) => cause.to_string(),
         Error::TooLong(what, most) => format!("the {what} is longer than {most}"),
@@ -102,7 +102,7 @@ fn why(error: &Error) -> String {
 }
 
 impl Os {
-    /// The system's keychain, not yet asked for anything.
+    /// The system's keyring, not yet asked for anything.
     #[must_use]
     pub const fn new() -> Self {
         Self {
@@ -114,7 +114,7 @@ impl Os {
         self.store
             .get_or_init(open)
             .as_ref()
-            .map_err(|why| format!("this machine has no keychain ({why})"))
+            .map_err(|why| format!("this machine has no keyring ({why})"))
     }
 
     /// The entry of `item`, which may be a piece of one.
@@ -156,7 +156,7 @@ impl Raw for Os {
     }
 }
 
-impl Keychain for Os {
+impl Keyring for Os {
     fn name(&self) -> String {
         NAME.to_owned()
     }
@@ -187,37 +187,42 @@ impl Keychain for Os {
 mod tests {
     use super::*;
 
-    /// Whether the test of the real keychain runs: only where `CORDUROY_REQUIRE_KEYCHAIN`
-    /// is set, as in CI. A person's own keychain is not something a test run touches
-    /// unasked.
+    /// Whether the test of the real keyring runs: only where `CORDUROY_REQUIRE_KEYRING`
+    /// is set, as in CI. A person's own keyring is not something a test run touches
+    /// unasked. The variable's old name is refused, so that a run that sets it does not
+    /// pass by skipping the test.
     fn required() -> bool {
-        std::env::var_os("CORDUROY_REQUIRE_KEYCHAIN").is_some()
+        assert!(
+            std::env::var_os("CORDUROY_REQUIRE_KEYCHAIN").is_none(),
+            "CORDUROY_REQUIRE_KEYCHAIN is the old name: set CORDUROY_REQUIRE_KEYRING"
+        );
+        std::env::var_os("CORDUROY_REQUIRE_KEYRING").is_some()
     }
 
     #[test]
-    fn the_systems_keychain_keeps_a_value_and_forgets_it() {
+    fn the_systems_keyring_keeps_a_value_and_forgets_it() {
         if !required() {
             return;
         }
-        let keychain = Os::new();
-        if let Err(why) = keychain.reachable() {
-            panic!("a keychain is required here: {why}");
+        let keyring = Os::new();
+        if let Err(why) = keyring.reachable() {
+            panic!("a keyring is required here: {why}");
         }
         let item = format!("corduroy-test-{}", std::process::id());
-        assert_eq!(keychain.get(&item).unwrap(), None);
-        assert!(!keychain.remove(&item).unwrap());
+        assert_eq!(keyring.get(&item).unwrap(), None);
+        assert!(!keyring.remove(&item).unwrap());
 
-        keychain.set(&item, "first").unwrap();
-        assert_eq!(keychain.get(&item).unwrap().as_deref(), Some("first"));
+        keyring.set(&item, "first").unwrap();
+        assert_eq!(keyring.get(&item).unwrap().as_deref(), Some("first"));
         // Set again, it is replaced and not kept twice. Longer than the Credential Manager
         // takes in one item, it is still one value.
         let long = "tökén.".repeat(1000);
-        keychain.set(&item, &long).unwrap();
-        assert_eq!(keychain.get(&item).unwrap().as_deref(), Some(long.as_str()));
-        keychain.set(&item, "second").unwrap();
-        assert_eq!(keychain.get(&item).unwrap().as_deref(), Some("second"));
+        keyring.set(&item, &long).unwrap();
+        assert_eq!(keyring.get(&item).unwrap().as_deref(), Some(long.as_str()));
+        keyring.set(&item, "second").unwrap();
+        assert_eq!(keyring.get(&item).unwrap().as_deref(), Some("second"));
 
-        assert!(keychain.remove(&item).unwrap());
-        assert_eq!(keychain.get(&item).unwrap(), None);
+        assert!(keyring.remove(&item).unwrap());
+        assert_eq!(keyring.get(&item).unwrap(), None);
     }
 }

@@ -12,12 +12,12 @@
 //! | Outbound HTTP | [`http`] | the client behind the `http` capability, which never follows redirects |
 //! | Models | [`providers`] | Anthropic, OpenAI-compatible, Ollama and others |
 //! | MCP | [`mcp`] | MCP servers' tools, over standard input and output or HTTP |
-//! | Secrets | [`extension::KEYCHAIN_SECRET`], [`extension::ENV_SECRET`], [`extension::CHATGPT_SECRET`] | credentials kept in the system's keychain ([`keychain`], put there with a [`Keep`]), read from the environment, or a `ChatGPT` plan signed in to through the browser ([`chatgpt`], [`sign_in`]); never handed to a plugin |
+//! | Secrets | [`extension::KEYRING_SECRET`], [`extension::ENV_SECRET`], [`extension::CHATGPT_SECRET`] | credentials kept in the system's keyring ([`keyring`], put there with a [`Keep`]), read from the environment, or a `ChatGPT` plan signed in to through the browser ([`chatgpt`], [`sign_in`]); never handed to a plugin |
 //! | Add-ons | [`wasm`] | WebAssembly components plugged in as files, each holding only the capabilities it was granted |
 //!
 //! [`Standard`] is that set as one value, made of parts that can each be swapped: the
 //! extension kinds an agent file can ask for (kernels among them), the extensions every agent
-//! gets, how the event log is stored, the keychain secrets are kept in, and whether add-ons
+//! gets, how the event log is stored, the keyring secrets are kept in, and whether add-ons
 //! are loaded at all. A command for
 //! another kind of machine starts from [`Standard::new`] and changes the parts that do not fit,
 //! or leaves this crate out and brings its own, over the same core and loop.
@@ -56,15 +56,15 @@ use corduroy_harness::core::{Event, EventStream, LogError, SessionId};
 pub use corduroy_harness::wasm;
 pub use corduroy_http as http;
 pub use corduroy_jsonl as jsonl;
-pub use corduroy_keychain as keychain;
-use corduroy_keychain::Keychain;
+pub use corduroy_keyring as keyring;
+use corduroy_keyring::Keyring;
 pub use corduroy_mcp as mcp;
 pub use corduroy_page as page;
 pub use corduroy_providers as providers;
 pub use corduroy_shell as shell;
 pub use extension::{
-    Asked, Built, CHATGPT_SECRET, ENV_SECRET, Extensions, KEYCHAIN_SECRET, MCP, NUDGES, PAGE,
-    kernel_kind, secret_kind,
+    Asked, Built, CHATGPT_SECRET, ENV_SECRET, Extensions, KEYRING_SECRET, MCP, NUDGES, OLD_KEYRING,
+    PAGE, kernel_kind, secret_kind,
 };
 pub use places::{DATA_DIR, Places};
 pub use secrets::{Keep, State};
@@ -90,7 +90,7 @@ pub struct Standard {
     sign_ins: BTreeMap<String, Arc<dyn SignIn>>,
     keeps: BTreeMap<String, Arc<dyn Keep>>,
     states: BTreeMap<String, Arc<secrets::Stand>>,
-    keychain: Arc<dyn Keychain>,
+    keyring: Arc<dyn Keyring>,
     add_ons: bool,
 }
 
@@ -99,7 +99,7 @@ impl fmt::Debug for Standard {
         f.debug_struct("Standard")
             .field("kinds", &self.kinds)
             .field("defaults", &self.defaults)
-            .field("keychain", &self.keychain.name())
+            .field("keyring", &self.keyring.name())
             .field("add_ons", &self.add_ons)
             .finish_non_exhaustive()
     }
@@ -113,7 +113,7 @@ impl Default for Standard {
 
 impl Standard {
     /// The standard set: the [built-in kinds](Extensions::builtin), the HTTP client for
-    /// every agent, the event log in a JSON Lines file, the system's keychain, and add-ons.
+    /// every agent, the event log in a JSON Lines file, the system's keyring, and add-ons.
     #[must_use]
     pub fn new() -> Self {
         let env: Arc<secrets::Stand> = Arc::new(secrets::env_state);
@@ -135,43 +135,42 @@ impl Standard {
             sign_ins: BTreeMap::new(),
             keeps: BTreeMap::new(),
             states: BTreeMap::from([(ENV_SECRET.to_owned(), env)]),
-            keychain: Arc::new(keychain::Missing::new("none was named")),
+            keyring: Arc::new(keyring::Missing::new("none was named")),
             add_ons: true,
         };
         bare.with_kinds(&Extensions::builtin())
-            .with_keychain(keychain::Os::new())
+            .with_keyring(keyring::Os::new())
     }
 
-    /// Keep secrets in `keychain`, not in the system's own: the values of
-    /// [`KEYCHAIN_SECRET`] entries, and the sign-ins of [`CHATGPT_SECRET`] entries that do not
+    /// Keep secrets in `keyring`, not in the system's own: the values of
+    /// [`KEYRING_SECRET`] entries, and the sign-ins of [`CHATGPT_SECRET`] entries that do not
     /// say `keep = "file"`. The kinds, how a value is put in, how a person signs in and how
     /// each stands all read it from then on, so name it after any kinds of one's own that
     /// go by those names.
     #[must_use]
-    pub fn with_keychain(mut self, keychain: impl Keychain + 'static) -> Self {
-        let keychain: Arc<dyn Keychain> = Arc::new(keychain);
-        self.kinds = self.kinds.keeping_in(&keychain);
-        let chatgpt = sign_in::ChatGptSignIn::new(Arc::clone(&keychain));
+    pub fn with_keyring(mut self, keyring: impl Keyring + 'static) -> Self {
+        let keyring: Arc<dyn Keyring> = Arc::new(keyring);
+        self.kinds = self.kinds.keeping_in(&keyring);
+        let chatgpt = sign_in::ChatGptSignIn::new(Arc::clone(&keyring));
         self.sign_ins
             .insert(CHATGPT_SECRET.to_owned(), Arc::new(chatgpt));
-        let keep = secrets::InKeychain::new(Arc::clone(&keychain));
-        self.keeps
-            .insert(KEYCHAIN_SECRET.to_owned(), Arc::new(keep));
-        let (items, sign_ins) = (Arc::clone(&keychain), Arc::clone(&keychain));
+        let keep = secrets::InKeyring::new(Arc::clone(&keyring));
+        self.keeps.insert(KEYRING_SECRET.to_owned(), Arc::new(keep));
+        let (items, sign_ins) = (Arc::clone(&keyring), Arc::clone(&keyring));
         let kept: Arc<secrets::Stand> =
-            Arc::new(move |asked| secrets::keychain_state(asked, &*items));
+            Arc::new(move |asked| secrets::keyring_state(asked, &*items));
         let signed: Arc<secrets::Stand> =
             Arc::new(move |asked| secrets::chatgpt_state(asked, &sign_ins));
-        self.states.insert(KEYCHAIN_SECRET.to_owned(), kept);
+        self.states.insert(KEYRING_SECRET.to_owned(), kept);
         self.states.insert(CHATGPT_SECRET.to_owned(), signed);
-        self.keychain = keychain;
+        self.keyring = keyring;
         self
     }
 
-    /// The keychain secrets are kept in.
+    /// The keyring secrets are kept in.
     #[must_use]
-    pub fn keychain(&self) -> &Arc<dyn Keychain> {
-        &self.keychain
+    pub fn keyring(&self) -> &Arc<dyn Keyring> {
+        &self.keyring
     }
 
     /// Put in, and take out, the value of extensions of the kind `kind` with `keep`, in

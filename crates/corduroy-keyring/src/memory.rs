@@ -1,13 +1,13 @@
-//! Keychains that are not the system's: one that forgets, and one that is not there.
+//! Keyrings that are not the system's: one that forgets, and one that is not there.
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use crate::{Keychain, item_name};
+use crate::{Keyring, item_name};
 
-/// A keychain kept in memory, which forgets when it is dropped: for tests, and for trying
-/// a command out where there is no keychain. Nothing in it is encrypted.
+/// A keyring kept in memory, which forgets when it is dropped: for tests, and for trying
+/// a command out where there is no keyring. Nothing in it is encrypted.
 #[derive(Debug, Default)]
 pub struct Memory {
     items: Mutex<BTreeMap<String, String>>,
@@ -38,9 +38,9 @@ impl Memory {
     }
 }
 
-impl Keychain for Memory {
+impl Keyring for Memory {
     fn name(&self) -> String {
-        "a keychain in memory".to_owned()
+        "a keyring in memory".to_owned()
     }
 
     fn reachable(&self) -> Result<(), String> {
@@ -63,7 +63,7 @@ impl Keychain for Memory {
     }
 }
 
-/// The keychain of a machine that has none: everything asked of it fails, saying why.
+/// The keyring of a machine that has none: everything asked of it fails, saying why.
 #[derive(Debug, Clone)]
 pub struct Missing {
     why: String,
@@ -77,13 +77,13 @@ impl Missing {
     }
 
     fn refusal(&self) -> String {
-        format!("this machine has no keychain ({})", self.why)
+        format!("this machine has no keyring ({})", self.why)
     }
 }
 
-impl Keychain for Missing {
+impl Keyring for Missing {
     fn name(&self) -> String {
-        "no keychain".to_owned()
+        "no keyring".to_owned()
     }
 
     fn reachable(&self) -> Result<(), String> {

@@ -33,7 +33,7 @@ writes the value in and records the secret's name.
 ### reveal
 
 To take a secret's value out for the host's own use, at the moment a request needs it. A
-secret that cannot be read (a variable not set, nobody signed in, no keychain) says why
+secret that cannot be read (a variable not set, nobody signed in, no keyring) says why
 when it is revealed.
 
 ### stands
@@ -52,15 +52,15 @@ secret that says nothing is sent as before.
 
 ## Where a value is kept
 
-### keychain
+### keyring
 
 The operating system's own store of credentials, encrypted behind the person's login: the
-macOS Keychain, the Windows Credential Manager, the Secret Service on Linux (`Keychain`,
+macOS Keychain, the Windows Credential Manager, the Secret Service on Linux (`Keyring`,
 and `Os` for the real one). It is where a `[secrets.<name>]` entry is kept when it says
 nothing. Each value is one *item* under the service `corduroy` and the entry's name, so it
 is the person's and shared by every agent file of theirs that names the secret alike.
 
-- There is no fallback: on a machine without a keychain the entry fails until it names
+- There is no fallback: on a machine without a keyring the entry fails until it names
   another source.
 - A value longer than one Windows credential is kept as numbered *pieces*, which are not
   a model's [pieces](models.md#piece).
@@ -74,14 +74,14 @@ kind `env-secret`). The environment is a source an entry has to write down.
 
 What stands behind a secret that is an account and not a key: a ChatGPT plan, signed in to
 through the browser with `corduroy login`. What is kept is a set of tokens, renewed as they
-run out, in the keychain or, where the entry says `keep = "file"`, in the person's own
+run out, in the keyring or, where the entry says `keep = "file"`, in the person's own
 directory.
 
 ### keep
 
 Four unrelated things carry the word.
 
-- `keep`, a key of the agent file: where a sign-in is kept (`keychain` or `file`).
+- `keep`, a key of the agent file: where a sign-in is kept (`keyring` or `file`).
 - `Keep` in `corduroy-std`: how a person puts a value into one kind of secret, and takes it
   out (what `corduroy secrets set` runs).
 - `tool::Keep`: which part of a long tool result is kept ([result
@@ -91,12 +91,12 @@ Four unrelated things carry the word.
 
 ### vault
 
-A place that keeps one sign-in and is not a file (`Vault`): the keychain, in what ships. A
+A place that keeps one sign-in and is not a file (`Vault`): the keyring, in what ships. A
 sign-in is kept in a vault or, where its entry says `keep = "file"`, in a file.
 
 ### secrets set, login
 
-`secrets set` puts a key's value into the keychain, typed without showing. `login` signs in
+`secrets set` puts a key's value into the keyring, typed without showing. `login` signs in
 to an account (a ChatGPT plan). A key is not signed in to, and each command says so when
 asked for the other's work.
 

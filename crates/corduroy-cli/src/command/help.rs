@@ -76,7 +76,7 @@ const ENTRIES: &[Entry] = &[
     },
     Entry {
         word: "init",
-        usage: "init [anthropic|openai|chatgpt|ollama] [--secrets keychain|env]",
+        usage: "init [anthropic|openai|chatgpt|ollama] [--secrets keyring|env]",
         does: "write the default agent file, corduroy.toml, in the workspace, to edit",
         more: "Without a vendor, the one whose key the environment holds, else Ollama on this \
                machine. For another server that speaks OpenAI's chat completions (llama.cpp, \
@@ -90,14 +90,14 @@ const ENTRIES: &[Entry] = &[
     },
     Entry {
         word: "init",
-        usage: "init --url URL --model NAME [--kind KIND] [--key-env VAR | --key keychain]",
+        usage: "init --url URL --model NAME [--kind KIND] [--key-env VAR | --key keyring]",
         does: "write the default agent for a model served at URL, in one go (a prototype)",
         more: "For whoever already knows where the model is: URL is the provider's \
                base_url (http://HOST:PORT/v1), NAME what the server calls the model, and \
                KIND one of openai-compatible (the default: llama.cpp, vLLM, LM Studio, a \
                gateway), anthropic-compatible, openai, anthropic or ollama. NAME is written \
                everywhere the agent names a model, so nothing is left to change by hand. A \
-               key is read from the variable VAR, or from the keychain, where `secrets set \
+               key is read from the variable VAR, or from the keyring, where `secrets set \
                main` puts it; with neither, the server is asked without one. `doctor` then \
                tries it.",
     },
@@ -173,7 +173,7 @@ const ENTRIES: &[Entry] = &[
     Entry {
         word: "secrets",
         usage: "secrets set [NAME] [--hosts A,B]",
-        does: "put a secret's value in the keychain, typed without showing",
+        does: "put a secret's value in the keyring, typed without showing",
         more: "",
     },
     Entry {

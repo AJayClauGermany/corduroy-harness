@@ -27,7 +27,7 @@ serde = { workspace = true }
 serde_json = { workspace = true, features = ["std"] }
 tokio = { workspace = true, features = ["signal"] }
 toml = { workspace = true }
-# A value typed for the keychain is read without showing it.
+# A value typed for the keyring is read without showing it.
 rpassword = "7.5.5"
 
 # A prototype: the log as a folder, which `[experimental] store = "folder"` turns on.

@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use corduroy_chatgpt::sign_in::{Front, open_in_browser};
 use corduroy_chatgpt::{ChatGpt, Record, USAGE_URL, advice};
-use corduroy_keychain::Keychain;
+use corduroy_keyring::Keyring;
 
 use crate::extension::{Asked, chatgpt_in};
 
@@ -47,26 +47,26 @@ pub trait SignIn: Send + Sync {
 
 /// Sign in with `ChatGPT`, through the person's browser.
 ///
-/// The sign-in is kept in the keychain this was made with, or, where its entry says
+/// The sign-in is kept in the keyring this was made with, or, where its entry says
 /// `keep = "file"`, in a file of the person's own.
 #[derive(Clone)]
 pub struct ChatGptSignIn {
-    keychain: Arc<dyn Keychain>,
+    keyring: Arc<dyn Keyring>,
 }
 
 impl std::fmt::Debug for ChatGptSignIn {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ChatGptSignIn")
-            .field("keychain", &self.keychain.name())
+            .field("keyring", &self.keyring.name())
             .finish()
     }
 }
 
 impl ChatGptSignIn {
-    /// Signing in, with `keychain` for the entries that keep their sign-in in one.
+    /// Signing in, with `keyring` for the entries that keep their sign-in in one.
     #[must_use]
-    pub const fn new(keychain: Arc<dyn Keychain>) -> Self {
-        Self { keychain }
+    pub const fn new(keyring: Arc<dyn Keyring>) -> Self {
+        Self { keyring }
     }
 }
 
@@ -89,7 +89,7 @@ fn signed_in(record: &Record, say: &mut dyn FnMut(&str)) -> Result<(), String> {
 
 impl SignIn for ChatGptSignIn {
     fn sign_in(&self, asked: &Asked<'_>, say: &mut dyn FnMut(&str)) -> Result<(), String> {
-        let chatgpt: ChatGpt = chatgpt_in(asked, &self.keychain)?;
+        let chatgpt: ChatGpt = chatgpt_in(asked, &self.keyring)?;
         // A sign-in made while it was kept in a file is moved, not made again.
         if chatgpt.store().adopt()?
             && let Some(record) = chatgpt.store().load()?
@@ -113,7 +113,7 @@ impl SignIn for ChatGptSignIn {
     }
 
     fn sign_out(&self, asked: &Asked<'_>, say: &mut dyn FnMut(&str)) -> Result<(), String> {
-        let chatgpt = chatgpt_in(asked, &self.keychain)?;
+        let chatgpt = chatgpt_in(asked, &self.keyring)?;
         // A sign-in still in the file it was first kept in is the one to revoke.
         chatgpt.store().adopt()?;
         if chatgpt.sign_out()? {

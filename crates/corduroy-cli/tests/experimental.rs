@@ -13,16 +13,16 @@ use std::sync::{Arc, Mutex};
 
 use corduroy_cli::command::{Console, run_on};
 use corduroy_std::Standard;
-use corduroy_std::keychain::{Keychain, Memory};
+use corduroy_std::keyring::{Keyring, Memory};
 use corduroy_test_support::scratch;
 
 use crate::responses::endpoint;
 
-/// The standard set as it ships, but for a keychain in memory with a key in it.
+/// The standard set as it ships, but for a keyring in memory with a key in it.
 fn standard() -> Result<Standard, String> {
-    let keychain = Arc::new(Memory::new());
-    keychain.set("token", "sk-test")?;
-    Ok(Standard::new().with_keychain(keychain))
+    let keyring = Arc::new(Memory::new());
+    keyring.set("token", "sk-test")?;
+    Ok(Standard::new().with_keyring(keyring))
 }
 
 /// Run the command in `workspace` with `args`, and return whether it succeeded and what it
@@ -65,7 +65,7 @@ fn agent(workspace: &Path, address: std::net::SocketAddr, table: &str) -> std::i
         format!(
             "provider = \"plan\"\nmodel = \"gpt-6-fake\"\n\n[providers.plan]\n\
              kind = \"openai\"\nbase_url = \"http://{address}/v1/chat/completions\"\n\
-             secret = \"token\"\n\n[secrets.token]\nkind = \"keychain\"\n\n\
+             secret = \"token\"\n\n[secrets.token]\nkind = \"keyring\"\n\n\
              [kernels.shell]\nkind = \"shell\"\n\n{table}"
         ),
     )

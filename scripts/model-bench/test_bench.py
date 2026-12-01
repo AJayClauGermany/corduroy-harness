@@ -1,4 +1,4 @@
-"""Credential routing tests: no model, subprocess, or real keychain access."""
+"""Credential routing tests: no model, subprocess, or real keyring access."""
 
 import argparse
 import contextlib
@@ -22,7 +22,7 @@ class Credentials(unittest.TestCase):
             "timeout": 60, "workspace_name": "workspace", "user": "unused",
             "binary": "target/release/corduroy", "add_ons": "add-ons/target",
             "label": "haiku", "provider": "anthropic", "model_id": "claude-haiku-5-5",
-            "api_key_env": None, "keychain_secret": None,
+            "api_key_env": None, "keyring_secret": None,
             "srt_path": None, "srt_path_env": None,
         }
         args.update(overrides)
@@ -41,8 +41,8 @@ class Credentials(unittest.TestCase):
             result = bench.main()
         return result, run_model
 
-    def test_keychain_trial_declares_secret_once_and_preserves_grants(self):
-        config = self.config(keychain_secret="work-anthropic_2")
+    def test_keyring_trial_declares_secret_once_and_preserves_grants(self):
+        config = self.config(keyring_secret="work-anthropic_2")
         with tempfile.TemporaryDirectory() as directory:
             config.out = Path(directory)
             with mock.patch.object(bench.subprocess, "Popen") as spawn:
@@ -56,7 +56,7 @@ class Credentials(unittest.TestCase):
                 generated = tomllib.loads(trial.agent_text)
                 spawn.assert_not_called()
         base = tomllib.loads((bench.ROOT / "examples/local-model/corduroy.toml").read_text())
-        self.assertEqual(generated["secrets"], {"work-anthropic_2": {"kind": "keychain"}})
+        self.assertEqual(generated["secrets"], {"work-anthropic_2": {"kind": "keyring"}})
         self.assertEqual(generated["providers"]["local"]["secret"], "work-anthropic_2")
         self.assertNotIn("api_key_env", generated["providers"]["local"])
         self.assertEqual(generated["kernels"], base["kernels"])
@@ -88,8 +88,8 @@ class Credentials(unittest.TestCase):
             self.assertEqual(staged.read_text(), "two")
             self.assertNotEqual(staged.stat().st_ino, first)
 
-    def test_keychain_does_not_forward_environment_keys(self):
-        config = self.config(keychain_secret="anthropic")
+    def test_keyring_does_not_forward_environment_keys(self):
+        config = self.config(keyring_secret="anthropic")
         with mock.patch.dict(os.environ, {
             "ANTHROPIC_API_KEY": "test-anthropic-canary", "OPENAI_API_KEY": "test-openai-canary",
         }, clear=True):
@@ -99,12 +99,12 @@ class Credentials(unittest.TestCase):
                 self.assertNotIn("OPENAI_API_KEY", env)
         self.assertIsNone(config.key_env)
 
-    def test_keychain_does_not_change_srt_policy(self):
+    def test_keyring_does_not_change_srt_policy(self):
         policies = []
         kernels = []
         with tempfile.TemporaryDirectory() as directory:
             for secret in (None, "anthropic"):
-                config = self.config(keychain_secret=secret, srt_path="/test/srt")
+                config = self.config(keyring_secret=secret, srt_path="/test/srt")
                 config.out = Path(directory)
                 trial = bench.Trial(config, "read", 1)
                 policies.append(json.loads((trial.private / "srt.json").read_text()))
@@ -161,14 +161,14 @@ class Credentials(unittest.TestCase):
         self.assertEqual(config.hosted(base), base)
         self.assertIsNone(config.key_env)
 
-    def test_keychain_cli_needs_no_environment_key(self):
+    def test_keyring_cli_needs_no_environment_key(self):
         result, run_model = self.main(
             "--provider", "anthropic", "--model-id", "claude-haiku-5-5",
-            "--keychain-secret", "anthropic", "--only", "read", "--trials", "1",
+            "--keyring-secret", "anthropic", "--only", "read", "--trials", "1",
         )
         self.assertEqual(result, 0)
         run_model.assert_called_once()
-        self.assertEqual(run_model.call_args.args[0].keychain_secret, "anthropic")
+        self.assertEqual(run_model.call_args.args[0].keyring_secret, "anthropic")
 
     def test_environment_cli_still_requires_key(self):
         with self.assertRaises(SystemExit) as error:
@@ -185,7 +185,7 @@ class Credentials(unittest.TestCase):
         with self.assertRaises(SystemExit) as error:
             self.main(
                 "--provider", "anthropic", "--model-id", "claude-haiku-5-5",
-                "--keychain-secret", "anthropic", "--api-key-env", "ANTHROPIC_API_KEY",
+                "--keyring-secret", "anthropic", "--api-key-env", "ANTHROPIC_API_KEY",
             )
         self.assertEqual(error.exception.code, 2)
 
@@ -195,15 +195,15 @@ class Credentials(unittest.TestCase):
                 with self.assertRaises(SystemExit) as error:
                     self.main(
                         "--provider", "anthropic", "--model-id", "claude-haiku-5-5",
-                        "--keychain-secret", name, "--srt",
+                        "--keyring-secret", name, "--srt",
                     )
                 self.assertEqual(error.exception.code, 2)
                 probe.assert_not_called()
 
-    def test_keychain_requires_hosted_model(self):
+    def test_keyring_requires_hosted_model(self):
         for arguments in ([], ["--models", "all"], ["--provider", "anthropic"]):
             with self.subTest(arguments=arguments), self.assertRaises(SystemExit) as error:
-                self.main(*arguments, "--keychain-secret", "anthropic", "--list")
+                self.main(*arguments, "--keyring-secret", "anthropic", "--list")
             self.assertEqual(error.exception.code, 2)
 
 

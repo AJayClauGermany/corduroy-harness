@@ -15,7 +15,7 @@
 //!
 //! The agent file's other native entries are built the same way. `[kernels.<name>]` with
 //! `kind = "shell"` asks for the kind `shell-kernel` ([`kernel_kind`]), `[mcp.<name>]` for the
-//! kind [`MCP`] and `[secrets.<name>]` for the kind [`KEYCHAIN_SECRET`], or [`ENV_SECRET`]
+//! kind [`MCP`] and `[secrets.<name>]` for the kind [`KEYRING_SECRET`], or [`ENV_SECRET`]
 //! where the entry names a variable, or `<kind>-secret` where it gives a `kind`
 //! ([`secret_kind`]: [`CHATGPT_SECRET`]), each
 //! with the entry's keys as its configuration. So a command built for another system can
@@ -30,7 +30,7 @@ use std::time::Duration;
 
 use corduroy_chatgpt::{ChatGpt, Store, Vault, chatgpt_secret};
 use corduroy_harness::core::{Plugin, SECRETS, Scope, Secret, Secrets, Spawn, plugin_fn};
-use corduroy_keychain::{Keychain, Os, keychain_secret};
+use corduroy_keyring::{Keyring, Os, keyring_secret};
 use corduroy_mcp::{Transport, mcp_server};
 use corduroy_shell::{ShellKernel, shell_kernel_of};
 use serde_json::Value;
@@ -48,9 +48,13 @@ pub const ENV_SECRET: &str = "env-secret";
 /// entry with `kind = "chatgpt"` is built from.
 pub const CHATGPT_SECRET: &str = "chatgpt-secret";
 
-/// The extension kind of a secret kept in the system's keychain: what a `[secrets.<name>]`
-/// entry is built from when it says `kind = "keychain"`, or says nothing at all.
-pub const KEYCHAIN_SECRET: &str = "keychain-secret";
+/// The extension kind of a secret kept in the system's keyring: what a `[secrets.<name>]`
+/// entry is built from when it says `kind = "keyring"`, or says nothing at all.
+pub const KEYRING_SECRET: &str = "keyring-secret";
+
+/// The word the keyring had before it was renamed. An agent file or a command line that
+/// still says it is refused with the word to write instead, never read as a second spelling.
+pub const OLD_KEYRING: &str = "keychain";
 
 /// The extension kind that serves the agent's page in a browser.
 pub const PAGE: &str = "page";
@@ -346,7 +350,7 @@ pub fn host_pattern(host: &str) -> bool {
 }
 
 /// The entry's name, if it can name what a person keeps: a sign-in's file, an item of a
-/// keychain. `what` says which, for the error.
+/// keyring. `what` says which, for the error.
 fn plain_name<'a>(asked: &Asked<'a>, what: &str) -> Result<&'a str, String> {
     let plain = |character: char| character.is_ascii_alphanumeric() || "-_".contains(character);
     if asked.name.is_empty() || !asked.name.chars().all(plain) {
@@ -358,65 +362,70 @@ fn plain_name<'a>(asked: &Asked<'a>, what: &str) -> Result<&'a str, String> {
     Ok(asked.name)
 }
 
-/// The name of the item a `[secrets.<name>]` entry of the kind [`KEYCHAIN_SECRET`] is kept
+/// The name of the item a `[secrets.<name>]` entry of the kind [`KEYRING_SECRET`] is kept
 /// as: the entry's own, so that every agent of a person's that names it shares the value.
 ///
 /// # Errors
 ///
 /// If the entry has a setting (the kind takes none), or its name cannot name an item.
-pub fn keychain_item<'a>(asked: &Asked<'a>) -> Result<&'a str, String> {
+pub fn keyring_item<'a>(asked: &Asked<'a>) -> Result<&'a str, String> {
     asked.only(&[])?;
-    plain_name(asked, "a secret in the keychain")
+    plain_name(asked, "a secret in the keyring")
 }
 
-/// A `ChatGPT` sign-in as one item of a keychain. No entry's name holds a `.`, so the
-/// item is never one a `[secrets.<name>]` entry of the kind [`KEYCHAIN_SECRET`] reads.
+/// A `ChatGPT` sign-in as one item of a keyring. No entry's name holds a `.`, so the
+/// item is never one a `[secrets.<name>]` entry of the kind [`KEYRING_SECRET`] reads.
 struct SignInItem {
-    keychain: Arc<dyn Keychain>,
+    keyring: Arc<dyn Keyring>,
     item: String,
 }
 
 impl Vault for SignInItem {
     fn name(&self) -> String {
-        self.keychain.name()
+        self.keyring.name()
     }
 
     fn load(&self) -> Result<Option<String>, String> {
-        self.keychain.get(&self.item)
+        self.keyring.get(&self.item)
     }
 
     fn save(&self, text: &str) -> Result<(), String> {
-        self.keychain.set(&self.item, text)
+        self.keyring.set(&self.item, text)
     }
 
     fn remove(&self) -> Result<bool, String> {
-        self.keychain.remove(&self.item)
+        self.keyring.remove(&self.item)
     }
 }
 
 /// The `ChatGPT` sign-in `[secrets.<name>]` names.
 ///
 /// It is the one kept under the entry's name, so that every agent of the person's that
-/// names it shares it. It is kept in `keychain`, as the item `chatgpt-sign-in.<name>`,
+/// names it shares it. It is kept in `keyring`, as the item `chatgpt-sign-in.<name>`,
 /// unless the entry says `keep = "file"`: then in a file in the person's own directory.
-/// The file is the choice to write down, and never what a machine without a keychain gets
+/// The file is the choice to write down, and never what a machine without a keyring gets
 /// by itself.
 ///
 /// # Errors
 ///
 /// If the entry has another setting, `keep` is neither, its name cannot name a file, or
 /// there is no directory of the person's own.
-pub fn chatgpt_in(asked: &Asked<'_>, keychain: &Arc<dyn Keychain>) -> Result<ChatGpt, String> {
+pub fn chatgpt_in(asked: &Asked<'_>, keyring: &Arc<dyn Keyring>) -> Result<ChatGpt, String> {
     asked.only(&["keep"])?;
     let name = plain_name(asked, "a ChatGPT sign-in")?;
     let store = Store::named(&Places::person()?, name);
     let store = match asked.config.get("keep").map(Value::as_str) {
-        None | Some(Some("keychain")) => store.kept_in(Arc::new(SignInItem {
-            keychain: Arc::clone(keychain),
+        None | Some(Some("keyring")) => store.kept_in(Arc::new(SignInItem {
+            keyring: Arc::clone(keyring),
             item: format!("chatgpt-sign-in.{name}"),
         })),
         Some(Some("file")) => store,
-        Some(_) => return Err("`keep` is \"keychain\" or \"file\"".to_owned()),
+        Some(Some(OLD_KEYRING)) => {
+            return Err(format!(
+                "`keep = \"{OLD_KEYRING}\"` is the old word: write `keep = \"keyring\"`"
+            ));
+        }
+        Some(_) => return Err("`keep` is \"keyring\" or \"file\"".to_owned()),
     };
     Ok(ChatGpt::new(store))
 }
@@ -457,8 +466,8 @@ impl Extensions {
     /// | `nudges` | `empty_answer` (`true`), `repeats` (3; 0 for no limit) | two steps of the loop for a model that has lost its way: a reply with no words and no tool call is answered once with a request for the answer, and a call made `repeats` times in a row with the same input and the same result (or that begins a cycle of two or three calls come round `repeats` times, each the same each time) is answered with why instead of being run again |
     /// | `mcp` | `command` (with `args`, `env` and `kernel`, `shell` by default) or `url` (with `secret` or `bearer_token_env`), and `timeout_seconds` | the tools of one MCP server, as `<name>__<tool>`; what `[mcp.<name>]` builds |
     /// | `env-secret` | `env`, and `hosts` (a prototype: the host names the value may be sent to) | the secret named like the entry, read from that environment variable when it is used; what `[secrets.<name>]` builds |
-    /// | `keychain-secret` | none | the secret named like the entry, read from the system's keychain (the macOS Keychain, the Windows Credential Manager, the Secret Service) when it is first used; what `[secrets.<name>]` with `kind = "keychain"` builds |
-    /// | `chatgpt-secret` | `keep` (`keychain`, the default, or `file`) | the secret named like the entry: the access token of a `ChatGPT` sign-in (`corduroy login`), renewed as it runs out; what `[secrets.<name>]` with `kind = "chatgpt"` builds |
+    /// | `keyring-secret` | none | the secret named like the entry, read from the system's keyring (the macOS Keychain, the Windows Credential Manager, the Secret Service) when it is first used; what `[secrets.<name>]` with `kind = "keyring"` builds |
+    /// | `chatgpt-secret` | `keep` (`keyring`, the default, or `file`) | the secret named like the entry: the access token of a `ChatGPT` sign-in (`corduroy login`), renewed as it runs out; what `[secrets.<name>]` with `kind = "chatgpt"` builds |
     ///
     /// And the prototypes of [`crate::experimental`], under kinds that begin with `x-`
     /// ([`crate::experimental::kinds`]): promised to nobody.
@@ -484,21 +493,21 @@ impl Extensions {
             .kind(PAGE, page_in)
             .kind(NUDGES, nudges_in)
             .kind(MCP, mcp_server_in);
-        let system: Arc<dyn Keychain> = Arc::new(Os::new());
+        let system: Arc<dyn Keyring> = Arc::new(Os::new());
         // The prototypes a person can switch on, each under a kind that begins with `x-`.
         crate::experimental::kinds(kinds)
             .kind(ENV_SECRET, env_secret_in)
             .keeping_in(&system)
     }
 
-    /// With the kinds that keep something in a keychain reading `keychain`:
-    /// [`KEYCHAIN_SECRET`], and [`CHATGPT_SECRET`] for an entry that does not say `keep = "file"`.
+    /// With the kinds that keep something in a keyring reading `keyring`:
+    /// [`KEYRING_SECRET`], and [`CHATGPT_SECRET`] for an entry that does not say `keep = "file"`.
     #[must_use]
-    pub fn keeping_in(self, keychain: &Arc<dyn Keychain>) -> Self {
-        let (items, sign_ins) = (Arc::clone(keychain), Arc::clone(keychain));
-        self.kind(KEYCHAIN_SECRET, move |asked| {
-            let item = keychain_item(asked)?;
-            Ok(Box::new(keychain_secret(
+    pub fn keeping_in(self, keyring: &Arc<dyn Keyring>) -> Self {
+        let (items, sign_ins) = (Arc::clone(keyring), Arc::clone(keyring));
+        self.kind(KEYRING_SECRET, move |asked| {
+            let item = keyring_item(asked)?;
+            Ok(Box::new(keyring_secret(
                 asked.name.to_owned(),
                 Arc::clone(&items),
                 item.to_owned(),

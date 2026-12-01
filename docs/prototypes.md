@@ -23,7 +23,7 @@ The rules a prototype is held to:
   the question, so that nobody reading the code takes it for a contract.
 - *It changes a stable contract only by adding,* and only where the decision it serves says
   the addition belongs there. Nothing here changes the add-on world (`wit/corduroy.wit`).
-- *It leaves what exists working.* An agent file, a log or a keychain item from before it
+- *It leaves what exists working.* An agent file, a log or a keyring item from before it
   reads and runs as it did.
 - *It is promised to nobody.* A name, a key or a field on this page may change or go.
 - *It needs no leave.* Whoever works on the code, an agent included, may build a prototype
@@ -37,7 +37,7 @@ The rules a prototype is held to:
 
 | | Question | What is built | Where |
 | --- | --- | --- | --- |
-| [X1](#x1-a-secret-lists-the-host-names-it-may-go-to) | [B9](open-questions.md#b9-how-does-a-secret-say-where-it-may-be-sent), with [T4](trials.md#t4-is-a-secrets-name-the-right-name-for-its-item) | A secret lists its host names, and a provider, an MCP server and an add-on's request are refused it for any other | `corduroy-core` (`secret`), `corduroy-wasm`, `corduroy-std`, `corduroy-keychain`, `corduroy-providers`, `corduroy-mcp`, the command |
+| [X1](#x1-a-secret-lists-the-host-names-it-may-go-to) | [B9](open-questions.md#b9-how-does-a-secret-say-where-it-may-be-sent), with [T4](trials.md#t4-is-a-secrets-name-the-right-name-for-its-item) | A secret lists its host names, and a provider, an MCP server and an add-on's request are refused it for any other | `corduroy-core` (`secret`), `corduroy-wasm`, `corduroy-std`, `corduroy-keyring`, `corduroy-providers`, `corduroy-mcp`, the command |
 | [X2](#x2-shaping-a-request) | [G19](open-questions.md#g19-who-decides-what-the-model-sees) | Steps that change what the model is sent, registered by name, with what they did recorded | `src/shape.rs`, `src/loops.rs` |
 | [X3](#x3-one-list-of-topics-checked) | [C11](open-questions.md#c11-which-topics-and-payload-fields-are-frozen-and-where-is-the-one-list) | A test that holds the events reference to the topics the code raises | `crates/corduroy-cli/tests/topics.rs` |
 | [X4](#x4-the-trusted-base-measured) | [A4](open-questions.md#a4-what-enforces-the-freeze) | A script that measures the trusted base and compares it with a budget | `scripts/trusted-base.sh` |
@@ -117,7 +117,7 @@ chosen before the next question can be tried.
 
 *For:* [B9](open-questions.md#b9-how-does-a-secret-say-where-it-may-be-sent). Decided ([What
 is safe by default](design.md#what-is-safe-by-default)): a secret lists the host names it
-may go to; one that lists none goes nowhere; a keychain secret's host names are said by the
+may go to; one that lists none goes nowhere; a keyring secret's host names are said by the
 person when they put the value in, and kept beside it; one from the environment says them in
 the agent file. Open: the form.
 
@@ -140,7 +140,7 @@ is not yet made to match.
   (against the host name of its `url`).
 - *Said in the agent file* for a secret read from the environment:
   `hosts = ["api.github.com"]` in its `[secrets.<name>]` entry.
-- *Said beside the value* for one in the keychain:
+- *Said beside the value* for one in the keyring:
   `corduroy secrets set <name> --hosts api.anthropic.com`, kept as a second item,
   `<name>.hosts`, one host name to a line. `corduroy secrets` says where such a value goes.
 
@@ -165,27 +165,27 @@ run: the request is refused before the key is sent, saying which secret and whic
   names and an add-on's `http` grant are then read by one rule.
 - The gap [T4](trials.md#t4-is-a-secrets-name-the-right-name-for-its-item) describes
   closes: with host names kept beside the value, an agent file somebody else wrote can name
-  your key and cannot send it elsewhere (`crates/corduroy-cli/tests/keychain.rs`).
+  your key and cannot send it elsewhere (`crates/corduroy-cli/tests/keyring.rs`).
 
 **What it found.**
 
-1. *`hosts()` cannot fail, and a keychain can.* A keychain that cannot be read has to
+1. *`hosts()` cannot fail, and a keyring can.* A keyring that cannot be read has to
    answer something. The prototype answers "none" (so nothing is sent) and has every check
-   reveal the value first, so that the keychain's own reason is what the person reads and
+   reveal the value first, so that the keyring's own reason is what the person reads and
    not "does not list this host name". Either `hosts()` returns a `Result`, or "value first,
    then host names" is a rule every place that sends a secret has to keep.
-2. *A second item is a second read.* A keychain secret was read once for a run. It is now
+2. *A second item is a second read.* A keyring secret was read once for a run. It is now
    read twice, the host names and the value, and on macOS each read of an item may ask the
    person ([T0](trials.md#t0-does-macos-ask-after-a-rebuild) has not seen it yet). One item
    holding both would be one read, and would no longer be the bare key that another
    program reading the same item expects.
 3. *"Says nothing" and "names none" had to be told apart.* The decision is that a secret
    listing no host name goes nowhere. Turning that on at once would stop every agent file
-   and every keychain item there is, so the prototype keeps three states: host names listed,
+   and every keyring item there is, so the prototype keeps three states: host names listed,
    none listed (`hosts = []`, `--hosts ""`), and nothing said, which is sent as before. The
    decided end is one line (`Secrets::may_go` reading "nothing said" as "none"). Before it:
    `corduroy init` has to write host names, a `chatgpt` secret has to know its own (today it
-   says nothing), and items already in a keychain need a way to be given theirs.
+   says nothing), and items already in a keyring need a way to be given theirs.
 4. *An item cannot be given host names without typing its value again.* `secrets set
    --hosts` asks for the value, as `secrets set` does. Host names for a value already there
    need a command or a flag of their own.
@@ -205,7 +205,7 @@ run: the request is refused before the key is sent, saying which secret and whic
    itself, which is as decided: such a file is one the person wrote or accepted.
 
 **Still to decide.** Exact names or patterns. Whether the port
-and the scheme are part of what a secret names. One keychain item or two. The names: the key
+and the scheme are part of what a secret names. One keyring item or two. The names: the key
 `hosts`, the flag `--hosts`, the item `<name>.hosts`, the topic `secret/refused`. What
 becomes of a value put in before it had host names, and when "nothing said" stops being
 sent. Whether a provider's refusal should be an event as an add-on's is.
@@ -1774,7 +1774,7 @@ corduroy init --url http://127.0.0.1:8080/v1 --model lfm3-1.7b
 - *Four things said,* which is what whoever sets it up already knows: where the model is
   served (`--url`, the provider's `base_url`), what it is called there (`--model`), which
   API it speaks (`--kind`, one of the five promised kinds, `openai-compatible` unless
-  said) and where its key comes from (`--key-env VAR`, or `--key keychain`; neither, and
+  said) and where its key comes from (`--key-env VAR`, or `--key keyring`; neither, and
   it is asked without one).
 - *The default agent, with that model everywhere a model is named:* the loop's, and each
   add-on that asks one, in its configuration and its grant. No reviewer of another
@@ -1800,7 +1800,7 @@ corduroy init --url http://127.0.0.1:8080/v1 --model lfm3-1.7b
    whether an add-on names a model at all or says "the agent's".
 2. *`doctor` still cannot tell a wrong name from a right one* where a server answers to
    any name. A wrong `--model` writes an agent that looks well.
-3. *The key has one name, `main`.* An item of the keychain is shared by every agent that
+3. *The key has one name, `main`.* An item of the keyring is shared by every agent that
    names it ([T4](trials.md#t4-is-a-secrets-name-the-right-name-for-its-item)), so two
    agents set up this way for two servers share one item unless one is renamed.
 4. *Every add-on is still written,* each asking the one model. A small model served on

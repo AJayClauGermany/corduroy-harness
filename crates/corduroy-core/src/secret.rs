@@ -1,7 +1,7 @@
 //! Secrets: credentials plugins may use without seeing.
 //!
 //! A secret is registered by name in the [`Secrets`] registry, which the host provides under the
-//! name [`SECRETS`]. Extensions (a keychain, an environment variable, a vault client)
+//! name [`SECRETS`]. Extensions (a keyring, an environment variable, a vault client)
 //! register them; an add-on granted the `secret` capability gets only an
 //! opaque handle, which host functions such as `http` write into a request. The value never
 //! enters the event stream: what is recorded is that the secret was used, by name.

@@ -11,7 +11,7 @@
 //!
 //! [providers.anthropic]
 //! kind = "anthropic"
-//! secret = "anthropic"                   # its key: [secrets.anthropic], in the keychain
+//! secret = "anthropic"                   # its key: [secrets.anthropic], in the keyring
 //!
 //! [secrets.anthropic]
 //!
@@ -41,7 +41,7 @@
 //! extensions too, built from kinds the same way: `[kernels.<name>]` with `kind = "shell"`
 //! builds the kind `shell-kernel` with the entry's other keys (`dir`, `program`) as its
 //! configuration, `[mcp.<name>]` the kind `mcp` and `[secrets.<name>]` the kind
-//! `keychain-secret`, or `env-secret` where it names a variable (`env`), or `<kind>-secret`
+//! `keyring-secret`, or `env-secret` where it names a variable (`env`), or `<kind>-secret`
 //! where it gives a `kind` (`chatgpt`):
 //!
 //! ```toml
@@ -68,7 +68,7 @@ use corduroy_harness::wasm::{CAPABILITIES, WORLD, WasmRuntime};
 use corduroy_harness::{Harness, ProcessInfo, provider};
 use corduroy_providers::ProviderSpec;
 pub use corduroy_std::{DATA_DIR, Places};
-use corduroy_std::{MCP, Standard, kernel_kind, secret_kind};
+use corduroy_std::{KEYRING_SECRET, MCP, OLD_KEYRING, Standard, kernel_kind, secret_kind};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -218,16 +218,16 @@ pub struct KernelEntry {
 /// A secret: an extension of the kind `<kind>-secret`, with the entry's other keys as its
 /// configuration.
 ///
-/// Without a `kind` it is kept in the system's keychain (`keychain-secret`), unless it names
+/// Without a `kind` it is kept in the system's keyring (`keyring-secret`), unless it names
 /// an environment variable (`env`): then it is read from there (`env-secret`). The safer
 /// source is the one that needs nothing written.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct SecretEntry {
-    /// Where the value comes from: `keychain` (the system's keychain, where
+    /// Where the value comes from: `keyring` (the system's keyring, where
     /// `corduroy secrets set` puts it), `env` (an environment variable, named by `env`) or
     /// `chatgpt` (a sign-in with `ChatGPT`, made with `corduroy login`), unless the command
     /// brings other kinds. Left out, it is `env` for an entry with an `env` key and
-    /// `keychain` for any other.
+    /// `keyring` for any other.
     #[serde(default, skip_serializing)]
     pub kind: Option<String>,
     /// The secret's own configuration: every other key of the entry. The kind refuses a key
@@ -244,13 +244,13 @@ impl SecretEntry {
     }
 
     /// The kind as the file says it, or as it follows from what the file says: `env` for
-    /// an entry that names a variable, `keychain` for one that names nothing.
+    /// an entry that names a variable, `keyring` for one that names nothing.
     #[must_use]
     pub fn kind_said(&self) -> &str {
         match &self.kind {
             Some(kind) => kind,
             None if self.config.contains_key("env") => "env",
-            None => "keychain",
+            None => "keyring",
         }
     }
 }
@@ -410,6 +410,7 @@ impl AgentFile {
                 CAPABILITIES.join(", ")
             )));
         }
+        self.no_old_keyring_word()?;
         for (name, server) in &self.mcp {
             if let Some(secret) = &server.secret
                 && !self.secrets.contains_key(secret)
@@ -436,6 +437,46 @@ impl AgentFile {
             }
         }
         self.experimental.check(self)
+    }
+
+    /// Refuses the word the keyring had before it was renamed, with the line to change: it
+    /// is not read as a second spelling.
+    fn no_old_keyring_word(&self) -> Result<(), AgentError> {
+        let old = |place: String, key: &str, was: &str, is: &str| {
+            AgentError::new(format!(
+                "{place} says `{key} = \"{was}\"`, the old word: write `{key} = \"{is}\"`"
+            ))
+        };
+        for (name, entry) in &self.secrets {
+            if entry.kind.as_deref() == Some(OLD_KEYRING) {
+                return Err(old(
+                    format!("[secrets.{name}]"),
+                    "kind",
+                    OLD_KEYRING,
+                    "keyring",
+                ));
+            }
+            if entry.config.get("keep").and_then(toml::Value::as_str) == Some(OLD_KEYRING) {
+                return Err(old(
+                    format!("[secrets.{name}]"),
+                    "keep",
+                    OLD_KEYRING,
+                    "keyring",
+                ));
+            }
+        }
+        let old_kind = format!("{OLD_KEYRING}-secret");
+        for (name, entry) in &self.extensions {
+            if entry.kind == old_kind {
+                return Err(old(
+                    format!("[extensions.{name}]"),
+                    "kind",
+                    &old_kind,
+                    KEYRING_SECRET,
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// The default agent for a workspace with no agent file: a model served on this machine
@@ -519,8 +560,8 @@ impl Vendor {
 pub enum KeyFrom {
     /// This variable of the environment of whoever starts the command.
     Environment(String),
-    /// The system's keychain, as the item `main`.
-    Keychain,
+    /// The system's keyring, as the item `main`.
+    Keyring,
 }
 
 /// A model `init` is told of and does not know: where it is served, what it is called
@@ -607,12 +648,12 @@ impl Served {
                      [secrets.{secret}]\nenv = \"{variable}\"\n"
                 ),
             ),
-            Some(KeyFrom::Keychain) => (
+            Some(KeyFrom::Keyring) => (
                 format!("secret = \"{secret}\"   # its key: [secrets.{secret}], below\n"),
                 format!(
-                    "\n# Read from your keychain, never from this file. Put it there with \
+                    "\n# Read from your keyring, never from this file. Put it there with \
                      `corduroy secrets set {secret}`.\n[secrets.{secret}]\nkind = \
-                     \"keychain\"\n"
+                     \"keyring\"\n"
                 ),
             ),
         };
@@ -647,8 +688,8 @@ const fn shell_of_this_system() -> (&'static str, &'static str) {
 /// Where the default agent's keys come from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Keys {
-    /// The system's keychain: a `[secrets.<name>]` entry of `kind = "keychain"` for each.
-    Keychain,
+    /// The system's keyring: a `[secrets.<name>]` entry of `kind = "keyring"` for each.
+    Keyring,
     /// The environment, written down: a `[secrets.<name>]` entry with `env` for each.
     Environment,
 }
@@ -673,7 +714,7 @@ impl Starter {
         Self {
             vendor: Vendor::Ollama,
             reviewer: None,
-            keys: Keys::Keychain,
+            keys: Keys::Keyring,
         }
     }
 
@@ -741,22 +782,22 @@ impl Starter {
                 continue;
             };
             let entry = match (vendor, self.keys, variable) {
-                (Vendor::ChatGpt, Keys::Keychain, _) => {
+                (Vendor::ChatGpt, Keys::Keyring, _) => {
                     "# Your ChatGPT plan pays for the model: sign in once with `corduroy login`. \
-                     The sign-in is\n# kept in your keychain.\n[secrets.chatgpt]\nkind = \
+                     The sign-in is\n# kept in your keyring.\n[secrets.chatgpt]\nkind = \
                      \"chatgpt\"\n"
                         .to_owned()
                 }
                 (Vendor::ChatGpt, ..) => {
                     "# Your ChatGPT plan pays for the model: sign in once with `corduroy login`. \
                      The sign-in is\n# kept in a file of your own, outside every workspace: \
-                     without this line it is kept in\n# your keychain.\n[secrets.chatgpt]\n\
+                     without this line it is kept in\n# your keyring.\n[secrets.chatgpt]\n\
                      kind = \"chatgpt\"\nkeep = \"file\"\n"
                         .to_owned()
                 }
-                (_, Keys::Keychain, _) => format!(
-                    "# Read from your keychain, never from this file. Put it there with \
-                     `corduroy secrets set {name}`.\n[secrets.{name}]\nkind = \"keychain\"\n"
+                (_, Keys::Keyring, _) => format!(
+                    "# Read from your keyring, never from this file. Put it there with \
+                     `corduroy secrets set {name}`.\n[secrets.{name}]\nkind = \"keyring\"\n"
                 ),
                 (_, _, Some(variable)) => format!(
                     "# Read from the environment of whoever starts corduroy.\n\
@@ -1480,7 +1521,7 @@ mod tests {
 
     /// The model the default agent's `review` asks, and the providers it has.
     fn reviewing(anthropic: bool, openai: bool) -> (String, String, Vec<String>) {
-        let starter = Starter::choose(None, anthropic, openai, Keys::Keychain);
+        let starter = Starter::choose(None, anthropic, openai, Keys::Keyring);
         let file = AgentFile::parse(&starter.text()).unwrap();
         let review = file.add_ons.iter().find(|p| p.name == "review").unwrap();
         let model = review.config.as_ref().unwrap()["model"]
@@ -1553,14 +1594,14 @@ mod tests {
         assert_eq!(file.providers["main"].spec.kind, "ollama");
         assert_eq!(file.providers["main"].spec.key_variable(), None);
 
-        // In the keychain: an entry for each vendor, named by its provider.
-        let kept = Starter::choose(None, true, true, Keys::Keychain);
+        // In the keyring: an entry for each vendor, named by its provider.
+        let kept = Starter::choose(None, true, true, Keys::Keyring);
         let file = AgentFile::parse(&kept.text()).unwrap();
         assert_eq!(
             secrets_of(&file),
             [
-                entry("anthropic", "keychain", "{}"),
-                entry("openai", "keychain", "{}")
+                entry("anthropic", "keyring", "{}"),
+                entry("openai", "keyring", "{}")
             ]
         );
         assert_eq!(
@@ -1581,11 +1622,11 @@ mod tests {
         );
         assert_eq!(file.model, Vendor::OpenAi.provider().1);
 
-        // A ChatGPT plan is a sign-in whatever else is said: kept in the keychain, which
-        // needs nothing written, or in a file where keys are not kept in the keychain.
+        // A ChatGPT plan is a sign-in whatever else is said: kept in the keyring, which
+        // needs nothing written, or in a file where keys are not kept in the keyring.
         for (keys, config) in [
             (Keys::Environment, r#"{"keep":"file"}"#),
-            (Keys::Keychain, "{}"),
+            (Keys::Keyring, "{}"),
         ] {
             let plan = Starter::choose(Some(Vendor::ChatGpt), true, true, keys);
             let file = AgentFile::parse(&plan.text()).unwrap();
@@ -1598,14 +1639,14 @@ mod tests {
         }
 
         // A model served here has no key to keep anywhere.
-        let local = Starter::choose(Some(Vendor::Ollama), true, true, Keys::Keychain);
+        let local = Starter::choose(Some(Vendor::Ollama), true, true, Keys::Keyring);
         let file = AgentFile::parse(&local.text()).unwrap();
         assert!(file.secrets.is_empty());
         assert_eq!(file.providers["main"].spec.kind, "ollama");
     }
 
     #[test]
-    fn a_secret_that_says_nothing_is_kept_in_the_keychain_and_one_that_names_a_variable_is_read() {
+    fn a_secret_that_says_nothing_is_kept_in_the_keyring_and_one_that_names_a_variable_is_read() {
         let kinds = |secrets: &str| {
             let file = AgentFile::parse(&format!("{BARE}{secrets}")).unwrap();
             file.secrets
@@ -1614,11 +1655,8 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         let kind = |said: &str, extension: &str| (said.to_owned(), extension.to_owned());
-        // Nothing said: the keychain. Naming a variable is what makes it the environment.
-        assert_eq!(
-            kinds("[secrets.a]\n"),
-            [kind("keychain", "keychain-secret")]
-        );
+        // Nothing said: the keyring. Naming a variable is what makes it the environment.
+        assert_eq!(kinds("[secrets.a]\n"), [kind("keyring", "keyring-secret")]);
         assert_eq!(
             kinds("[secrets.a]\nenv = \"A_TOKEN\"\n"),
             [kind("env", "env-secret")]
@@ -1634,7 +1672,7 @@ mod tests {
         );
 
         // A misspelt `env` does not quietly become a variable or anything else: the
-        // keychain kind takes no setting, and says so.
+        // keyring kind takes no setting, and says so.
         let places = Places::new(corduroy_test_support::scratch("cli-secret-default"), None);
         let typo = AgentFile::parse(&format!("{BARE}[secrets.a]\nenvv = \"A_TOKEN\"\n")).unwrap();
         let error = assemble(&typo, &places).unwrap_err().to_string();
@@ -1672,9 +1710,9 @@ mod tests {
         assert_eq!(file.providers["main"].spec.secret.as_deref(), Some("main"));
         assert_eq!(secrets_of(&file)[0].0, "main");
         assert!(kept.text().contains("env = \"GATEWAY_KEY\""));
-        let kept = served(Some(KeyFrom::Keychain));
+        let kept = served(Some(KeyFrom::Keyring));
         let file = AgentFile::parse(&kept.text()).unwrap();
-        assert_eq!(file.secrets["main"].extension(), "keychain-secret");
+        assert_eq!(file.secrets["main"].extension(), "keyring-secret");
 
         // What would not stay inside its quotes, or is no kind, is refused before a file
         // is written.
@@ -1722,6 +1760,26 @@ mod tests {
     const BARE: &str = "provider = \"p\"\nmodel = \"m\"\n[providers.p]\nkind = \"ollama\"\n";
 
     #[test]
+    fn the_keyrings_old_word_is_refused_with_the_line_to_write() {
+        for (entry, write) in [
+            ("[secrets.s]\nkind = \"keychain\"\n", "kind = \"keyring\""),
+            (
+                "[secrets.s]\nkind = \"chatgpt\"\nkeep = \"keychain\"\n",
+                "keep = \"keyring\"",
+            ),
+            (
+                "[extensions.e]\nkind = \"keychain-secret\"\n",
+                "kind = \"keyring-secret\"",
+            ),
+        ] {
+            let said = AgentFile::parse(&format!("{BARE}{entry}"))
+                .unwrap_err()
+                .to_string();
+            assert!(said.contains(write), "{said}");
+        }
+    }
+
+    #[test]
     fn an_extension_is_built_from_its_kind_and_its_configuration() {
         use corduroy_harness::core::{GATES, Gates};
 
@@ -1759,7 +1817,7 @@ mod tests {
         assert_eq!(
             error,
             "extension `box`: this command has no extension kind `docker-kernel` (it has: \
-             chatgpt-secret, env-secret, http-client, keychain-secret, mcp, nudges, \
+             chatgpt-secret, env-secret, http-client, keyring-secret, mcp, nudges, \
              page, powershell-kernel, shell-kernel, x-acp-agent, x-acp-client, x-fallback, \
              x-go-on, x-short-tools, x-tool-input, x-trim-results)"
         );
@@ -1860,7 +1918,7 @@ mod tests {
         // A command of its own keeps secrets elsewhere and reaches MCP servers its own way.
         let own = Extensions::none()
             .kind(ENV_SECRET, |asked| {
-                let name = format!("{}-from-the-keychain", asked.name);
+                let name = format!("{}-from-the-keyring", asked.name);
                 Ok(Box::new(plugin_fn(asked.name, &[SECRETS], move |ctx| {
                     let secret: Arc<dyn Secret> = Arc::new(|| Ok("value".to_owned()));
                     ctx.injected::<Secrets>(SECRETS)?
@@ -1872,13 +1930,13 @@ mod tests {
                 Ok(Box::new(plugin_fn(asked.name, &[], |_| Ok(()))))
             });
         let agent = assemble_with(&file, &places, &own).unwrap();
-        assert_eq!(agent.harness.secrets().names(), ["token-from-the-keychain"]);
+        assert_eq!(agent.harness.secrets().names(), ["token-from-the-keyring"]);
         assert!(agent.failed.is_empty(), "{:?}", agent.failed);
     }
 
     #[test]
     fn an_mcp_server_sends_the_secret_it_names_which_is_there_before_it_connects() {
-        use corduroy_std::keychain::{Keychain as _, Memory};
+        use corduroy_std::keyring::{Keyring as _, Memory};
 
         let server = "[mcp.remote]\nurl = \"http://127.0.0.1:9/mcp\"\nsecret = \"token\"\n\
                       timeout_seconds = 2\n";
@@ -1893,7 +1951,7 @@ mod tests {
 
         // One source for a token, not two.
         let places = Places::new(corduroy_test_support::scratch("cli-mcp-secret"), None);
-        let kept = format!("{BARE}{server}[secrets.token]\nkind = \"keychain\"\n");
+        let kept = format!("{BARE}{server}[secrets.token]\nkind = \"keyring\"\n");
         let both = kept.replace(
             "secret = \"token\"",
             "secret = \"token\"\nbearer_token_env = \"X\"",
@@ -1906,14 +1964,14 @@ mod tests {
             "MCP server `remote`: names both a `secret` and a `bearer_token_env`: give one"
         );
 
-        // Kept in the keychain, the token is read when the server is connected to. Nothing
+        // Kept in the keyring, the token is read when the server is connected to. Nothing
         // listens there, so the server does not start, for that reason and not for its token.
-        let keychain = Arc::new(Memory::new());
-        keychain.set("token", "t0ken").unwrap();
-        let standard = Standard::new().with_keychain(Arc::<Memory>::clone(&keychain));
+        let keyring = Arc::new(Memory::new());
+        keyring.set("token", "t0ken").unwrap();
+        let standard = Standard::new().with_keyring(Arc::<Memory>::clone(&keyring));
         let agent = assemble_from(&AgentFile::parse(&kept).unwrap(), &places, &standard).unwrap();
         // Read twice: the value, and then the host names it may go to, kept beside it.
-        assert_eq!(keychain.reads(), 2);
+        assert_eq!(keyring.reads(), 2);
         let [unstarted] = agent.failed.as_slice() else {
             panic!(
                 "only the server should not have started: {:?}",
@@ -1928,7 +1986,7 @@ mod tests {
         // server does not start.
         // The log has one writer at a time.
         drop(agent);
-        keychain.set("token.hosts", "mcp.example.org").unwrap();
+        keyring.set("token.hosts", "mcp.example.org").unwrap();
         let agent = assemble_from(&AgentFile::parse(&kept).unwrap(), &places, &standard).unwrap();
         let [refused] = agent.failed.as_slice() else {
             panic!(

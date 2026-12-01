@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use corduroy_std::Standard;
+use corduroy_std::{OLD_KEYRING, Standard};
 
 use super::Done;
 use crate::agent::{AGENT_FILE, KeyFrom, Keys, Served, Starter, Vendor};
@@ -42,9 +42,10 @@ impl Told {
             "--model" => self.model = Some(said()?),
             "--kind" => self.kind = Some(said()?),
             "--key-env" => self.key = Some(KeyFrom::Environment(said()?)),
-            "--key" if value == Some("keychain") => self.key = Some(KeyFrom::Keychain),
+            "--key" if value == Some("keyring") => self.key = Some(KeyFrom::Keyring),
+            "--key" if value == Some(OLD_KEYRING) => return Err(old_word("--key")),
             "--key" => {
-                return Err("--key takes `keychain`: `--key-env VAR` names a variable".into());
+                return Err("--key takes `keyring`: `--key-env VAR` names a variable".into());
             }
             _ => return Ok(false),
         }
@@ -87,15 +88,21 @@ impl Told {
     }
 }
 
+/// What `init` says to an option given the keyring's old word.
+fn old_word(option: &str) -> String {
+    format!("`{option} {OLD_KEYRING}` is the old word: write `{option} keyring`")
+}
+
 fn asked(words: &[&str]) -> Result<Wanted, String> {
     let (mut vendor, mut keys, mut told) = (None, None, Told::default());
     let mut words = words.iter();
     while let Some(word) = words.next() {
         if *word == "--secrets" {
             keys = Some(match words.next() {
-                Some(&"keychain") => Keys::Keychain,
+                Some(&"keyring") => Keys::Keyring,
                 Some(&"env") => Keys::Environment,
-                _ => return Err("--secrets takes `keychain` or `env`".to_owned()),
+                Some(&OLD_KEYRING) => return Err(old_word("--secrets")),
+                _ => return Err("--secrets takes `keyring` or `env`".to_owned()),
             });
         } else if word.starts_with("--") {
             let value = words.clone().next().copied();
@@ -138,11 +145,11 @@ fn init_told(served: &Served, path: &Path, standard: &Standard, out: &Out) -> Do
                 &format!("the key `{name}` is read from ${variable}, which is {stands} here"),
             );
         }
-        Some(KeyFrom::Keychain) => say(
+        Some(KeyFrom::Keyring) => say(
             out,
             &format!(
                 "put the key `{name}` in {}:  corduroy secrets set {name}",
-                standard.keychain().name()
+                standard.keyring().name()
             ),
         ),
         None => {}
@@ -161,10 +168,10 @@ fn next(vendor: Vendor, keys: Keys, standard: &Standard) -> Vec<String> {
         (Vendor::ChatGpt, ..) => vec![format!(
             "sign in to your ChatGPT plan:  corduroy login {name}"
         )],
-        (_, Keys::Keychain, variable) => {
+        (_, Keys::Keyring, variable) => {
             let mut lines = vec![format!(
                 "put the key `{name}` in {}:  corduroy secrets set {name}",
-                standard.keychain().name()
+                standard.keyring().name()
             )];
             if let Some(variable) = variable.filter(|variable| here(variable)) {
                 let piped = if cfg!(windows) {
@@ -187,7 +194,7 @@ fn next(vendor: Vendor, keys: Keys, standard: &Standard) -> Vec<String> {
 }
 
 /// Write the default agent file into `workspace`: for the vendor the words name (or the one
-/// whose key the environment holds), with its keys in the keychain where this machine has
+/// whose key the environment holds), with its keys in the keyring where this machine has
 /// one and in the environment where it has none, unless `--secrets` says which.
 pub(super) fn init(words: &[&str], workspace: &Path, standard: &Standard, out: &Out) -> Done {
     let path = workspace.join(AGENT_FILE);
@@ -198,14 +205,14 @@ pub(super) fn init(words: &[&str], workspace: &Path, standard: &Standard, out: &
     if let Some(served) = told.served(vendor)? {
         return init_told(&served, &path, standard, out);
     }
-    let reachable = standard.keychain().reachable();
+    let reachable = standard.keyring().reachable();
     let (keys, why_not) = match (keys, reachable) {
         // Asked for and not there: nothing else is chosen in its place.
-        (Some(Keys::Keychain), Err(why)) => {
+        (Some(Keys::Keyring), Err(why)) => {
             return Err(format!("{why}: `--secrets env` reads keys from the environment").into());
         }
         (Some(keys), _) => (keys, None),
-        (None, Ok(())) => (Keys::Keychain, None),
+        (None, Ok(())) => (Keys::Keyring, None),
         (None, Err(why)) => (Keys::Environment, Some(why)),
     };
     let starter = Starter::from_environment(vendor, keys);
@@ -216,7 +223,7 @@ pub(super) fn init(words: &[&str], workspace: &Path, standard: &Standard, out: &
     );
     say(out, &wrote);
     if let Some(why) = why_not.filter(|_| !starter.secrets().is_empty()) {
-        // A sign-in is no variable: without a keychain it is kept in a file.
+        // A sign-in is no variable: without a keyring it is kept in a file.
         let instead = if starter.vendor == Vendor::ChatGpt {
             "so the sign-in is kept in a file of your own"
         } else {
@@ -238,13 +245,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_keyrings_old_word_is_refused_with_the_new_one() {
+        let said = asked(&["--secrets", "keychain"]).unwrap_err();
+        assert!(said.contains("--secrets keyring"), "{said}");
+        let said = asked(&["--url", "http://x", "--model", "m", "--key", "keychain"]).unwrap_err();
+        assert!(said.contains("--key keyring"), "{said}");
+    }
+
+    #[test]
     fn the_words_after_init_say_whose_model_and_where_keys_come_from() {
         assert_eq!(asked(&[]), Ok(Wanted::default()));
         assert_eq!(
-            asked(&["chatgpt", "--secrets", "keychain"]),
+            asked(&["chatgpt", "--secrets", "keyring"]),
             Ok(Wanted {
                 vendor: Some(Vendor::ChatGpt),
-                keys: Some(Keys::Keychain),
+                keys: Some(Keys::Keyring),
                 told: Told::default(),
             })
         );
@@ -259,7 +274,7 @@ mod tests {
         assert!(
             asked(&["--secrets"])
                 .unwrap_err()
-                .contains("`keychain` or `env`")
+                .contains("`keyring` or `env`")
         );
         assert!(asked(&["--secrets", "file"]).is_err());
         let unknown = asked(&["gemini"]).unwrap_err();
@@ -299,8 +314,8 @@ mod tests {
         let kept = kept.unwrap().unwrap();
         assert_eq!(kept.kind, "anthropic-compatible");
         assert_eq!(kept.key, Some(KeyFrom::Environment("KEY".to_owned())));
-        let kept = told(&["--url", url, "--model", "m", "--key", "keychain"]).unwrap();
-        assert_eq!(kept.unwrap().key, Some(KeyFrom::Keychain));
+        let kept = told(&["--url", url, "--model", "m", "--key", "keyring"]).unwrap();
+        assert_eq!(kept.unwrap().key, Some(KeyFrom::Keyring));
         // Half of it, a vendor beside it, or a kind that is none, says what it takes.
         for (words, why) in [
             (&["--url", url][..], "takes --url"),
@@ -316,7 +331,7 @@ mod tests {
             (&["--url", url, "--model"][..], "--model needs a value"),
             (
                 &["--url", url, "--model", "m", "--key", "file"][..],
-                "--key takes `keychain`",
+                "--key takes `keyring`",
             ),
         ] {
             let error = told(words).unwrap_err();

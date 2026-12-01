@@ -13,13 +13,13 @@ corduroy [options] log             print the event log, or with --session one se
 corduroy [options] report [N]      what the session's last run (or last N) did, with timings
 corduroy [options] doctor          try the agent for real: its secrets, kernels and models
 corduroy [options] acp             be driven over the Agent Client Protocol (a prototype)
-corduroy init [vendor] [--secrets keychain|env]
+corduroy init [vendor] [--secrets keyring|env]
                                    write the default agent file to edit
-corduroy init --url URL --model NAME [--kind KIND] [--key-env VAR | --key keychain]
+corduroy init --url URL --model NAME [--kind KIND] [--key-env VAR | --key keyring]
                                    write it for a model served at URL (a prototype)
 corduroy [options] secrets         list the agent's secrets and how each stands
 corduroy [options] secrets set [name] [--hosts a,b]
-                                   put a secret's value in the keychain, typed without showing
+                                   put a secret's value in the keyring, typed without showing
 corduroy [options] secrets remove [name]
                                    take it out again
 corduroy [options] login [name]    sign in for a secret that needs it (a ChatGPT plan)
@@ -215,7 +215,7 @@ apart on purpose: `check` says what the agent *has*, and asks nothing of the out
 
 ```text
 ✓ agent    /home/you/project/corduroy.toml: everything it lists started
-✓ secret   anthropic (keychain, for provider main): in the macOS Keychain
+✓ secret   anthropic (keyring, for provider main): in the macOS Keychain
 ✓ kernel   shell: ran a command in 9 ms
 ✗ model    main/claude-sonnet-5-5: the model failed: … Status: 401 Unauthorized. …
 1 of the 4 parts tried is not working
@@ -225,7 +225,7 @@ It exits non-zero if anything failed. The questions cost a few tokens each; noth
 is a run, so the log gains only the `process/start` every command writes. A failure that is
 a ChatGPT plan's is followed by what to do about it, as after a run.
 
-**`init [vendor] [--secrets keychain|env]`** Write the default agent to
+**`init [vendor] [--secrets keyring|env]`** Write the default agent to
 `<workspace>/corduroy.toml`, and say what to do next. Refuses if the file exists.
 
 - *Whose model.* `vendor` is `anthropic`, `openai`, `chatgpt` (OpenAI's models, paid by a
@@ -235,24 +235,24 @@ a ChatGPT plan's is followed by what to do about it, as after a run.
   also writes a second provider, `reviewer`, so the `review` add-on asks the other vendor's
   model.
 - *Where its keys come from.* Each provider names a `[secrets.<name>]` entry (`anthropic`,
-  `openai`, `chatgpt`). The entry is of `kind = "keychain"` where this machine has a
-  keychain, and reads the environment variable (`env = "ANTHROPIC_API_KEY"`) where it has
-  none: a server nobody is logged in to, a container. `--secrets keychain` or `--secrets env`
-  says which; the keychain asked for on a machine without one is refused, and nothing is
-  written in its place. A ChatGPT sign-in is kept in the keychain, or without one in a file
+  `openai`, `chatgpt`). The entry is of `kind = "keyring"` where this machine has a
+  keyring, and reads the environment variable (`env = "ANTHROPIC_API_KEY"`) where it has
+  none: a server nobody is logged in to, a container. `--secrets keyring` or `--secrets env`
+  says which; the keyring asked for on a machine without one is refused, and nothing is
+  written in its place. A ChatGPT sign-in is kept in the keyring, or without one in a file
   of your own, which the entry then says (`keep = "file"`).
 
 `init` writes where a key comes from, never the key. It prints the command that puts it
 there (`corduroy secrets set anthropic`, or `corduroy login chatgpt`) and, when the vendor's
 variable is set where you ran it, a line that copies it in.
 
-**`init --url URL --model NAME [--kind KIND] [--key-env VAR | --key keychain]`** Write the
+**`init --url URL --model NAME [--kind KIND] [--key-env VAR | --key keyring]`** Write the
 default agent for a model `init` is told of: one served at `URL` (the provider's
 `base_url`, such as `http://127.0.0.1:8080/v1`) under the name `NAME`. `KIND` is the
 provider kind, `openai-compatible` unless said, or `anthropic-compatible`, `openai`,
 `anthropic` or `ollama`. `NAME` is written everywhere the agent names a model, so nothing
 is left to change by hand. A key is read from the variable `VAR` or, with
-`--key keychain`, from the keychain as the secret `main` (`corduroy secrets set main` puts
+`--key keyring`, from the keyring as the secret `main` (`corduroy secrets set main` puts
 it there); with neither, the server is asked without one. Not together with a vendor's
 word. A [prototype](../prototypes.md#x22-an-agent-written-for-a-model-init-is-told-of): the
 options are not promised.
@@ -268,7 +268,7 @@ out: each `[secrets.<name>]` entry with its kind and what uses it, then each pro
 names no secret and reads a variable of the environment.
 
 ```text
-✓ anthropic (keychain, for provider main): in the macOS Keychain
+✓ anthropic (keyring, for provider main): in the macOS Keychain
 ✓ chatgpt (chatgpt, for provider plan): signed in as you@example.com, kept in the macOS Keychain; its token is good for 52 more minutes
 ✗ github (env, for MCP server github): $GITHUB_TOKEN is not set
 ✓ provider reviewer (no secret named): reads $OPENAI_API_KEY from the environment, which is set
@@ -278,9 +278,9 @@ It exits non-zero if one cannot be had, and each such line says what to do. The 
 not put together for this. On macOS, a copy of `corduroy` other than the one that put an
 item there may be asked before it is let to look, as it is before it uses it.
 
-**`secrets set [name]`** Put the value of a [keychain](agent-file.md#secretsname) secret (one
-of `kind = "keychain"`, or that says nothing of where it comes from) into the system's
-keychain. It asks for the value and does not show it as you type
+**`secrets set [name]`** Put the value of a [keyring](agent-file.md#secretsname) secret (one
+of `kind = "keyring"`, or that says nothing of where it comes from) into the system's
+keyring. It asks for the value and does not show it as you type
 or paste; the spaces and line end around it are dropped. With the value piped in, it reads
 one line and asks nothing, which is how a key is moved out of the environment:
 
@@ -288,9 +288,9 @@ one line and asks nothing, which is how a key is moved out of the environment:
 printenv ANTHROPIC_API_KEY | corduroy secrets set anthropic
 ```
 
-The value goes from you to the keychain: it is in no agent file, no log, and nothing the
+The value goes from you to the keyring: it is in no agent file, no log, and nothing the
 command prints. `name` may be left out where the file has one such secret. A secret of
-another kind is refused, with where its value goes instead. The keychain is your own, not
+another kind is refused, with where its value goes instead. The keyring is your own, not
 the workspace's: every agent of yours that names a secret alike reads the same item
 (service `corduroy`, account the secret's name).
 
@@ -303,7 +303,7 @@ that names it says, and `corduroy secrets` lists where it goes. A value put in w
 [prototype](../prototypes.md#x1-a-secret-lists-the-host-names-it-may-go-to) of a decision whose
 form is still open, and may change.
 
-**`secrets remove [name]`** Take that value out of the keychain, and say whether there was
+**`secrets remove [name]`** Take that value out of the keyring, and say whether there was
 one.
 
 ## What is shown while a run goes
@@ -415,16 +415,16 @@ can ask `corduroy codes 6` what that was and what to do next.
 
 **`login [name]`** Sign in for a secret of the agent file whose kind is signed in to: a
 [`kind = "chatgpt"`](agent-file.md#secretsname) secret, which is a ChatGPT plan. A key is
-not signed in to: for a `kind = "keychain"` secret, `login` says to use `secrets set`. It
+not signed in to: for a `kind = "keyring"` secret, `login` says to use `secrets set`. It
 opens
 the browser at OpenAI's sign-in ("Continue with ChatGPT"), prints the address in case it
 does not open, and waits up to five minutes for you to come back to it; the answer arrives
 on `127.0.0.1` (port 1455, or another if that one is taken). The first sign-in registers
 this tool for your account; later ones reuse that registration. What is kept is in your
-keychain, or, where the entry says `keep = "file"`, in your own configuration directory
+keyring, or, where the entry says `keep = "file"`, in your own configuration directory
 (see [Files](#files)), so every workspace whose agent names a secret of the same name shares
 the sign-in. A sign-in still in the file an earlier build kept it in is moved into the
-keychain, without the browser. `name` says which secret, where the file has
+keyring, without the browser. `name` says which secret, where the file has
 several. The agent is not put together for this.
 
 **`logout [name]`** Revoke that sign-in with OpenAI and remove what was kept.
@@ -440,7 +440,7 @@ several. The agent is not put together for this.
 | `<workspace>/.corduroy/skills/`, `memory/` | what the default agent's `skills` and `memory` add-ons keep |
 | `<workspace>/.corduroy/viewer/` | the [`viewer`](shipped-add-ons.md#viewer) add-on's page of the log, as files, for when `corduroy` is not running: open `index.html` in a browser. A copy of the log, which add-ons granted the workspace can read |
 | `~/.config/corduroy/` (`$XDG_CONFIG_HOME/corduroy`; on Windows `%APPDATA%\corduroy`) | what is yours whatever you work on: `chatgpt/<secret>.json`, a ChatGPT sign-in (readable by you alone) where its entry says `keep = "file"`, and `host-id`, a random name for this computer that the sign-in sends |
-| your keychain, service `corduroy` | the values of `kind = "keychain"` secrets, each under its secret's name, and the ChatGPT sign-ins kept there, as `chatgpt-sign-in.<secret>`: in the macOS Keychain (Keychain Access shows them), the Windows Credential Manager (as `<name>.corduroy`) or the Secret Service on Linux (`secret-tool search service corduroy`) |
+| your keyring, service `corduroy` | the values of `kind = "keyring"` secrets, each under its secret's name, and the ChatGPT sign-ins kept there, as `chatgpt-sign-in.<secret>`: in the macOS Keychain (Keychain Access shows them), the Windows Credential Manager (as `<name>.corduroy`) or the Secret Service on Linux (`secret-tool search service corduroy`) |
 
 The agent file, the log, the cache and your own configuration directory are out of reach of
 every add-on's `fs-read` and `fs-write`, whatever its grants say.

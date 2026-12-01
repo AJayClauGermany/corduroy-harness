@@ -7,7 +7,7 @@ secret's name, never its value, and leaves response bodies out.
 ## 1. Declare the secret
 
 ```toml
-[secrets.github]          # kept in your keychain; nothing more to write
+[secrets.github]          # kept in your keyring; nothing more to write
 ```
 
 Put the value in once. It is written into the header exactly as it is, so give the whole
@@ -17,7 +17,7 @@ header value (`Bearer ghp_...`); it is not shown as you type or paste it:
 corduroy secrets set github
 ```
 
-Where there is no keychain (a server, a container), or the value is already in a variable
+Where there is no keyring (a server, a container), or the value is already in a variable
 there, name the variable and it is read from the environment when a request needs it:
 
 ```toml

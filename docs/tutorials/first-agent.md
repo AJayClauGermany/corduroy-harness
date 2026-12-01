@@ -80,7 +80,7 @@ put the key `anthropic` in the macOS Keychain:  corduroy secrets set anthropic
 then try it for real:  corduroy doctor
 ```
 
-With a key from step 2, the agent reads it from your operating system's keychain, where it
+With a key from step 2, the agent reads it from your operating system's keyring, where it
 is kept encrypted, and not from the environment. Run the command `init` printed to copy it
 there, once:
 
@@ -92,7 +92,7 @@ printenv ANTHROPIC_API_KEY | corduroy secrets set anthropic
 kept `anthropic` in the macOS Keychain
 ```
 
-(On a machine without a keychain, such as a container, `init` says so and writes an agent
+(On a machine without a keyring, such as a container, `init` says so and writes an agent
 that reads the variable; there is then nothing to copy. With the local model there is no
 key at all.)
 

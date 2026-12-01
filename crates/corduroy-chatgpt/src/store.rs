@@ -1,5 +1,5 @@
 //! Where a sign-in's tokens are kept: a file of the person's own, outside every workspace,
-//! or a [`Vault`] such as the system's keychain.
+//! or a [`Vault`] such as the system's keyring.
 
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
@@ -98,7 +98,7 @@ impl Record {
     }
 }
 
-/// Somewhere other than a file that keeps one sign-in, as text: the system's keychain.
+/// Somewhere other than a file that keeps one sign-in, as text: the system's keyring.
 ///
 /// What it is handed holds the tokens. It keeps them for the person alone, and puts them
 /// in no error.
@@ -266,7 +266,7 @@ impl Store {
     /// If it cannot be written.
     pub fn save(&self, record: &Record) -> Result<(), String> {
         if let Some(vault) = &self.vault {
-            // One line: a keychain's own tools show a value better so.
+            // One line: a keyring's own tools show a value better so.
             let text = serde_json::to_string(record)
                 .map_err(|error| format!("cannot keep the sign-in: {error}"))?;
             return vault.save(&text);

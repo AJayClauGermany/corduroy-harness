@@ -4,7 +4,7 @@
 #   cargo corduroy -- --agent examples/haiku/corduroy.toml secrets set anthropic
 #   cargo corduroy -- --agent examples/haiku/corduroy.toml --workspace DIR run "..."
 #
-# The key is kept in your keychain, never in this file. Every key of the `[experimental]`
+# The key is kept in your keyring, never in this file. Every key of the `[experimental]`
 # table at the end is a prototype of an answer that is still open (docs/prototypes.md),
 # promised to nobody: `corduroy experiments` lists them, and each has a value that turns it
 # off. docs/trials.md says how to try each and what to look at.
@@ -21,9 +21,9 @@ kind = "anthropic"
 secret = "anthropic"   # its key: [secrets.anthropic], below
 # max_tokens = 8000    # the most one answer may take; by default, the model's own limit
 
-# Read from your keychain. Put it there with `corduroy secrets set anthropic`.
+# Read from your keyring. Put it there with `corduroy secrets set anthropic`.
 [secrets.anthropic]
-kind = "keychain"
+kind = "keyring"
 
 [kernels.shell]
 kind = "shell"

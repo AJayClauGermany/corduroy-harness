@@ -119,29 +119,32 @@ add-on may use through the `secret` capability without ever seeing its value.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `kind` | string | Where the value comes from: `keychain`, `env` or `chatgpt`, unless the command brings other kinds. Left out, it is `keychain`, unless the entry has an `env` key: then it is `env`. The entry's other keys are that kind's. |
+| `kind` | string | Where the value comes from: `keyring`, `env` or `chatgpt`, unless the command brings other kinds. Left out, it is `keyring`, unless the entry has an `env` key: then it is `env`. The entry's other keys are that kind's. |
 | `env` | string | For `env`: the environment variable holding the value, read when a request needs it. |
 | `hosts` | list of strings | For `env`, and a [prototype](../prototypes.md#x1-a-secret-lists-the-host-names-it-may-go-to): the host names the value may be sent to, each one or a pattern over them as an [`http` grant's](capabilities.md) are (`["api.github.com"]`, `["*.example.org"]`). A provider or an MCP server that names the secret, or an add-on's request that carries it, is refused it for any other host. An empty list names none, and the secret goes nowhere. Left out, the secret is sent as before, wherever what uses it sends it. |
-| `keep` | string | For `chatgpt`: where the sign-in is kept, `keychain` (the default) or `file`. |
+| `keep` | string | For `chatgpt`: where the sign-in is kept, `keyring` (the default) or `file`. |
 
-The keychain is where a secret is kept unless the entry says otherwise, so the safer source
+The keyring is where a secret is kept unless the entry says otherwise, so the safer source
 is the one that needs nothing written: `[secrets.github]` and no more is a secret kept in
-the keychain. Reading the environment is said by naming the variable (`env = "GITHUB_AUTH"`),
-and keeping a sign-in in a file by `keep = "file"`. A machine without a keychain is not
+the keyring. Reading the environment is said by naming the variable (`env = "GITHUB_AUTH"`),
+and keeping a sign-in in a file by `keep = "file"`. A machine without a keyring is not
 given either by itself: the entry fails, saying so, until it says one of them.
 
-A `keychain` secret takes no other key. Its value is kept in the operating system's
-keychain (the macOS Keychain, the Windows Credential Manager, the Secret Service on Linux),
+The word was `keychain` before it was `keyring`. An entry that still says `kind = "keychain"`,
+`keep = "keychain"` or `kind = "keychain-secret"` is refused, with the line to write instead.
+
+A `keyring` secret takes no other key. Its value is kept in the operating system's
+keyring (the macOS Keychain, the Windows Credential Manager, the Secret Service on Linux),
 encrypted behind your own login, under the service `corduroy` and the entry's name (letters,
 digits, `-` and `_`). You put it there with [`corduroy secrets set <name>`](cli.md), which
 does not show it; it is never in the agent file, the environment or the log. It is read when
-first needed and then kept for the rest of that run of the command, so the keychain asks you
-at most once. The keychain is yours and not the workspace's: every agent of yours that names
-a secret alike reads the same item. There is no fallback: on a machine without a keychain
+first needed and then kept for the rest of that run of the command, so the keyring asks you
+at most once. The keyring is yours and not the workspace's: every agent of yours that names
+a secret alike reads the same item. There is no fallback: on a machine without a keyring
 (a server nobody is logged in to, a container) revealing it fails and says so, and the
 entry has to name another source. [`corduroy secrets`](cli.md) says how each secret stands.
 
-The host names a `keychain` secret may be sent to are not said in the agent file but beside
+The host names a `keyring` secret may be sent to are not said in the agent file but beside
 the value, by whoever puts it in (`corduroy secrets set <name> --hosts api.anthropic.com`),
 so that an agent file somebody else wrote cannot name your key and send it elsewhere. This
 is a [prototype](../prototypes.md#x1-a-secret-lists-the-host-names-it-may-go-to): they are kept
@@ -153,15 +156,15 @@ kind = "anthropic"
 secret = "anthropic"
 
 [secrets.anthropic]
-kind = "keychain"         # corduroy secrets set anthropic
+kind = "keyring"         # corduroy secrets set anthropic
 ```
 
 A `chatgpt` secret takes `keep` and no other key. Its value is the access token of a sign-in
 with ChatGPT, made with [`corduroy login`](cli.md) and kept under the entry's name (letters,
-digits, `-` and `_`): in the keychain, as the item `chatgpt-sign-in.<name>`, or with
+digits, `-` and `_`): in the keyring, as the item `chatgpt-sign-in.<name>`, or with
 `keep = "file"` in your own configuration directory, readable by you alone. A sign-in made
 while a file was where one went is still in its file: `corduroy secrets` says so, and the
-next `corduroy login` moves it into the keychain without the browser.
+next `corduroy login` moves it into the keyring without the browser.
 The token is renewed as it runs
 out, so the secret always reveals one that is good; if nobody is signed in, or the sign-in
 was revoked, revealing it fails and says to run `corduroy login`. Name it as the `secret`
@@ -179,7 +182,7 @@ or `url`, not both.
 | `env` | table | Environment variables to set for it. |
 | `kernel` | string | The kernel that starts it. Default `shell`; it must have a `[kernels.<name>]` entry. |
 | `url` | string | A server reached over streamable HTTP. |
-| `secret` | string | The name of a [`[secrets.<name>]`](#secretsname) entry sent as the bearer token for `url`: a token kept in the keychain, or wherever that entry says. It is read once, when the server is connected to. |
+| `secret` | string | The name of a [`[secrets.<name>]`](#secretsname) entry sent as the bearer token for `url`: a token kept in the keyring, or wherever that entry says. It is read once, when the server is connected to. |
 | `bearer_token_env` | string | The environment variable holding a bearer token for `url`, where no `secret` is named. Give one or the other. |
 | `timeout_seconds` | integer | How long to wait for it to start, and for each tool call. |
 

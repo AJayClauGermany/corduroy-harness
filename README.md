@@ -102,7 +102,7 @@ cargo corduroy --workspace ~/some/project      # talk to the agent; /help for co
 
 `init` writes the agent to `corduroy.toml` so you can change it: the providers, the kernels,
 each add-on and exactly what it is granted, with each key read from your operating system's
-keychain where the machine has one. It is the Pi tools on a shell in the workspace, skills,
+keyring where the machine has one. It is the Pi tools on a shell in the workspace, skills,
 and an approval gate that asks before anything that writes. Without an agent file the same
 agent runs on a model served on this machine by Ollama: no key is read from the environment
 unless a file says so.
@@ -228,8 +228,8 @@ connects another such harness to this one, to be handed tasks
 | --- | --- |
 | `crates/corduroy-core` | Dependency-free core, `no_std` with an allocator (microcontrollers included; the default `std` feature adds what needs an OS): plugin contexts, capabilities, event stream with sessions and a `Log` trait, the registries plugins contribute to (tools, prompts, kernels, gates, services, models, secrets, HTTP clients) |
 | `crates/corduroy-cli` | The `corduroy` command: an agent file (providers, kernels, secrets, extensions, add-ons and their grants) run in a terminal; a library, so a binary can swap the standard extensions' parts or add extension kinds |
-| `crates/corduroy-std` | The standard extensions for macOS, Windows and Linux, as one `Standard` whose parts (kinds, kernels, the log store, the keychain, add-ons) can each be swapped |
-| `crates/corduroy-keychain` | The operating system's keychain (the macOS Keychain, the Windows Credential Manager, the Secret Service) as where a secret's value is kept |
+| `crates/corduroy-std` | The standard extensions for macOS, Windows and Linux, as one `Standard` whose parts (kinds, kernels, the log store, the keyring, add-ons) can each be swapped |
+| `crates/corduroy-keyring` | The operating system's keyring (the macOS Keychain, the Windows Credential Manager, the Secret Service) as where a secret's value is kept |
 | `crates/corduroy-mcp` | MCP servers (stdio, through a kernel, or streamable HTTP) as plugins |
 | `crates/corduroy-providers` | Model providers from `oi-kit-providers` (Anthropic, OpenAI, Ollama and the providers Goose knows), converted to the core's `Message` at the boundary |
 | `crates/corduroy-http` | The HTTP client behind the `http` capability, which never follows a redirect |

@@ -570,7 +570,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "corduroy-keychain"
+name = "corduroy-keyring"
 version = "0.1.0"
 dependencies = [
  "apple-native-keyring-store",
@@ -641,7 +641,7 @@ dependencies = [
  "corduroy-harness",
  "corduroy-http",
  "corduroy-jsonl",
- "corduroy-keychain",
+ "corduroy-keyring",
  "corduroy-mcp",
  "corduroy-page",
  "corduroy-providers",

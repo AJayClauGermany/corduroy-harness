@@ -704,7 +704,7 @@ and whatever holds the host's authority was compiled in by whoever built the bin
 
 - **Turning on an extension the command already has is configuration.** The shipped
   command has the providers and the kinds `shell-kernel`, `powershell-kernel`, `mcp`,
-  `env-secret`, `keychain-secret`, `chatgpt-secret` and `http-client`; the agent file picks which are loaded (`[providers.*]`,
+  `env-secret`, `keyring-secret`, `chatgpt-secret` and `http-client`; the agent file picks which are loaded (`[providers.*]`,
   `[kernels.*]`, `[mcp.*]`, `[secrets.*]`, `[extensions.<name>]`). Every entry but a
   provider is built from a kind of the command's `Standard`, so a command of one's own can
   swap any of them (secrets from a vault of its own, a sandboxed kernel) without touching
@@ -1709,7 +1709,7 @@ the surface as it then stands. What it finds missing in a contract that is about
 is dealt with first, as for the four. Its figures are no condition of 1.0.
 
 Not waited on: a scheduler and kernel snapshots, which serve unattended work and come after
-1.0; and code mode, which may be built before it and need not be. Secrets from a keychain
+1.0; and code mode, which may be built before it and need not be. Secrets from a keyring
 are no proof of the surface, but they are in the standard set at 1.0, and the second store
 ships once it has passed ([How people meet it](#how-people-meet-it)).
 
@@ -2615,8 +2615,8 @@ Every host name the agent can reach is then written down: in an add-on's `http` 
 kernel's list, or as the address of a provider or an MCP server in an agent file.
 
 **One path for every credential.** A provider's key and an MCP server's token come through
-`Secrets`, as an add-on's secrets do, so a keychain in place of the environment covers all
-of them. They come from the operating system's keychain where the machine has one, and
+`Secrets`, as an add-on's secrets do, so a keyring in place of the environment covers all
+of them. They come from the operating system's keyring where the machine has one, and
 from the person's own environment (`env-secret`) where an entry says so
 ([How people meet it](#how-people-meet-it)). A
 credential is then in one of three states as far as a shell is concerned:
@@ -2641,7 +2641,7 @@ credential is then in one of three states as far as a shell is concerned:
   the default port unless its entry names another, and plain HTTP carries one only to this
   machine. A secret's host names are patterns read label by label, so `*example.org` is
   refused where it is written ([Capabilities](#capabilities)).
-- *A secret in the keychain has its host names beside its value.* The person says them when
+- *A secret in the keyring has its host names beside its value.* The person says them when
   they put the value in (`corduroy secrets set`), and they are kept with it, where no
   workspace's agent file can change them. An item is the person's and shared by every
   agent file that names it, a file someone else wrote included, so the file is not where
@@ -2754,7 +2754,7 @@ afterwards, once it is clear what such a review should cover and who would make 
 
 Five things are decided here: what a person reaches the agent through, what the standard set
 holds at 1.0, where a credential comes from, which parts of a provider's entry are ours, and
-what an add-on is as something kept and passed on. Most of it is *planned*; the keychain is
+what an add-on is as something kept and passed on. Most of it is *planned*; the keyring is
 built, and so is the page: it shows the record, answers a gate's question, takes a prompt
 and stops a run. The code is as [Three tiers](#three-tiers-core-extensions-add-ons) and the
 [reference](README.md#reference) pages describe it, and [Order of work](#order-of-work)
@@ -2835,7 +2835,7 @@ list is short, and what is left out is said.
 | --- | --- |
 | Kernels | The confined shell, which is the default agent's ([What is safe by default](#what-is-safe-by-default)). The plain shell and PowerShell, chosen by name. |
 | Outbound HTTP | The client behind the `http` capability, as today. |
-| Secrets | From the operating system's keychain, and from the environment (below). |
+| Secrets | From the operating system's keyring, and from the environment (below). |
 | MCP | Servers over standard input and output, and over HTTP. How much of the protocol is still open (H8 in [Open questions](open-questions.md)). |
 | Providers | Five kinds (below). |
 | The log | The [folder store](#what-the-record-promises), which is the default once its proof has passed. The single file stays, as the simple store. |
@@ -2862,48 +2862,48 @@ of a kernel; and any source of secrets but those two.
   back into the agent through the kernel, which makes each call as a tool call
   ([What a session runs on](#what-a-session-runs-on)); a spike has still to show it (B27).
 
-**A credential comes from the keychain where there is one.** The safe choice is to be the
+**A credential comes from the keyring where there is one.** The safe choice is to be the
 easy one. A value in an environment variable, or in a file of variables beside a project,
 is plain text that every program the person starts can read, and that is copied or
-committed by accident. The operating system's keychain keeps it encrypted behind the
+committed by accident. The operating system's keyring keeps it encrypted behind the
 person's own login. It costs one step, once, and that step is accepted.
 
-- *Two kinds, and the entry says which.* A `[secrets.<name>]` entry is built from a keychain
+- *Two kinds, and the entry says which.* A `[secrets.<name>]` entry is built from a keyring
   kind (the macOS Keychain, the Windows Credential Manager, the Secret Service on Linux) or
   from the environment (`env-secret`, as today).
-- *The core does not change.* It has the `Secrets` registry and no more. The keychain is an
+- *The core does not change.* It has the `Secrets` registry and no more. The keyring is an
   extension of the standard set, and a device without an operating system does not have it.
-- *`corduroy init` writes keychain entries where the machine has one,* and environment
+- *`corduroy init` writes keyring entries where the machine has one,* and environment
   entries where it has none: a server with nobody logged in, a container.
-- *No silent fallback.* An entry that names the keychain on a machine without one fails,
+- *No silent fallback.* An entry that names the keyring on a machine without one fails,
   and says so. The command never changes a credential's source by itself, as it never
   starts a plain shell in place of a confined one.
 - *The person puts a value in with a command* that asks for it without showing it. It goes
-  from the person to the keychain, and never through the agent, an agent file or the log.
+  from the person to the keyring, and never through the agent, an agent file or the log.
 - *No file of variables.* A `.env` file is not a source. A password manager's secrets
   service, or a tool that describes secrets by a schema, is a kind that can be added after
   1.0, since kinds are added and none is renamed.
 
-As built (`corduroy-keychain`, and the `keychain-secret` kind of the standard set): the
-keychain is a part of the `Standard` like the log's store, so a command of one's own swaps
+As built (`corduroy-keyring`, and the `keyring-secret` kind of the standard set): the
+keyring is a part of the `Standard` like the log's store, so a command of one's own swaps
 it and the tests hand in one that lives in memory. An item is kept under the service
 `corduroy` and the entry's name, so it is the person's and shared by their agents, as a
 sign-in is. It is read when first needed and kept for the rest of that run of the command,
-since a keychain may ask the person each time it is read. A ChatGPT sign-in is kept there
+since a keyring may ask the person each time it is read. A ChatGPT sign-in is kept there
 too; the Windows Credential Manager takes 2560 bytes in an item, less than a sign-in's
 tokens, so a long value is kept as numbered pieces there.
 
-The keychain is what an entry gets by saying nothing, and the less safe source is the one
-that has to be written. A `[secrets.<name>]` entry with no `kind` is kept in the keychain;
+The keyring is what an entry gets by saying nothing, and the less safe source is the one
+that has to be written. A `[secrets.<name>]` entry with no `kind` is kept in the keyring;
 it is read from the environment only by naming the variable (`env`). A sign-in is kept in
-the keychain unless its entry says `keep = "file"`. Neither is what a machine without a
-keychain gets by itself: the entry fails there until it says so. Only `init`, which the
+the keyring unless its entry says `keep = "file"`. Neither is what a machine without a
+keyring gets by itself: the entry fails there until it says so. Only `init`, which the
 person runs and which says what it did, writes the environment or the file for such a
 machine.
 
 The agent used when there is no agent file reads nothing from the environment. It used to
 ask Anthropic or OpenAI if their variable was set, which was a key read with no file saying
-so, and could not have gone on once keys were in the keychain: there is no variable left to
+so, and could not have gone on once keys were in the keyring: there is no variable left to
 tell whose model is wanted. So the built-in default asks a model served on the machine,
 which needs no key, says which agent it is before a run, and says `corduroy init` when the
 run fails. Looking at the environment to choose a vendor is `init`'s, which the person
@@ -2912,12 +2912,12 @@ runs.
 Three things were settled by use. The command that puts a value in is `corduroy secrets
 set`: `login` was offered for it as well and felt wrong for a key, since signing in is what
 one does to a subscription, so `login` and `logout` are for what is signed in to and say so
-when asked about a key. `init`'s default held up on a machine with a keychain: what it
+when asked about a key. `init`'s default held up on a machine with a keyring: what it
 prints was enough to get from a key in a variable to a model that answers. And the command
 that tries an agent for real is `doctor`, beside `check`, which only says what the agent
 has: commands are named as far apart in meaning as they can be, so that no two are taken
 for each other. If `check` turns out to be where others look for it, an alias or a hint
-there can be added; none is assumed now. The other names in use (the kind `keychain`,
+there can be added; none is assumed now. The other names in use (the kind `keyring`,
 `keep`, `secret` on an MCP entry) are not final: they are the ones
 [H7](open-questions.md#h7-which-names-are-still-to-choose) is to confirm, and
 [Trials](trials.md) lists what is still to try.
@@ -3063,9 +3063,10 @@ the answers a person gave that last, and `corduroy answers forget` takes one bac
 unguard` takes a guard out, which only the person may. `corduroy call` calls a loaded tool
 with no model: *call* is for a tool and *run* for a model, so the two are not taken for
 each other. An agent file lists a package under `[[packages]]`. The operating system's
-store of secrets is to be called the *keyring*, the word no vendor owns, where the code,
-the agent file and these pages say *keychain* today; the macOS Keychain keeps its own
-name. The renaming is not yet done.
+store of secrets is the *keyring*, the word no vendor owns; the macOS Keychain keeps its
+own name. An agent file or a command line that still says `keychain` (`kind`, `keep`,
+`keychain-secret`, `--secrets`, `--key`) is refused with the word to write: the old word
+is not read as a second spelling.
 
 **What is not promised.**
 
@@ -3258,15 +3259,15 @@ the step it waits on is done.
 17. How [people meet it](#how-people-meet-it). *Built:* `secret` on a provider entry, its
     value taken from `Secrets` for every request (beside `api_key_env`, which has not gone
     yet), and on an MCP entry, as its bearer token (beside `bearer_token_env`); a
-    `[secrets.*]` entry picking its kind with `kind`; the keychain kind for macOS, Windows
-    and Linux (`corduroy-keychain`), a part of the `Standard` that can be swapped, with no
+    `[secrets.*]` entry picking its kind with `kind`; the keyring kind for macOS, Windows
+    and Linux (`corduroy-keyring`), a part of the `Standard` that can be swapped, with no
     fallback where a machine has none; the command that puts a value into it without
     showing it (`corduroy secrets set`; `login` stays for what is signed in to), and the one
     that lists how every secret stands;
-    `init` writing keychain entries where the machine has a keychain and environment entries
+    `init` writing keyring entries where the machine has a keyring and environment entries
     where it has none; the `chatgpt` kind: a ChatGPT plan signed in to through the browser
-    (`corduroy login`, `corduroy-chatgpt`), kept in the keychain or, where its entry says
-    so, in the person's own directory; the keychain as what a `[secrets.*]` entry gets by
+    (`corduroy login`, `corduroy-chatgpt`), kept in the keyring or, where its entry says
+    so, in the person's own directory; the keyring as what a `[secrets.*]` entry gets by
     saying nothing, with the environment only where it names a variable; `corduroy doctor`,
     which tries each credential, kernel and model; the agent with no file reading no key
     (it asks a model served on the machine, says so, and points to `init`). *Decided, not built:* the handle an

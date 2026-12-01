@@ -30,7 +30,7 @@ not by what it does. Trust follows from that.
 | Tier | What it is | Gets in by | Trusted with | Examples |
 | --- | --- | --- | --- | --- |
 | **Core** | the contract and the rule-keeper | always there | everything | `corduroy-core`, the add-on world (`wit/corduroy.wit`), the add-on host, the loop |
-| **Extension** | a plugin compiled into the command, in Rust | rebuilding the command; the agent file turns it on by *kind* | the host's full authority; checked by nothing | shell kernel, model providers, MCP, HTTP client, keychain secrets, the page |
+| **Extension** | a plugin compiled into the command, in Rust | rebuilding the command; the agent file turns it on by *kind* | the host's full authority; checked by nothing | shell kernel, model providers, MCP, HTTP client, keyring secrets, the page |
 | **Add-on** | a plugin that is a WebAssembly component | dropping in a `.wasm` file, at start or mid-run | only its grants | `pi-tools` (read, write, edit, bash), `approval`, `skills`, `todo`, `memory`, `compact`, `subagents` |
 
 *Plugin* means either of the last two. Rules of thumb:
@@ -147,7 +147,7 @@ These are settled. An open question is answered *inside* them, not against them.
 - A tool failure is data that goes back to the model. Only a model failure or a broken
   pipeline fails a run.
 - Secrets never reach an add-on or the log; an add-on holds a handle, never the value.
-- The safe choice is the default: a secret is kept in the keychain unless the agent file
+- The safe choice is the default: a secret is kept in the keyring unless the agent file
   says otherwise, and there is no silent fallback.
 - A front end (terminal, page) is an extension. It records what the person did; the host
   drives the run.

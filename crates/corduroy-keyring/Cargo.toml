@@ -1,6 +1,6 @@
 [package]
-name = "corduroy-keychain"
-description = "The operating system's keychain for the corduroy harness: a secret kept in the macOS Keychain, the Windows Credential Manager or the Secret Service, and never in a file or the environment."
+name = "corduroy-keyring"
+description = "The operating system's keyring for the corduroy harness: a secret kept in the macOS Keychain, the Windows Credential Manager or the Secret Service, and never in a file or the environment."
 publish = false
 version.workspace = true
 edition.workspace = true

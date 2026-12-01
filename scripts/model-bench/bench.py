@@ -300,8 +300,8 @@ class Config:
         # A hosted model in the local one's place: the provider's kind and the model's name.
         self.provider: str | None = args.provider
         self.model_id: str | None = args.model_id
-        self.keychain_secret: str | None = args.keychain_secret
-        self.key_env: str | None = None if self.keychain_secret else args.api_key_env or (
+        self.keyring_secret: str | None = args.keyring_secret
+        self.key_env: str | None = None if self.keyring_secret else args.api_key_env or (
             {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}.get(args.provider or "")
         )
         self.platform = f"{platform.system()} {platform.machine()}"
@@ -369,8 +369,8 @@ class Config:
         if not self.provider:
             return text
         key = f'\napi_key_env = "{self.key_env}"' if self.key_env else ""
-        if self.keychain_secret:
-            key = f'\nsecret = "{self.keychain_secret}"'
+        if self.keyring_secret:
+            key = f'\nsecret = "{self.keyring_secret}"'
         text = text.replace(
             f'kind = "openai-compatible"\nbase_url = "{DEFAULT_URL}"',
             f'kind = "{self.provider}"{key}',
@@ -393,7 +393,7 @@ class Config:
             "LANG": "C.UTF-8",
             "CORDUROY_ADD_ON_PATH": str(self.add_ons),
         }
-        # Keychain values are read only by the command, never by this runner. Forward an
+        # Keyring values are read only by the command, never by this runner. Forward an
         # environment key only when that credential source was selected.
         if provider_key and self.provider and self.key_env and self.key_env in os.environ:
             env[self.key_env] = os.environ[self.key_env]
@@ -429,8 +429,8 @@ class Trial:
         self.agent = self.dir / "corduroy.toml"
         base = (ROOT / config.agent).read_text()
         self.agent_text = config.hosted(base).replace(DEFAULT_URL, config.url) + extra_add_ons(base)
-        if config.keychain_secret:
-            self.agent_text += f'\n[secrets.{config.keychain_secret}]\nkind = "keychain"\n'
+        if config.keyring_secret:
+            self.agent_text += f'\n[secrets.{config.keyring_secret}]\nkind = "keyring"\n'
         if config.srt:
             fixtures = [config.vault] if task == "mcp" else []
             self.scratch = self.dir / "scratch"
@@ -1387,8 +1387,8 @@ def main() -> int:
     credentials = parser.add_mutually_exclusive_group()
     credentials.add_argument("--api-key-env", help="the variable holding the key (the kind's own by default)")
     credentials.add_argument(
-        "--keychain-secret", metavar="NAME",
-        help="read the named Corduroy keychain secret instead of an environment variable",
+        "--keyring-secret", metavar="NAME",
+        help="read the named Corduroy keyring secret instead of an environment variable",
     )
     parser.add_argument(
         "--climb",
@@ -1432,11 +1432,11 @@ def main() -> int:
     args = parser.parse_args()
     if args.lean and args.agent not in (None, "lean"):
         parser.error("--lean is --agent lean; give one of them")
-    if args.keychain_secret is not None:
+    if args.keyring_secret is not None:
         if not args.provider or not args.model_id:
-            parser.error("--keychain-secret needs --provider and --model-id")
-        if not re.fullmatch(r"[A-Za-z0-9_-]+", args.keychain_secret):
-            parser.error("--keychain-secret must contain only letters, digits, '-' and '_'")
+            parser.error("--keyring-secret needs --provider and --model-id")
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", args.keyring_secret):
+            parser.error("--keyring-secret must contain only letters, digits, '-' and '_'")
     args.srt_path = args.srt_path_env = None
     if args.srt_check or (args.srt and not (args.summary or args.compare or args.list)):
         srt, node = shutil.which("srt"), shutil.which("node")
@@ -1485,7 +1485,7 @@ def main() -> int:
     key = args.api_key_env or {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}.get(
         args.provider or ""
     )
-    if args.provider and not args.keychain_secret and key and not os.environ.get(key) and not args.list:
+    if args.provider and not args.keyring_secret and key and not os.environ.get(key) and not args.list:
         parser.error(f"{key} is not set: a hosted model needs its key in the environment")
     if args.provider and args.models:
         parser.error("--provider is one hosted model; run it beside --models, as a command of its own")

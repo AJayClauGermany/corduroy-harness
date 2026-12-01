@@ -16,13 +16,13 @@
 //! corduroy [options] log             print the event log, or with --session one session's part
 //! corduroy [options] report [N]      what the session's last run (or last N) did, with timings
 //! corduroy [options] doctor          try the agent for real: its secrets, kernels and models
-//! corduroy init [vendor] [--secrets keychain|env]
+//! corduroy init [vendor] [--secrets keyring|env]
 //!                                    write the default agent file to edit
-//! corduroy init --url URL --model NAME [--kind KIND] [--key-env VAR | --key keychain]
+//! corduroy init --url URL --model NAME [--kind KIND] [--key-env VAR | --key keyring]
 //!                                    write it for a model served at URL (a prototype)
 //! corduroy [options] secrets         list the agent's secrets and how each stands
 //! corduroy [options] secrets set [name] [--hosts a,b]
-//!                                    put a secret's value in the keychain, typed without showing
+//!                                    put a secret's value in the keyring, typed without showing
 //! corduroy [options] secrets remove [name]
 //!                                    take it out again
 //! corduroy [options] login [name]    sign in for a secret of the agent that needs it (a ChatGPT plan)
@@ -44,7 +44,7 @@
 //! The command is a library function, [`main_standard`], so that a binary of your own can be
 //! the same command with other [standard extensions](corduroy_std::Standard): more
 //! [extension kinds](crate::extension) ([`main_with`]), another kernel, another log, another
-//! keychain. [`run_on`] is the same with the arguments, what is typed and where it writes
+//! keyring. [`run_on`] is the same with the arguments, what is typed and where it writes
 //! handed over, which is how the tests drive it.
 
 pub mod codes;
@@ -75,8 +75,8 @@ use crate::terminal::{self, Lines, Out, say};
 const USAGE: &str = "usage: corduroy [--agent FILE] [--workspace DIR] [--session NAME] \
                      [--model NAME] [--provider NAME] [--progress stdout|stderr] [--attach IMAGE] [--version] [run PROMPT | continue | stop | check | sessions | \
                      sessions remove NAME | sessions branch NAME [EVENT] | experiments | acp | log | report [N] | doctor | \
-                     init [anthropic|openai|chatgpt|ollama] [--secrets keychain|env] | \
-                     init --url URL --model NAME [--kind KIND] [--key-env VAR | --key keychain] | \
+                     init [anthropic|openai|chatgpt|ollama] [--secrets keyring|env] | \
+                     init --url URL --model NAME [--kind KIND] [--key-env VAR | --key keyring] | \
                      secrets | secrets set [SECRET] [--hosts HOSTS] | secrets remove [SECRET] | \
                      login [SECRET] | logout [SECRET] | codes [CODE] | help [COMMAND]]\n\
                      `corduroy help` says what each does";

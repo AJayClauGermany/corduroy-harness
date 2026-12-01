@@ -1,4 +1,4 @@
-//! A value longer than a keychain takes in one item, kept as several.
+//! A value longer than a keyring takes in one item, kept as several.
 //!
 //! The Windows Credential Manager holds at most 2560 bytes in a credential, and a sign-in's
 //! tokens are longer than that. A long value is cut into pieces kept as `<item>#1`,
