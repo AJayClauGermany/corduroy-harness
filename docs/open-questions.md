@@ -86,7 +86,9 @@ and how a run is said to be unattended, are in
 [Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks).
 Which machines 1.0 is held to, that an editor does not hold it up, and that `init` reads
 another harness's setup only when told to are in
-[How people meet it](design.md#how-people-meet-it).
+[How people meet it](design.md#how-people-meet-it). That a model's thinking is kept in a
+checkpoint whole is in [What the record promises](design.md#what-the-record-promises), and
+which models the demonstration runs with is in [What it is for](design.md#what-it-is-for).
 
 ## P. Purpose and place
 
@@ -1026,12 +1028,13 @@ never answered leaves what it had written
 ([What the record promises](design.md#what-the-record-promises)). That was tried against a
 streamed response on loopback and not yet against a provider over the network.
 
-*Direction.* Three things are left. Whether a tool call is told as it is written or only
-whole: the piece has room for either, and oi-kit gives it whole. Whether the checkpoint
-interval is a key of the agent file or stays the host's to set
-([H3](#h3-what-of-the-harness-can-the-agent-file-set)). And whether what a model thinks
-belongs in a checkpoint at all, or only its length: it is the larger part of what a small
-model writes, and a signed one is of no use to a reader.
+That what a model thinks is kept in a checkpoint whole is decided
+([What the record promises](design.md#what-the-record-promises)).
+
+*Direction.* Two things are left. Whether a tool call is told as it is written or only
+whole: the piece has room for either, and oi-kit gives it whole. And whether the
+checkpoint interval is a key of the agent file or stays the host's to set
+([H3](#h3-what-of-the-harness-can-the-agent-file-set)).
 
 ### G10. Why did the model stop, and why did it fail?
 
@@ -1272,6 +1275,11 @@ in nothing, and [what it found](c-extensions.md) adds to the list:
    the prototype, and a tool's content blocks and a session have none it could use.
 10. *How a provision crosses.* What an extension provides to others is an `Arc<T>`
     found by type, so only the registries the mirror has a function for can be reached.
+
+One of these is answered (1 December 2026), the third: the interface does not freeze with
+1.0 and is no condition of it. It is wanted as something good to have, for code against a
+platform's own interfaces (Swift on macOS, say, where no Rust binding will do), and the
+prototype stays a prototype, free to change.
 
 *Direction.* Study it before deciding, with the questions above as the brief. The
 recommendation to argue with: in the process, linked at build time, covering tools,
@@ -1591,7 +1599,11 @@ The script host is promised already: what a script is handed (the `host` object)
 add-on object it returns hold for all of 1.x
 ([How the add-on world grows](design.md#how-the-add-on-world-grows)).
 
-*Direction.* Name the first-class ones among the compiled languages. Write the script
+Which are promised is decided (1 December 2026): Rust, JavaScript or TypeScript, and
+Python, the three there are SDKs for. No other compiled language is first-class at 1.0,
+and one is added when something needs it.
+
+*Direction.* Write the script
 host's `host` object down as a reference page before 1.0, since it is now a contract and
 is described only in `sdk/js/script-host/host.js`.
 

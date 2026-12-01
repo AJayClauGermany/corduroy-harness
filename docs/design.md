@@ -126,8 +126,12 @@ reference to the topics the code raises, where a person used to read both.
   gated and with its trail, as the person's call. A scheduler is not needed for it.
 - *Its standing.* It is run before the freeze, as a trial of the surface
   ([What the freeze waits on](#what-the-freeze-waits-on)): what it finds missing may be the
-  core's. Its figures are no condition of 1.0. Which models it is run with is still to
-  choose.
+  core's. Its figures are no condition of 1.0.
+- *Which models* (decided 1 December 2026). Models served on this machine, and no hosted
+  one: what is shown has to be something a person can run with no network, and the point
+  is how far a model on one's own machine goes with a harness tuned for it. The smallest is
+  LFM3 1.7B, which the evals already run against. One or two larger ones stand for a
+  machine with the memory or the graphics card for them; which is still to choose.
 
 **A skill is not a rung of its own** (decided 1 December 2026). Text the agent writes for
 itself is not part of the thesis and is not shown as a stage of growth. The hypothesis is
@@ -2109,6 +2113,11 @@ The shape, as built for a model's answer and tried against a streamed response o
   five seconds unless said). The first piece starts the clock, so an answer that comes
   whole, or within one interval, has none. Where there is no clock, one is written for
   every 2048 tokens.
+- *What a model thought is kept in a checkpoint whole* (decided 1 December 2026), and not
+  only its length: an open model gives its whole reasoning, and that is worth reading
+  back. Where a provider gives a summary and a signed or encrypted part to hand back, the
+  summary is what a checkpoint holds; the part to hand back is the `message`'s, which
+  already keeps it for the next request.
 - *What a request that never answered had written is `model/partial`*, once and whole, with
   why: `stopped`, `time-limit` or `failed` and the failure's kind. Neither topic is part of
   the conversation: the model is never shown them, and a tool call in one is never asked
