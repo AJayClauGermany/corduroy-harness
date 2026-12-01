@@ -78,6 +78,16 @@ stream's reads promise, that one process writes a log and what a session's id ma
 [What the freeze waits on](design.md#what-the-freeze-waits-on); and the demonstration is in
 [What it is for](design.md#what-it-is-for).
 
+A round on 1 December 2026 took questions that are the person's to answer and no trial's.
+That a skill is not a rung of its own, and who keeps the project and under which licence,
+are in [What it is for](design.md#what-it-is-for). That the pattern syntax is final is in
+[Capabilities](design.md#capabilities). That the command line tightens and never loosens,
+and how a run is said to be unattended, are in
+[Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks).
+Which machines 1.0 is held to, that an editor does not hold it up, and that `init` reads
+another harness's setup only when told to are in
+[How people meet it](design.md#how-people-meet-it).
+
 ## P. Purpose and place
 
 There are many agent harnesses, and this one is assembled from ideas found in six of them.
@@ -112,24 +122,6 @@ not share all the shell has, and needs no kernel of its own for it.
 thing. Then the traffic the other way: whether this harness's tools are offered to other
 agents over MCP. Nothing needs it yet.
 
-### P6. Do six borrowed mechanisms add up to one thesis?
-
-Each idea was taken because it "solves a problem the others leave open". That explains each
-part and not the whole. Without a problem that needs all six solved together, the result is
-a well-made collection.
-
-The thesis is written without naming any of the six
-([What it is for](design.md#what-it-is-for)), and three of the four ideas to test against
-it have their answer. Running without the standard library is "also possible": a direction
-and no promise. The Goose baseline is a test that the plugin system can express enough, and
-not a goal ([The six inspirations](design.md#goose-a-loop-of-steps-over-the-persisted-conversation)).
-Kernels stay in the story: a kernel is where a session's working state lives from one cell
-to the next, which code mode needs
-([What a session runs on](design.md#what-a-session-runs-on)).
-
-*Direction.* What is left is skills: whether text the agent writes for itself is part of
-the core's story, or something an add-on also happens to offer.
-
 ### P10. Who writes add-ons: people or the agent?
 
 The design says the purpose of the plugin system is that the agent adapts the harness to its
@@ -161,20 +153,12 @@ until there is someone other than its author to reach. One thing bears on it mea
 another corduroy is to be connected through the Agent Client Protocol
 ([What the freeze waits on](design.md#what-the-freeze-waits-on)), which means corduroy
 speaking it as the agent, and an editor that speaks the same protocol could then drive it.
-Whether that side is built before 1.0 is open.
+That side may be built before 1.0 and does not hold it up
+([How people meet it](design.md#how-people-meet-it)).
 
 *Prototype.* [X20](prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol): corduroy speaking the protocol as the agent, as a front end and a
 command that stays up for it, `corduroy acp`. Another corduroy has driven it; no editor
 has been pointed at it yet.
-
-### P16. Who keeps it going after 1.0?
-
-A frozen core is most useful if someone answers for it: reviews fixes, holds the line on
-what does not change, speaks for the world's next version. Whether that is a company, a few
-maintainers or a foundation changes what "stable" is worth to someone building on it.
-
-*Direction.* Say who, and what they commit to, together with
-[A11](#a11-what-may-still-change-after-10).
 
 ## A. What the freeze is
 
@@ -234,8 +218,12 @@ patch).
 Every crate has `publish = false`. Nothing is on crates.io, npm or PyPI, and there is no
 built command to download. The licence is `BSL-1.0`, the Boost licence.
 
+The licence is confirmed: the Boost licence is the one meant
+([What it is for](design.md#what-it-is-for)).
+
 *Direction.* Decide names and channels before 1.0, since a crate's name is the first thing
-to freeze, and confirm the licence is the one meant.
+to freeze. Adoption is not a goal of 1.0, so nothing need be published for it: the source
+and a built command to download may be all there is until someone asks for a crate.
 
 ### A11. What may still change after 1.0?
 
@@ -243,8 +231,12 @@ One thing is decided: a flaw that breaks one of the six guarantees may be fixed 
 that breaks a frozen contract, announced as one
 ([What is safe by default](design.md#what-is-safe-by-default)).
 
+Who keeps it is decided as well: its author, alone
+([What it is for](design.md#what-it-is-for)).
+
 *Direction.* Say how such a fix is announced, how long a 1.x release is supported, and
-whether anything but a broken guarantee may break a frozen contract.
+whether anything but a broken guarantee may break a frozen contract: what one person
+keeping it commits to, said plainly.
 
 ### A12. Is there a conformance kit?
 
@@ -393,14 +385,13 @@ or, in a host name, by `.`; in a host name a wildcard for whole labels only; a `
 itself still everything; no `?`, no `[a-z]` and no `!`; and `:` refused in a service's and
 a method's name. `sessions`, `sessions:*` and `*` are the same grant, by a test.
 
-*Direction.* What is left is whether it is final. Square brackets and `?` were looked at
-and left out for now, as something that may be wanted later. If they may come, the
-characters they would use have to be refused in a pattern today, or a grant written now
-changes its meaning then; and refusing `[` today refuses a path that holds one
-(`app/[slug]/page.tsx`), which then needs an escape, which is more syntax. If they may not
-come, say the syntax is final, and let anything richer arrive as a new form of entry in the
-agent file and never as new characters in a string. Say also what `**` means beside other
-characters in a segment (`a**b`), and whether `/work/**` reaches `/work` itself.
+That it is final is decided too (the same section): no `?` and no `[a-z]`, now or later,
+so those characters are ordinary ones in a pattern and need no escape.
+
+*Direction.* What is left is two edges. What `**` means beside other characters in a
+segment (`a**b`): refusing it when the grant is read is the simplest. And whether `**`
+stands for no segment as well as for many: whether `/work/**` reaches `/work` itself, and
+`**.example.org` the bare `example.org`.
 
 ### B14. Do the closure implementations stay?
 
@@ -1332,9 +1323,16 @@ loop, instructions and limits, holding everything the file allows
 become a key, and the turn limit one entry of a set. How many sessions the driver runs side
 by side is a setting with nowhere to be written yet.
 
+What the command line may say is decided
+([Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks)):
+it tightens and never loosens, it sets no add-on's configuration by name, and that nobody
+is there is a setting of the harness's own which a gate reads, under which an ask is a
+refusal.
+
 *Direction.* Add the loop and the number of sessions run at once. Decide which of the rest
-become keys and which are a `Standard` part, and which of them the command line may also
-say for a new session.
+become keys and which are a `Standard` part. Then the form of what is decided: the flags'
+names, how a gate reads that a run is unattended (an add-on's gate through the request it
+is handed, most likely), and the agent file's key for the same.
 
 *Found by use.* An agent driving the command with no documentation
 ([Driven by another agent](driven-by-another-agent.md)) wanted to set, for one run, the
@@ -1436,10 +1434,14 @@ session with a keyring made for it. The
 Windows store's pieces (a value longer than one credential holds) are tested everywhere
 against a small store, and against the real one only there.
 
-*Direction.* Decide whether the full suite on all three is a condition of 1.0, and whether
-that one test against the real keychain is enough for the keychain kinds. Find out
-what Windows offers for confining a process, and then either promise a confined shell
-there or say that 1.0's shell on Windows is the plain one, chosen by the person.
+The tiers are decided ([How people meet it](design.md#how-people-meet-it)): macOS and
+Linux define 1.0 and run the whole suite; Windows does not hold 1.0 up, and 1.0 has to say
+what a person gets there.
+
+*Direction.* What is left is what is said of Windows. Find out what it offers for confining
+a process, and then either promise a confined shell there or say that 1.0's shell on
+Windows is the plain one, chosen by the person. Say how much of the suite runs there. And
+whether that one test against the real keychain is enough for the keychain kinds.
 
 ### H15. Which outside conventions does 1.0 commit to?
 
@@ -1468,9 +1470,10 @@ as the agent is a front end not yet built (P14).
 *Direction.* Add no output format of the command's own. Make the log the thing a program
 reads, which C9 and C11 already ask (the frozen thing, the frozen topics): name in the
 events reference the few topics a caller needs (`message`, `tool/call`, `tool/result`,
-`gate/decision`, `run/end`) as the ones it may rely on. Then decide whether corduroy as an
-ACP agent is built before 1.0, since an agent that drives it through that protocol needs
-none of this. `help log` names an event's fields and those topics meanwhile, which a second
+`gate/decision`, `run/end`) as the ones it may rely on. Corduroy as an ACP agent may be
+built before 1.0 and is not promised by it
+([How people meet it](design.md#how-people-meet-it)), so the log is what a program can
+count on. `help log` names an event's fields and those topics meanwhile, which a second
 driver found enough to read a run's answer, end and tool calls from.
 
 *Prototype.* [X20](prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol): `corduroy acp`, the command driven over the protocol on standard input
@@ -1528,10 +1531,14 @@ name.
 
 *Direction.* Let `init` take what an agent already knows: the provider kind, its address,
 the model and where its key comes from, so that one command writes a working agent and
-`doctor` proves it. Say whether `init` may read another harness's configuration (the
-models and keys a person has set up elsewhere) or only be told it, keeping to "a
-credential's source is written in the agent file". The help is written for an agent that
-has nothing else to read; keep it so as commands are added.
+`doctor` proves it. The help is written for an agent that has nothing else to read; keep
+it so as commands are added.
+
+Reading what another harness has set up is decided
+([How people meet it](design.md#how-people-meet-it)): only when the person says so and
+names what to take, with a line from `init` saying that it can be asked for. What is left
+is its form: the flag's name, which harnesses' setups can be read, and whether each is a
+kind of the `Standard`, so that a command of one's own adds another.
 
 *Prototype.* [X22](prototypes.md#x22-an-agent-written-for-a-model-init-is-told-of):
 `corduroy init --url URL --model NAME`, with `--kind` and where a key comes from, writes

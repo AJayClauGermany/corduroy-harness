@@ -129,6 +129,23 @@ reference to the topics the code raises, where a person used to read both.
   core's. Its figures are no condition of 1.0. Which models it is run with is still to
   choose.
 
+**A skill is not a rung of its own** (decided 1 December 2026). Text the agent writes for
+itself is not part of the thesis and is not shown as a stage of growth. The hypothesis is
+that whatever could be a skill can be code: kept, adapted, passed on and built upon, with
+prose around it as its documentation, where a skill is prose with code inside it. What
+looks like a skill and is not code is something else already: a person's preferences are
+memory, and a naming convention is a check. The `skills` add-on stays, as an add-on like
+any other. What [Hermes](#hermes-skills-the-agent-writes-for-itself) shows with skills is
+the mark to reach or pass: what its agent learns by writing text, this one should learn by
+writing code.
+
+**Who keeps it** (decided 1 December 2026). Its author, in their own time, with whatever
+help agents give. Contributions from outside are not looked for before 1.0, and one that
+comes is talked through in person and not sent as a change. The licence is the Boost
+Software License, and that is the one meant: as near to the public domain as a licence
+gets, asking only that the notice stays with the source. So anyone may take it and go
+their own way, its author included, should it later be kept by more people than one.
+
 **What is left out.** Nothing is refused for good. The test for anything proposed is whether
 it serves the agent adapting itself, for this use; what does not is neither built in nor
 promised. The command line is the front end, and enough. A page in a browser showing what
@@ -413,6 +430,12 @@ and `.` included, and there is nothing else. The syntax being worked to is a
   what every grant written so far means by it.
 - *Nothing else is taken:* no `?`, no `[a-z]`, and no `!`, which a scope's `deny` already
   says.
+- *The syntax is final* (decided 1 December 2026). Neither `?` nor `[a-z]` is to come:
+  each is a convenience over listing the entries one by one, and nothing they say cannot be
+  said with the two stars, an allow and a `deny`. So `?` and `[` in a pattern are ordinary
+  characters, a path that holds one (`app/[slug]/page.tsx`) needs no escape, and a grant
+  written today means the same for good. Anything richer arrives as a new form of entry in
+  the agent file, never as new characters in a string, and never as regular expressions.
 - *`:` is refused in a service's name and in a method's,* so that `service:method` divides
   one way.
 - *What it changes.* Every `/work/*` already written narrows to what lies directly in
@@ -1311,6 +1334,18 @@ wait, and nothing has to be asked for twice.
   ask, or the limits a session is started with. It is counted from the time the ask was
   recorded, so it holds across restarts, and when it passes the harness records a refusal
   that says nobody answered in time. A bound never turns into a yes.
+- *The command line tightens and never loosens* (decided 1 December 2026). A run may be
+  given, on the command line, less than its agent file allows: fewer turns, less time, a
+  gate that refuses more. Nothing said there gives more than the file does, and none of it
+  sets an add-on's configuration by name, since whatever can start the command could then
+  loosen a guard.
+- *That nobody is there is said to the harness, and a gate reads it.* An unattended run is
+  a setting of the harness's own, the same for every gate, and not one add-on's
+  configuration. In such a run an ask is a refusal at once, since nobody is coming to
+  answer it. It only tightens. Whether an unattended run may ever be given leave to go
+  ahead where it would have asked is not decided, and is left until it is wanted: a
+  refusal can be loosened later, and a yes given now could not be taken back from those
+  who came to lean on it.
 
 **An answer that lasts is one of two kinds, and the host records both.** That an answer may
 last, and may be wider or narrower than its question, is
@@ -2728,6 +2763,11 @@ Driving the harness from another program still means linking it.
   and an answer has to come from the page itself. The address is never recorded, because
   the record is within reach of the agent's own tools, and an agent that read it there
   could answer its own questions.
+- *An editor may come before 1.0 and does not hold it up* (decided 1 December 2026).
+  Corduroy speaking the Agent Client Protocol as the agent exists as a
+  [prototype](prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol), because
+  connecting another harness needed it, and an editor that speaks the protocol can be
+  pointed at it to try it. Nothing of it is promised by 1.0, and 1.0 does not wait for it.
 - *What two connected harnesses speak is their plugins' own.* The
   [proof](#what-the-freeze-waits-on) that connects another harness has to put something on
   the wire before 1.0. It tests the core, and promises no format: what the two plugins say
@@ -2755,6 +2795,12 @@ of a kernel; and any source of secrets but those two.
   start and grows with every agent that ever ran. With a file for each session, starting
   does not grow with history and removing a session is deleting a file, which is what a
   workspace where several agents work needs.
+- *Which machines 1.0 is held to* (decided 1 December 2026). In tiers. The first is macOS
+  and Linux: what does not work there is not 1.0, and the whole suite runs on both. The
+  second is Windows: it does not hold 1.0 up, and 1.0 says plainly what a person gets
+  there and what they do not. The third is anything else the code could be built for
+  (a browser, Android), and beyond it what is harder still (iOS, a games console): the
+  design allows them, and 1.0 says nothing of them.
 - *Code mode may be built before 1.0 and is not among its promises.* What it leans on is
   there already: a kernel does not know who calls it, so add-ons written in different
   languages that serve one session reach the same shell and what it holds. Between sessions
@@ -2844,6 +2890,11 @@ followed whatever the provider library accepts. What is promised is a named list
 - *`corduroy init` may look.* The person ran it, so it may see which of the well-known
   variables are set and offer them. It writes where the credential comes from, never the
   value.
+- *It reads what another harness has set up only when told to* (decided 1 December 2026).
+  A person who has models and keys set up in another tool may have `init` take them from
+  there, by saying so and naming what to take. `init` by itself searches for nothing; it
+  says, in a line, that this can be asked for, so that it is found. What is taken is still
+  written as where a credential comes from, never its value.
 - *Which keys.* Those that say how a provider is reached are ours, and stay: `kind`,
   `base_url`, `secret`, `headers` and `timeout_seconds`. Those that describe a model
   (`[providers.<name>.models.<model>]`) were decided
