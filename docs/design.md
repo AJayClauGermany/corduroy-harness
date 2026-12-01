@@ -1144,7 +1144,10 @@ from inside a tool call, gains three things that work from anywhere:
   messages and says one in the run under way. *A run can be interrupted:* what is being
   done now (the model's answer as it is written, or a tool call) is cut short and the run
   goes on to its next step, where a stop would have ended it. What was cut short is
-  recorded as that. A message typed while the agent works is then queued, or said at once
+  recorded as that. A tool call is cut short at once, whether or not it is safe to repeat:
+  it is told to stop as a stop tells it, its result is an error that says it was
+  interrupted, and nothing calls it again. Picking up what it was doing is a new call,
+  which the model or the person makes knowing the first did not finish. A message typed while the agent works is then queued, or said at once
   behind an interrupt, as the front end and the person choose.
 - *A stop is the panic button* (decided 1 December 2026). Nothing of the session goes any
   further: the model's answer, its tool calls, and whatever would have woken it. A message
@@ -1428,7 +1431,15 @@ the agent may do.
   Today a plugin says which points it guards only once it has started, so one that did
   not start may have been a guard, and every part that fails to start keeps every run from
   starting. A guard is to be said up front, where the host reads it without running the
-  plugin. Then *a guard that does not start keeps every run from starting,* as today, and
+  plugin: the agent file says it, with a key on the entry that lists the points
+  (`gates = ["tool/call"]`), as it says grants. An add-on that answers with a point its
+  entry does not list is refused, so an entry that lists none cannot be a guard, and no
+  add-on is trusted to say what it is. A package's manifest asks for its points and the
+  person's yes puts them in. An extension's kind says it in the `Standard`. Nothing has to
+  load first, and a guard may depend on other plugins. An MCP server contributes tools
+  alone: whatever it checks inside itself reaches its own tools and nothing else, so it is
+  never a guard here. An agent file written before the key has to gain it, and is told
+  which line. Then *a guard that does not start keeps every run from starting,* as today, and
   *any other part that does not start is asked about:* the person says whether to go on
   without it. An ask nobody answers within its bound is a refusal, and in an unattended
   run it is one at once. Nothing is ever let go without a word.
@@ -3049,7 +3060,10 @@ the answers a person gave that last, and `corduroy answers forget` takes one bac
 `corduroy promote` makes a package, or an answer, hold in every workspace. `corduroy
 unguard` takes a guard out, which only the person may. `corduroy call` calls a loaded tool
 with no model: *call* is for a tool and *run* for a model, so the two are not taken for
-each other. An agent file lists a package under `[[packages]]`.
+each other. An agent file lists a package under `[[packages]]`. The operating system's
+store of secrets is to be called the *keyring*, the word no vendor owns, where the code,
+the agent file and these pages say *keychain* today; the macOS Keychain keeps its own
+name. The renaming is not yet done.
 
 **What is not promised.**
 

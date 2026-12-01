@@ -1293,11 +1293,12 @@ what waits, and an interrupt, which cuts short what is being done and lets the r
 
 *Direction.* Build the decided form: a topic for a message that waits, and the `message`
 it becomes naming it. Then the two parts, tried as a prototype before they are the
-loop's: what a step is handed to read the queue and take from it; and the interrupt. For
-the interrupt, say how it is recorded and what the model is told was cut short; what
-becomes of a tool call cut short that is not safe to repeat, or whether an interrupt
-waits for a running call and reaches only the model's answer; and that a turn's counts do
-not begin again with it. Say also whether `Harness::run_in` on a busy session queues in
+loop's: what a step is handed to read the queue and take from it; and the interrupt. A
+tool call is cut short at once and its result is an error, decided as well. For the
+interrupt, say how it is recorded and what the model is told was cut short; what is done
+where a tool does not heed it, since the harness can stop waiting and cannot stop a tool
+([G15](#g15-does-the-harness-bound-a-tool-call)); and that a turn's counts do not begin
+again with it. Say also whether `Harness::run_in` on a busy session queues in
 place of failing, and how a stop keeps a timer or an event from starting work: the
 session is marked stopped in the log, and whatever starts a run for it is refused until a
 `message` of the person's.
@@ -1394,14 +1395,18 @@ that do not exist yet.
 Chosen ([How people meet it](design.md#how-people-meet-it)): `corduroy secrets set`,
 with `login` kept for what is signed in to; `corduroy doctor`; `corduroy answers` and
 `answers forget`; `corduroy promote`; `corduroy unguard`; `corduroy call`; and
-`[[packages]]` in an agent file.
+`[[packages]]` in an agent file; `gates` on an entry that guards; and *keyring* for the
+operating system's store of secrets, in place of *keychain*, which is one vendor's word.
 
-Not chosen: the manifest's file name (`add-on.toml`, which says what the folder is, or
-`manifest.toml`) and its keys. And three that are built under names not yet confirmed:
-`kind = "keychain"`, `secret` on an MCP entry, and `keep` on a `chatgpt` secret
-(`keychain`, or `file` where that is said). *Keychain* is Apple's name for its own;
-Windows has the Credential Manager and Linux the Secret Service, or a keyring. The word
-is used here for all three.
+Not chosen: the manifest's file name and its keys. `add-on.toml` says what the folder is;
+`corduroy-add-on.toml` also says whose, should something else come to have add-ons, and
+is long. Try both in a folder before choosing. And two that are built under names not yet
+confirmed: `secret` on an MCP entry, and `keep` on a `chatgpt` secret.
+
+Not yet done: the renaming to *keyring*. It reaches the crate `corduroy-keychain`, the
+`Keychain` trait, `Standard::keychain`, `kind = "keychain"`, `keep = "keychain"`, the
+variable `CORDUROY_REQUIRE_KEYCHAIN`, the glossary and every page. Say whether an agent
+file that still says `keychain` is refused with the line to change, or read for a while.
 
 *Direction.* Choose them in one sitting, saying *add-on* where an add-on is meant and
 *plugin* only where an extension is meant as well, and by the rule the two chosen ones
@@ -1563,19 +1568,10 @@ speaks](design.md#who-asks-who-answers-and-who-speaks)): a guard is known to be 
 it starts; one that does not start keeps every run from starting; any other part is asked
 about, and an ask nobody answers is a refusal.
 
-*Direction.* What is left is how a guard is said up front. The recommendation to argue
-with: the agent file says it, a key on the entry (`gates = ["tool/call"]`), as it says
-grants and `replaces`. An add-on that answers `activate` with a point its entry does not
-list is refused, so an entry that lists none cannot be a guard, and its failing to start
-loses tools or prompt text and never a check. A package's manifest asks for the points and
-the person's yes puts them in, as for a grant. Nothing has to load first and a guard may
-depend on other plugins: the host needs only to know, not to order. An extension's kind
-says it in the `Standard`, being compiled in. An MCP server contributes tools alone, so it
-is never a guard and is always asked about, unless
-[P5](#p5-how-is-an-mcp-server-held-to-what-it-was-allowed) finds otherwise. Other forms:
-the add-on says it in its manifest alone (a bare `.wasm` has none); or the host remembers
-what each part guarded when it last started (nothing to write, but wrong for a first start
-and after the code changes). Then how the question is put at start, at the terminal and
+How it is said is decided too: a `gates` key on the entry in the agent file, which the
+add-on host holds an add-on to.
+
+*Direction.* What is left is small: how the question is put at start, at the terminal and
 at a front end, and whether a yes may last ("go on without it from now on").
 
 ## I. Add-ons and the guest SDKs
