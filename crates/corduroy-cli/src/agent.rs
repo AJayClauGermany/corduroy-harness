@@ -1465,6 +1465,11 @@ fn add_ons(
     if let Ok(own) = Places::person() {
         runtime = runtime.protect(own);
     }
+    // A prototype (B26): an add-on's tools named by the add-on, where the agent file's
+    // `[experimental]` table says so.
+    if file.experimental.bare_names().is_some() {
+        runtime = runtime.naming_tools_by_add_on();
+    }
     let mut loaded = Vec::new();
     for entry in enabled {
         let failed =
@@ -1494,6 +1499,9 @@ fn add_ons(
         }
         for (capability, grant) in &entry.grants {
             add_on = add_on.grant(capability.clone(), grant.scope(places));
+        }
+        if let Some(bare) = file.experimental.bare_of(&entry.name) {
+            add_on = add_on.bare(bare);
         }
         loaded.push((entry.name.clone(), harness.plugin(add_on)));
     }

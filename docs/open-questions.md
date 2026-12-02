@@ -221,12 +221,12 @@ The world is ours alone at least until 1.0, and no other add-on host implements 
 ([How the add-on world grows](design.md#how-the-add-on-world-grows)), so nothing outside
 this repository has to follow its version yet.
 
-The core freezes ahead of the command's 1.0 ([What it is for](design.md#what-it-is-for)),
-so its version reaches 1.0 first whatever else is decided here.
+Decided ([What it is for](design.md#what-it-is-for)): each contract has a version of its
+own (the crates, the WIT package, the log's schema), the command's is the one a person
+sees, and the core's reaches 1.0 first.
 
-*Direction.* One version per contract, moving independently: the crates (semver), the WIT
-package, the log schema. Then say whether the world may reach a new major version while
-the command stays at 1.x, since a person reads "every 1.x" as the command's.
+*Direction.* What is left is whether the world may reach a new major version while the
+command stays at 1.x, since a person reads "every 1.x" as the command's.
 
 ### A6. Is the minimum Rust version part of the contract?
 
@@ -540,6 +540,15 @@ loading, and a clash is found when the file is checked.
   same act, and should be held to the same check.
 - *What else names a tool:* a `tools` grant, a gate's configuration, a session's grant,
   and every log there is, which says `read`.
+
+*Prototype.* [X24](prototypes.md#x24-tools-named-by-the-add-on-that-offers-them): add-ons'
+tools registered as `<add-on>__<tool>`, with the bare names in one table of the agent
+file, switched on with `tool_names`. The form holds and a clash is found when the file is
+read. It found that a tool can have only one name, since whatever decides by name would
+otherwise decide twice; that a gate's list of tool names which matches nothing says
+nothing, and a `deny` list then fails open; that an add-on does not know what its tools
+are called, and tells the model the old names; and that the shipped add-ons already put
+their name in by hand (`memory_save`), so the rule would rename their tools.
 
 Then whether a tool may declare its
 output's shape. The place for it is there already: a named value in the tail of
@@ -1038,8 +1047,14 @@ does not write on a journal. `Operation::run` takes a context; `Run` gains a sin
 call and no longer hands out the `Harness`; and extensions get a handle on sessions (start,
 signal, message, list, read) and the host a driver.
 
+Who is promised what is decided (2 December 2026;
+[What it is for](design.md#what-it-is-for)): what an extension implements, registers in
+and is handed is stable at 1.0, and what only a host touches is not promised and may
+move. Embedding works and is kept working by the prototype below.
+
 *Direction.* List them, with the new ones, by who may use each: an extension, or only a
-program that embeds the harness. Make the ones that will grow growable: `HarnessError`
+program that embeds the harness, and mark the second list as not promised. Make the ones
+that will grow growable: `HarnessError`
 (`src/harness.rs:55`), `Outcome` (`:185`), `Answer`, `SessionInfo`, `Ask`, `Wait`
 (`src/session.rs`), the fields of `Status::Waiting`. List with them the actions an add-on's
 loop may answer with, which are `Run`'s parts

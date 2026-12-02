@@ -55,6 +55,16 @@ input schema and the same word on being [replay-safe](#replay-safe). The replace
 tool stays registered beneath and is called again when the stand-in is unloaded. *Drop-in
 replacement* means an add-on that does this.
 
+### bare name
+
+A tool's name with no plugin's name before it: `read`, where the *full name* would be
+`pi-tools__read`. Every add-on's tool has a bare name today, and an MCP server's has a
+full one (`<server>__<tool>`). Said of any name, a bare one is the harness's
+([What an extension can reach](../design.md#what-an-extension-can-reach)). **Prototype**
+(X24, the switch `tool_names`): an add-on's tools go by their full names, and one holds a
+bare name only where the agent file gives it. Whether tools follow that rule is not
+decided.
+
 - Without it, the second plugin to register a tool's name is refused.
 
 ### MCP server

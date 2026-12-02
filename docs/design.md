@@ -108,6 +108,16 @@ messages with the rest and reachable through this harness's one interface, witho
 the run of it. That is something the flexibility allows, and the agent should be able to
 grow such a connection itself. A manager of many harnesses is not the product.
 
+**An embedder is not promised at 1.0** (decided 2 December 2026). A program other than the
+command that holds a `Harness` itself is an embedder, and a build for a device would be
+one: the standard set is for an ordinary computer, so swapping its parts does not reach a
+microcontroller. Embedding works, and `tests/embedder.rs` keeps it working, as the check
+that the core and the loop are enough to build an agent from. What is stable at 1.0 is
+what an extension implements, registers in and is handed. What only a host touches (the
+`Harness` it drives, the journal, how a run's outcome is told) may still move after it.
+The promised way to a different agent is a command built from a `Standard` with parts
+swapped ([Three tiers](#three-tiers-core-extensions-add-ons)).
+
 **Tools come over MCP; add-ons change the harness.** MCP is the standard other harnesses
 share, so a tool is as welcome from an MCP server as from an add-on, and the agent may build
 either. An add-on is for what a tool cannot be: a gate, a part of the prompt, a listener,
@@ -178,6 +188,9 @@ is read against that.
 - *Why freeze at all.* So that what is built on does not change beneath it, and so that
   its questions are answered once and not gone over again.
 - *The core freezes first,* ahead of the command's 1.0 ([What is stable](#what-is-stable)).
+- *Each contract has a version of its own:* the core's crate, the loop's, the add-on
+  world's package and the log's schema move apart. The command's is the one a person
+  sees, and "1.0" said of corduroy is the command's.
 - *No time of support is promised.* The property is that it can be used with none.
 
 **What is left out.** Nothing is refused for good. The test for anything proposed is whether

@@ -450,3 +450,150 @@ fn an_add_on_listening_to_everything_is_not_set_off_by_the_cascade_record() {
         assert_ne!(cause.topic, "add-on/cascade");
     }
 }
+
+/// The file tools as `name`, able to read below `work`, under `runtime`.
+fn file_tools(runtime: &WasmRuntime, name: &str, work: &Path) -> Result<WasmAddOn, Box<dyn Error>> {
+    Ok(runtime
+        .load(add_on("pi-tools"))?
+        .named(name)
+        .grant("fs-read", Scope::subtree(&work.to_string_lossy()))
+        .grant("fs-write", Scope::none())
+        .grant("kernel", Scope::none()))
+}
+
+// A prototype (B26; `docs/prototypes.md`, X24): tools named by the add-on that offers them.
+#[test]
+fn tools_named_by_add_on_hold_a_bare_name_only_where_that_is_said() {
+    let work = scratch("named-tools");
+    fs::write(work.join("a.txt"), "in reach").unwrap();
+    let mut host = host(&work).unwrap();
+    let runtime = WasmRuntime::new()
+        .unwrap()
+        .with_root(&work)
+        .naming_tools_by_add_on();
+
+    let tools = file_tools(&runtime, "files", &work).unwrap().bare(["read"]);
+    host.app.plugin(tools);
+
+    let names = host.tools.names();
+    assert!(names.contains(&"read".to_owned()), "{names:?}");
+    assert!(names.contains(&"files__edit".to_owned()), "{names:?}");
+    // A tool has one name: the bare one where it was given, its full one otherwise.
+    assert!(!names.contains(&"files__read".to_owned()), "{names:?}");
+    assert!(!names.contains(&"edit".to_owned()), "{names:?}");
+    // What the model is told is the name the tool goes by here.
+    let told: Vec<String> = host
+        .tools
+        .specs()
+        .into_iter()
+        .map(|spec| spec.name)
+        .collect();
+    assert_eq!(told, names);
+
+    // The add-on is called with its own name for the tool, whichever it is registered by.
+    let path = json!({"path": work.join("a.txt")}).to_string();
+    assert_eq!(
+        host.tools.call("read", &path).unwrap().to_text(),
+        "in reach"
+    );
+    let listed = host
+        .tools
+        .call("files__tree", &json!({"path": work}).to_string());
+    assert!(listed.unwrap().to_text().contains("a.txt"));
+}
+
+#[test]
+fn two_add_ons_with_the_same_tools_do_not_clash_when_named_by_add_on() {
+    let work = scratch("named-twice");
+    let mut host = host(&work).unwrap();
+    let runtime = WasmRuntime::new()
+        .unwrap()
+        .with_root(&work)
+        .naming_tools_by_add_on();
+
+    let first = host.app.plugin(file_tools(&runtime, "one", &work).unwrap());
+    let second = host.app.plugin(file_tools(&runtime, "two", &work).unwrap());
+
+    // Loaded in either order, each has its own names and neither is refused.
+    assert_eq!(host.app.state(first), Some(&FiberState::Active));
+    assert_eq!(host.app.state(second), Some(&FiberState::Active));
+    assert!(host.tools.get("one__read").is_some());
+    assert!(host.tools.get("two__read").is_some());
+    assert!(host.tools.get("read").is_none());
+}
+
+#[test]
+fn a_bare_name_given_twice_is_still_refused_to_the_second() {
+    let work = scratch("named-clash");
+    let mut host = host(&work).unwrap();
+    let runtime = WasmRuntime::new()
+        .unwrap()
+        .with_root(&work)
+        .naming_tools_by_add_on();
+
+    let first = file_tools(&runtime, "one", &work).unwrap().bare(["read"]);
+    let second = file_tools(&runtime, "two", &work).unwrap().bare(["read"]);
+    host.app.plugin(first);
+    let refused = host.app.plugin(second);
+
+    // Whoever writes the names down has to see that one is given once: the registry
+    // still goes by the order of loading.
+    assert!(matches!(
+        host.app.state(refused),
+        Some(FiberState::Failed(_))
+    ));
+    assert!(host.tools.get("two__edit").is_none());
+}
+
+#[test]
+fn a_name_the_model_could_not_be_sent_is_refused_when_the_add_on_starts() {
+    let work = scratch("named-badly");
+    let mut host = host(&work).unwrap();
+    let runtime = WasmRuntime::new()
+        .unwrap()
+        .with_root(&work)
+        .naming_tools_by_add_on();
+
+    let dotted = host
+        .app
+        .plugin(file_tools(&runtime, "my.files", &work).unwrap());
+    let split = host
+        .app
+        .plugin(file_tools(&runtime, "my__files", &work).unwrap());
+    let long = "a".repeat(60);
+    let long = host.app.plugin(file_tools(&runtime, &long, &work).unwrap());
+    let absent = file_tools(&runtime, "files", &work)
+        .unwrap()
+        .bare(["fetch"]);
+    let absent = host.app.plugin(absent);
+
+    for fiber in [dotted, split, long, absent] {
+        assert!(matches!(host.app.state(fiber), Some(FiberState::Failed(_))));
+    }
+    assert!(host.tools.names().is_empty());
+}
+
+#[test]
+fn an_add_on_loaded_by_an_add_on_is_given_no_bare_name() {
+    let work = scratch("named-child");
+    fs::write(work.join("a.txt"), "in reach").unwrap();
+    let mut host = host(&work).unwrap();
+    let runtime = WasmRuntime::new()
+        .unwrap()
+        .with_root(&work)
+        .naming_tools_by_add_on();
+    // The loader's own tools are test names (`l.load`), so it keeps them bare.
+    let parent = loader(&runtime, &work)
+        .unwrap()
+        .bare(["l.load", "l.loaded"]);
+    host.app.plugin(parent);
+
+    load(&host, &add_on("pi-tools"), "child-tools", &greedy()).unwrap();
+    assert!(host.app.apply_requests());
+
+    // Nobody said the child may hold a bare name, so it holds none.
+    assert!(host.tools.get("read").is_none());
+    let path = json!({"path": work.join("a.txt")}).to_string();
+    let read = host.tools.call("child-tools__read", &path);
+    assert_eq!(read.unwrap().to_text(), "in reach");
+}

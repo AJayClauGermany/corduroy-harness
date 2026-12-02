@@ -228,7 +228,9 @@ default and not a limit.
 
 To use the harness as a library in a program of one's own, which is then the
 [host](../../GLOSSARY.md#the-whole). Such a program is an *embedder*. `tests/embedder.rs` is a
-prototype of one (X10).
+prototype of one (X10). Embedding works and is not promised at 1.0: what only a host
+touches may still move, and the promised way to a different agent is a command built from
+a `Standard` with parts swapped.
 
 ### eval
 
