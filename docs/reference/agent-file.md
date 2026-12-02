@@ -204,7 +204,7 @@ know.
 
 A command of your own can add kinds; see [Add an extension kind](../how-to/add-an-extension-kind.md).
 
-The command has seven more kinds, whose names begin with `x-`: the extensions the
+The command has ten more kinds, whose names begin with `x-`: the extensions the
 [`[experimental]`](#experimental) table loads, and `x-acp-agent`, which
 [`corduroy acp`](cli.md#commands) loads. They are prototypes, named so that nobody takes
 them for part of this format, and the table and that command are the way to turn them on.
