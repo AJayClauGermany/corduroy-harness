@@ -26,6 +26,7 @@
 //!
 //! [experimental]
 //! packages = true               # add-ons the agent writes, as packages the person allows
+//! scheduler = true              # a tool call, the model's or an add-on's, waits for a time
 //! ```
 //!
 //! **Nothing in the table is promised.** A key may change or go, and each is listed in
@@ -42,7 +43,8 @@ use corduroy_harness::core::model::split_name;
 use corduroy_harness::{Harness, Queueing};
 use corduroy_std::Standard;
 use corduroy_std::experimental::{
-    ACP_AGENT, ACP_CLIENT, FALLBACK, GO_ON, PACKAGES, SHORT_TOOLS, TOOL_INPUT, TRIM_RESULTS,
+    ACP_AGENT, ACP_CLIENT, FALLBACK, GO_ON, PACKAGES, SCHEDULER, SHORT_TOOLS, TOOL_INPUT,
+    TRIM_RESULTS,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -99,6 +101,9 @@ pub struct Experimental {
     /// which the person allows and which are loaded again at every start.
     #[serde(default)]
     pub packages: Option<bool>,
+    /// Whether a tool call, the model's or an add-on's, can wait for a time.
+    #[serde(default)]
+    pub scheduler: Option<bool>,
 }
 
 /// What `tool_names` takes: a table of the bare names there are, each with the add-on
@@ -156,7 +161,7 @@ pub struct Switch {
 }
 
 /// Every switch, in the order `corduroy experiments` lists them.
-pub const SWITCHES: [Switch; 12] = [
+pub const SWITCHES: [Switch; 13] = [
     Switch {
         key: "tool_seconds",
         question: "G15",
@@ -246,6 +251,14 @@ pub const SWITCHES: [Switch; 12] = [
                asks for is put to the person, their yes is kept in their own directory, and \
                an allowed package is loaded again at every start",
     },
+    Switch {
+        key: "scheduler",
+        question: "I6",
+        takes: "true or false",
+        does: "the model can wait for a time with scheduler__wait, and an add-on's tool \
+               call can through the service scheduler; the run waits in the log, the \
+               command stays with it, and a later process arms what an earlier one left",
+    },
 ];
 
 /// The name of the front end `corduroy acp` loads, where the agent file has none of its
@@ -329,6 +342,7 @@ impl Experimental {
                 format!("{{{}}}", given.join(", "))
             }),
             self.packages.filter(|on| *on).map(|on| on.to_string()),
+            self.scheduler.filter(|on| *on).map(|on| on.to_string()),
         ];
         SWITCHES
             .iter()
@@ -538,6 +552,9 @@ impl Experimental {
             let config = json!({"first": file.provider, "second": second, "model": model});
             part(&Self::fallback_name(file), FALLBACK, config);
         }
+        if self.scheduler == Some(true) {
+            part("scheduler", SCHEDULER, json!({}));
+        }
         for (name, harness) in &self.harnesses {
             // An entry is strings, lists and tables of them, which always have a JSON form.
             let config = serde_json::to_value(harness).unwrap_or(Value::Null);
@@ -629,7 +646,7 @@ mod tests {
             "[experimental]\ntool_seconds = 120\ntool_input = true\ntrim_results = 4\n\
              tool_descriptions = \"short\"\ngo_on = 2\nfallback = \"other/small\"\n\
              queue = \"steer\"\nstore = \"folder\"\nloop = \"default\"\ntool_names = true\n\
-             packages = true\n[experimental.harnesses.other]\ncommand = \"corduroy\"\nargs = [\"acp\"]\n",
+             packages = true\nscheduler = true\n[experimental.harnesses.other]\ncommand = \"corduroy\"\nargs = [\"acp\"]\n",
         )
         .unwrap();
 
@@ -655,6 +672,7 @@ mod tests {
                 "x-short-tools",
                 "x-go-on",
                 "x-fallback",
+                "x-scheduler",
                 "x-acp-client"
             ]
         );
@@ -676,7 +694,7 @@ mod tests {
             "[experimental]\ntool_seconds = 0\ntool_input = false\ntrim_results = 0\n\
              tool_descriptions = \"full\"\ngo_on = 0\nfallback = \"\"\nqueue = \"off\"\n\
              store = \"file\"\nloop = \"\"\nharnesses = {}\ntool_names = false\n\
-             packages = false\n",
+             packages = false\nscheduler = false\n",
         )
         .unwrap();
 
