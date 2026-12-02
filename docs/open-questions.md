@@ -555,8 +555,8 @@ the names they put in by hand.
 
 *Prototype.* [X24](prototypes.md#x24-tools-named-by-the-add-on-that-offers-them): the
 add-on host's part, with the bare names in one table of the agent file, switched on with
-`tool_names`. It is where the items above come from. Still to build for the decision: the
-key outside `[experimental]`, `init` writing it, and `replaces` taken out.
+`tool_names`. It is where the items above come from. What is still to build for the
+decision is listed there, step by step, under "What is left to build".
 
 Then whether a tool may declare its
 output's shape. The place for it is there already: a named value in the tail of

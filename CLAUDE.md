@@ -169,7 +169,8 @@ as design guidance, not noise.
   until they are moved together, so do not add another. A tool is to follow it as
   `<plugin>__<tool>`, holding a bare name only where the agent file gives it one (the
   switch `tool_names` is the prototype); until that is built an add-on's tools are bare
-  and `replaces` is how one takes another's place.
+  and `replaces` is how one takes another's place. `docs/prototypes.md`, X24, lists what
+  is left to build, and the one thing to ask the person before starting.
 - **A tool is replaced only where that is said, and checked.** The second plugin to
   register a tool's name is refused. One stands in for another's only through
   `Tools::stand_in` (`replaces` on an add-on's entry), which the core allows for a tool

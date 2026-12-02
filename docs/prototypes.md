@@ -1991,7 +1991,50 @@ The model is offered that name, and the gates, the grants and the log see the sa
    `replaces` held the newcomer to the same input schema. A line of the table moved from
    one add-on to another is checked against nothing.
 
-**Still to decide.** Whether tools follow the rule at all, given 2 to 4: it buys no clash
+**What is left to build.** Written down on 2 December 2026 so that the work can be picked
+up from here. The decision is in
+[What an extension can reach](design.md#what-an-extension-can-reach); the switch and this
+entry go when the code matches it.
+
+One thing to ask the person first, proposed and not yet answered: what a line of the
+table holds. The add-on's name alone (`read = "pi-tools"`) makes the bare name the tool's
+own. The tool's full name (`todo_write = "todo__write"`) lets the two differ, so that the
+default agent keeps every bare name a model and a gate's list already know while the
+tools beneath are renamed. The second is what was proposed. The table's key (`[tools]`
+was proposed) is to confirm with it.
+
+1. *The agent file.* The table outside `[experimental]`, read and checked as
+   `Experimental::check_names` checks the switch's: a line names a tool of an add-on the
+   file loads, and a bare name holds what a model can be sent. `replaces` on an entry is
+   refused with the line to write in its place, as the word the keyring had is refused.
+   The switch `tool_names`, its row in the reference and trial T20 go.
+2. *The add-on host.* Tools are named by add-on always:
+   `WasmRuntime::naming_tools_by_add_on` goes, `WasmAddOn::bare` takes each tool's own
+   name with the bare one it goes by, and `WasmAddOn::replacing` goes. Whether the core's
+   `Tools::stand_in` stays, for an extension, is the person's to say.
+3. *`init` and the agents that ship.* The templates in `crates/corduroy-cli/src/agent.rs`
+   (the vendors' and `Served`), the agent used when there is no file, and the agent files
+   under `examples/` each write the table.
+4. *The shipped tools.* `memory`: `save`, `recall`, `forget`. `todo`: `read`, `write`.
+   `skills`: `list`, `view`, `manage`. `recall`: `search`, `sessions`. The table of the
+   default agent gives each the bare name it has today (`todo_write`), so what the model
+   is offered does not change. What those add-ons tell the model names the bare ones
+   (`todo`: "keep it current with todo_write"), which is right only while they hold them
+   (finding 3).
+5. *Everything that names a tool.* About 127 places load an add-on, in 23 files of tests
+   and examples, and the names above are written about 100 times in code, examples and
+   pages. `tests/replacement.rs` becomes one tool taking another's place by the table.
+   The guest SDKs' tests, `scripts/model-bench` and the evals name tools too.
+6. *The pages.* The agent file's reference, the shipped add-ons' reference, the tutorials
+   and how-to pages that show an agent file, the glossary (`stand-in` goes), and the two
+   rules of `CLAUDE.md` that speak of `replaces`.
+
+Not part of it, and still open in B26: what tells the person that a bare name has changed
+hands, how an extension's tools are held to the rule, and how an add-on learns what its
+tools go by.
+
+**Still to decide.** Written before the decision above, and kept for what it weighed.
+Whether tools follow the rule at all, given 2 to 4: it buys no clash
 and nothing taken by the order of loading, and it costs every list that names a tool, the
 text add-ons write for the model and the shipped tools' names. If they do: whether the
 shipped tools are renamed first; how an add-on learns its tools' names; whether the bare
