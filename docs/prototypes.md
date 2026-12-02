@@ -1900,8 +1900,9 @@ name for a tool, and every bare name written in the agent file, which `init` wri
 begin with ([What an extension can reach](design.md#what-an-extension-can-reach)). A swap
 is the line changed, and the tool that held the name stays under its full one. The code
 is not yet made to match: the key is still a switch, `init` writes nothing, and
-`replaces` is still there for an agent without the switch. Findings 2 to 4, 6, 8 and 9
-are what is left of B26.
+`replaces` is still there for an agent without the switch. One table for the whole agent
+is decided, as here, and so is finding 4: the shipped tools are renamed when this is
+built. Findings 2, 3, 6, 8 and 9 are what is left of B26.
 
 **The form tried.** Two additions to the add-on host and one switch.
 

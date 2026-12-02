@@ -520,9 +520,10 @@ the agent file.
 The rule is decided, for tools as for every other name
 ([What an extension can reach](design.md#what-an-extension-can-reach)): a plugin's tool is
 `<plugin>__<tool>`, and it holds a bare name only where the agent file gives it one. A
-tool has one name; every bare name is written down, by `init` to begin with; one tool
-takes another's place by the line being changed, and the tool that held the name is still
-there under its full one; `replaces` goes.
+tool has one name; every bare name is written down, in one table, by `init` to begin
+with; one tool takes another's place by the line being changed, and the tool that held
+the name is still there under its full one; `replaces` goes; and the shipped tools lose
+the names they put in by hand.
 
 *Direction.* What is left, before it is built:
 
@@ -539,10 +540,12 @@ there under its full one; `replaces` goes.
   log knows (`model/shown`).
 - *Whether the tool that lost the name should still be offered.* It is, as decided. For a
   shell swapped for a confined one that is a tool the gates' lists no longer name.
-- *Where the names are written:* one table, as the prototype has it, or a key on each
-  entry; and the key's name, outside `[experimental]`.
-- *Whether the shipped tools are renamed.* `memory_save` is `memory__memory_save` under
-  the rule, and would be `memory__save`: a change to every shipped add-on's tools.
+- *The table's form.* One table for the whole agent is decided, and that the shipped
+  tools drop the names they put in by hand (`memory_save` becomes `memory__save`). Left:
+  the table's key, outside `[experimental]`; and what a line's value is. The add-on's
+  name alone (`read = "pi-tools"`) makes the bare name the tool's own. The tool's full
+  name (`todo_write = "todo__write"`) lets a bare name differ from it, so that the names
+  a model and a gate's list already know stay as they are when the tools are renamed.
 - *How an add-on learns what its tools go by,* since it names them in what it tells the
   model (`todo`: "keep it current with todo_write"). The world has no way to say.
 - *How an extension's tools are held to it.* An MCP server's follow it because the

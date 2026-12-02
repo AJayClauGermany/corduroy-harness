@@ -1301,8 +1301,14 @@ loop.
   the order of loading.
   - *A tool has one name.* One that is given a bare name goes by it and no longer by its
     full one, so whatever decides by name (a gate's list, a grant, the log) decides once.
-  - *Every bare name is written down,* the ordinary ones included. `corduroy init` writes
-    them for the agent it writes, and the person or the agent changes them from there.
+  - *Every bare name is written down,* the ordinary ones included, in one table for the
+    whole agent and not on each add-on's entry: it is read in one place, and a name
+    written twice is a key the file itself refuses. `corduroy init` writes the table for
+    the agent it writes, and the person or the agent changes it from there.
+  - *The shipped tools lose the names they put in by hand.* `memory_save` was named so
+    because there was one set of names; under its add-on's name it is `memory__save`.
+    They are renamed in the change that builds this, since that change touches every
+    file that names a tool in any case.
   - *One tool takes another's place by the line being changed.* `bash` goes from one
     add-on's tool to another's, and the tool that held it goes back to its full name: it
     is still there, and still offered, until it is unloaded or turned off, so no tool is
@@ -1311,9 +1317,8 @@ loop.
   - *What the agent builds holds no bare name* until the person gives it one, so a tool
     nobody blessed says where it came from wherever it is named.
   - *Still open* (B26 in [Open questions](open-questions.md)): what tells the person that
-    a bare name has changed hands, and what is compared then; whether the shipped tools
-    lose the names they put in by hand (`memory_save`); how an add-on learns what its
-    tools go by; and how an extension's tools are held to the rule.
+    a bare name has changed hands, and what is compared then; how an add-on learns what
+    its tools go by; and how an extension's tools are held to the rule.
 - *A host that drives by hand still can.* `Harness::run_in`, `answer` and `signal` stay for a
   program that embeds the harness and awaits its runs itself.
 
