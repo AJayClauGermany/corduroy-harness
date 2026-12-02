@@ -31,6 +31,16 @@ slow-timeout = { period = "30s", terminate-after = 3 }
 filter = 'binary(guest_languages)'
 slow-timeout = { period = "30s", terminate-after = 3 }
 
+# The same engine, the script host, run as a package the agent wrote (X25), in a workspace
+# whose disk cache is new.
+[[profile.default.overrides]]
+filter = 'binary(packages) & test(/script/)'
+slow-timeout = { period = "30s", terminate-after = 3 }
+
+[[profile.ci.overrides]]
+filter = 'binary(packages) & test(/script/)'
+slow-timeout = { period = "30s", terminate-after = 3 }
+
 # PowerShell takes a second or more to start, and the kernel's tests start it more than once.
 [[profile.default.overrides]]
 filter = 'test(/powershell/)'

@@ -14,6 +14,7 @@
 //! | [`fallback`] | G21 | a provider made of two: the second answers when the first cannot |
 //! | [`corduroy_acp::agent()`] | H16 | the agent as something a program drives over the Agent Client Protocol, on standard input and output |
 //! | [`corduroy_acp::connected()`] | the connected harness | another harness connected as a plugin, over the same protocol: a tool that hands it a task and waits for its answer |
+//! | [`packages`] | I6, E16 | add-ons the agent writes as packages, which the person allows and which come back at every start |
 //!
 //! Each is an extension like any other (a plugin compiled in, registered through its
 //! `Context`), and each is an extension kind of the [`Standard`](crate::Standard), under a
@@ -22,6 +23,7 @@
 pub mod fallback;
 pub mod go_on;
 pub mod input;
+pub mod packages;
 pub mod shapers;
 
 use std::path::PathBuf;
@@ -32,6 +34,7 @@ use corduroy_harness::core::Spawn;
 use serde_json::Value;
 
 use crate::extension::{Asked, Built, Extensions};
+use crate::places::Places;
 
 /// The extension kind of [`input::tool_input`].
 pub const TOOL_INPUT: &str = "x-tool-input";
@@ -55,6 +58,9 @@ pub const ACP_AGENT: &str = "x-acp-agent";
 /// The extension kind of [`corduroy_acp::connected()`]: another harness connected as a
 /// plugin, which this agent hands tasks to.
 pub const ACP_CLIENT: &str = "x-acp-client";
+
+/// The extension kind of [`packages::packages`]: add-ons the agent writes as packages.
+pub const PACKAGES: &str = "x-packages";
 
 /// A whole number under `key` of `asked`, or `default` where the entry has no such key.
 fn count(asked: &Asked<'_>, key: &str, default: usize) -> Result<usize, String> {
@@ -118,6 +124,24 @@ fn connected_in(asked: &Asked<'_>) -> Built {
     Ok(Box::new(corduroy_acp::connected(asked.name, connect)))
 }
 
+/// The packages an entry of the kind [`PACKAGES`] looks after: where they are, where the
+/// person's answers about them are kept, and what runs a script.
+fn packages_in(asked: &Asked<'_>) -> Built {
+    asked.only(&["dir", "answers", "script_host"])?;
+    let answers = match asked.text("answers") {
+        Some(file) => PathBuf::from(file),
+        None => Places::person()?.join(packages::ANSWERS),
+    };
+    let mut setup = packages::Setup::new(asked.places, answers);
+    if let Some(dir) = asked.text("dir") {
+        setup = setup.dir(dir);
+    }
+    if let Some(host) = asked.text("script_host") {
+        setup = setup.script_host(asked.places.find(host)?);
+    }
+    Ok(Box::new(packages::packages(asked.name, setup)))
+}
+
 /// `kinds` with the kinds of this module added, each built from its entry's keys:
 ///
 /// | Kind | Configuration | What it adds |
@@ -128,6 +152,7 @@ fn connected_in(asked: &Asked<'_>) -> Built {
 /// | `x-go-on` | `times` (2) | [`go_on::go_on`] |
 /// | `x-fallback` | `first`, `second` (providers), `model` (the second's) | [`fallback::fallback`] |
 /// | `x-acp-agent` | none | [`corduroy_acp::agent()`], for the agent's workspace |
+/// | `x-packages` | `dir` (`{data}/packages`), `answers` (`packages.json` in the person's own directory), `script_host` | [`packages::packages`], under the entry's name; needs the host to provide [`packages::RUNTIME`] |
 /// | `x-acp-client` | `command`, `args`, `env`, `kernel` (`shell`), `cwd` (`{workspace}`), `permissions` (`gated` or `allowed`), `timeout_seconds` (60), `purpose` | [`corduroy_acp::connected()`], under the entry's name |
 #[must_use]
 pub fn kinds(kinds: Extensions) -> Extensions {
@@ -156,6 +181,7 @@ pub fn kinds(kinds: Extensions) -> Extensions {
             Ok(Box::new(corduroy_acp::agent(asked.name, workspace)))
         })
         .kind(ACP_CLIENT, connected_in)
+        .kind(PACKAGES, packages_in)
         .kind(FALLBACK, |asked| -> Built {
             asked.only(&["first", "second", "model"])?;
             let both = fallback::Both::new(

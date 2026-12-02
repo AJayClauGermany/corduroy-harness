@@ -67,6 +67,7 @@ use corduroy_harness::core::{FiberId, FiberState, ModelInfo, Scope};
 use corduroy_harness::wasm::{CAPABILITIES, WORLD, WasmRuntime};
 use corduroy_harness::{Harness, ProcessInfo, provider};
 use corduroy_providers::ProviderSpec;
+use corduroy_std::experimental::packages;
 pub use corduroy_std::{DATA_DIR, Places};
 use corduroy_std::{KEYRING_SECRET, MCP, OLD_KEYRING, Standard, kernel_kind, secret_kind};
 use serde::{Deserialize, Serialize};
@@ -1194,6 +1195,7 @@ pub fn assemble_from(
     failed.extend(extend(&harness, file, places, standard)?);
     failed.extend(tried(&harness, file, places, standard)?);
     failed.extend(add_ons(&harness, file, places, standard, &log)?);
+    failed.extend(packages(&harness, file, places, standard, &log)?);
     file.experimental.settle(&harness)?;
     Ok(Agent {
         harness,
@@ -1411,6 +1413,39 @@ fn tried(
         loaded.push((format!("experimental {}", part.name), id));
     }
     Ok(unstarted(harness, loaded))
+}
+
+/// The extension that looks after the packages the agent writes, where the
+/// `[experimental]` table turns it on, with the runtime the agent's add-ons are loaded by.
+/// A prototype (I6 in `docs/open-questions.md`). Returns it, if it did not start.
+fn packages(
+    harness: &Harness,
+    file: &AgentFile,
+    places: &Places,
+    standard: &Standard,
+    log: &Path,
+) -> Result<Vec<Unstarted>, AgentError> {
+    let Some(part) = file.experimental.packages() else {
+        return Ok(Vec::new());
+    };
+    if !standard.add_ons() {
+        return Err(AgentError::new(
+            "`[experimental] packages = true`: this command loads no add-ons, and a package \
+             is one",
+        ));
+    }
+    let runtime = runtime(file, places, log)?;
+    harness
+        .app()
+        .provide(packages::RUNTIME, Arc::new(runtime))
+        .map_err(|error| AgentError::new(error.to_string()))?;
+    let what = format!("[experimental] `{}`", part.name);
+    let entry = (what.as_str(), part.name.as_str(), part.kind);
+    let id = load(harness, places, standard.kinds(), entry, part.config)?;
+    Ok(unstarted(
+        harness,
+        vec![(format!("experimental {}", part.name), id)],
+    ))
 }
 
 /// Those of `loaded` that are not running, with why.

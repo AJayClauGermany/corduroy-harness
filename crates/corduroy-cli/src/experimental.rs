@@ -23,6 +23,9 @@
 //! [experimental.tool_names]         # an add-on's tools are `<add-on>__<tool>`, but for these
 //! read = "pi-tools"
 //! bash = "lean-shell"
+//!
+//! [experimental]
+//! packages = true               # add-ons the agent writes, as packages the person allows
 //! ```
 //!
 //! **Nothing in the table is promised.** A key may change or go, and each is listed in
@@ -39,7 +42,7 @@ use corduroy_harness::core::model::split_name;
 use corduroy_harness::{Harness, Queueing};
 use corduroy_std::Standard;
 use corduroy_std::experimental::{
-    ACP_AGENT, ACP_CLIENT, FALLBACK, GO_ON, SHORT_TOOLS, TOOL_INPUT, TRIM_RESULTS,
+    ACP_AGENT, ACP_CLIENT, FALLBACK, GO_ON, PACKAGES, SHORT_TOOLS, TOOL_INPUT, TRIM_RESULTS,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -92,6 +95,10 @@ pub struct Experimental {
     /// bare name all the same. Left out, every tool is bare, as its add-on names it.
     #[serde(default)]
     pub tool_names: Option<ToolNames>,
+    /// Whether the agent can write add-ons of its own as packages in `.corduroy/packages`,
+    /// which the person allows and which are loaded again at every start.
+    #[serde(default)]
+    pub packages: Option<bool>,
 }
 
 /// What `tool_names` takes: a table of the bare names there are, each with the add-on
@@ -149,7 +156,7 @@ pub struct Switch {
 }
 
 /// Every switch, in the order `corduroy experiments` lists them.
-pub const SWITCHES: [Switch; 11] = [
+pub const SWITCHES: [Switch; 12] = [
     Switch {
         key: "tool_seconds",
         question: "G15",
@@ -229,6 +236,15 @@ pub const SWITCHES: [Switch; 11] = [
         does: "each add-on's tools are named ADD-ON__TOOL, as an MCP server's are, and a \
                tool goes by a bare name only where the table gives it one, so no name is \
                taken by the order add-ons load in",
+    },
+    Switch {
+        key: "packages",
+        question: "I6",
+        takes: "true or false",
+        does: "the agent writes add-ons of its own as packages in .corduroy/packages (a \
+               manifest and a script) and loads them with packages__load; what a package \
+               asks for is put to the person, their yes is kept in their own directory, and \
+               an allowed package is loaded again at every start",
     },
 ];
 
@@ -312,6 +328,7 @@ impl Experimental {
                     .collect();
                 format!("{{{}}}", given.join(", "))
             }),
+            self.packages.filter(|on| *on).map(|on| on.to_string()),
         ];
         SWITCHES
             .iter()
@@ -529,6 +546,17 @@ impl Experimental {
         parts
     }
 
+    /// The extension that looks after the packages the agent writes, where the table turns
+    /// it on. It is loaded after the agent file's add-ons, so that a package never takes a
+    /// name one of them holds, and needs the runtime they were loaded by.
+    pub(crate) fn packages(&self) -> Option<Part> {
+        self.packages.filter(|on| *on).map(|_| Part {
+            name: "packages".to_owned(),
+            kind: PACKAGES,
+            config: json!({}),
+        })
+    }
+
     /// Set on `harness` what the table says once everything is loaded, and say what is
     /// wrong with it then: a loop nothing registered.
     ///
@@ -601,7 +629,7 @@ mod tests {
             "[experimental]\ntool_seconds = 120\ntool_input = true\ntrim_results = 4\n\
              tool_descriptions = \"short\"\ngo_on = 2\nfallback = \"other/small\"\n\
              queue = \"steer\"\nstore = \"folder\"\nloop = \"default\"\ntool_names = true\n\
-             [experimental.harnesses.other]\ncommand = \"corduroy\"\nargs = [\"acp\"]\n",
+             packages = true\n[experimental.harnesses.other]\ncommand = \"corduroy\"\nargs = [\"acp\"]\n",
         )
         .unwrap();
 
@@ -638,6 +666,8 @@ mod tests {
         );
         assert_eq!(file.experimental.log_name(), "log");
         assert_eq!(file.experimental.queueing(), Queueing::NextRequest);
+        // The packages come after the agent file's add-ons, and so apart from the rest.
+        assert_eq!(file.experimental.packages().unwrap().kind, "x-packages");
     }
 
     #[test]
@@ -645,12 +675,14 @@ mod tests {
         let file = agent(
             "[experimental]\ntool_seconds = 0\ntool_input = false\ntrim_results = 0\n\
              tool_descriptions = \"full\"\ngo_on = 0\nfallback = \"\"\nqueue = \"off\"\n\
-             store = \"file\"\nloop = \"\"\nharnesses = {}\ntool_names = false\n",
+             store = \"file\"\nloop = \"\"\nharnesses = {}\ntool_names = false\n\
+             packages = false\n",
         )
         .unwrap();
 
         assert_eq!(file.experimental.on(), Vec::new());
         assert!(file.experimental.parts(&file).is_empty());
+        assert!(file.experimental.packages().is_none());
         assert_eq!(file.experimental.queueing(), Queueing::Refused);
     }
 
