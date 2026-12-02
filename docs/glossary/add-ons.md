@@ -120,13 +120,16 @@ An add-on that does without a model what the agent used to do by hand. It has a 
 event subscription), an action (host calls, and other plugins' tools through the `tools`
 capability) and, if it wants one, a model (`llm` for one question, the `sessions` service
 for a run). Most are scripts the script host runs. A trigger by event is built. A trigger by
-time needs a scheduler extension, which is not.
+time needs a scheduler extension, which is not; a tool call that waits for a time is a
+[prototype](../prototypes.md#x26-a-tool-call-that-waits-for-a-time).
 
 ### package
 
 **Planned.** How an add-on is kept and passed on: a folder holding a manifest and either a
 component or a script. What a package wants is a request, and a person's yes is kept for
 the grants and not for the code. A bare `.wasm` file with an `[[add-ons]]` entry stays.
+One form of it is a [prototype](../prototypes.md#x25-packages-the-agent-writes), a folder
+in `.corduroy/packages/` that the agent writes and loads with `packages__load`.
 
 - **Not** the WIT package (`corduroy:add-on`), a language's packages (npm, PyPI), or the
   archive `scripts/package.sh` makes of a build.
@@ -134,7 +137,9 @@ the grants and not for the code. A bare `.wasm` file with an `[[add-ons]]` entry
 ### manifest
 
 **Planned.** The small text file of a package: a name, a description, a version, and what
-the add-on wants. It grants nothing.
+the add-on wants. It grants nothing. The
+[prototype](../prototypes.md#x25-packages-the-agent-writes) reads it as `add-on.toml` or
+`corduroy-add-on.toml`, with what is wanted under `[wants]`.
 
 - Today there is no manifest: what an add-on needs is read from its
   [imports](capabilities.md#import).

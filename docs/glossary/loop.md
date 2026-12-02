@@ -82,7 +82,8 @@ shipped add-on `compact` that provides it.
 **Prototype (X2).** Changing what the model is sent without changing the record: dropping
 old tool results, trimming images, adding a reminder. Each is a *shaper* (`Shape`),
 registered by name and run before a request. That shaping is a step of its own is decided.
-Its form is not.
+Its form is not. An add-on shapes through the service `shaping`, also a prototype (X27):
+the same word, for the service the harness asks a plugin for.
 
 - **Not** *shape* in the sense of a data format ("the core's `Message` is the
   conversation's shape").
