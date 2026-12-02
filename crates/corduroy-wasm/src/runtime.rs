@@ -101,6 +101,9 @@ pub struct WasmRuntime {
     root: PathBuf,
     compiled: Arc<Mutex<BTreeMap<String, Component>>>,
     protected: Arc<[PathBuf]>,
+    /// Whether an add-on's tools are registered under the add-on's name. A prototype: see
+    /// [`naming_tools_by_add_on`](Self::naming_tools_by_add_on).
+    by_add_on: bool,
 }
 
 impl fmt::Debug for WasmRuntime {
@@ -153,6 +156,7 @@ impl WasmRuntime {
             root: PathBuf::from("."),
             compiled: Arc::default(),
             protected: Arc::default(),
+            by_add_on: false,
         };
         // An add-on must not be able to replace the program that enforces its grants.
         Ok(match std::env::current_exe() {
@@ -170,6 +174,26 @@ impl WasmRuntime {
         protected.push(path);
         self.protected = protected.into();
         self
+    }
+
+    /// Register the tools of every add-on loaded from now on under the add-on's name, as
+    /// `<add-on>__<tool>`: the form an MCP server's tools already have. A tool keeps its
+    /// own bare name only where its add-on is told so
+    /// ([`WasmAddOn::bare`](crate::WasmAddOn::bare)), so no bare name is taken by the order
+    /// add-ons load in. An add-on that an add-on loads is given none.
+    ///
+    /// **A prototype** of one answer to B26 in `docs/open-questions.md` (how tool names are
+    /// kept apart), promised to nobody: `docs/prototypes.md`, X24, says what it found.
+    /// Without it an add-on's tools are registered under their own names, as before.
+    #[must_use]
+    pub const fn naming_tools_by_add_on(mut self) -> Self {
+        self.by_add_on = true;
+        self
+    }
+
+    /// Whether an add-on's tools are registered under the add-on's name.
+    pub(crate) const fn names_tools_by_add_on(&self) -> bool {
+        self.by_add_on
     }
 
     /// How many distinct components this runtime, and its clones, have compiled.

@@ -74,6 +74,9 @@ pub struct WasmAddOn {
     config: String,
     /// The names of the tools it offers in the place of tools already registered.
     replaces: Vec<String>,
+    /// The tools it registers under their own names where the runtime names tools by
+    /// add-on. A prototype: see [`bare`](Self::bare).
+    bare: Vec<String>,
     /// How long its `llm` and `http` calls wait, where that is not the runtime's own time.
     wait: Option<Duration>,
     /// The SHA-256 of the component's bytes, in hex.
@@ -130,6 +133,7 @@ impl WasmAddOn {
             grants: Grants::none(),
             config: "{}".to_owned(),
             replaces: Vec::new(),
+            bare: Vec::new(),
             wait: None,
             hash,
         };
@@ -181,6 +185,20 @@ impl WasmAddOn {
     #[must_use]
     pub fn replacing(mut self, tools: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.replaces = tools.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Register the tools named in `tools` under their own bare names, where the runtime
+    /// registers every other as `<add-on>__<tool>`
+    /// ([`WasmRuntime::naming_tools_by_add_on`]). The add-on does not start if it offers no
+    /// tool of one of those names. Under a runtime that does not name tools by add-on,
+    /// every tool is bare already and this says nothing.
+    ///
+    /// **A prototype** of one answer to B26 in `docs/open-questions.md`, promised to
+    /// nobody (`docs/prototypes.md`, X24).
+    #[must_use]
+    pub fn bare(mut self, tools: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.bare = tools.into_iter().map(Into::into).collect();
         self
     }
 
@@ -364,33 +382,7 @@ impl Plugin for WasmAddOn {
                 PluginError::new(format!("add-on `{}` refused to start: {reason}", self.name))
             })?;
 
-        let tools = ctx.injected::<Tools>(TOOLS)?;
-        let mut offered = Vec::new();
-        for spec in info.tools {
-            let name = spec.name.clone();
-            let tool = WasmTool {
-                instance: Arc::clone(&instance),
-                spec: said(
-                    ToolSpec::new(spec.name, spec.description, spec.input_schema)
-                        .replay_safe(spec.replay_safe)
-                        .read_only(spec.read_only),
-                    &spec.more,
-                ),
-            };
-            if self.replaces.contains(&name) {
-                offered.push(name);
-                tools.stand_in(ctx, Arc::new(tool))?;
-            } else {
-                tools.register(ctx, name, Arc::new(tool))?;
-            }
-        }
-        if let Some(missing) = self.replaces.iter().find(|name| !offered.contains(name)) {
-            return Err(PluginError::new(format!(
-                "add-on `{}` is to replace the tool `{missing}`, and offers no tool of that \
-                 name",
-                self.name
-            )));
-        }
+        self.register_tools(ctx, &instance, info.tools)?;
 
         for topics in info.subscriptions {
             let listener = Arc::clone(&instance);
@@ -417,7 +409,100 @@ impl Plugin for WasmAddOn {
     }
 }
 
+/// What stands between an add-on's name and a tool's in the name the tool is registered
+/// under, where tools are named by add-on. It is what an MCP server's tools already have,
+/// and is made of characters every model API takes in a tool's name.
+const UNDER: &str = "__";
+
+/// The longest name a tool may have: what the model APIs take.
+const LONGEST: usize = 64;
+
+/// Whether `name` is made of the characters a model API takes in a tool's name.
+fn plain(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
 impl WasmAddOn {
+    /// The name the tool this add-on calls `tool` is registered under: `tool` itself, or
+    /// `<add-on>__<tool>` where the runtime names tools by add-on and this one was not
+    /// given the bare name. A prototype (B26; `docs/prototypes.md`, X24).
+    fn registered(&self, tool: &str) -> Result<String, PluginError> {
+        if !self.runtime.names_tools_by_add_on() || self.bare.iter().any(|bare| bare == tool) {
+            return Ok(tool.to_owned());
+        }
+        // A name the model could not be sent, or one that could be read two ways, is
+        // refused here and not left for a provider to refuse at the first request.
+        if !plain(&self.name) || self.name.contains(UNDER) {
+            return Err(PluginError::new(format!(
+                "add-on `{}`: its tools are named `<add-on>{UNDER}<tool>`, so its own name \
+                 may hold letters, digits, `-` and single `_` only",
+                self.name
+            )));
+        }
+        let name = format!("{}{UNDER}{tool}", self.name);
+        if name.len() > LONGEST {
+            return Err(PluginError::new(format!(
+                "add-on `{}`: its tool `{tool}` would be named `{name}`, which is longer \
+                 than the {LONGEST} characters a model is sent",
+                self.name
+            )));
+        }
+        Ok(name)
+    }
+
+    /// Register the tools the add-on said it offers, each under the name it goes by here.
+    fn register_tools(
+        &self,
+        ctx: &mut Context<'_>,
+        instance: &Arc<Instance>,
+        specs: Vec<types::ToolSpec>,
+    ) -> Result<(), PluginError> {
+        let tools = ctx.injected::<Tools>(TOOLS)?;
+        let mut offered = Vec::new();
+        let mut own = Vec::new();
+        for spec in specs {
+            let name = spec.name.clone();
+            // The name the tool goes by here, which is the add-on's own for it unless
+            // tools are named by add-on (a prototype: see `registered`).
+            let registered = self.registered(&name)?;
+            let tool = WasmTool {
+                instance: Arc::clone(instance),
+                spec: said(
+                    ToolSpec::new(registered.clone(), spec.description, spec.input_schema)
+                        .replay_safe(spec.replay_safe)
+                        .read_only(spec.read_only),
+                    &spec.more,
+                ),
+                own: spec.name,
+            };
+            own.push(name.clone());
+            if self.replaces.contains(&name) {
+                offered.push(name);
+                tools.stand_in(ctx, Arc::new(tool))?;
+            } else {
+                tools.register(ctx, registered, Arc::new(tool))?;
+            }
+        }
+        if let Some(missing) = self.replaces.iter().find(|name| !offered.contains(name)) {
+            return Err(PluginError::new(format!(
+                "add-on `{}` is to replace the tool `{missing}`, and offers no tool of that \
+                 name",
+                self.name
+            )));
+        }
+        if let Some(missing) = self.bare.iter().find(|name| !own.contains(name)) {
+            return Err(PluginError::new(format!(
+                "add-on `{}` is to hold the tool name `{missing}`, and offers no tool of that \
+                 name",
+                self.name
+            )));
+        }
+        Ok(())
+    }
+
     /// Register the add-on as a gate at `points`, if it named any.
     fn register_gate(
         &self,
@@ -550,7 +635,10 @@ fn deliver(instance: &Instance, event: &Event) {
 
 struct WasmTool {
     instance: Arc<Instance>,
+    /// What the tool says of itself, under the name it is registered by.
     spec: ToolSpec,
+    /// The name the add-on knows the tool by, which is the one it is called with.
+    own: String,
 }
 
 impl Tool for WasmTool {
@@ -560,7 +648,7 @@ impl Tool for WasmTool {
 
     fn call(&self, input: &str) -> Result<ToolOutput, ToolError> {
         self.instance
-            .call(|add_on, store| add_on.call_call_tool(store, &self.spec.name, input))
+            .call(|add_on, store| add_on.call_call_tool(store, &self.own, input))
             .map_err(ToolError::Failed)?
             .map(|blocks| blocks.into_iter().map(host::content_from).collect())
             .map_err(|error| match error {

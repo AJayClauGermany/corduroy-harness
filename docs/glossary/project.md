@@ -13,6 +13,10 @@ The release at which the contracts take their levels: frozen or stable. Before i
 is frozen and everything may still change. It is measured against [two uses](#two-uses),
 and wide adoption is not one of its goals.
 
+The property it has: were its author to leave it on the day it is released, with no fix
+after, the core would still be enough for someone else to build from. So it promises no
+time of support, and the core freezes ahead of the command's 1.0.
+
 ### freeze
 
 The moment the core is closed: after it, a frozen contract gains no new concept. It *waits
@@ -224,7 +228,9 @@ default and not a limit.
 
 To use the harness as a library in a program of one's own, which is then the
 [host](../../GLOSSARY.md#the-whole). Such a program is an *embedder*. `tests/embedder.rs` is a
-prototype of one (X10).
+prototype of one (X10). Embedding works and is not promised at 1.0: what only a host
+touches may still move, and the promised way to a different agent is a command built from
+a `Standard` with parts swapped.
 
 ### eval
 

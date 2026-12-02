@@ -60,6 +60,7 @@ The rules a prototype is held to:
 | [X21](#x21-another-harness-connected-as-a-plugin) | The second proof [the freeze waits on](design.md#what-the-freeze-waits-on), [B16](open-questions.md#b16-how-does-an-extension-emit-an-event-for-a-session) | Another harness connected as a plugin, over the same protocol: a tool that hands it a task and waits for a signal | `crates/corduroy-acp` (`connected`), `corduroy-core` (`context`), `src/outside.rs` |
 | [X22](#x22-an-agent-written-for-a-model-init-is-told-of) | [H18](open-questions.md#h18-how-does-another-agent-set-corduroy-up-for-a-person) | `corduroy init` told where a model is served, what it is called and where its key comes from | `corduroy-cli` (`agent`, `command/init`) |
 | [X23](#x23-the-process-that-holds-the-log-is-named) | [H17](open-questions.md#h17-what-reaches-a-run-that-another-process-drives) | Each process records its id as it opens the log, and one refused the log is told which process holds it | `src/session.rs`, `corduroy-cli` (`agent`) |
+| [X24](#x24-tools-named-by-the-add-on-that-offers-them) | [B26](open-questions.md#b26-how-are-tool-names-kept-apart) | An add-on's tools registered as `<add-on>__<tool>`, and a bare name only where the agent file gives one | `corduroy-wasm` (`runtime`, `add_on`), `corduroy-cli` (`experimental`, `agent`) |
 
 [What is missing](#what-is-missing) gathers, in one list to work from, what X10 to X12,
 X20 and X21 found the core and the loop do not give yet.
@@ -88,6 +89,10 @@ loop = "default"              # X19: the loop that takes each step, by name
 command = "corduroy"
 args = ["--workspace", "/other/work", "acp"]
 cwd = "/other/work"
+
+[experimental.tool_names]         # X24: add-ons' tools are `<add-on>__<tool>`, but for these
+read = "pi-tools"
+bash = "pi-tools"
 ```
 
 ```bash
@@ -228,6 +233,14 @@ shaper is handed each message's source
 ([Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks)).
 That answers finding 3 below and gives shaping a use that ships: marking for the model who
 spoke. The code is not yet made to match.
+
+*Decided since (2 December 2026).* What a step may change is what this form lets it: the
+messages, the system prompt and the tools, and never the model. A shaped request always
+names the steps that changed it and a hash of what was sent, which `shaped` and
+`messages_hash` nearly are (the hash here is of the messages alone), and is kept whole
+only where an agent is set to keep it, which nothing here does. An add-on may come to be
+a step, after 1.0
+([Keeping within what the model holds](design.md#keeping-within-what-the-model-holds)).
 
 **The form tried.**
 
@@ -522,7 +535,12 @@ without changing the log. C14 asks for a spike that shows it.
 
 *Decided since (28 November 2026).* Branching has a first use: a child that begins from its
 starter's conversation and runs another loop
-([What a session runs on](design.md#what-a-session-runs-on)). Nothing else here is decided.
+([What a session runs on](design.md#what-a-session-runs-on)).
+
+*Decided since (2 December 2026).* A branch refers to the events it began from and holds
+no copy, so removing a session removes the branches that begin in it
+([What the record promises](design.md#what-the-record-promises)), which is what finding 3 below came to. Nothing else here is
+decided.
 
 **The form tried.** `Sessions::branch(id, from, at)` (and `Harness::branch_session`) stores
 one event: a `session/start` with `{"parent", "from"}`, where `from` is the id of an event
@@ -688,6 +706,11 @@ real tool call with its trail
 A child's budget is decided too: it nests in its starter's
 ([What a session runs on](design.md#what-a-session-runs-on)). Neither is built, so the
 tests that hold them down stand.
+
+*Decided since (2 December 2026).* An embedder is not promised at 1.0
+([What it is for](design.md#what-it-is-for)): what only a host touches may still move, and
+this file stays as the check that the core and the loop are enough to build an agent
+from. So the types it names beyond an extension's are listed and not frozen.
 
 **The form tried.** One test file builds a help desk. It takes nothing from `corduroy-std`,
 loads no add-on and uses no shipped extension: its model (a `Provider`), its store for the
@@ -884,8 +907,9 @@ cargo nextest run -p corduroy-cli --test folder_store
 5. *The store had to learn two of the loop's topics,* `session/start` and
    `session/removed`, and the marker's payload, to know what the workspace file holds and
    to finish a removal. The single-file store knows neither. They are then part of what a
-   store is written against
-   ([C9](open-questions.md#c9-what-is-the-frozen-thing-the-log-file-or-the-event)).
+   store is written against. Since decided: the contract is the event and the topics
+   marked for it, of which `session/start` is one
+   ([What the record promises](design.md#what-the-record-promises)).
 6. *Who wrote an event had to be checked.* An add-on may emit an event on any topic that
    is not `state/*`. Had the store taken every `session/removed` for a marker, an add-on
    granted `events` could have deleted a session's file. It takes the person's alone, and
@@ -1127,6 +1151,12 @@ What a stop does to what waits (3). The topic's name and the `message`'s `cause`
 loop refuse an input that does not fit the schema before the gates are asked. As it stands
 it is the tool's. This is the other answer.
 
+*Decided since (2 December 2026).* It is the tool's: the harness holds no input to a
+schema on a tool's behalf ([What it is for](design.md#what-it-is-for)). An extension that
+does so for a model that needs it is one an agent file may turn on, which is what this is.
+So the loop is as decided, and what is left is this extension's own standing: a kind of
+the standard set under a name of its own, or taken out.
+
 **The form tried.** An extension (`x-tool-input`, the switch `tool_input`) that registers
 one `Operation`, tried ahead of the gates. A pending call whose input does not fit its
 tool's `input_schema` is answered as failed, with a result that begins `invalid input:`
@@ -1309,6 +1339,11 @@ that the run ends as cut off, as it would have.
 [What is missing](#what-is-missing). G21 asks whether falling back to another model is the
 provider's or the loop's. X10 wrote one as a provider and found that the record then names
 the wrong model.
+
+*Decided since (2 December 2026).* It is a provider's, never the loop's, and only where
+the agent file names the model to fall back to ([What the record promises](design.md#what-the-record-promises)),
+which is the form tried here. Its two findings are still to mend, and the key is still a
+switch.
 
 **The form tried.** Two parts.
 
@@ -1850,6 +1885,162 @@ process to signal, from the refusal or from the log, which it reads alongside.
 **Still to decide.** Everything H17 asks; whether the id belongs in the log at all, or
 beside it.
 
+## X24. Tools named by the add-on that offers them
+
+*For:* [B26](open-questions.md#b26-how-are-tool-names-kept-apart). Decided for every other
+name: what a plugin makes is under the plugin's name, and a bare name is the harness's
+([What an extension can reach](design.md#what-an-extension-can-reach)). For tools the
+person gave a direction to look into (2 December 2026): a tool is known under its plugin's
+name and holds a bare one only where the agent file says so, so that a clash is found when
+the file is checked and never by the order of loading. This is that direction, built to
+see what it costs.
+
+*Decided since (2 December 2026).* Tools follow the rule, in the form tried here: one
+name for a tool, and every bare name written in the agent file, which `init` writes to
+begin with ([What an extension can reach](design.md#what-an-extension-can-reach)). A swap
+is the line changed, and the tool that held the name stays under its full one. The code
+is not yet made to match: the key is still a switch, `init` writes nothing, and
+`replaces` is still there for an agent without the switch. One table for the whole agent
+is decided, as here, and so is finding 4: the shipped tools are renamed when this is
+built. Findings 2, 3, 6, 8 and 9 are what is left of B26.
+
+**The form tried.** Two additions to the add-on host and one switch.
+
+- `WasmRuntime::naming_tools_by_add_on`: every add-on the runtime loads registers its
+  tools as `<add-on>__<tool>`, the form an MCP server's tools and a connected harness's
+  already have. The add-on is still called with its own name for the tool.
+- `WasmAddOn::bare`: the tools of that add-on which keep their own bare names.
+- `[experimental.tool_names]` in the agent file, a table from a bare name to the add-on
+  that holds it (`true` for no bare names at all, `false` for off):
+
+  ```toml
+  [experimental.tool_names]
+  read = "pi-tools"
+  edit = "pi-tools"
+  bash = "lean-shell"
+  ```
+
+A tool has one name, the bare one where the table gives it and its full one otherwise.
+The model is offered that name, and the gates, the grants and the log see the same one.
+
+**Try it.** [T20](trials.md#t20-tools-under-their-add-ons-name-or-bare). The tests are
+`tools_named_by_add_on_hold_a_bare_name_only_where_that_is_said` and the four after it in
+`crates/corduroy-wasm/tests/loading.rs`, and
+`tools_are_named_by_add_on_but_for_the_bare_names_the_table_gives` in
+`crates/corduroy-cli/tests/experimental.rs`.
+
+**What building it answered.**
+
+- *The form holds.* The default agent starts and runs with it. Two add-ons that offer the
+  same tools load side by side, in either order, and neither is refused
+  (`one__read`, `two__read`). An add-on that an add-on loads is given no bare name, since
+  nobody wrote one down for it, so what the agent builds for itself never takes `read`.
+- *A clash is found when the file is read.* The bare names are the keys of one table, and
+  a key written twice is a file TOML itself refuses. A name given to an add-on the file
+  does not load is refused by `corduroy check`, before anything starts.
+- *`replaces` is not needed with it.* `bash = "lean-shell"` says what
+  `replaces = ["bash"]` on the entry said. The switch refuses an entry that still says
+  `replaces`, and names the line to write.
+- *What it costs the model is small.* The default agent's seventeen tools, four of them
+  kept bare, come to about a hundred characters more in the names a request carries.
+
+**What it found.**
+
+1. *A tool can have only one name.* The person asked that the full name always work
+   beside a bare one. Whatever decides by name would then decide twice: `approval`'s
+   `deny` list names `bash`, and a call to `pi-tools__bash` would pass it. So either a
+   tool has one name, as here, or every name is turned into one before the gates are
+   asked, which is the core's to do and not an add-on host's.
+2. *A list of tool names that matches nothing says nothing.* With the switch on, the
+   default agent's `approval` still has `allow = ["todo_write", "memory_save", …]`, which
+   now name no tool, and nothing reports it. An `allow` list fails towards asking. A
+   `deny` list fails the other way: a tool that is renamed is no longer denied. This is
+   read from `add-ons/approval/src/policy.rs`; no test holds it. It is the strongest
+   reason to keep a bare name for a tool once it has one, and to have `check` say when a
+   gate's list names a tool that does not exist, which it cannot today: a gate's
+   configuration is its own.
+3. *An add-on does not know what its tools are called.* `todo` tells the model to "keep
+   it current with todo_write", and `memory` ends a long result with "use
+   memory_recall". Named by add-on those tools are `todo__todo_write` and
+   `memory__memory_recall`, and the text names tools the model was not offered. An add-on
+   would have to be told the names its tools go by, which the world has no way to say.
+4. *Add-ons already put their name in by hand.* `memory_save`, `todo_write`,
+   `skill_view` and `recall_search` are that, done because the one set of names made
+   them. Under the rule they stutter (`memory__memory_save`), and the tools would be
+   renamed `save`, `write` and `view`: a change to every shipped add-on's tools, which
+   their reference page and every log name.
+5. *The bare names are still first come, first served beneath the table.* Two add-ons
+   each told to hold `read` are a refusal for the second, by order, as before. The table
+   is what keeps it from happening, so only the command is safe from it, and a host that
+   builds its own agent has to keep its own table.
+6. *It reaches add-ons only.* An extension names its tools in its own code, so the rule
+   cannot be held to there from outside: an MCP server's and a connected harness's follow
+   it because they were written so. Holding every plugin to it is the core's
+   `Tools::register` knowing which plugin registers, which it does not record
+   ([B11](open-questions.md#b11-are-tools-one-flat-global-set)). And the table cannot give
+   an MCP server's tool a bare name.
+7. *Two limits come from the model's side.* A name the model is sent holds letters,
+   digits, `_` and `-`, and 64 characters. So an add-on named `my.files` cannot be a
+   prefix, and a long add-on name with a long tool name does not fit. Both are refused
+   when the add-on starts, with what to change. `__` in an add-on's own name is refused
+   too, so that a name divides one way.
+8. *A log written before does not match.* A session whose calls say `tree` would be
+   continued by an agent where that tool is `pi-tools__tree`: the conversation names a
+   tool the agent no longer has. Not tried. The names in a log are the ones of the day.
+9. *Nothing compares the tool that takes a bare name over with the one that had it.*
+   `replaces` held the newcomer to the same input schema. A line of the table moved from
+   one add-on to another is checked against nothing.
+
+**What is left to build.** Written down on 2 December 2026 so that the work can be picked
+up from here. The decision is in
+[What an extension can reach](design.md#what-an-extension-can-reach); the switch and this
+entry go when the code matches it.
+
+One thing to ask the person first, proposed and not yet answered: what a line of the
+table holds. The add-on's name alone (`read = "pi-tools"`) makes the bare name the tool's
+own. The tool's full name (`todo_write = "todo__write"`) lets the two differ, so that the
+default agent keeps every bare name a model and a gate's list already know while the
+tools beneath are renamed. The second is what was proposed. The table's key (`[tools]`
+was proposed) is to confirm with it.
+
+1. *The agent file.* The table outside `[experimental]`, read and checked as
+   `Experimental::check_names` checks the switch's: a line names a tool of an add-on the
+   file loads, and a bare name holds what a model can be sent. `replaces` on an entry is
+   refused with the line to write in its place, as the word the keyring had is refused.
+   The switch `tool_names`, its row in the reference and trial T20 go.
+2. *The add-on host.* Tools are named by add-on always:
+   `WasmRuntime::naming_tools_by_add_on` goes, `WasmAddOn::bare` takes each tool's own
+   name with the bare one it goes by, and `WasmAddOn::replacing` goes. Whether the core's
+   `Tools::stand_in` stays, for an extension, is the person's to say.
+3. *`init` and the agents that ship.* The templates in `crates/corduroy-cli/src/agent.rs`
+   (the vendors' and `Served`), the agent used when there is no file, and the agent files
+   under `examples/` each write the table.
+4. *The shipped tools.* `memory`: `save`, `recall`, `forget`. `todo`: `read`, `write`.
+   `skills`: `list`, `view`, `manage`. `recall`: `search`, `sessions`. The table of the
+   default agent gives each the bare name it has today (`todo_write`), so what the model
+   is offered does not change. What those add-ons tell the model names the bare ones
+   (`todo`: "keep it current with todo_write"), which is right only while they hold them
+   (finding 3).
+5. *Everything that names a tool.* About 127 places load an add-on, in 23 files of tests
+   and examples, and the names above are written about 100 times in code, examples and
+   pages. `tests/replacement.rs` becomes one tool taking another's place by the table.
+   The guest SDKs' tests, `scripts/model-bench` and the evals name tools too.
+6. *The pages.* The agent file's reference, the shipped add-ons' reference, the tutorials
+   and how-to pages that show an agent file, the glossary (`stand-in` goes), and the two
+   rules of `CLAUDE.md` that speak of `replaces`.
+
+Not part of it, and still open in B26: what tells the person that a bare name has changed
+hands, how an extension's tools are held to the rule, and how an add-on learns what its
+tools go by.
+
+**Still to decide.** Written before the decision above, and kept for what it weighed.
+Whether tools follow the rule at all, given 2 to 4: it buys no clash
+and nothing taken by the order of loading, and it costs every list that names a tool, the
+text add-ons write for the model and the shipped tools' names. If they do: whether the
+shipped tools are renamed first; how an add-on learns its tools' names; whether the bare
+names are a table of their own, as here, or a key on each entry; and whether the core
+holds extensions to it.
+
 ## What is missing
 
 What [X10](#x10-an-agent-built-from-the-core-and-the-loop-alone),
@@ -1873,14 +2064,14 @@ what an embedder meets early, then what is only untidy.
 | 4 | **A working session cannot be told anything.** A message for a session with a run under way is refused, not kept for its next step (the queue). | `as_it_stands_a_working_session_cannot_be_told_anything` (`tests/embedder.rs`) | [G24](open-questions.md#g24-what-form-does-the-queue-take). *Tried:* the queue in the log, both ways ([X14](#x14-a-message-for-a-session-that-is-working)), off unless the host says |
 | 5 | **A session handed work is its parent again:** the same prompt, model and tools. A session started with its own is decided and not built. | `a_case_is_handed_to_a_session_of_its_own` | Decided, not built: [What an extension can reach](design.md#what-an-extension-can-reach), [What a session runs on](design.md#what-a-session-runs-on) |
 | 6 | **A loop cannot say something to the model as itself.** What it adds is recorded as the person's. Nor can it run a tool call of its own. | `a_loop_of_ones_own_sends_an_answer_back_before_the_run_ends` | Decided, not built: [Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks); [What waits on a decision](#what-waits-on-a-decision) |
-| 7 | **A tool's input is not held to its schema.** | `as_it_stands_a_tools_input_is_not_held_to_its_schema` | [B25](open-questions.md#b25-whose-job-is-a-tools-input). *Tried:* an extension that holds it ([X15](#x15-a-tools-input-held-to-its-schema)) |
+| 7 | **A tool's input is not held to its schema.** | `as_it_stands_a_tools_input_is_not_held_to_its_schema` | Decided: it is the tool's, and stays so in the loop ([B25](open-questions.md#b25-whose-job-is-a-tools-input)). An extension that holds it for a model that needs it can be turned on ([X15](#x15-a-tools-input-held-to-its-schema)), so the test stands and is no longer a gap to close |
 | 9 | **A person's message is text.** A picture reaches the model only through the journal and `take_on`. | `as_it_stands_a_picture_reaches_the_model_only_by_the_journal` | [G13](open-questions.md#g13-can-a-person-send-more-than-text). *Tried:* `Harness::run_message_in` and `corduroy run --attach` ([X19](#x19-prototypes-switched-on-from-the-agent-file)); the journal's route still works, so the test stands |
 | 10 | **The loop's model is not one an extension can ask.** A provider handed to `Harness::resume` is in `Providers` and not in `Models`. | `as_it_stands_the_loops_model_is_not_one_an_extension_can_ask` | no open question yet |
 | 11 | **A store has nowhere to refuse a session id** but in a commit, which closes the stream. | `a_sessions_file_is_named_so_that_any_id_is_a_safe_name` (`crates/corduroy-folder/tests/folder.rs`) | Decided, not built: an id has a grammar, held to where a session is named ([What the record promises](design.md#what-the-record-promises)); its length is left ([C13](open-questions.md#c13-what-may-a-session-id-contain)) |
-| 12 | **A store has to know two of the loop's topics, and check who wrote an event,** to keep the list of sessions and finish a removal. | `removing_a_session_deletes_its_file_and_keeps_one_started_again` | [C8](open-questions.md#c8-who-may-emit-which-topics), [C9](open-questions.md#c9-what-is-the-frozen-thing-the-log-file-or-the-event) |
+| 12 | **A store has to know two of the loop's topics, and check who wrote an event,** to keep the list of sessions and finish a removal. | `removing_a_session_deletes_its_file_and_keeps_one_started_again` | [C8](open-questions.md#c8-who-may-emit-which-topics); decided: the topics a store may be written against are those marked as contract ([What the record promises](design.md#what-the-record-promises)) |
 | 13 | **An event has no duration,** so a span of a trace is from one commit to another. | `a_trace_is_built_from_the_events_alone` | [G22](open-questions.md#g22-is-the-event-stream-the-only-way-to-observe-a-run) |
 | 14 | **"A batch whole or not at all" cannot be checked from outside a store,** and a provider and what a kernel starts have no check at all. | nothing: it is what the kit lacks | [A12](open-questions.md#a12-is-there-a-conformance-kit) |
-| 15 | **The types an embedder names are not all in the stable set,** and four shapes it depends on are JSON text no type describes. | the `use` lines of `tests/embedder.rs` | [G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set), [D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract), [E18](open-questions.md#e18-which-service-names-are-the-harnesss) |
+| 15 | **The types an embedder names are not all in the stable set,** and four shapes it depends on are JSON text no type describes. | the `use` lines of `tests/embedder.rs` | Decided for the types: what only a host touches is not promised at 1.0 ([G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set)). The shapes are still [D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract) and [E18](open-questions.md#e18-which-service-names-are-the-harnesss) |
 | 16 | **A signal that arrives before its wait is recorded is dropped.** Whoever raises one has to hear the `tool/wait` first. | nothing: the connected harness waits to hear it, so that none can | Decided, not built: such a signal is kept ([What an extension can reach](design.md#what-an-extension-can-reach)). Two narrower forms of it were faults, and are mended ([X21](#x21-another-harness-connected-as-a-plugin), 1) |
 | 17 | **Nothing tells an extension that runs are about to be driven** but a front end's opening, so one that is no front end registers as one. | `a_wait_an_earlier_process_left_is_answered_as_lost_when_runs_are_next_driven` (`crates/corduroy-acp/tests/connected.rs`) | no open question yet |
 | 18 | **A result a signal brings is text, and says it succeeded,** whatever became of what was waited for. | `another_side_that_goes_or_cannot_be_started_is_the_calls_result_and_the_run_goes_on` (same file) | [E6](open-questions.md#e6-can-an-add-ons-tool-call-wait-for-a-signal), whose shape is open |

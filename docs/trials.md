@@ -191,6 +191,10 @@ get cut short?
 what is wrong with its input in its own words; with it one step says it for every tool,
 before the gates are asked.
 
+Whose job it is has since been answered (2 December 2026): the tool's, and the loop holds
+no input to a schema. The trial stays for what is left, whether this extension is worth
+keeping as one an agent file turns on for a model that needs it.
+
 ```toml
 [experimental]
 tool_input = true
@@ -297,6 +301,10 @@ it was cut off while thinking and has nothing to go on from.
 *Answers:* [G21](open-questions.md#g21-who-retries-and-who-falls-back), by
 [X18](prototypes.md#x18-a-second-model-when-the-first-cannot-answer). Without the key a
 model that cannot answer ends the run as failed.
+
+Who falls back has since been answered (2 December 2026): a provider, and only where the
+agent file names the second model, as here. The trial stays for what the prototype found
+and has not mended.
 
 ```toml
 [providers.spare]
@@ -484,5 +492,46 @@ from, and `--kind` which API the server speaks, where it is not OpenAI's.
 
 *Look at:* whether what it wrote is the agent you wanted, or one with too much in it for
 the model you named; and what you still had to open the file for.
+
+> Found:
+
+## T20. Tools under their add-on's name, or bare?
+
+*Answers:* [B26](open-questions.md#b26-how-are-tool-names-kept-apart), by
+[X24](prototypes.md#x24-tools-named-by-the-add-on-that-offers-them). Without the key every
+tool goes by the name its add-on gave it, and the second add-on to offer a name is
+refused. With it an add-on's tools are `<add-on>__<tool>`, and a tool is bare only where
+the table says so.
+
+Which it is to be has since been answered (2 December 2026): named by plugin, with every
+bare name written down. The trial stays until the code is made to match, and for what is
+left: how a model takes to the full names.
+
+```toml
+[experimental.tool_names]
+read = "pi-tools"
+write = "pi-tools"
+edit = "pi-tools"
+bash = "pi-tools"
+```
+
+```toml
+[experimental]
+tool_names = true
+```
+
+```bash
+corduroy check
+```
+
+```bash
+corduroy run 'Save a note to memory that the build takes four minutes, then list the files here.'
+```
+
+*Look at:* the `tool` lines of `check`, each way. Does the model call
+`memory__memory_save` as readily as `memory_save`, and `pi-tools__tree` as `tree`? With
+the second table, where nothing is bare, does it still find `pi-tools__read`? With
+`approval` in `smart` mode: are you now asked about `todo__todo_write`, which the `allow`
+list no longer names?
 
 > Found:

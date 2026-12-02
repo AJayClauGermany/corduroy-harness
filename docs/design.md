@@ -61,6 +61,20 @@ that: tasks done several times against a local model, judged by outcome
 ([what the first pass found](local-model-findings.md)). One model has been through it so
 far, so what is that model's and what is any small model's is not yet told apart.
 
+**It is made for no one model, and for no one kind of model** (decided 2 December 2026).
+Working with a small model stays a goal and does not become a promise of 1.0. A small
+model served on this machine is first of all how the harness is tried with no provider
+outside it; most people will bring a model of their own, hosted or served nearby, so there
+is no model the harness is tuned to. Nor is it tuned to one kind: a model that writes
+text, one that only turns what is asked into tool calls, and one that only decides are all
+models here ([What the core is made of](#what-the-core-is-made-of)). What makes up for a
+model that lacks something (an input held to its schema, results trimmed, an answer asked
+to go on) is an extension of the standard set which an agent file turns on, and never a
+case in the loop, which stays ignorant of any model. A tool's input is the tool's own to
+check: the harness does not know what tools there are, which is what lets the agent build
+its own, so it does not hold an input to a schema on a tool's behalf. An extension that
+does so for a model that needs it is one of those an agent file may turn on.
+
 **Which property leads.** Three properties serve that, and the value is in having them
 together:
 
@@ -93,6 +107,16 @@ this machine) as plugins: each behind the same boundary as any plugin, able to e
 messages with the rest and reachable through this harness's one interface, without having
 the run of it. That is something the flexibility allows, and the agent should be able to
 grow such a connection itself. A manager of many harnesses is not the product.
+
+**An embedder is not promised at 1.0** (decided 2 December 2026). A program other than the
+command that holds a `Harness` itself is an embedder, and a build for a device would be
+one: the standard set is for an ordinary computer, so swapping its parts does not reach a
+microcontroller. Embedding works, and `tests/embedder.rs` keeps it working, as the check
+that the core and the loop are enough to build an agent from. What is stable at 1.0 is
+what an extension implements, registers in and is handed. What only a host touches (the
+`Harness` it drives, the journal, how a run's outcome is told) may still move after it.
+The promised way to a different agent is a command built from a `Standard` with parts
+swapped ([Three tiers](#three-tiers-core-extensions-add-ons)).
 
 **Tools come over MCP; add-ons change the harness.** MCP is the standard other harnesses
 share, so a tool is as welcome from an MCP server as from an add-on, and the agent may build
@@ -151,6 +175,23 @@ comes is talked through in person and not sent as a change. The licence is the B
 Software License, and that is the one meant: as near to the public domain as a licence
 gets, asking only that the notice stays with the source. So anyone may take it and go
 their own way, its author included, should it later be kept by more people than one.
+
+**What 1.0 is** (decided 2 December 2026). The property it has, more than a goal or a
+promise: were its author to leave it on the day it is released, with no fix after, the
+core would still be enough for someone else to build from. Every answer about the freeze
+is read against that.
+
+- *Frozen means frozen.* A frozen contract is not broken to mend a mistake of design.
+  Whatever might want mending that way is made stable and not frozen, before 1.0. The one
+  exception stays the one already decided: a flaw that breaks one of the six guarantees
+  ([What is safe by default](#what-is-safe-by-default)).
+- *Why freeze at all.* So that what is built on does not change beneath it, and so that
+  its questions are answered once and not gone over again.
+- *The core freezes first,* ahead of the command's 1.0 ([What is stable](#what-is-stable)).
+- *Each contract has a version of its own:* the core's crate, the loop's, the add-on
+  world's package and the log's schema move apart. The command's is the one a person
+  sees, and "1.0" said of corduroy is the command's.
+- *No time of support is promised.* The property is that it can be used with none.
 
 **What is left out.** Nothing is refused for good. The test for anything proposed is whether
 it serves the agent adapting itself, for this use; what does not is neither built in nor
@@ -664,6 +705,23 @@ This is the working answer, and one of the proofs [the freeze waits
 on](#what-the-freeze-waits-on), another harness connected as a plugin, is what confirms it
 or shows it wrong. If it is wrong the core changes, before 1.0.
 
+**What it costs is accepted, and one door is left** (decided 2 December 2026; the door is
+not built). A review put the cost together: a call under way holds a thread for as long as
+it runs; nothing ends a call that does not look for a stop; what a call is served for
+rides on its thread; and on a device with one thread a tool that waits for a network holds
+the loop, a stop included. Call and wait is confirmed with all four.
+
+- *Work that should not hold a thread is an extension's to arrange,* not the core's: a
+  call starts the work, says its result will come with a signal, and returns, so that
+  several are under way while each was made in its turn (reading many files, say).
+- *One place is marked before the freeze.* `Tool` gains a method with a default by which a
+  call is handed what it is served for (the session, the call, the stop) and does not read
+  it from its thread. Nothing uses it at 1.0. It is there so that a form of call which can
+  be let go where it waits stays possible after the freeze, and it costs the frozen core
+  one method that is otherwise not needed.
+- *A stop is exact where the harness holds what runs, and best effort elsewhere:* see
+  [What an extension can reach](#what-an-extension-can-reach).
+
 **The kinds are closed at eight.** Tools, prompt parts, gates, services, models, kernels,
 secrets and HTTP clients are everything a plugin, extension or add-on, contributes as far
 as the core is concerned. An extension also contributes to the loop's own registries
@@ -963,11 +1021,31 @@ loop of their own. They are steps an extension registers, as it registers an `Op
 each is handed the request the loop is about to make and gives back the one to send. It
 is a part of the loop and not a ninth kind of thing a plugin contributes. `StandardLoop`
 runs them, and a loop an extension wrote may; the session in the log is the same whether
-any ran. What is recorded of a shaped request, so that a review can still say what the
-model was shown, is open with the rest of its form (G19 in
-[Open questions](open-questions.md)). One form is built to be tried, as a
+any ran. One form is built to be tried, as a
 [prototype](prototypes.md#x2-shaping-a-request) (`src/shape.rs`): it is promised to nobody,
-and nothing shipped uses it.
+and nothing shipped uses it. The rest of its form is open (G19 in
+[Open questions](open-questions.md)).
+
+**The record stays exact when a request is shaped** (decided 2 December 2026; the
+prototype does part of it). Whoever reads a run has to be able to say what happened and
+what the model was sent, and to tell the two apart.
+
+- *What happened is the conversation,* which no shaping step changes.
+- *A request that was shaped says so, always:* the steps that changed it, in the order
+  they ran, and a hash of what was sent. So a reader knows that the model did not see the
+  conversation as it stands, and which step to ask why.
+- *What was sent is kept whole only where that is asked for.* It is a second copy of most
+  of a conversation at every request, so it is off unless the agent is set to keep it; with
+  it kept, what was sent and what it was made from are both there, named by the hash.
+- *A step may change the messages, the system prompt and the tools, and never the model.*
+  Which model is asked is changed in the open, by whoever sets it, and not on the way out.
+- *An add-on may come to be such a step,* answering a service the harness defines
+  ([How the add-on world grows](#how-the-add-on-world-grows)), so that an agent can build
+  how it keeps its own context. It is an addition and is not in 1.0.
+- *An answer that was asked for and not kept is in the record.* A loop that asks the model,
+  looks, and asks again has paid for both answers. The one it did not keep is recorded as
+  not *applied*, outside the conversation; the one it keeps is applied and is the
+  `message`.
 
 ## What an extension can reach
 
@@ -1160,6 +1238,15 @@ from inside a tool call, gains three things that work from anywhere:
 - *A stop goes downwards only.* Stopping a session stops the sessions it started, and
   theirs. Stopping a child stops neither its starter nor the other children, and no stop
   reaches a session that is not below the one stopped.
+- *A stop is exact where the harness holds what runs, and best effort elsewhere* (decided
+  2 December 2026). A process a kernel started is ended: the shell kernel ends the shell
+  and everything under it (built). An add-on's call is to be ended by the add-on host,
+  which holds the instance and can let it go, its memory being a cache; today such a call
+  goes on until it looks or its fuel is spent (not built). Code of an extension running on
+  a thread cannot be ended from outside, as no thread safely can: it is told, and where it
+  does not heed, the harness stops waiting, records that, and leaves the call behind. So
+  that a stop ends the run is promised, and that it ends the work is promised only of
+  what a kernel or the add-on host holds.
 - *Add-ons too.* It is one service, reached through the `service` grant as `delegate`
   reaches it today. An extension reaches the same three, and reading (which sessions there
   are, how each stands, which calls wait for its signals), through a handle it lists in
@@ -1197,6 +1284,41 @@ loop.
   taken on by the next process, under the rules a [resume](#durability) already follows.
 - *A wait names its plugin.* Since a signal is `<plugin>/<what>`, a run waiting for a plugin
   that is not loaded can be said to be, where today it would wait in silence.
+- *One rule for names* (decided 2 December 2026, not built). What a plugin makes is named
+  under the plugin's name, and a name with no plugin's name before it is the harness's.
+  That is the rule signals already follow, and it is to hold of a topic, a service and a
+  decision point as well: `<plugin>/…` for an extension's or an add-on's own. So the names
+  the harness defines stay as they are, `sessions` and `compaction` among them, and no
+  prefix is set aside for them: a bare name *is* the harness's, and a plugin that claims
+  one the harness has not defined is refused.
+- *A tool is named under its plugin too, and holds a bare name only where the agent file
+  gives it one* (decided 2 December 2026, not built; a
+  [prototype](prototypes.md#x24-tools-named-by-the-add-on-that-offers-them) does the
+  add-on host's part). A plugin's tool is `<plugin>__<tool>`, the form an MCP server's
+  tools already have, since the APIs a model is asked through take no `/` in a tool's
+  name. The agent file says which tools go by a bare name (`read`, `bash`), each written
+  down once, so that a clash is found when the file is checked and no name is taken by
+  the order of loading.
+  - *A tool has one name.* One that is given a bare name goes by it and no longer by its
+    full one, so whatever decides by name (a gate's list, a grant, the log) decides once.
+  - *Every bare name is written down,* the ordinary ones included, in one table for the
+    whole agent and not on each add-on's entry: it is read in one place, and a name
+    written twice is a key the file itself refuses. `corduroy init` writes the table for
+    the agent it writes, and the person or the agent changes it from there.
+  - *The shipped tools lose the names they put in by hand.* `memory_save` was named so
+    because there was one set of names; under its add-on's name it is `memory__save`.
+    They are renamed in the change that builds this, since that change touches every
+    file that names a tool in any case.
+  - *One tool takes another's place by the line being changed.* `bash` goes from one
+    add-on's tool to another's, and the tool that held it goes back to its full name: it
+    is still there, and still offered, until it is unloaded or turned off, so no tool is
+    lost by a swap and none is hidden. `replaces` goes. Whoever swaps a tool for a
+    confined one says separately that the other is no longer wanted.
+  - *What the agent builds holds no bare name* until the person gives it one, so a tool
+    nobody blessed says where it came from wherever it is named.
+  - *Still open* (B26 in [Open questions](open-questions.md)): what tells the person that
+    a bare name has changed hands, and what is compared then; how an add-on learns what
+    its tools go by; and how an extension's tools are held to the rule.
 - *A host that drives by hand still can.* `Harness::run_in`, `answer` and `signal` stay for a
   program that embeds the harness and awaits its runs itself.
 
@@ -1252,6 +1374,18 @@ together.
   for a Rust add-on and 9 to 13 MB an instance for JavaScript and Python. It is said now
   because it cannot be said later: an add-on that came to count on one memory for the whole
   agent would break.
+- *An add-on may be given more than one instance for a session* (decided 2 December 2026;
+  none is built for 1.0). It is said for the same reason, one step further: an add-on
+  that came to count on one memory for its session could never be given a second. So an
+  instance's memory is a cache within a session too, and what a guard has to remember
+  across calls (that a file was read before it is written) belongs in `state`.
+- *Calls made together are a loop's or a tool's to offer* (decided 2 December 2026). The
+  standard loop makes a step's calls in order. Of a loop that makes them together nothing
+  is promised but each call's own trail. Under the standard loop the way to work side by
+  side is still several children, and a child need not cost a model request: a session
+  whose loop asks no model and only makes the calls it was handed is meant to be possible.
+  Whether the surface gives one is not yet checked (G25 in
+  [Open questions](open-questions.md)).
 - *Each session has its own shell,* as above.
 - *A device runs one session at a time.* [Without the standard
   library](#without-the-standard-library) the current call is one for the whole program, and
@@ -1645,7 +1779,7 @@ a settled rule: where the line falls may move as the proofs below are built.
 | The add-on world: imports (the capabilities) | `wit/corduroy.wit` | stable | A minor version adds an import interface, or a function to one where its grant already covers what the function does. Neither breaks a built add-on: one that does not import the addition is unaffected, and a host without it refuses, at load, an add-on that does. So the set of capabilities grows after 1.0, and an add-on built against 1.0 loads on every 1.x host. |
 | The loop's traits and registries | `corduroy-harness`: what extensions implement or register in (`Operation`, `Operations`, `Loop`, `Loops`, `Provider`, `Providers`) | stable | As for the core: defaults for new methods, `#[non_exhaustive]` for types that grow. |
 | The add-on host's Rust API | `corduroy-wasm` | stable | Added to, not changed. |
-| The log | `corduroy-jsonl`, the topic table in `src/session.rs` | stable | The header's schema version changes when a line's shape does, or a name every reader depends on (version 4 changed two, before 1.0, and the older names are still read). Events gain fields; they do not lose or repurpose them. A log written by 1.0 or later is read by every later version. The other way round is not promised: an older program is helped with a newer log only by the rule that readers ignore topics and fields they do not know. |
+| The log | The event and the topics marked as contract ([What the record promises](#what-the-record-promises)); `corduroy-jsonl`'s file is one store's format | stable | The header's schema version changes when a line's shape does, or a name every reader depends on (version 4 changed two, before 1.0, and the older names are still read). Events gain fields; they do not lose or repurpose them. A log written by 1.0 or later is read by every later version. The other way round is not promised: an older program is helped with a newer log only by the rule that readers ignore topics and fields they do not know. |
 | The standard extensions and the agent file | `corduroy-std`, `crates/corduroy-cli` | stable | What a kind does and how it is configured stays; kinds and keys are added, not renamed. An unknown key is an error, so a typo is never a silently ignored grant. |
 
 Everything else may move. That includes the shipped add-ons: their tools and configuration
@@ -1936,7 +2070,11 @@ recorded, and the loop is as it was.
 
 - A gate that cannot answer fails closed: a WebAssembly gate that traps denies.
 - Gates are asked in name order and only the first gate to give the strictest kind is
-  recorded, so the reason the model or the person sees comes from one gate.
+  recorded, so the reason the model or the person sees comes from one gate. That is the
+  final rule (decided 2 December 2026). Prompt parts are put together in name order too,
+  and a part is to be able to say where it belongs, by a method with a default added
+  before the freeze (not built), so that one which changes at every request need not come
+  ahead of all that a provider could have kept.
 - Remembering an answer ("always allow this tool") is the gate plugin's business: it can
   subscribe to `gate/answer`.
 
@@ -2040,11 +2178,46 @@ as the JSON it is (from schema version 3), so that a reader of the file decodes 
 and as a string wherever nesting it would not give the same text back: what is read from a
 log is byte for byte what was committed (built).
 
+**The contract is the event and a list of topics; a file is one store's** (decided
+2 December 2026). What every later version reads is the event (its id, time, source,
+topic and payload, and where they apply its session and cause) and the topics marked as
+contract. The JSON Lines file is the format of one store, `corduroy-jsonl`, with a schema
+version of its own, and another store never writes it.
+
+- *Which topics are contract.* Those a session and how it stands are rebuilt from, and
+  those a program that drives the command reads a run by: `message`, the trail of a tool
+  call (`tool/call`, `tool/start`, `tool/result`, `tool/wait`), `gate/decision` and
+  `gate/answer`, `session/start`, `run/end`, `compaction`, and `state/set` and
+  `state/remove`. The exact list is the events reference's to hold, marked there and held
+  to the code by a test (C11 in [Open questions](open-questions.md)).
+- *Every other topic is a diagnostic:* what a plugin, a model request or the add-on host
+  said on the way. It may change, and a reader that leans on one does so knowingly.
+- *A program reads the log, or speaks the protocol.* The log is the way to read what
+  happened without a connection, afterwards or alongside; the Agent Client Protocol is
+  the way to be told as it happens and to answer
+  ([How people meet it](#how-people-meet-it)). The command gains no output format of its
+  own beside the two: no `--json`.
+- *A key in a payload is spelled with underscores* (`input_tokens`, `mime_type`), in a
+  gate's request as in an event. Hyphens stay where a name is not a key: a topic, a
+  capability, the add-on world. Two keys are spelled otherwise today (`read-only` in a
+  gate's request, `add-on` in a refusal) and change before 1.0; what a log already holds
+  is still read (not built).
+
 **Every tool call has a result, and every retry is said.** A call that waited gets its
 `tool/result` with the signal that brings it, so a reader has one rule for calls. A model
 request made again after a failed attempt is recorded as `model/retry`, with why, how long
 was waited and who retried: a provider tells the harness, which records it, and never
 writes to the stream itself (`Provider::complete_reporting`; built).
+
+**Falling back to another model is a provider's, and only where the agent file says so**
+(decided 2 December 2026). The loop never chooses a second model. A provider made of two
+may, and it is in an agent only because its file names the model to fall back to: with
+nothing said, a model that cannot answer ends the run as failed, and the person chooses
+what to ask next. A reply names the model that wrote it (`ModelReply::answered_by`,
+built), so the record shows when the second answered. One form is a
+[prototype](prototypes.md#x18-a-second-model-when-the-first-cannot-answer), and what it
+found is still to mend: the session's limits are the first model's, and the rule below
+needs a clause for a request the second model is asked.
 
 **A request is made again by one layer.** oi-kit's client makes a refused request again by
 itself, inside the call that sends it, and has no setting that stops it and no way to be
@@ -2271,7 +2444,9 @@ paging through old sessions (an index, search) is an add-on's or an extension's 
 beside the log, not a promise of the log. A child's file is kept in its starter's
 directory, as its id says, so removing a session with the sessions it started is removing
 a directory. Branching a session from an earlier point fits
-the layout as a new file whose start names the event it branches from, and is still an
+the layout as a new file whose start names the event it branches from. A branch refers to
+the events it began from and holds no copy of them, so removing a session removes the
+branches that begin in it (decided 2 December 2026); the rest of branching is still an
 open question (C14).
 
 ## Durability
@@ -3323,6 +3498,16 @@ the step it waits on is done.
     Agent Client Protocol ([What the freeze waits on](#what-the-freeze-waits-on)), and a
     package that asks for a connection; the [demonstration](#what-it-is-for), and the
     command that calls a loaded tool with no model.
+21. The round of 2 December 2026. *Decided, not built:* a method on `Tool` with a default,
+    by which a call is handed what it is served for; an add-on's call ended by the add-on
+    host on a stop; what a guard remembers kept in `state`, so that an add-on may have a
+    second instance for a session; a shaped request naming its steps and a hash, and kept
+    whole where asked; an answer that was not applied, recorded; names under the plugin's
+    name for topics, services and decision points, and a plugin refused a bare one the
+    harness has not defined; the topics that are contract marked in the events reference;
+    payload keys spelled with underscores; a prompt part that says where it belongs; a
+    tool named under its plugin, the bare names written in the agent file and by `init`,
+    and `replaces` gone.
 
 ## Open questions
 

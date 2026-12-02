@@ -1434,6 +1434,29 @@ fn unstarted(harness: &Harness, loaded: Vec<(String, FiberId)>) -> Vec<Unstarted
         .collect()
 }
 
+/// The runtime the agent's add-ons are loaded by: compiled code kept in the agent's own
+/// directory, and the log, the agent file and what is the person's own out of every
+/// add-on's reach.
+fn runtime(file: &AgentFile, places: &Places, log: &Path) -> Result<WasmRuntime, AgentError> {
+    let mut runtime = WasmRuntime::cached(places.data.join("cache"))
+        .map_err(|error| AgentError::new(error.to_string()))?
+        .with_root(&places.workspace)
+        .protect(log);
+    if let Some(path) = &places.file {
+        runtime = runtime.protect(path);
+    }
+    // What is the person's own, a sign-in among it, is no add-on's to read.
+    if let Ok(own) = Places::person() {
+        runtime = runtime.protect(own);
+    }
+    // A prototype (B26): an add-on's tools named by the add-on, where the agent file's
+    // `[experimental]` table says so.
+    if file.experimental.bare_names().is_some() {
+        runtime = runtime.naming_tools_by_add_on();
+    }
+    Ok(runtime)
+}
+
 /// The add-ons, each with its grants. Returns those that did not start.
 fn add_ons(
     harness: &Harness,
@@ -1454,17 +1477,7 @@ fn add_ons(
             names.join(", ")
         )));
     }
-    let mut runtime = WasmRuntime::cached(places.data.join("cache"))
-        .map_err(|error| AgentError::new(error.to_string()))?
-        .with_root(&places.workspace)
-        .protect(log);
-    if let Some(path) = &places.file {
-        runtime = runtime.protect(path);
-    }
-    // What is the person's own, a sign-in among it, is no add-on's to read.
-    if let Ok(own) = Places::person() {
-        runtime = runtime.protect(own);
-    }
+    let runtime = runtime(file, places, log)?;
     let mut loaded = Vec::new();
     for entry in enabled {
         let failed =
@@ -1494,6 +1507,9 @@ fn add_ons(
         }
         for (capability, grant) in &entry.grants {
             add_on = add_on.grant(capability.clone(), grant.scope(places));
+        }
+        if let Some(bare) = file.experimental.bare_of(&entry.name) {
+            add_on = add_on.bare(bare);
         }
         loaded.push((entry.name.clone(), harness.plugin(add_on)));
     }
