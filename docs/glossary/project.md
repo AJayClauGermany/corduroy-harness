@@ -13,6 +13,10 @@ The release at which the contracts take their levels: frozen or stable. Before i
 is frozen and everything may still change. It is measured against [two uses](#two-uses),
 and wide adoption is not one of its goals.
 
+The property it has: were its author to leave it on the day it is released, with no fix
+after, the core would still be enough for someone else to build from. So it promises no
+time of support, and the core freezes ahead of the command's 1.0.
+
 ### freeze
 
 The moment the core is closed: after it, a frozen contract gains no new concept. It *waits

@@ -191,6 +191,10 @@ get cut short?
 what is wrong with its input in its own words; with it one step says it for every tool,
 before the gates are asked.
 
+Whose job it is has since been answered (2 December 2026): the tool's, and the loop holds
+no input to a schema. The trial stays for what is left, whether this extension is worth
+keeping as one an agent file turns on for a model that needs it.
+
 ```toml
 [experimental]
 tool_input = true
@@ -297,6 +301,10 @@ it was cut off while thinking and has nothing to go on from.
 *Answers:* [G21](open-questions.md#g21-who-retries-and-who-falls-back), by
 [X18](prototypes.md#x18-a-second-model-when-the-first-cannot-answer). Without the key a
 model that cannot answer ends the run as failed.
+
+Who falls back has since been answered (2 December 2026): a provider, and only where the
+agent file names the second model, as here. The trial stays for what the prototype found
+and has not mended.
 
 ```toml
 [providers.spare]

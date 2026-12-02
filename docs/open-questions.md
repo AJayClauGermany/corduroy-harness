@@ -94,6 +94,20 @@ That a model's thinking is kept in a
 checkpoint whole is in [What the record promises](design.md#what-the-record-promises), and
 which models the demonstration runs with is in [What it is for](design.md#what-it-is-for).
 
+A round on 2 December 2026 took what was left that no prototype could answer. What 1.0
+is, and that it is made for no one model, are in
+[What it is for](design.md#what-it-is-for). That call and wait is confirmed with what it
+costs, and the one place marked for it, are in
+[What the core is made of](design.md#what-the-core-is-made-of). How far a stop reaches,
+that an add-on may have more than one instance for a session, and the one rule for names
+are in [What an extension can reach](design.md#what-an-extension-can-reach). What is
+recorded of a shaped request and of an answer not kept is in
+[Keeping within what the model holds](design.md#keeping-within-what-the-model-holds).
+That the record's contract is the event and a list of topics, how a key is spelled, who
+falls back to another model and what a branch is to the session it began from are in
+[What the record promises](design.md#what-the-record-promises); the order gates are asked
+in is in [Events, gates and hooks](design.md#events-gates-and-hooks).
+
 ## P. Purpose and place
 
 There are many agent harnesses, and this one is assembled from ideas found in six of them.
@@ -207,6 +221,9 @@ The world is ours alone at least until 1.0, and no other add-on host implements 
 ([How the add-on world grows](design.md#how-the-add-on-world-grows)), so nothing outside
 this repository has to follow its version yet.
 
+The core freezes ahead of the command's 1.0 ([What it is for](design.md#what-it-is-for)),
+so its version reaches 1.0 first whatever else is decided here.
+
 *Direction.* One version per contract, moving independently: the crates (semver), the WIT
 package, the log schema. Then say whether the world may reach a new major version while
 the command stays at 1.x, since a person reads "every 1.x" as the command's.
@@ -240,9 +257,11 @@ that breaks a frozen contract, announced as one
 Who keeps it is decided as well: its author, alone
 ([What it is for](design.md#what-it-is-for)).
 
-*Direction.* Say how such a fix is announced, how long a 1.x release is supported, and
-whether anything but a broken guarantee may break a frozen contract: what one person
-keeping it commits to, said plainly.
+Two more are decided (the same section): nothing but a broken guarantee breaks a frozen
+contract, a mistake of design included, and no time of support is promised, since what
+1.0 is measured by is that it can be used with none.
+
+*Direction.* What is left is how such a fix is announced.
 
 ### A12. Is there a conformance kit?
 
@@ -364,8 +383,11 @@ part cannot say it belongs first or last, or that it changes on every request, s
 volatile part early in the alphabet defeats a provider's prompt cache for everything after
 it.
 
-*Direction.* Decide whether name order is the contract. If not, add a defaulted placement
-method before 1.0 so the order has a growth point.
+Decided ([Events, gates and hooks](design.md#events-gates-and-hooks)): name order stays,
+and a part may say where it belongs, by a method with a default added before the freeze.
+
+*Direction.* What is left is what a part may say: first or last, or that it changes at
+every request, which is what a provider's cache wants to know.
 
 ### B11. Are tools one flat, global set?
 
@@ -468,11 +490,16 @@ does, or does not. The size of a result is decided
 tool says it, and the harness holds each call and each step to a share of the model's
 context.
 
-*Direction.* Say it is the tool's, or have the loop refuse an input that does not fit the
-schema before the gates are asked.
+Whose job it is is decided (2 December 2026; [What it is for](design.md#what-it-is-for)):
+the tool's. The harness does not know what tools there are and holds no input to a schema
+on a tool's behalf; an extension that does so for a model that needs it is one an agent
+file may turn on.
 
-*Prototype.* [X15](prototypes.md#x15-a-tools-input-held-to-its-schema): the second, as an
-extension that registers a step ahead of the gates, switched on with `tool_input`. It
+*Direction.* What is left is the standing of that extension: whether it becomes a kind of
+the standard set, and under which name, or is taken out.
+
+*Prototype.* [X15](prototypes.md#x15-a-tools-input-held-to-its-schema): such an
+extension, which registers a step ahead of the gates, switched on with `tool_input`. It
 found that each tool already says what is wrong in its own words, that a schema says less
 than its tool then asks for, and that refusing an input is not the same as mending one.
 
@@ -490,8 +517,31 @@ tool declares the shape of its output: `lean-shell` and `pi-tools` agree on the 
 said to be a replacement does not start at all, its other tools with it, by the order of
 the agent file.
 
-*Direction.* A naming rule before third-party add-ons exist, and a decision on whether an
-add-on that lost one name should keep its others. Then whether a tool may declare its
+The rule for every other name is decided
+([What an extension can reach](design.md#what-an-extension-can-reach)): what a plugin
+makes is under the plugin's name, and a bare name is the harness's. For tools the person
+has said where it should go (2 December 2026), as a direction to look into and not yet a
+decision: a tool is known under its plugin's name, and holds a bare one (`read`, `bash`)
+only where the agent file says so. A bare name is then never taken by the order of
+loading, and a clash is found when the file is checked.
+
+*Direction.* Look into that form before deciding it, as a prototype if trying says more:
+
+- *How the full name is written.* The APIs a provider speaks take letters, digits, `_`
+  and `-` in a tool's name, and no `/` or `:`. An MCP server's tools are already
+  `<server>__<tool>`, which is the form to hand.
+- *What the model is offered:* the bare name alone where there is one, or both. Every
+  name costs tokens, and a small model does worse with names it has not met.
+- *How the agent file says it,* and how much each file then has to say: the default agent
+  gives a dozen tools their plain names. A list on the entry (`names = ["read", "edit"]`)
+  is the least.
+- *What becomes of `replaces`.* A stand-in is checked (the same input schema, the same
+  word on being repeated); a bare name moved from one plugin's tool to another's is the
+  same act, and should be held to the same check.
+- *What else names a tool:* a `tools` grant, a gate's configuration, a session's grant,
+  and every log there is, which says `read`.
+
+Then whether a tool may declare its
 output's shape. The place for it is there already: a named value in the tail of
 `tool-spec` ([E2](#e2-can-what-a-guest-returns-grow)) and a builder method on the core's
 `ToolSpec`, so it can be added after 1.0. What is not settled is what it would mean: whether
@@ -544,13 +594,20 @@ put together:
 - On a device with one thread, a tool that waits for a network holds the loop, a stop
   included.
 
-*Direction.* Confirm it. Work that outlasts its call says so with a wait
+Confirmed, with the four costs (2 December 2026;
+[What the core is made of](design.md#what-the-core-is-made-of)), and one place is marked
+before the freeze: a method on `Tool` with a default, by which a call is handed what it is
+served for and does not read it from its thread. How far a stop reaches is decided with
+it ([What an extension can reach](design.md#what-an-extension-can-reach)).
+
+*Direction.* What is left is the method's form: what it is handed (the session, the call,
+the stop, what bounds the result), whether the handle
+[X6](prototypes.md#x6-the-current-call-carried-to-another-thread) tried is that value, and
+that `PluginTools` calls it for every tool, so that the default is the only thing that
+reads the thread. Work that outlasts its call says so with a wait
 ([G29](#g29-how-does-a-tool-do-work-that-outlasts-its-call)), and what a runtime gives is
 the loop's to ask the host for
-([G26](#g26-where-does-the-loop-get-what-a-runtime-gives)). What is left to decide is
-whether anything is marked before the freeze so that the choice stays open after it: one
-method on `Tool` with a default, the same call handed what it is served for and not reading
-it from its thread. Or nothing is marked, and the four costs are carried for good.
+([G26](#g26-where-does-the-loop-get-what-a-runtime-gives)).
 
 ## C. Core: the event stream and the log
 
@@ -564,20 +621,19 @@ One topic is decided: `message` is refused to `events.emit`, so that a message's
 something the harness vouches for
 ([Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks)).
 
-*Direction.* Reserve the other prefixes the core and the loop use, and give add-ons a rule
-(`<plugin>/…`).
+The rule is decided ([What an extension can reach](design.md#what-an-extension-can-reach)):
+a plugin's own topics are `<plugin>/…`, and a topic with no plugin's name before it is the
+harness's.
+
+*Direction.* What is left is holding to it: which first segments the core and the loop
+use, kept as one list that `events.emit` and an extension's emitter refuse to others;
+whether an add-on's topic is put under its name for it or refused when it is not; and
+what is done with the topics plugins raise bare today (`connected/…`, and the shipped
+add-ons' own), in logs that already hold them.
 
 *Found by use.* [X21](prototypes.md#x21-another-harness-connected-as-a-plugin) is the first extension with topics of its own (`connected/…`). The
 prefix is one it chose, nothing reserved it, and the check that holds the events reference
 to the code had to be told of it by hand.
-
-### C9. What is the frozen thing: the log file, or the event?
-
-[What is stable](design.md#what-is-stable) names `corduroy-jsonl` and the topic table.
-Another store (a database, flash) implements `Log` and never writes that file.
-
-*Direction.* Freeze the event and its topics as the contract; the JSON Lines file is one
-store's format with its own schema version.
 
 ### C11. Which topics and payload fields are frozen, and where is the one list?
 
@@ -592,21 +648,22 @@ to end, a signal kept for a wait not yet recorded, and an answer to an ask about
 A message that waits cannot be a `message` event until its run begins, since a run is read
 as starting at the last message a person wrote.
 
+Which are contract is decided
+([What the record promises](design.md#what-the-record-promises)): the topics a session and
+how it stands are rebuilt from, and those a program reads a run by; every other is a
+diagnostic and may change. The contract is the event and those topics, and the JSON Lines
+file is one store's format.
+
 *Direction.* One list, checked by a test, marked with which topics are contract and which
-are diagnostics. Shape the new ones as they are built, under the rule that old logs still
+are diagnostics. Go through the topics that say how a session stands and are not named in
+the decision (`signal`, `run/stop`, `run/restart`, `session/removed`, `message/waiting`,
+`usage`) and mark each one way. Shape the new ones as they are built, under the rule that old logs still
 read: a `session/start` that says nothing runs as the agent is configured.
 
 *Prototype.* [X3](prototypes.md#x3-one-list-of-topics-checked): a test that holds the
 reference to the topics the code raises, read from the sources as text. It found the two
 topics named above, which are now in the reference. It checks names only: nothing of a
 payload, and nothing of which topics are contract.
-
-### C12. Which spelling do JSON keys use?
-
-Payloads and gate requests mix `read-only` (`src/gates.rs:65`) with `keep_from`,
-`mime_type` and `input_tokens`. After 1.0 neither can be renamed.
-
-*Direction.* Pick one before the log freezes.
 
 ### C13. What may a session id contain?
 
@@ -635,10 +692,13 @@ session whose parent is event N of another" without changing the log.
 It has a first use now: a child that begins from its starter's conversation and runs
 another loop ([What a session runs on](design.md#what-a-session-runs-on)).
 
-*Direction.* Prove that with a spike before freezing `session/start`, against the folder
-store ([What the record promises](design.md#what-the-record-promises)), where a branch is a
-new file whose start names an event in another. Say what a branch means once the session it
-came from has been removed.
+What a branch is to the session it began from is decided
+([What the record promises](design.md#what-the-record-promises)): it refers to those
+events and holds no copy, so removing a session removes the branches that begin in it.
+
+*Direction.* What is left: the same spike against the folder store, where a branch is a
+new file whose start names an event in another; the two things `parent` then means; and
+whether branching is in 1.0 or only shown to be an addition.
 
 *Prototype.* [X8](prototypes.md#x8-a-session-that-branches-from-another): a spike against
 the store in memory and the JSON Lines file, not the folder store. The log did not change:
@@ -728,12 +788,6 @@ for. Its request holds the harness, the session here, and the tool call as the o
 describes it. It found that a point belongs to the one plugin that declared it: two
 harnesses ask at the same point, and unloading the one that declared it takes it from the
 other.
-
-### D4. Is name order, first strictest, the final rule?
-
-Gates are asked in name order and the first to give the strictest kind is recorded.
-
-*Direction.* Confirm.
 
 ### D10. What form does a tool's question to the person take?
 
@@ -900,10 +954,15 @@ methods' payloads are the first to settle. Its methods' names are now written in
 Today `sessions` has one, `start`. A third name is on its way: the service by which an
 add-on answers for each step of a loop ([What a session runs on](design.md#what-a-session-runs-on)).
 
-*Direction.* Choose the prefix before 1.0, since the names in `provides` are inside built
-add-ons. Decide whether `compaction` and `sessions` move under it, what happens to an
-add-on that provides a name under the prefix which the harness has not defined, and where
-the one list of defined names and their payloads is kept (with the topics,
+Decided since ([What an extension can reach](design.md#what-an-extension-can-reach)): no
+prefix is set aside. A bare name is the harness's, so `sessions` and `compaction` stay as
+they are; a plugin's own service is `<plugin>/…`; and a plugin that provides a bare name
+the harness has not defined is refused.
+
+*Direction.* What is left is the form, before 1.0, since the names in `provides` are
+inside built add-ons: how a plugin's own service is written in `provides` and in a
+`service` grant, where `:` already divides a service from its method; and where the one
+list of the harness's names and their payloads is kept (with the topics,
 [C11](#c11-which-topics-and-payload-fields-are-frozen-and-where-is-the-one-list)).
 
 ## F. The add-on host
@@ -964,31 +1023,6 @@ answer each of these one way, none of them confirmed
 events (`Limits::missed_events`) and drops the oldest with an `add-on/missed`; it outlives a
 trap, and the instance started in its place hears what was kept; a stopped add-on's is
 dropped.
-
-### F7. May an add-on have more than one instance for a session?
-
-An add-on serves one call at a time (`crates/corduroy-wasm/src/add_on/instance.rs:483`): a
-second call waits for the first. An instance for each session is decided, which stops one
-session holding another, and the same decision says that calls to one add-on still take
-turns within a session
-([What an extension can reach](design.md#what-an-extension-can-reach)). So eight `read`s
-asked for in one message run one after another whatever the loop does
-([G25](#g25-may-a-loop-run-the-calls-of-one-step-side-by-side)), and so do a `bash` and a
-`read`, since `pi-tools` has both.
-
-An instance for each session was said early because it could not be said later: an add-on
-that came to count on one memory for the whole agent would break. The same holds one step
-further. An add-on that came to count on one memory for its session could never be given a
-second instance.
-
-*Direction.* Say now that the add-on host may serve two calls of one session with two
-instances, and build none of it for 1.0. An instance's memory is already a cache
-([What a session runs on](design.md#what-a-session-runs-on)), so nothing less is promised
-than today. Say with it what a guard kept in memory then does: `write` and `edit` would
-refuse a file that another instance read, with "read it first", which fails closed and is a
-nuisance; whether what such a guard has seen belongs in `state`. The other answer is that a
-session has one instance of an add-on, promised, and calls to one add-on take turns for
-good.
 
 ## G. The loop and the extension tier
 
@@ -1137,6 +1171,11 @@ of the Agent Client Protocol may hold a picture and `Outside::say` took text alo
 It awaits a tool with no limit of its own (`src/tools.rs:67`); each tool is trusted to
 watch for a stop.
 
+How far a stop reaches is decided
+([What an extension can reach](design.md#what-an-extension-can-reach)): it ends what a
+kernel or the add-on host holds, and an extension's code on a thread is told and, where
+it does not heed, left behind. A bound on a call would reach as far and no further.
+
 *Direction.* Decide whether a per-call limit is the harness's job or each tool's.
 
 *Prototype.* [X10](prototypes.md#x10-an-agent-built-from-the-core-and-the-loop-alone)
@@ -1192,15 +1231,17 @@ Two more things are decided
 every request is shaped, whichever loop asks, and a step is handed each message's source,
 since marking for the model who spoke is such a step's work.
 
+What a step may change and what is recorded are decided too (2 December 2026;
+[Keeping within what the model holds](design.md#keeping-within-what-the-model-holds)): the
+messages, the system prompt and the tools, and never the model; a shaped request always
+names the steps that changed it and a hash of what was sent, and is kept whole only where
+that is asked for; and an add-on may come to be such a step, after 1.0.
+
 *Direction.* What is left is the form, before extensions write such steps: the registry
 and the trait, and what a step is handed (the core's `ModelRequest`, and what of the
 session); the order several run in, name order as for prompt parts and gates or an order
-they state ([B10](#b10-in-what-order-are-prompt-parts-rendered)); whether a step may change
-the system prompt and the tools or only the messages; what is recorded when a request was
-shaped (which steps ran, and a hash of what was sent, at the least), so that review does
-not take the projection for what the model saw; and whether an add-on can be one, through
-`handle-call` under a name the harness defines
-([E18](#e18-which-service-names-are-the-harnesss)), or only an extension.
+they state ([B10](#b10-in-what-order-are-prompt-parts-rendered)); and how an agent is set
+to keep what was sent whole, and where that is kept.
 
 *Prototype.* [X2](prototypes.md#x2-shaping-a-request): a `Shapers` registry in the loop,
 a `Shape` handed the session and the core's `ModelRequest`, run in name order by the
@@ -1221,9 +1262,13 @@ Retries are the provider's, made by one layer and each recorded with who made it
 [What the record promises](design.md#what-the-record-promises). A model that still fails
 ends the run as failed; there is no falling back to another model or provider.
 
-*Direction.* Decide whether falling back is the provider's for good, or the loop's, which
-now has the error kinds to go by and would say `by` its own name. The client beneath the
-provider is heard, not told: ask oi-kit for a way to switch its retries off, so that
+Who falls back is decided
+([What the record promises](design.md#what-the-record-promises)): a provider, never the
+loop, and only where the agent file names the model to fall back to.
+
+*Direction.* What is left: the key by which an agent file says so; the clause "a request
+is made again by one layer" needs for a request the second model is asked; and whose
+limits a session then runs under. The client beneath the provider is heard, not told: ask oi-kit for a way to switch its retries off, so that
 hearing a log line is not what one layer of retries rests on.
 
 One part is built: a reply may name the model that wrote it (`ModelReply::answered_by`),
@@ -1399,19 +1444,23 @@ by accident:
 `Run` is to gain a single tool call that leaves its whole trail (decided, not built). The
 shape of that part answers this question.
 
+Decided ([What an extension can reach](design.md#what-an-extension-can-reach)): whether
+calls run in order or together is a loop's choice or a tool's; `StandardLoop` stays in
+order, and of a loop that does otherwise nothing is promised beyond each call's trail.
+
 *Direction.* The single call returns the call's result and records no message. A second
 part records a step's results as one message, in the model's order, held to the step's
-bound. Whether calls run in order or together is then a loop's choice; `StandardLoop` stays
-in order at 1.0, and of a loop that does otherwise nothing is promised beyond each call's
-trail. Decide with it:
+bound. And check one thing the person asked for: that a session can be started with a
+loop that asks no model and only makes the calls it was handed, so that several such
+children are how a set of calls is made together under the standard loop. Decide with it:
 
 - whether each `tool/start` stays a commit of its own, or a step's may be one;
 - what says that a tool may run beside another: nothing, `read_only`, or a word of its own
   in `ToolSpec`, which can be added later;
 - that the gates are asked about every call of a message before any of them runs, as today;
 - what two calls of one session do in one kernel, where a shell for each session takes
-  them in turn, and in one add-on
-  ([F7](#f7-may-an-add-on-have-more-than-one-instance-for-a-session));
+  them in turn, and in one add-on, which may be given a second instance for a session and
+  has none at 1.0 ([What an extension can reach](design.md#what-an-extension-can-reach));
 - what a stop or an interrupt does to the calls under way: each is told.
 
 *Found by review* (1 December 2026). The figures are from a loop written for the review and
@@ -1473,10 +1522,14 @@ Two decided changes close the way round as well: a loop is not handed the whole 
 and does not write on the journal
 ([What an extension can reach](design.md#what-an-extension-can-reach)).
 
+That an answer not kept is in the record is decided
+([Keeping within what the model holds](design.md#keeping-within-what-the-model-holds)):
+it is recorded as not *applied*, outside the conversation, and the one kept is applied.
+
 *Direction.* A part of `Run` that asks and returns the reply. The request and what it cost
 are recorded as for any request, under the run's limits and its stop, and the answer joins
-the conversation only when the loop says so. Decide how an answer that was not kept is
-recorded (it was paid for; `model/partial` holds a like case), how a loop records the one
+the conversation only when the loop says so. Decide the topic an answer that was not
+applied is recorded under (`model/partial` holds a like case), how a loop records the one
 it keeps without writing on the journal, and whether asking twice for one step is a retry,
 to be told as one ([G21](#g21-who-retries-and-who-falls-back)). Add the part before the
 write side is closed, not after.
@@ -1666,10 +1719,12 @@ design rules out for connected harnesses: they speak the Agent Client Protocol
 ([What the freeze waits on](design.md#what-the-freeze-waits-on)), and corduroy speaking it
 as the agent is a front end not yet built (P14).
 
-*Direction.* Add no output format of the command's own. Make the log the thing a program
-reads, which C9 and C11 already ask (the frozen thing, the frozen topics): name in the
-events reference the few topics a caller needs (`message`, `tool/call`, `tool/result`,
-`gate/decision`, `run/end`) as the ones it may rely on. Corduroy as an ACP agent may be
+Decided ([What the record promises](design.md#what-the-record-promises)): the command
+gains no output format of its own. A program reads the log, whose contract is the event
+and the topics marked for it, or it speaks the protocol and is told as things happen.
+
+*Direction.* Name in the events reference the topics a caller may rely on
+([C11](#c11-which-topics-and-payload-fields-are-frozen-and-where-is-the-one-list)). Corduroy as an ACP agent may be
 built before 1.0 and is not promised by it
 ([How people meet it](design.md#how-people-meet-it)), so the log is what a program can
 count on. `help log` names an event's fields and those topics meanwhile, which a second

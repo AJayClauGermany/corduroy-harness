@@ -162,6 +162,11 @@ as design guidance, not noise.
   plugin by name, so `App` does not apply a second plugin of a name already held, nor one
   named `harness`, `host`, `agent`, `user` or `environment`. Give extensions names that cannot
   collide with an add-on's (`kernel-<name>`).
+- **What a plugin makes is named under the plugin's name.** A new topic, service, signal
+  or decision point of a plugin's own is `<plugin>/…`; a name with no plugin's name before
+  it is the harness's, and is given only to what the harness defines (`sessions`,
+  `compaction`). Decided, and not yet held to by the code: names that are bare today stay
+  until they are moved together, so do not add another.
 - **A tool is replaced only where that is said, and checked.** The second plugin to
   register a tool's name is refused. One stands in for another's only through
   `Tools::stand_in` (`replaces` on an add-on's entry), which the core allows for a tool
@@ -307,6 +312,9 @@ as design guidance, not noise.
 - **A new topic goes in the events reference.** `crates/corduroy-cli/tests/topics.rs`
   fails when the code raises a topic `docs/reference/events.md` does not name, or the page
   names one nothing raises.
+- **A key in a payload is spelled with underscores.** `input_tokens`, not `input-tokens`,
+  in an event and in a gate's request. Hyphens are for what is not a key: a topic, a
+  capability, a name in the add-on world.
 - **The event stream is the record.** The conversation is a projection of `message` events
   (`src/session.rs`), and of `compaction` events, which hide what they summarise from the
   model without removing it; do not keep conversation state that cannot be rebuilt from the

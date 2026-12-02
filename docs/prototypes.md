@@ -229,6 +229,14 @@ shaper is handed each message's source
 That answers finding 3 below and gives shaping a use that ships: marking for the model who
 spoke. The code is not yet made to match.
 
+*Decided since (2 December 2026).* What a step may change is what this form lets it: the
+messages, the system prompt and the tools, and never the model. A shaped request always
+names the steps that changed it and a hash of what was sent, which `shaped` and
+`messages_hash` nearly are (the hash here is of the messages alone), and is kept whole
+only where an agent is set to keep it, which nothing here does. An add-on may come to be
+a step, after 1.0
+([Keeping within what the model holds](design.md#keeping-within-what-the-model-holds)).
+
 **The form tried.**
 
 - *A trait and a registry in the loop:* `Shape::shape(&self, session, request) ->
@@ -522,7 +530,12 @@ without changing the log. C14 asks for a spike that shows it.
 
 *Decided since (28 November 2026).* Branching has a first use: a child that begins from its
 starter's conversation and runs another loop
-([What a session runs on](design.md#what-a-session-runs-on)). Nothing else here is decided.
+([What a session runs on](design.md#what-a-session-runs-on)).
+
+*Decided since (2 December 2026).* A branch refers to the events it began from and holds
+no copy, so removing a session removes the branches that begin in it
+([What the record promises](design.md#what-the-record-promises)), which is what finding 3 below came to. Nothing else here is
+decided.
 
 **The form tried.** `Sessions::branch(id, from, at)` (and `Harness::branch_session`) stores
 one event: a `session/start` with `{"parent", "from"}`, where `from` is the id of an event
@@ -884,8 +897,9 @@ cargo nextest run -p corduroy-cli --test folder_store
 5. *The store had to learn two of the loop's topics,* `session/start` and
    `session/removed`, and the marker's payload, to know what the workspace file holds and
    to finish a removal. The single-file store knows neither. They are then part of what a
-   store is written against
-   ([C9](open-questions.md#c9-what-is-the-frozen-thing-the-log-file-or-the-event)).
+   store is written against. Since decided: the contract is the event and the topics
+   marked for it, of which `session/start` is one
+   ([What the record promises](design.md#what-the-record-promises)).
 6. *Who wrote an event had to be checked.* An add-on may emit an event on any topic that
    is not `state/*`. Had the store taken every `session/removed` for a marker, an add-on
    granted `events` could have deleted a session's file. It takes the person's alone, and
@@ -1127,6 +1141,12 @@ What a stop does to what waits (3). The topic's name and the `message`'s `cause`
 loop refuse an input that does not fit the schema before the gates are asked. As it stands
 it is the tool's. This is the other answer.
 
+*Decided since (2 December 2026).* It is the tool's: the harness holds no input to a
+schema on a tool's behalf ([What it is for](design.md#what-it-is-for)). An extension that
+does so for a model that needs it is one an agent file may turn on, which is what this is.
+So the loop is as decided, and what is left is this extension's own standing: a kind of
+the standard set under a name of its own, or taken out.
+
 **The form tried.** An extension (`x-tool-input`, the switch `tool_input`) that registers
 one `Operation`, tried ahead of the gates. A pending call whose input does not fit its
 tool's `input_schema` is answered as failed, with a result that begins `invalid input:`
@@ -1309,6 +1329,11 @@ that the run ends as cut off, as it would have.
 [What is missing](#what-is-missing). G21 asks whether falling back to another model is the
 provider's or the loop's. X10 wrote one as a provider and found that the record then names
 the wrong model.
+
+*Decided since (2 December 2026).* It is a provider's, never the loop's, and only where
+the agent file names the model to fall back to ([What the record promises](design.md#what-the-record-promises)),
+which is the form tried here. Its two findings are still to mend, and the key is still a
+switch.
 
 **The form tried.** Two parts.
 
@@ -1873,11 +1898,11 @@ what an embedder meets early, then what is only untidy.
 | 4 | **A working session cannot be told anything.** A message for a session with a run under way is refused, not kept for its next step (the queue). | `as_it_stands_a_working_session_cannot_be_told_anything` (`tests/embedder.rs`) | [G24](open-questions.md#g24-what-form-does-the-queue-take). *Tried:* the queue in the log, both ways ([X14](#x14-a-message-for-a-session-that-is-working)), off unless the host says |
 | 5 | **A session handed work is its parent again:** the same prompt, model and tools. A session started with its own is decided and not built. | `a_case_is_handed_to_a_session_of_its_own` | Decided, not built: [What an extension can reach](design.md#what-an-extension-can-reach), [What a session runs on](design.md#what-a-session-runs-on) |
 | 6 | **A loop cannot say something to the model as itself.** What it adds is recorded as the person's. Nor can it run a tool call of its own. | `a_loop_of_ones_own_sends_an_answer_back_before_the_run_ends` | Decided, not built: [Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks); [What waits on a decision](#what-waits-on-a-decision) |
-| 7 | **A tool's input is not held to its schema.** | `as_it_stands_a_tools_input_is_not_held_to_its_schema` | [B25](open-questions.md#b25-whose-job-is-a-tools-input). *Tried:* an extension that holds it ([X15](#x15-a-tools-input-held-to-its-schema)) |
+| 7 | **A tool's input is not held to its schema.** | `as_it_stands_a_tools_input_is_not_held_to_its_schema` | Decided: it is the tool's, and stays so in the loop ([B25](open-questions.md#b25-whose-job-is-a-tools-input)). An extension that holds it for a model that needs it can be turned on ([X15](#x15-a-tools-input-held-to-its-schema)), so the test stands and is no longer a gap to close |
 | 9 | **A person's message is text.** A picture reaches the model only through the journal and `take_on`. | `as_it_stands_a_picture_reaches_the_model_only_by_the_journal` | [G13](open-questions.md#g13-can-a-person-send-more-than-text). *Tried:* `Harness::run_message_in` and `corduroy run --attach` ([X19](#x19-prototypes-switched-on-from-the-agent-file)); the journal's route still works, so the test stands |
 | 10 | **The loop's model is not one an extension can ask.** A provider handed to `Harness::resume` is in `Providers` and not in `Models`. | `as_it_stands_the_loops_model_is_not_one_an_extension_can_ask` | no open question yet |
 | 11 | **A store has nowhere to refuse a session id** but in a commit, which closes the stream. | `a_sessions_file_is_named_so_that_any_id_is_a_safe_name` (`crates/corduroy-folder/tests/folder.rs`) | Decided, not built: an id has a grammar, held to where a session is named ([What the record promises](design.md#what-the-record-promises)); its length is left ([C13](open-questions.md#c13-what-may-a-session-id-contain)) |
-| 12 | **A store has to know two of the loop's topics, and check who wrote an event,** to keep the list of sessions and finish a removal. | `removing_a_session_deletes_its_file_and_keeps_one_started_again` | [C8](open-questions.md#c8-who-may-emit-which-topics), [C9](open-questions.md#c9-what-is-the-frozen-thing-the-log-file-or-the-event) |
+| 12 | **A store has to know two of the loop's topics, and check who wrote an event,** to keep the list of sessions and finish a removal. | `removing_a_session_deletes_its_file_and_keeps_one_started_again` | [C8](open-questions.md#c8-who-may-emit-which-topics); decided: the topics a store may be written against are those marked as contract ([What the record promises](design.md#what-the-record-promises)) |
 | 13 | **An event has no duration,** so a span of a trace is from one commit to another. | `a_trace_is_built_from_the_events_alone` | [G22](open-questions.md#g22-is-the-event-stream-the-only-way-to-observe-a-run) |
 | 14 | **"A batch whole or not at all" cannot be checked from outside a store,** and a provider and what a kernel starts have no check at all. | nothing: it is what the kit lacks | [A12](open-questions.md#a12-is-there-a-conformance-kit) |
 | 15 | **The types an embedder names are not all in the stable set,** and four shapes it depends on are JSON text no type describes. | the `use` lines of `tests/embedder.rs` | [G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set), [D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract), [E18](open-questions.md#e18-which-service-names-are-the-harnesss) |
