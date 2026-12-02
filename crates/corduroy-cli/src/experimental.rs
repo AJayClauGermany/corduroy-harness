@@ -393,17 +393,16 @@ impl Experimental {
             }
         }
         let replacing = |entry: &&AddOnEntry| entry.enabled && !entry.replaces.is_empty();
-        match file.add_ons.iter().find(replacing) {
-            Some(entry) => Err(AgentError::new(format!(
+        file.add_ons.iter().find(replacing).map_or(Ok(()), |entry| {
+            Err(AgentError::new(format!(
                 "add-on `{}` says `replaces`, and with `[experimental.tool_names]` no tool \
                  takes another's name: give it the bare name in that table instead \
                  (`{} = \"{}\"`)",
                 entry.name,
                 entry.replaces.first().map_or("", String::as_str),
                 entry.name
-            ))),
-            None => Ok(()),
-        }
+            )))
+        })
     }
 
     /// The provider and the model `fallback` names, if it names one.

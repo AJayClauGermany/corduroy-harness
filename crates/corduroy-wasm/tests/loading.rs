@@ -570,7 +570,7 @@ fn a_name_the_model_could_not_be_sent_is_refused_when_the_add_on_starts() {
     for fiber in [dotted, split, long, absent] {
         assert!(matches!(host.app.state(fiber), Some(FiberState::Failed(_))));
     }
-    assert!(host.tools.names().is_empty());
+    assert_eq!(host.tools.names(), Vec::<String>::new());
 }
 
 #[test]

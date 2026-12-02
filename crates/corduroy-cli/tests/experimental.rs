@@ -160,11 +160,13 @@ fn the_switches_are_listed_and_an_agent_says_which_it_has_on() {
 fn tools_are_named_by_add_on_but_for_the_bare_names_the_table_gives() {
     let workspace = scratch("cli-experimental-names");
     let (address, _seen) = endpoint("Hello.").unwrap();
-    let add_ons = "[[add-ons]]\nname = \"pi-tools\"\npath = \"pi_tools.wasm\"\n\
-                   grants = { fs-read = \"{workspace}\", fs-write = \"{workspace}\", \
-                   kernel = \"shell\" }\n\n\
-                   [[add-ons]]\nname = \"search\"\npath = \"search.wasm\"\n\
-                   grants = { fs-read = \"{workspace}\" }\n\n";
+    let here = workspace.display();
+    let add_ons = &format!(
+        "[[add-ons]]\nname = \"pi-tools\"\npath = \"pi_tools.wasm\"\n\
+         grants = {{ fs-read = \"{here}\", fs-write = \"{here}\", kernel = \"shell\" }}\n\n\
+         [[add-ons]]\nname = \"search\"\npath = \"search.wasm\"\n\
+         grants = {{ fs-read = \"{here}\" }}\n\n"
+    );
     let names = "[experimental.tool_names]\nread = \"pi-tools\"\nbash = \"pi-tools\"\n";
     agent(&workspace, address, &format!("{add_ons}{names}")).unwrap();
 
