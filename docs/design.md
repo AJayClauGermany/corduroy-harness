@@ -1290,11 +1290,30 @@ loop.
   decision point as well: `<plugin>/…` for an extension's or an add-on's own. So the names
   the harness defines stay as they are, `sessions` and `compaction` among them, and no
   prefix is set aside for them: a bare name *is* the harness's, and a plugin that claims
-  one the harness has not defined is refused. Tools are meant to follow the same rule, a
-  tool being known under its plugin's name and holding a bare one (`read`, `bash`) only
-  where the agent file says so, so that a clash is found when the file is checked and
-  never by the order of loading. That part is a direction and not a decision until its
-  form has been looked into (B26 in [Open questions](open-questions.md)).
+  one the harness has not defined is refused.
+- *A tool is named under its plugin too, and holds a bare name only where the agent file
+  gives it one* (decided 2 December 2026, not built; a
+  [prototype](prototypes.md#x24-tools-named-by-the-add-on-that-offers-them) does the
+  add-on host's part). A plugin's tool is `<plugin>__<tool>`, the form an MCP server's
+  tools already have, since the APIs a model is asked through take no `/` in a tool's
+  name. The agent file says which tools go by a bare name (`read`, `bash`), each written
+  down once, so that a clash is found when the file is checked and no name is taken by
+  the order of loading.
+  - *A tool has one name.* One that is given a bare name goes by it and no longer by its
+    full one, so whatever decides by name (a gate's list, a grant, the log) decides once.
+  - *Every bare name is written down,* the ordinary ones included. `corduroy init` writes
+    them for the agent it writes, and the person or the agent changes them from there.
+  - *One tool takes another's place by the line being changed.* `bash` goes from one
+    add-on's tool to another's, and the tool that held it goes back to its full name: it
+    is still there, and still offered, until it is unloaded or turned off, so no tool is
+    lost by a swap and none is hidden. `replaces` goes. Whoever swaps a tool for a
+    confined one says separately that the other is no longer wanted.
+  - *What the agent builds holds no bare name* until the person gives it one, so a tool
+    nobody blessed says where it came from wherever it is named.
+  - *Still open* (B26 in [Open questions](open-questions.md)): what tells the person that
+    a bare name has changed hands, and what is compared then; whether the shipped tools
+    lose the names they put in by hand (`memory_save`); how an add-on learns what its
+    tools go by; and how an extension's tools are held to the rule.
 - *A host that drives by hand still can.* `Harness::run_in`, `answer` and `signal` stay for a
   program that embeds the harness and awaits its runs itself.
 
@@ -3481,7 +3500,9 @@ the step it waits on is done.
     whole where asked; an answer that was not applied, recorded; names under the plugin's
     name for topics, services and decision points, and a plugin refused a bare one the
     harness has not defined; the topics that are contract marked in the events reference;
-    payload keys spelled with underscores; a prompt part that says where it belongs.
+    payload keys spelled with underscores; a prompt part that says where it belongs; a
+    tool named under its plugin, the bare names written in the agent file and by `init`,
+    and `replaces` gone.
 
 ## Open questions
 

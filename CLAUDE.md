@@ -166,7 +166,10 @@ as design guidance, not noise.
   or decision point of a plugin's own is `<plugin>/…`; a name with no plugin's name before
   it is the harness's, and is given only to what the harness defines (`sessions`,
   `compaction`). Decided, and not yet held to by the code: names that are bare today stay
-  until they are moved together, so do not add another.
+  until they are moved together, so do not add another. A tool is to follow it as
+  `<plugin>__<tool>`, holding a bare name only where the agent file gives it one (the
+  switch `tool_names` is the prototype); until that is built an add-on's tools are bare
+  and `replaces` is how one takes another's place.
 - **A tool is replaced only where that is said, and checked.** The second plugin to
   register a tool's name is refused. One stands in for another's only through
   `Tools::stand_in` (`replaces` on an add-on's entry), which the core allows for a tool

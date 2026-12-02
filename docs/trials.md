@@ -503,6 +503,10 @@ tool goes by the name its add-on gave it, and the second add-on to offer a name 
 refused. With it an add-on's tools are `<add-on>__<tool>`, and a tool is bare only where
 the table says so.
 
+Which it is to be has since been answered (2 December 2026): named by plugin, with every
+bare name written down. The trial stays until the code is made to match, and for what is
+left: how a model takes to the full names.
+
 ```toml
 [experimental.tool_names]
 read = "pi-tools"

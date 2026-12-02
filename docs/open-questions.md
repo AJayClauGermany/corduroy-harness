@@ -517,38 +517,43 @@ tool declares the shape of its output: `lean-shell` and `pi-tools` agree on the 
 said to be a replacement does not start at all, its other tools with it, by the order of
 the agent file.
 
-The rule for every other name is decided
-([What an extension can reach](design.md#what-an-extension-can-reach)): what a plugin
-makes is under the plugin's name, and a bare name is the harness's. For tools the person
-has said where it should go (2 December 2026), as a direction to look into and not yet a
-decision: a tool is known under its plugin's name, and holds a bare one (`read`, `bash`)
-only where the agent file says so. A bare name is then never taken by the order of
-loading, and a clash is found when the file is checked.
+The rule is decided, for tools as for every other name
+([What an extension can reach](design.md#what-an-extension-can-reach)): a plugin's tool is
+`<plugin>__<tool>`, and it holds a bare name only where the agent file gives it one. A
+tool has one name; every bare name is written down, by `init` to begin with; one tool
+takes another's place by the line being changed, and the tool that held the name is still
+there under its full one; `replaces` goes.
 
-*Direction.* Look into that form before deciding it, as a prototype if trying says more:
+*Direction.* What is left, before it is built:
 
-- *How the full name is written.* The APIs a provider speaks take letters, digits, `_`
-  and `-` in a tool's name, and no `/` or `:`. An MCP server's tools are already
-  `<server>__<tool>`, which is the form to hand.
-- *What the model is offered:* the bare name alone where there is one, or both. Every
-  name costs tokens, and a small model does worse with names it has not met.
-- *How the agent file says it,* and how much each file then has to say: the default agent
-  gives a dozen tools their plain names. A list on the entry (`names = ["read", "edit"]`)
-  is the least.
-- *What becomes of `replaces`.* A stand-in is checked (the same input schema, the same
-  word on being repeated); a bare name moved from one plugin's tool to another's is the
-  same act, and should be held to the same check.
-- *What else names a tool:* a `tools` grant, a gate's configuration, a session's grant,
-  and every log there is, which says `read`.
+- *What tells the person that a bare name has changed hands.* The person asked for a
+  notice that names the tool being replaced, to allow or refuse, and left its form for
+  later. Two places would do it with no new decision point. Where a package asks for a
+  bare name, the request at `add-on/load` names it and what holds it now, so the person's
+  answer covers it. Where the person changed the file, `corduroy check` says which names
+  moved since the log last recorded what the model was shown.
+- *What is compared then.* `replaces` held a newcomer to the same input schema and the
+  same word on being repeated. Comparing every loaded tool of the same own name would be
+  wrong: `todo`'s `write` and `pi-tools`' `write` are different tools. The comparison
+  belongs where a name changes hands, between what held it and what holds it, which the
+  log knows (`model/shown`).
+- *Whether the tool that lost the name should still be offered.* It is, as decided. For a
+  shell swapped for a confined one that is a tool the gates' lists no longer name.
+- *Where the names are written:* one table, as the prototype has it, or a key on each
+  entry; and the key's name, outside `[experimental]`.
+- *Whether the shipped tools are renamed.* `memory_save` is `memory__memory_save` under
+  the rule, and would be `memory__save`: a change to every shipped add-on's tools.
+- *How an add-on learns what its tools go by,* since it names them in what it tells the
+  model (`todo`: "keep it current with todo_write"). The world has no way to say.
+- *How an extension's tools are held to it.* An MCP server's follow it because the
+  extension was written so. The core's `Tools::register` does not know which plugin
+  registers ([B11](#b11-are-tools-one-flat-global-set)).
+- *What becomes of a log that names `tree`* when the tool is `pi-tools__tree`.
 
-*Prototype.* [X24](prototypes.md#x24-tools-named-by-the-add-on-that-offers-them): add-ons'
-tools registered as `<add-on>__<tool>`, with the bare names in one table of the agent
-file, switched on with `tool_names`. The form holds and a clash is found when the file is
-read. It found that a tool can have only one name, since whatever decides by name would
-otherwise decide twice; that a gate's list of tool names which matches nothing says
-nothing, and a `deny` list then fails open; that an add-on does not know what its tools
-are called, and tells the model the old names; and that the shipped add-ons already put
-their name in by hand (`memory_save`), so the rule would rename their tools.
+*Prototype.* [X24](prototypes.md#x24-tools-named-by-the-add-on-that-offers-them): the
+add-on host's part, with the bare names in one table of the agent file, switched on with
+`tool_names`. It is where the items above come from. Still to build for the decision: the
+key outside `[experimental]`, `init` writing it, and `replaces` taken out.
 
 Then whether a tool may declare its
 output's shape. The place for it is there already: a named value in the tail of
