@@ -27,6 +27,7 @@
 //! [experimental]
 //! packages = true               # add-ons the agent writes, as packages the person allows
 //! scheduler = true              # a tool call, the model's or an add-on's, waits for a time
+//! shaping = true                # the add-on that provides `shaping` shapes each request
 //! ```
 //!
 //! **Nothing in the table is promised.** A key may change or go, and each is listed in
@@ -43,8 +44,8 @@ use corduroy_harness::core::model::split_name;
 use corduroy_harness::{Harness, Queueing};
 use corduroy_std::Standard;
 use corduroy_std::experimental::{
-    ACP_AGENT, ACP_CLIENT, FALLBACK, GO_ON, PACKAGES, SCHEDULER, SHORT_TOOLS, TOOL_INPUT,
-    TRIM_RESULTS,
+    ACP_AGENT, ACP_CLIENT, ADD_ON_SHAPING, FALLBACK, GO_ON, PACKAGES, SCHEDULER, SHORT_TOOLS,
+    TOOL_INPUT, TRIM_RESULTS,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -104,6 +105,9 @@ pub struct Experimental {
     /// Whether a tool call, the model's or an add-on's, can wait for a time.
     #[serde(default)]
     pub scheduler: Option<bool>,
+    /// Whether the add-on that provides the service `shaping` shapes each request.
+    #[serde(default)]
+    pub shaping: Option<bool>,
 }
 
 /// What `tool_names` takes: a table of the bare names there are, each with the add-on
@@ -161,7 +165,7 @@ pub struct Switch {
 }
 
 /// Every switch, in the order `corduroy experiments` lists them.
-pub const SWITCHES: [Switch; 13] = [
+pub const SWITCHES: [Switch; 14] = [
     Switch {
         key: "tool_seconds",
         question: "G15",
@@ -259,6 +263,15 @@ pub const SWITCHES: [Switch; 13] = [
                call can through the service scheduler; the run waits in the log, the \
                command stays with it, and a later process arms what an earlier one left",
     },
+    Switch {
+        key: "shaping",
+        question: "G19",
+        takes: "true or false",
+        does: "before each request, the add-on that provides the service shaping (a \
+               package the agent wrote, say) is handed the system prompt, the messages and \
+               the tools, and may change the first two and leave tools out; the log keeps \
+               what happened whole",
+    },
 ];
 
 /// The name of the front end `corduroy acp` loads, where the agent file has none of its
@@ -343,6 +356,7 @@ impl Experimental {
             }),
             self.packages.filter(|on| *on).map(|on| on.to_string()),
             self.scheduler.filter(|on| *on).map(|on| on.to_string()),
+            self.shaping.filter(|on| *on).map(|on| on.to_string()),
         ];
         SWITCHES
             .iter()
@@ -555,6 +569,9 @@ impl Experimental {
         if self.scheduler == Some(true) {
             part("scheduler", SCHEDULER, json!({}));
         }
+        if self.shaping == Some(true) {
+            part("add-on-shaping", ADD_ON_SHAPING, json!({}));
+        }
         for (name, harness) in &self.harnesses {
             // An entry is strings, lists and tables of them, which always have a JSON form.
             let config = serde_json::to_value(harness).unwrap_or(Value::Null);
@@ -646,7 +663,8 @@ mod tests {
             "[experimental]\ntool_seconds = 120\ntool_input = true\ntrim_results = 4\n\
              tool_descriptions = \"short\"\ngo_on = 2\nfallback = \"other/small\"\n\
              queue = \"steer\"\nstore = \"folder\"\nloop = \"default\"\ntool_names = true\n\
-             packages = true\nscheduler = true\n[experimental.harnesses.other]\ncommand = \"corduroy\"\nargs = [\"acp\"]\n",
+             packages = true\nscheduler = true\nshaping = true\n\
+             [experimental.harnesses.other]\ncommand = \"corduroy\"\nargs = [\"acp\"]\n",
         )
         .unwrap();
 
@@ -673,6 +691,7 @@ mod tests {
                 "x-go-on",
                 "x-fallback",
                 "x-scheduler",
+                "x-add-on-shaping",
                 "x-acp-client"
             ]
         );
@@ -694,7 +713,7 @@ mod tests {
             "[experimental]\ntool_seconds = 0\ntool_input = false\ntrim_results = 0\n\
              tool_descriptions = \"full\"\ngo_on = 0\nfallback = \"\"\nqueue = \"off\"\n\
              store = \"file\"\nloop = \"\"\nharnesses = {}\ntool_names = false\n\
-             packages = false\nscheduler = false\n",
+             packages = false\nscheduler = false\nshaping = false\n",
         )
         .unwrap();
 

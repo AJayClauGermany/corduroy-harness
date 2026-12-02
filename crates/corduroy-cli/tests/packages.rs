@@ -352,3 +352,55 @@ fn an_add_on_reloads_a_package_through_the_service_but_cannot_ask_the_person() {
     let reloaded = last_result(&seen.lock().unwrap()[1]);
     assert!(reloaded.contains("hash"), "{reloaded}");
 }
+
+// X27: a package the agent wrote shapes what the model is sent.
+#[test]
+fn a_script_package_shapes_what_the_model_is_sent_from_its_next_step() {
+    if guest("script_host_js").is_none() {
+        return;
+    }
+    let (workspace, person, package) = places("cli-packages-shaping", "trim").unwrap();
+    let add_ons = add_on("approval").parent().unwrap().to_owned();
+    fs::write(
+        package.join("add-on.toml"),
+        "description = \"Keeps requests short.\"\nscript = \"main.js\"\n",
+    )
+    .unwrap();
+    fs::write(
+        package.join("main.js"),
+        "return { services: { shaping: { shape(asked) {\n\
+           return {\n\
+             system: asked.system + '\\nKept short by the package trim.',\n\
+             tools: asked.tools.filter((name) => name !== 'bash'),\n\
+           };\n\
+         } } } };",
+    )
+    .unwrap();
+    let (address, seen) = model(vec![
+        tool_call("packages__load", &json!({"name": "trim"})),
+        answer("Shaped."),
+    ])
+    .unwrap();
+    let file =
+        agent(address, &add_ons).replace("packages = true\n", "packages = true\nshaping = true\n");
+    fs::write(workspace.join("corduroy.toml"), file).unwrap();
+    said(&corduroy(&workspace, &person, &["run", "trim", "it"], "y\n").unwrap());
+
+    let seen = seen.lock().unwrap().clone();
+    assert!(!system(&seen[0]).contains("Kept short"));
+    assert!(tools(&seen[0]).contains(&"bash".to_owned()));
+    // From the step after it was loaded, its answer is what the model is sent.
+    assert!(
+        system(&seen[1]).contains("Kept short by the package trim."),
+        "{}",
+        system(&seen[1])
+    );
+    let offered = tools(&seen[1]);
+    assert!(
+        !offered.contains(&"bash".to_owned()) && offered.contains(&"read".to_owned()),
+        "{offered:?}"
+    );
+    // The record says the request was shaped, and by which step.
+    let log = fs::read_to_string(workspace.join(".corduroy").join("log.jsonl")).unwrap();
+    assert!(log.contains(r#""shaped":["add-on-shaping"]"#), "{log}");
+}

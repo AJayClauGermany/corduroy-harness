@@ -15,6 +15,7 @@
 //! | [`corduroy_acp::agent()`] | H16 | the agent as something a program drives over the Agent Client Protocol, on standard input and output |
 //! | [`corduroy_acp::connected()`] | the connected harness | another harness connected as a plugin, over the same protocol: a tool that hands it a task and waits for its answer |
 //! | [`scheduler`] | I6, E6, G29 | a tool call, the model's or an add-on's, that waits for a time, and is armed again by a later process |
+//! | [`shaping`] | G19 | an add-on shapes what the model is sent, through the service `shaping` |
 //! | [`packages`] | I6, E16 | add-ons the agent writes as packages, which the person allows and which come back at every start |
 //!
 //! Each is an extension like any other (a plugin compiled in, registered through its
@@ -27,6 +28,7 @@ pub mod input;
 pub mod packages;
 pub mod scheduler;
 pub mod shapers;
+pub mod shaping;
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -63,6 +65,10 @@ pub const ACP_CLIENT: &str = "x-acp-client";
 
 /// The extension kind of [`packages::packages`]: add-ons the agent writes as packages.
 pub const PACKAGES: &str = "x-packages";
+
+/// The extension kind of [`shaping::add_on_shaping`]: an add-on shapes what the model is
+/// sent.
+pub const ADD_ON_SHAPING: &str = "x-add-on-shaping";
 
 /// The extension kind of [`scheduler::scheduler`]: a tool call that waits for a time.
 pub const SCHEDULER: &str = "x-scheduler";
@@ -158,6 +164,7 @@ fn packages_in(asked: &Asked<'_>) -> Built {
 /// | `x-fallback` | `first`, `second` (providers), `model` (the second's) | [`fallback::fallback`] |
 /// | `x-acp-agent` | none | [`corduroy_acp::agent()`], for the agent's workspace |
 /// | `x-packages` | `dir` (`{data}/packages`), `answers` (`packages.json` in the person's own directory), `script_host` | [`packages::packages`], under the entry's name; needs the host to provide [`packages::RUNTIME`] |
+/// | `x-add-on-shaping` | none | [`shaping::add_on_shaping`], under the entry's name |
 /// | `x-scheduler` | `most_seconds` (3600) | [`scheduler::scheduler`], under the entry's name |
 /// | `x-acp-client` | `command`, `args`, `env`, `kernel` (`shell`), `cwd` (`{workspace}`), `permissions` (`gated` or `allowed`), `timeout_seconds` (60), `purpose` | [`corduroy_acp::connected()`], under the entry's name |
 #[must_use]
@@ -188,6 +195,10 @@ pub fn kinds(kinds: Extensions) -> Extensions {
         })
         .kind(ACP_CLIENT, connected_in)
         .kind(PACKAGES, packages_in)
+        .kind(ADD_ON_SHAPING, |asked| -> Built {
+            asked.only(&[])?;
+            Ok(Box::new(shaping::add_on_shaping(asked.name)))
+        })
         .kind(SCHEDULER, |asked| -> Built {
             asked.only(&["most_seconds"])?;
             let most = count(asked, "most_seconds", 0)?;
