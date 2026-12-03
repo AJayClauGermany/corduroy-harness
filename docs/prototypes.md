@@ -61,9 +61,10 @@ The rules a prototype is held to:
 | [X22](#x22-an-agent-written-for-a-model-init-is-told-of) | [H18](open-questions.md#h18-how-does-another-agent-set-corduroy-up-for-a-person) | `corduroy init` told where a model is served, what it is called and where its key comes from | `corduroy-cli` (`agent`, `command/init`) |
 | [X23](#x23-the-process-that-holds-the-log-is-named) | [H17](open-questions.md#h17-what-reaches-a-run-that-another-process-drives) | Each process records its id as it opens the log, and one refused the log is told which process holds it | `src/session.rs`, `corduroy-cli` (`agent`) |
 | [X24](#x24-tools-named-by-the-add-on-that-offers-them) | [B26](open-questions.md#b26-how-are-tool-names-kept-apart) | An add-on's tools registered as `<add-on>__<tool>`, and a bare name only where the agent file gives one | `corduroy-wasm` (`runtime`, `add_on`), `corduroy-cli` (`experimental`, `agent`) |
+| [X25](#x25-the-pages-reads-as-json-for-another-front-end) | [P14](open-questions.md#p14-how-does-it-reach-people) | The page's reads as JSON (what the agent has, the log in pages, the questions that wait, what a model is writing), and the page showing what the terminal alone did | `crates/corduroy-page` (`server/agent`, `server/live`, `server/served`), `add-ons/viewer/page/` |
 
 [What is missing](#what-is-missing) gathers, in one list to work from, what X10 to X12,
-X20 and X21 found the core and the loop do not give yet.
+X20, X21 and X25 found the core and the loop do not give yet.
 
 ## Switching them on
 
@@ -2041,12 +2042,101 @@ shipped tools are renamed first; how an add-on learns its tools' names; whether 
 names are a table of their own, as here, or a key on each entry; and whether the core
 holds extensions to it.
 
+## X25. The page's reads as JSON, for another front end
+
+*For:* [P14](open-questions.md#p14-how-does-it-reach-people). [How people meet
+it](design.md#how-people-meet-it) decides the page comes first because it travels: a
+desktop shell, and later a phone. What does a front end that is not the page need, and how
+much of what the terminal does can a page do without it? This is the page made to show
+what only the terminal showed, read-only, and what it reads served as JSON for any other
+program, to find out.
+
+**The form tried.** Five reads under the page's address, besides the scripts the page
+already loaded and the three posts it already made ([The page's address](reference/page.md)):
+
+- `agent.json`: the registries as they stand, read by name (tools with their specs,
+  decision points with their descriptions, gates, providers, models, kernels, services,
+  loop steps, loops, shapers, front ends). The extension injects the registries; it
+  renders no prompt part and asks no model.
+- `events.json?after=&limit=`: the log in pages, by id.
+- `asks.json`: `Outside::asks`, the questions that wait.
+- `live.json`: what each session's model is writing, from one `Outside::watch` the page
+  holds from its opening, kept per session until the answer is in the log.
+- `index.json`: what `index.js` says.
+
+The page uses them for three new things: what the agent has now (`corduroy check`), a run's
+time along a bar for each wait (`corduroy report`), and the model's answer as it is
+written. And from the log alone, so in the `viewer`'s copy too: the system prompt and tool
+declarations each request carried (`model/shown`), and a filter of the log by topic.
+
+No switch: the reads are part of the page, which is opt-in already
+(`[extensions.<name>] kind = "page"`), only read, and promised to nobody as everything it
+speaks is. Nothing in the agent file, the log or the add-on world changes.
+
+**Try it.** Turn the page on and open the address `corduroy` prints, or read it from
+another program: `curl -s http://127.0.0.1:<port>/<token>/agent.json`. The tests are
+`a_front_end_that_is_not_a_browser_reads_the_log_as_json` and the three after it in
+`crates/corduroy-page/tests/page.rs`, each of which reads the page as a program that is
+not a browser does.
+
+**What building it answered.**
+
+- *The handle an extension has is enough to show.* Every read here comes from what any
+  extension is handed: the event stream, `Outside`, and the registries by name. Neither
+  the core nor the loop changed, and the page needs no dependency it did not have.
+- *What the model was shown needs no new read.* `model/shown` already holds each system
+  prompt and set of tool declarations once, by hash, and `model/request` names the ones it
+  carried. Rendering the prompt afresh would call into add-ons from a connection's thread,
+  and say what the next request would carry, not what one did.
+- *The terminal's `report` is a projection a page can make.* Every wait is two events
+  apart, so the timings are worked out in the page from the log as `report.rs` does.
+- *A program that is not a browser gets in as the page does.* It sends the token in the
+  path and `Origin` as the page's own; nothing else is needed, and the tests do it.
+
+**What it found.**
+
+1. *Each front end projects the log itself.* The terminal (`terminal.rs`), `report`
+   (`report.rs`), the protocol's agent (`corduroy-acp`'s `updates`) and the page
+   (`app.js`'s `derive`) each turn events into sessions, runs, calls and waits, in their
+   own code and language. The harness has one projection, the conversation
+   (`src/session.rs`), and none of what a person looks at. A desktop or phone client would
+   write a fifth. A projection the harness keeps and a front end reads (`runs.json`, say)
+   would be one; it is not built here.
+2. *Nothing is pushed.* The page asks for the index every second and for `live.json`
+   every half second while a model writes, one connection each. For a phone that is the
+   battery. The parts for a push are there (`Watch::wait`, `EventStream`'s listeners), and
+   a long poll or a stream of server-sent events would use them; neither is built, since
+   the server writes a response whole and closes.
+3. *Nothing beyond this machine reaches it.* It listens on `127.0.0.1` and refuses a
+   `Host` that is not its own address, which is what keeps a page elsewhere out. A phone
+   needs another address, a secure connection, and a token that is not in a path a
+   browser keeps in its history. Until then a phone reaches it through a tunnel the person
+   sets up (`ssh -L`), and that is not tried.
+4. *What a front end cannot see is the agent file's.* Which provider the loop asks (until
+   its first request names it), the switches, how each secret stands and which plugins
+   did not start (save as `plugin/failed` events) are the command's, read from the file,
+   and no plugin is handed them. `check`, `secrets`, `experiments` and `doctor` stay
+   terminal-only for that reason, not for want of a page.
+5. *The reads are from memory.* `events.json` answers from what the stream holds, as the
+   page's scripts did: a store that kept part of the log back would serve less without
+   saying so ([What is missing](#what-is-missing), 2).
+6. *A preview has to be told apart from an answer by the request it answers.* Pieces
+   carry a session and nothing else, so the page notes the `model/request` they follow
+   and drops what it kept once the answer, or the run's end, is in the log. A `Shown`
+   that named its request would make that exact.
+
+**Still a person's to decide.** Whether the JSON becomes something promised, which would
+make it a wire format (design says none freezes with 1.0); whether writes beyond the three
+posts belong on the page at all (continuing or stopping an unfinished run, removing a
+session, branching one); and whether the projection of finding 1 is the harness's.
+
 ## What is missing
 
 What [X10](#x10-an-agent-built-from-the-core-and-the-loop-alone),
 [X11](#x11-the-log-as-a-folder), [X12](#x12-checks-for-what-someone-else-implements),
-[X20](#x20-the-agent-driven-over-the-agent-client-protocol) and
-[X21](#x21-another-harness-connected-as-a-plugin) found the core and the loop do not give
+[X20](#x20-the-agent-driven-over-the-agent-client-protocol),
+[X21](#x21-another-harness-connected-as-a-plugin) and
+[X25](#x25-the-pages-reads-as-json-for-another-front-end) found the core and the loop do not give
 yet, gathered to be worked from. The surface was
 enough to build a second kind of agent and a second store; these are the gaps that
 building them met. Each is still a question or a piece of work, not a decision, and an
@@ -2077,6 +2167,8 @@ what an embedder meets early, then what is only untidy.
 | 18 | **A result a signal brings is text, and says it succeeded,** whatever became of what was waited for. | `another_side_that_goes_or_cannot_be_started_is_the_calls_result_and_the_run_goes_on` (same file) | [E6](open-questions.md#e6-can-an-add-ons-tool-call-wait-for-a-signal), whose shape is open |
 | 19 | **A decision point belongs to the one plugin that declared it,** so two extensions of a kind cannot both stand behind one. | nothing | [D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract) |
 | 20 | **A process a kernel starts has no error stream,** so what it says when it cannot start is lost. | nothing | [B6](open-questions.md#b6-what-does-a-cell-return-and-what-can-a-spawned-process-be-given) |
+| 22 | **Each front end projects the log into what a person looks at itself:** sessions, runs, calls and waits, four times so far. | nothing | [P14](open-questions.md#p14-how-does-it-reach-people) ([X25](#x25-the-pages-reads-as-json-for-another-front-end), 1) |
+| 23 | **A front end cannot be told when something is recorded** but by asking again: nothing an extension serves is pushed. | nothing | [P14](open-questions.md#p14-how-does-it-reach-people) ([X25](#x25-the-pages-reads-as-json-for-another-front-end), 2) |
 | 21 | **A tool says of itself only whether it reads,** and an answer to a gate cannot say that it lasts: both are things a protocol other harnesses speak has words for. | `only_the_option_that_allows_is_a_yes`, `a_title_is_one_short_line_…` (`crates/corduroy-acp`) | [B26](open-questions.md#b26-how-are-tool-names-kept-apart), [G6](open-questions.md#g6-what-can-a-person-answer-to-an-ask) |
 
 Two of these have no open question of their own (10 and 17) and are kept here until one

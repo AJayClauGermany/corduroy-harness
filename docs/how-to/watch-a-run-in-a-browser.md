@@ -23,7 +23,9 @@ the agent's page is at http://127.0.0.1:41873/8f3c…/ (a gate's question can be
 
 Open that address. The page shows each session as it goes: what you said and the agent
 answered, each tool call with its input and result and how long it took, each request to
-the model with its tokens.
+the model with its tokens. While the model is writing, what it has written so far shows
+under the session, in a box with a blue edge: a preview, which the answer replaces once it
+is whole. Beside each request to the model, **prompt** and **tools** open what it was shown.
 
 ## Answer a gate on the page
 
@@ -73,15 +75,37 @@ Three things leave a page that only shows.
 tool calls, model calls, add-ons that did not start, calls outside a grant, what a gate
 refused. Each line links to where it happened in its session.
 
-**What it has and used** says which plugins started and which did not, with why, which
-models were asked and for how many tokens, and which tools were called and how often they
-failed.
+**What it has and used** is `corduroy check` on the page: the tools the agent offers the
+model now (click one for what the model is told of it, and its input), the decision points
+and the gates, and its providers, kernels, services and front ends. Then which plugins
+started and which did not, with why, the system prompt and tool declarations its latest
+request carried, which models were asked and for how many tokens, and which tools were
+called and how often they failed. What no plugin can see, the agent file, its secrets and
+its switches, is still `corduroy check`, `corduroy secrets` and `corduroy experiments`.
+
+**Runs and timings** is what `corduroy report` works out: each run, newest first, with how
+long it took and a bar for each thing it waited on along it: the model (blue), each tool
+(green) and you, answering a gate (amber). A run that is slow shows where.
 
 **Every event** is `corduroy log` with a filter: type a topic (`gate/decision`), a session,
-a tool's name or a word of a payload.
+a tool's name, a word of a payload or `#42` for one event, or click one of the topics the
+log holds most of.
 
 To hand a problem to someone else, use [`corduroy report`](report-a-problem.md): the page
 is for looking, the report for sending.
+
+## Read it from another program
+
+Everything the page shows it reads from its own address, and a program can read it the
+same way: `agent.json` for what the agent has, `events.json` for the log a page at a time,
+`asks.json` for the questions that wait, `live.json` for what a model is writing. A program
+answers a gate, says something or stops a run by posting to the page as the page does.
+[The page's address](../reference/page.md) lists all of it. It is a prototype, and promised
+to nobody:
+
+```bash
+curl -s http://127.0.0.1:41873/8f3c…/asks.json
+```
 
 ## Who can open it
 

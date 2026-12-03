@@ -346,8 +346,49 @@ tr.opened td { border-bottom: none; }
 @keyframes flash { from { box-shadow: 0 0 0 3px var(--accent); } to { box-shadow: 0 0 0 3px transparent; } }
 @media (prefers-reduced-motion: reduce) { .flash { animation: none; } }
 
+/* What the model is writing now: a preview, so drawn apart from what the log holds. */
+.live { margin: 10px 0; padding: 0 0 0 10px; border-left: 3px solid var(--accent); }
+.live .said-agent { border-style: dashed; }
+.live .who span + span::before { content: "· "; }
+pre.thinking-now { margin-top: 3px; max-height: 8em; color: var(--quiet); }
+pre.tall { max-height: none; }
+.meta a { flex: none; }
+
+/* Runs, and where their time went. */
+.run {
+  margin: 0 0 18px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.run .head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.run .head > a { font-weight: 600; }
+.run .spent { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; margin: 4px 0 8px; font-size: 12.5px; }
+.key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.lanes .row { display: flex; gap: 10px; align-items: center; font-size: 12.5px; line-height: 20px; }
+.lanes .name {
+  flex: 0 0 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+}
+.lanes .lane { flex: 1; position: relative; height: 12px; border-radius: 3px; background: var(--sunken); }
+.lanes .took { flex: 0 0 70px; text-align: right; color: var(--quiet); font-variant-numeric: tabular-nums; }
+.piece { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+.piece.model, .key.model { background: var(--accent); }
+.piece.tool, .key.tool { background: var(--good); }
+.piece.you, .key.you { background: var(--warn); }
+.piece.bad { background: var(--bad); }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.chip { padding: 1px 9px; border-radius: 999px; font-family: var(--mono); font-size: 12px; }
+.chip.on { border-color: var(--accent); background: var(--accent-ground); }
+
 @media (max-width: 760px) {
   .layout { flex-direction: column; }
   nav { width: auto; max-height: 38vh; border-right: none; border-bottom: 1px solid var(--line); }
   main { padding: 14px 16px 40px; }
+  .lanes .name { flex-basis: 120px; }
 }

@@ -179,6 +179,9 @@ That side may be built before 1.0 and does not hold it up
 *Prototype.* [X20](prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol): corduroy speaking the protocol as the agent, as a front end and a
 command that stays up for it, `corduroy acp`. Another corduroy has driven it; no editor
 has been pointed at it yet.
+[X25](prototypes.md#x25-the-pages-reads-as-json-for-another-front-end): the page
+showing what only the terminal did, and its reads served as JSON for a front end that is
+not the page, with what such a front end (a desktop shell, a phone) would still need.
 
 ## A. What the freeze is
 

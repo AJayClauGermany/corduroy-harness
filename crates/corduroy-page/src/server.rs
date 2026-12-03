@@ -1,6 +1,8 @@
 //! The page's server: the plugin, the front it registers, and the threads that answer.
 
+mod agent;
 mod http;
+mod live;
 mod served;
 
 use std::io;
@@ -13,7 +15,9 @@ use std::time::Duration;
 use corduroy_harness::core::{Context, EventStream, Plugin, PluginError};
 use corduroy_harness::{FRONTS, Front, Fronts, OUTSIDE, Outside};
 
+use agent::Registries;
 use http::{Response, Unread};
+use live::Preview;
 use served::Served;
 
 /// How long a connection may take to send its request, or to take its answer.
@@ -67,6 +71,7 @@ struct Page {
     config: Config,
     events: Arc<EventStream>,
     outside: Arc<Outside>,
+    registries: Arc<Registries>,
     serving: Mutex<Option<Serving>>,
 }
 
@@ -166,6 +171,8 @@ impl Front for Page {
             token: opened.token.clone(),
             events: Arc::clone(&self.events),
             outside: Arc::clone(&self.outside),
+            registries: Arc::clone(&self.registries),
+            preview: Mutex::new(Preview::new(self.outside.watch(None))),
             last: Mutex::new(0),
         });
         let stop = Arc::clone(&opened.stop);
@@ -203,7 +210,11 @@ impl Plugin for PagePlugin {
     }
 
     fn inject(&self) -> Vec<String> {
-        vec![OUTSIDE.to_owned(), FRONTS.to_owned()]
+        // `FRONTS`, which it registers in, is among the registries it reads.
+        std::iter::once(OUTSIDE)
+            .chain(agent::INJECTED)
+            .map(str::to_owned)
+            .collect()
     }
 
     fn apply(&mut self, ctx: &mut Context<'_>) -> Result<(), PluginError> {
@@ -212,6 +223,7 @@ impl Plugin for PagePlugin {
             config: self.config,
             events: ctx.events(),
             outside: ctx.injected::<Outside>(OUTSIDE)?,
+            registries: Arc::new(Registries::injected(ctx)?),
             serving: Mutex::new(None),
         });
         let front: Arc<dyn Front> = Arc::<Page>::clone(&page);

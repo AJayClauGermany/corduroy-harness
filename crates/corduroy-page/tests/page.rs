@@ -12,6 +12,7 @@ use corduroy_harness::core::{
     EventStream, GATES, Gate, Gates, Message, Pattern, Plugin, SessionId, TOOL_CALL, TOOLS,
     ToolSpec, Tools, Verdict, plugin_fn, tool_fn,
 };
+use corduroy_harness::provider::Piece;
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Harness, MAIN, Queueing, Status};
 use corduroy_page::{Config, page};
@@ -51,8 +52,13 @@ struct Open {
 
 /// A harness whose model gives `replies`, with the page loaded and opened.
 fn open(replies: impl IntoIterator<Item = Message>) -> Result<Open, Box<dyn Error>> {
+    open_on(ScriptedProvider::new(replies))
+}
+
+/// A harness whose model is `model`, with the page loaded and opened.
+fn open_on(model: ScriptedProvider) -> Result<Open, Box<dyn Error>> {
     let runs = Arc::new(AtomicUsize::new(0));
-    let model = Arc::new(ScriptedProvider::new(replies));
+    let model = Arc::new(model);
     let harness = Harness::resume(model, Arc::new(EventStream::new()))?;
     harness.plugin(asked_about(&runs));
     harness.plugin(page("page", Config::new()));
@@ -143,6 +149,35 @@ impl Open {
             .filter_map(|event| serde_json::from_str(&event.payload).ok())
             .collect()
     }
+}
+
+/// `GET /<token>/<file>` of the page at `host`, as a program that is not a browser sends
+/// it, and the body as JSON. For a thread of its own, so its errors are words.
+fn fetch_json(host: &str, token: &str, file: &str) -> Result<Value, String> {
+    let mut stream = TcpStream::connect(host).map_err(|error| error.to_string())?;
+    let request = format!("GET /{token}/{file} HTTP/1.1\r\nHost: {host}\r\n\r\n");
+    stream
+        .write_all(request.as_bytes())
+        .map_err(|error| error.to_string())?;
+    let mut answer = String::new();
+    stream
+        .read_to_string(&mut answer)
+        .map_err(|error| error.to_string())?;
+    let (_, body) = answer.split_once("\r\n\r\n").ok_or("no head")?;
+    serde_json::from_str(body).map_err(|error| format!("{error}: {body}"))
+}
+
+/// `live.json` of the page at `host`, read until the model of `session` has written `text`,
+/// for at most a few seconds.
+fn written(host: &str, token: &str, session: &str, text: &str) -> Result<Value, String> {
+    for _ in 0..200 {
+        let live = fetch_json(host, token, "live.json")?;
+        if live.pointer(&format!("/sessions/{session}/text")) == Some(&json!(text)) {
+            return Ok(live);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    Err(format!("`{text}` never showed"))
 }
 
 /// The JSON a script of the page hands to `function`.
@@ -426,4 +461,164 @@ async fn a_refusal_on_the_page_carries_its_reason_to_the_model() {
     assert_eq!(open.runs.load(Ordering::SeqCst), 0);
     let results = open.recorded("tool/result");
     assert!(results[0]["output"].as_str().unwrap().contains("not now"));
+}
+
+#[tokio::test]
+async fn a_front_end_that_is_not_a_browser_reads_the_log_as_json() {
+    let open = open([say("hello")]).unwrap();
+    open.harness.run("say hello").await.unwrap();
+    let json = |file: &str| -> Value {
+        let got = open.file(file).unwrap();
+        assert_eq!(got.status, 200, "{file}: {}", got.body);
+        assert!(
+            got.head.contains("Content-Type: application/json"),
+            "{}",
+            got.head
+        );
+        serde_json::from_str(&got.body).unwrap()
+    };
+
+    // The index, as the script has it.
+    let stream = open.harness.events().events();
+    let index = json("index.json");
+    assert_eq!(index["last"], json!(stream.last().unwrap().id.get()));
+    assert_eq!(index["heard"], json!(false));
+
+    // The log in pages, each beginning where the last one reached.
+    let mut ids = Vec::new();
+    let mut after = 0;
+    loop {
+        let page = json(&format!("events.json?after={after}&limit=2"));
+        let events = page["events"].as_array().unwrap();
+        assert!(events.len() <= 2);
+        ids.extend(events.iter().filter_map(|event| event["id"].as_u64()));
+        after = page["reached"].as_u64().unwrap();
+        if page["more"] == json!(false) {
+            break;
+        }
+    }
+    let expected: Vec<u64> = stream.iter().map(|event| event.id.get()).collect();
+    assert_eq!(ids, expected);
+    let all = json("events.json");
+    assert_eq!(all["events"].as_array().unwrap().len(), stream.len());
+    assert_eq!(all["more"], json!(false));
+}
+
+#[tokio::test]
+async fn what_the_agent_has_is_served_as_its_registries_hold_it() {
+    let open = open([say("hello")]).unwrap();
+    open.harness.run("say hello").await.unwrap();
+    let json = |file: &str| -> Value {
+        let got = open.file(file).unwrap();
+        assert_eq!(got.status, 200, "{file}: {}", got.body);
+        serde_json::from_str(&got.body).unwrap()
+    };
+
+    let agent = json("agent.json");
+    let poke = agent["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tool| tool["name"] == "poke")
+        .unwrap();
+    assert_eq!(poke["input_schema"], json!({"type": "object"}));
+    assert_eq!(poke["read_only"], json!(false));
+    assert_eq!(agent["gates"], json!(["careful"]));
+    assert!(
+        agent["points"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|point| point["name"] == "tool/call" && point["description"].is_string()),
+        "{agent}"
+    );
+    assert_eq!(agent["fronts"], json!(["page"]));
+    assert!(agent["providers"].as_array().unwrap().len() == 1, "{agent}");
+
+    // Nothing is being written, and nobody is asked.
+    assert_eq!(json("live.json"), json!({"sessions": {}}));
+    assert_eq!(json("asks.json"), json!({"asks": []}));
+    // Read only: none of these takes a post.
+    for file in [
+        "index.json",
+        "events.json",
+        "agent.json",
+        "asks.json",
+        "live.json",
+    ] {
+        let posted = open.post(file, Some(&open.origin()), &json!({})).unwrap();
+        assert_eq!(posted.status, 405, "{file}");
+    }
+}
+
+#[tokio::test]
+async fn a_question_is_served_as_json_and_answered_by_a_program_that_names_the_page() {
+    let open = open([call("c1", "poke", &json!({"hard": true})), say("poked")]).unwrap();
+    let main = SessionId::new(MAIN);
+    let waiting = open.harness.run("poke it").await.unwrap();
+    assert!(matches!(waiting.status, Status::Waiting { .. }));
+
+    let asks: Value = serde_json::from_str(&open.file("asks.json").unwrap().body).unwrap();
+    assert_eq!(
+        asks,
+        json!({"asks": [{
+            "session": MAIN, "call": "c1", "tool": "poke", "input": {"hard": true},
+            "reason": "poke changes things", "gate": "careful",
+        }]})
+    );
+    // A program that is not a browser says it is the page, as a browser at the page would:
+    // the check keeps other pages out, not other programs, which the token does.
+    let ask = &asks["asks"][0];
+    let allow = json!({"session": ask["session"], "call": ask["call"], "allow": true});
+    let answered = open.answer(Some(&open.origin()), &allow).unwrap();
+    assert_eq!(answered.status, 200, "{}", answered.body);
+    let asks: Value = serde_json::from_str(&open.file("asks.json").unwrap().body).unwrap();
+    assert_eq!(asks, json!({"asks": []}));
+
+    let outcome = open.harness.take_on(&main).await.unwrap();
+    assert_eq!(
+        outcome.status,
+        Status::Finished {
+            answer: "poked".into()
+        }
+    );
+}
+
+#[tokio::test]
+async fn what_the_model_is_writing_is_served_while_it_writes_and_a_stop_ends_it() {
+    let model = ScriptedProvider::new([]).hanging([
+        Piece::Thinking("let me see. ".to_owned()),
+        Piece::Text("The answer is ".to_owned()),
+    ]);
+    let open = open_on(model).unwrap();
+    let (host, token, origin) = (open.host.clone(), open.token.clone(), open.origin());
+
+    // What a front end on a thread of its own does: read until the text shows, then stop.
+    let watching =
+        tokio::task::spawn_blocking(move || written(&host, &token, MAIN, "The answer is "));
+    let run = open.harness.run("what is it?");
+    let stop = async {
+        let live = watching.await.unwrap().unwrap();
+        let stopped = open
+            .post("stop", Some(&origin), &json!({"session": MAIN}))
+            .unwrap();
+        (live, stopped.status)
+    };
+    let (outcome, (live, stopped)) = tokio::join!(run, stop);
+
+    assert_eq!(stopped, 200);
+    assert_eq!(outcome.unwrap().status, Status::Stopped);
+    let writing = &live["sessions"][MAIN];
+    assert_eq!(writing["thinking"], json!("let me see. "));
+    assert_eq!(writing["missed"], json!(false));
+    // It names the request it answers, so a page can tell it from an answer before.
+    let request = open
+        .harness
+        .events()
+        .matching(&Pattern::new("model/request"))
+        .last()
+        .map(|event| event.id.get());
+    assert_eq!(writing["request"].as_u64(), request);
+    // A preview: nothing of it was recorded but what a stop keeps of every request.
+    assert_eq!(open.recorded("model/partial").len(), 1);
 }

@@ -1,5 +1,6 @@
-//! What the page is served: its own files, the events as the scripts it loads, and the one
-//! thing it can ask for, an answer recorded.
+//! What the page is served: its own files, the events as the scripts it loads, the same as
+//! JSON for any other front end, what the agent has and what its model is writing, and what
+//! the page can ask to have recorded (an answer, a message, a stop).
 //!
 //! Every request has to come to this machine's own address ([`Served::is_ours`]: a name
 //! that merely resolves here is someone else's page) and carry the token in its path
@@ -11,7 +12,9 @@ use corduroy_harness::core::{Event, EventId, EventStream, SessionId};
 use corduroy_harness::{Answer, HarnessError, Outside, Queueing};
 use serde_json::{Value, json};
 
+use super::agent::Registries;
 use super::http::{POLICY, Request, Response};
+use super::live::Preview;
 
 /// The page, as the `viewer` add-on also writes it: one page for both.
 const HTML: &str = include_str!("../../../../add-ons/viewer/page/index.html");
@@ -24,12 +27,17 @@ const FILE_POLICY: &str = "default-src 'none'; script-src 'self' file:; style-sr
                            base-uri 'none'; form-action 'none'";
 
 /// What the page is served under its address, besides the chunks of events.
-const FILES: [&str; 8] = [
+const FILES: [&str; 13] = [
     "",
     "index.html",
     "app.js",
     "style.css",
     "index.js",
+    "index.json",
+    "events.json",
+    "agent.json",
+    "asks.json",
+    "live.json",
     "answer",
     "say",
     "stop",
@@ -42,6 +50,8 @@ const CHUNK: u64 = 200;
 const MAX_PAYLOAD: usize = 256 * 1024;
 /// Characters kept of a payload that is cut.
 const KEPT: usize = 4000;
+/// Events to one `events.json`, unless it asks for fewer.
+const EVENTS: usize = 500;
 
 /// The page as it is served: allowed what the response's own header allows it. A browser
 /// takes `frame-ancestors` from a header only, so the page's copy of the policy leaves it
@@ -62,6 +72,10 @@ pub(super) struct Served {
     pub(super) events: Arc<EventStream>,
     /// Where an answer is recorded.
     pub(super) outside: Arc<Outside>,
+    /// What the agent has.
+    pub(super) registries: Arc<Registries>,
+    /// What each session's model is writing.
+    pub(super) preview: Mutex<Preview>,
     /// The id of the last event seen, so that finding the next is not a search.
     pub(super) last: Mutex<u64>,
 }
@@ -180,9 +194,9 @@ impl Served {
     }
 
     /// The index: how far the events go, and in how many chunks.
-    fn index(&self) -> Response {
+    fn index(&self) -> Value {
         let last = self.last();
-        let index = json!({
+        json!({
             "format": FORMAT,
             "generation": 1,
             "chunks": last.div_ceil(CHUNK),
@@ -197,8 +211,57 @@ impl Served {
                 Queueing::NextRequest => Some("steer"),
                 _ => None,
             },
-        });
-        Response::new(200, "text/javascript", format!("corduroyIndex({index});\n"))
+        })
+    }
+
+    /// The events after the id `after`, at most `limit` of them, oldest first, as JSON.
+    fn events_after(&self, after: u64, limit: usize) -> Response {
+        let events: Vec<Value> = self
+            .events
+            .after(EventId::new(after), limit, |_| true)
+            .iter()
+            .map(shown)
+            .collect();
+        let reached = events
+            .last()
+            .and_then(|event| event["id"].as_u64())
+            .unwrap_or(after);
+        let last = self.last();
+        Response::json(
+            200,
+            &json!({"after": after, "reached": reached, "last": last, "more": reached < last, "events": events}),
+        )
+    }
+
+    /// The questions of a gate that nobody has answered yet, in every session.
+    fn asks(&self) -> Response {
+        let asks: Vec<Value> = self
+            .outside
+            .asks()
+            .into_iter()
+            .map(|ask| {
+                let input = serde_json::from_str(&ask.input).unwrap_or(Value::String(ask.input));
+                json!({
+                    "session": ask.session.as_str(),
+                    "call": ask.call,
+                    "tool": ask.tool,
+                    "input": input,
+                    "reason": ask.reason,
+                    "gate": ask.gate,
+                })
+            })
+            .collect();
+        Response::json(200, &json!({ "asks": asks }))
+    }
+
+    /// What each session's model is writing now.
+    fn live(&self) -> Response {
+        let read = self
+            .preview
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .read(&self.events);
+        Response::json(200, &read)
     }
 
     /// Chunk `number`: the events whose ids fall in it.
@@ -310,7 +373,21 @@ impl Served {
             ("GET", "" | "index.html", _) => Response::new(200, "text/html; charset=utf-8", page()),
             ("GET", "app.js", _) => Response::new(200, "text/javascript", APP),
             ("GET", "style.css", _) => Response::new(200, "text/css", STYLE),
-            ("GET", "index.js", _) => self.index(),
+            ("GET", "index.js", _) => {
+                let script = format!("corduroyIndex({});\n", self.index());
+                Response::new(200, "text/javascript", script)
+            }
+            ("GET", "index.json", _) => Response::json(200, &self.index()),
+            ("GET", "agent.json", _) => Response::json(200, &self.registries.shown()),
+            ("GET", "asks.json", _) => self.asks(),
+            ("GET", "live.json", _) => self.live(),
+            ("GET", "events.json", _) => {
+                let number = |name| request.query(name).and_then(|n| n.parse::<u64>().ok());
+                let limit = number("limit")
+                    .and_then(|limit| usize::try_from(limit).ok())
+                    .map_or(EVENTS, |limit| limit.clamp(1, EVENTS));
+                self.events_after(number("after").unwrap_or(0), limit)
+            }
             ("GET", _, Some(number)) => self.chunk(number),
             ("POST", "answer" | "say" | "stop", _) => match (self.posted(request), rest) {
                 (Err(refused), _) => refused,
