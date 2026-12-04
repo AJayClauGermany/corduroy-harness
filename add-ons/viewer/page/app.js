@@ -35,6 +35,13 @@
     trouble: new Map(),
     /** What the bar of questions was last drawn from, so that typing in it is not undone. */
     asked: '',
+    /** Served only: what the agent has now (`agent.js`), and when it was read. */
+    agentNow: null,
+    agentAt: 0,
+    /** Served only: what each session's model is writing now (`live.js`). */
+    live: null,
+    /** The session shown, if one is. */
+    current: null,
   };
 
   // ---------------------------------------------------------------- loading
@@ -44,6 +51,14 @@
   };
   window.corduroyChunk = (number, events) => {
     state.chunks[number] = events;
+  };
+  // Served only: what the agent has now, and what each session's model is writing.
+  window.corduroyAgent = (agent) => {
+    state.agentNow = agent;
+    state.agentAt = Date.now();
+  };
+  window.corduroyLive = (live) => {
+    state.live = live;
   };
 
   function load(src) {
@@ -186,11 +201,17 @@
   function derive(events) {
     const sessions = new Map();
     const problems = [];
-    const agent = { processes: [], plugins: new Map(), models: new Map(), tools: new Map(), asked: new Map() };
+    const agent = {
+      processes: [], plugins: new Map(), models: new Map(), tools: new Map(), asked: new Map(),
+      /** What a model was shown (`model/shown`), by hash, and how many requests carried each. */
+      shown: new Map(), carried: new Map(), lastSystem: null, lastTools: null,
+    };
+    /** Every run of every session, in the order they began. */
+    const runs = [];
     const session = (id) => {
       if (!sessions.has(id)) {
         sessions.set(id, {
-          id, parent: null, task: null, items: [], calls: new Map(), run: null, request: null,
+          id, parent: null, task: null, items: [], calls: new Map(), run: null, request: null, runList: [],
           first: null, last: null, said: '', status: 'idle', asking: 0, waiting: 0, runs: 0,
           tokensIn: 0, tokensOut: 0,
         });
@@ -248,6 +269,16 @@
         case 'http/response':
           if (payload.error) problem(event, 'request failed', `${event.source}: ${payload.url}: ${payload.error}`);
           break;
+        case 'model/shown':
+          if (payload.hash) agent.shown.set(payload.hash, { event, ...payload });
+          break;
+        case 'model/request':
+          for (const hash of [payload.system_hash, payload.tools_hash]) {
+            if (hash) agent.carried.set(hash, (agent.carried.get(hash) || 0) + 1);
+          }
+          if (payload.system_hash) agent.lastSystem = payload.system_hash;
+          if (payload.tools_hash) agent.lastTools = payload.tools_hash;
+          break;
         default:
       }
       if (event.session == null) continue;
@@ -272,7 +303,9 @@
           }
           if (!text && !thinking && !images) break;
           if (user && !s.run) {
-            s.run = { began: event.time, in: 0, out: 0, requests: 0, calls: 0 };
+            s.run = { session: s.id, began: event.time, in: 0, out: 0, requests: 0, calls: 0, parts: [], end: null };
+            s.runList.push(s.run);
+            runs.push(s.run);
             s.runs += 1;
           }
           if (user && event.source === 'user' && !s.said) s.said = text;
@@ -283,7 +316,10 @@
           const item = { kind: 'model', event, ...payload, took: null, usage: null };
           s.request = item;
           s.lastRequest = item;
-          if (s.run) s.run.requests += 1;
+          if (s.run) {
+            s.run.requests += 1;
+            s.run.parts.push(item);
+          }
           s.items.push(item);
           tally(agent.models, `${payload.provider}/${payload.model}`, () => ({ requests: 0, in: 0, out: 0 })).requests += 1;
           break;
@@ -313,7 +349,10 @@
           };
           s.calls.set(payload.id, item);
           s.items.push(item);
-          if (s.run) s.run.calls += 1;
+          if (s.run) {
+            s.run.calls += 1;
+            s.run.parts.push(item);
+          }
           tally(agent.tools, payload.tool, () => ({ calls: 0, failed: 0, ms: 0 })).calls += 1;
           break;
         }
@@ -380,13 +419,20 @@
         // `turn/end` is what a log written before schema version 4 has for a run's end.
         case 'turn/end':
         case 'run/end': {
-          const run = s.run || { began: s.first.time, in: 0, out: 0, requests: 0, calls: 0 };
+          let { run } = s;
+          if (!run) {
+            run = { session: s.id, began: s.first.time, in: 0, out: 0, requests: 0, calls: 0, parts: [], end: null };
+            s.runList.push(run);
+            runs.push(run);
+          }
           if (s.request) {
             s.request.took = event.time - s.request.event.time;
             s.request.failed = payload.status === 'failed';
             s.request = null;
           }
-          s.items.push({ kind: 'end', event, status: payload.status, reason: payload.reason, run, took: event.time - run.began });
+          const end = { kind: 'end', event, status: payload.status, reason: payload.reason, run, took: event.time - run.began };
+          run.end = end;
+          s.items.push(end);
           s.status = payload.status;
           s.run = null;
           s.asking = 0;
@@ -423,7 +469,7 @@
         if (item.kind === 'call' && item.gate && item.gate.verdict === 'ask' && !item.answer && !item.result) asks.push({ session: s.id, call: item });
       }
     }
-    return { sessions, problems, agent, asks };
+    return { sessions, problems, agent, asks, runs };
   }
 
   const STATUS = {
@@ -450,7 +496,8 @@
 
   function route() {
     const hash = decodeURIComponent(location.hash.slice(1));
-    if (hash === 'problems' || hash === 'agent' || hash === 'events') return { view: hash };
+    if (['problems', 'agent', 'events', 'runs'].includes(hash)) return { view: hash };
+    if (hash.startsWith('shown/')) return { view: 'shown', hash: hash.slice(6) };
     if (hash.startsWith('s/')) {
       const [id, at] = hash.slice(2).split('@');
       return { view: 'session', id, at: at ? Number(at) : null };
@@ -676,6 +723,7 @@
       h('h2', null, 'The agent'),
       view('problems', 'Problems', problems.length ? h('span', { class: 'badge bad' }, problems.length) : null),
       view('agent', 'What it has and used'),
+      view('runs', 'Runs and timings', state.model.runs.length ? h('span', { class: 'badge' }, state.model.runs.length) : null),
       view('events', 'Every event'),
     );
   }
@@ -760,8 +808,13 @@
           ? ` · ${count(item.usage.input_tokens)} in, ${count(item.usage.output_tokens)} out${item.usage.stop && item.usage.stop !== 'finished' && item.usage.stop !== 'tool_calls' ? ` · stopped: ${item.usage.stop}` : ''}`
           : '';
         const took = item.took != null ? ` · ${span(item.took)}` : s.request === item ? ' · waiting for it' : '';
+        // What it was shown, where the log holds it: the system prompt and the tools.
+        const seen = [['prompt', item.system_hash], ['tools', item.tools_hash]]
+          .filter(([, hash]) => hash && state.model.agent.shown.has(hash))
+          .map(([word, hash]) => h('a', { href: `#shown/${hash}`, title: `what the model was shown: ${word}` }, word));
         return h('div', { class: `meta${item.failed ? ' bad' : ''}`, id: `e${event.id}` },
-          `asked ${item.provider}/${item.model} (${item.messages} messages, ${item.tools} tools)${took}${usage}`);
+          h('span', null, `asked ${item.provider}/${item.model} (${item.messages} messages, ${item.tools} tools)${took}${usage}`),
+          ...seen);
       }
       case 'end': {
         const tone = item.status === 'failed' ? 'bad' : item.status === 'finished' ? '' : 'warn';
@@ -801,11 +854,56 @@
       s.task ? h('div', { class: 'item' }, h('div', { class: 'who' }, h('b', null, 'Its task')), h('div', { class: 'said-user' }, shown(s.task))) : null,
       button,
       ...s.items.slice(from).map((item) => drawItem(s, item)),
+      SERVED && s.request ? h('div', { class: 'live', id: 'live', 'aria-live': 'off' }) : null,
       s.status === 'asking' && SERVED ? h('div', { class: 'end warn' }, 'A gate asks you about the call above, and the run waits. Answer in the bar at the top of this page, or in the terminal where corduroy runs.') : null,
       s.status === 'asking' && !SERVED ? h('div', { class: 'end warn' }, 'A gate asks you about the call above, and the run waits. This page only shows: answer in the terminal where corduroy runs, or run ', h('code', null, 'corduroy continue'), ' in this workspace to be asked again.') : null,
       s.status === 'unfinished' ? h('div', { class: 'end warn' }, 'This run was cut short. ', h('code', null, 'corduroy continue'), ' picks it up; ', h('code', null, 'corduroy stop'), ' ends it.') : null,
     );
+    fillLive(s);
     return { id: s.id, session: s };
+  }
+
+  /**
+   * What the model of `s` is writing now, in the box under its session: a preview the page
+   * asks corduroy for while a request is open, never recorded. The answer is the message
+   * that follows it.
+   */
+  function fillLive(s) {
+    const box = document.getElementById('live');
+    if (!box || !s || !s.request) return;
+    const writing = state.live && state.live.sessions && state.live.sessions[s.id];
+    const since = span(Date.now() - s.request.event.time);
+    if (!writing || writing.request !== s.request.event.id || (!writing.text && !writing.thinking && !writing.calls.length)) {
+      fill(box, h('div', { class: 'who' }, h('b', null, 'Agent'), h('span', null, `asked ${since} ago, nothing written yet`)));
+      return;
+    }
+    const notes = [
+      writing.missed ? 'the start of it went by before the page read it' : null,
+      writing.restarts ? `asked again ${writing.restarts} time(s)` : null,
+    ].filter(Boolean).join(' · ');
+    fill(box,
+      h('div', { class: 'who' }, h('b', null, 'Agent'), h('span', null, `writing, asked ${since} ago`), notes ? h('span', null, notes) : null),
+      writing.thinking ? h('pre', { class: 'thinking-now' }, shown(writing.thinking.slice(-4000))) : null,
+      writing.text ? h('div', { class: 'said-agent' }, shown(writing.text)) : null,
+      ...writing.calls.map((call) => h('div', { class: 'meta' }, h('span', null, `writing a call to ${call.tool || '…'}`), h('span', { class: 'mono' }, oneLine(call.input, 160)))));
+  }
+
+  /** Ask corduroy what the shown session's model is writing, while it has a request open. */
+  async function pollLive() {
+    const s = state.current;
+    if (!SERVED || state.livePolling || !s || !s.request || document.hidden) return;
+    state.livePolling = true;
+    try {
+      await load(`live.js?t=${Date.now()}`);
+      const main = document.getElementById('main');
+      const atEnd = main.scrollHeight - main.scrollTop - main.clientHeight < 80;
+      fillLive(state.current);
+      if (atEnd) main.scrollTop = main.scrollHeight;
+    } catch (error) {
+      // corduroy has gone: the index says so.
+    } finally {
+      state.livePolling = false;
+    }
   }
 
   function drawProblems(main) {
@@ -838,18 +936,106 @@
       h('tbody', null, rows.map((row) => h('tr', null, row.map((cell, at) => h('td', { class: headings[at].startsWith('#') ? 'num' : '' }, cell))))));
   }
 
+  /** Served only: read what the agent has now, if it was not read in the last few seconds. */
+  async function refreshAgent() {
+    if (!SERVED || state.agentFetching || Date.now() - state.agentAt < 10000) return;
+    state.agentFetching = true;
+    try {
+      await load(`agent.js?t=${Date.now()}`);
+      if (route().view === 'agent') draw();
+    } catch (error) {
+      // corduroy has gone: the index says so.
+    } finally {
+      state.agentFetching = false;
+    }
+  }
+
+  /** A row of a table that opens to show `more` under it when clicked. */
+  function opening(key, cells, more) {
+    const opened = state.open.has(key);
+    const row = h('tr', { class: `pick${opened ? ' opened' : ''}`, onclick: () => { if (opened) state.open.delete(key); else state.open.add(key); draw(); } }, cells);
+    return opened ? [row, h('tr', null, h('td', { colspan: cells.length }, more()))] : [row];
+  }
+
+  /** A tool's name, what it says it does, and its input, as a table's rows. */
+  function toolRows(prefix, tools) {
+    return tools.flatMap((tool) => opening(`${prefix}:${tool.name}`,
+      [
+        h('td', { class: 'nowrap mono' }, tool.name),
+        h('td', { class: 'clip quiet' }, oneLine((tool.description || '').split('\n')[0], 200)),
+        h('td', { class: 'nowrap' },
+          tool.read_only ? h('span', { class: 'badge good' }, 'read-only') : null,
+          tool.replay_safe ? h('span', { class: 'badge' }, 'replay-safe') : null,
+          tool.stands_in ? h('span', { class: 'badge warn' }, 'stands in') : null),
+      ],
+      () => [
+        h('div', { class: 'label' }, 'What the model is told'),
+        h('pre', null, tool.description || '(nothing)'),
+        h('div', { class: 'label' }, 'Its input'),
+        h('pre', null, pretty(tool.input_schema)),
+      ]));
+  }
+
+  /** What the agent has now, as its registries hold it: the page's `corduroy check`. */
+  function drawHas() {
+    if (!SERVED) {
+      return [h('p', { class: 'quiet' }, 'This copy shows what the log holds. What the agent has now (its tools, gates and decision points) is on the page corduroy serves, or ', h('code', null, 'corduroy check'), '.')];
+    }
+    const now = state.agentNow;
+    if (!now) return [h('p', { class: 'quiet' }, 'reading what it has…')];
+    const names = (list) => (list && list.length ? list.join(', ') : h('span', { class: 'quiet' }, 'none'));
+    const rows = [
+      ['Providers', now.providers, 'the models the loop can ask, by provider'],
+      ['Models', now.models, 'what an add-on may ask, through its llm grant'],
+      ['Kernels', now.kernels, 'where commands run'],
+      ['Services', now.services, 'what add-ons can call on each other for'],
+      ['Gates', now.gates, 'what decides at the points below'],
+      ['Loop steps', now.steps, 'what extensions added to every step'],
+      ['Loops', now.loops, 'what a step can be'],
+      ['Shapers', now.shapers, 'what changes a request before it is sent (a prototype)'],
+      ['Front ends', now.fronts, 'what a person reaches it through besides the terminal'],
+    ];
+    return [
+      h('h3', null, `Tools it offers the model now (${now.tools.length})`),
+      h('p', { class: 'quiet' }, 'Click a tool for what the model is told of it, and its input.'),
+      h('table', null, h('tbody', null, toolRows('tool', now.tools))),
+      h('h3', null, 'Decision points'),
+      h('table', null, h('tbody', null, now.points.map((point) => h('tr', null,
+        h('td', { class: 'nowrap mono' }, point.name),
+        h('td', { class: 'quiet' }, point.description || ''))))),
+      h('h3', null, 'What else it has'),
+      h('table', null, h('tbody', null, rows.map(([label, list, what]) => h('tr', null,
+        h('td', { class: 'nowrap' }, h('b', null, label)),
+        h('td', { class: 'mono' }, names(list)),
+        h('td', { class: 'quiet' }, what))))),
+      h('p', { class: 'quiet' }, 'Read as it stands, at ', clock(state.agentAt), '. What the page cannot see, since no plugin can: the agent file, its secrets and its switches. ',
+        h('code', null, 'corduroy check'), ', ', h('code', null, 'corduroy secrets'), ' and ', h('code', null, 'corduroy experiments'), ' show those.'),
+    ];
+  }
+
   function drawAgent(main) {
     const { agent, sessions } = state.model;
+    refreshAgent();
     const process = agent.processes[agent.processes.length - 1];
     const plugins = [...agent.plugins].sort(([a], [b]) => a.localeCompare(b));
     const tone = { started: 'good', failed: 'bad', stopped: 'bad', unloaded: '' };
     const totals = [...sessions.values()].reduce((sum, s) => ({ in: sum.in + s.tokensIn, out: sum.out + s.tokensOut }), { in: 0, out: 0 });
-    fill(main, 
+    const system = agent.lastSystem && agent.shown.get(agent.lastSystem);
+    const declared = agent.lastTools && agent.shown.get(agent.lastTools);
+    fill(main,
       h('h1', null, 'What the agent has and used'),
       h('p', { class: 'quiet' }, process
         ? `Last started ${when(process.event.time)} as ${process.program} ${process.version} on ${process.platform}${process.world ? `, hosting add-ons of ${process.world}` : ''}. Started ${agent.processes.length} time(s) in this log.`
         : 'The log does not say what wrote it.'),
-      h('p', { class: 'quiet' }, 'This is what the record shows. What the agent is granted is in its agent file, which no add-on can read: ', h('code', null, 'corduroy check'), ' lists it.'),
+      ...drawHas(),
+      h('h3', null, 'What the model was last shown'),
+      system || declared
+        ? h('p', null,
+          system ? h('a', { href: `#shown/${system.hash}` }, `the system prompt (${count(system.text.length)} characters)`) : null,
+          system && declared ? ' and ' : null,
+          declared ? h('a', { href: `#shown/${declared.hash}` }, `${(declared.tools || []).length} tool declarations`) : null,
+          `, as its latest request carried them. ${agent.shown.size} different ones are in the log.`)
+        : h('p', { class: 'quiet' }, 'The log holds no system prompt: no model was asked yet, or the build that wrote it did not record one.'),
       h('h3', null, `Plugins, as of the last start (${plugins.length})`),
       table(['Name', 'State', 'Why'], plugins.map(([name, plugin]) =>
         [h('span', { class: 'mono' }, name), h('span', { class: `badge ${tone[plugin.state] || ''}` }, plugin.state), plugin.reason || ''])),
@@ -863,6 +1049,91 @@
       table(['Tool', '#Calls', '#Failed', '#Time in all'], [...agent.tools].sort(([, a], [, b]) => b.calls - a.calls).map(([name, tool]) =>
         [h('span', { class: 'mono' }, name), tool.calls, tool.failed || '', span(tool.ms)])),
     );
+  }
+
+  /** Something a model was shown, by its hash: a system prompt, or the tools declared. */
+  function drawShown(main, hash) {
+    const { agent } = state.model;
+    const seen = agent.shown.get(hash);
+    if (!seen) {
+      fill(main, h('h1', null, 'What the model was shown'), h('p', { class: 'empty' }, `The log holds nothing shown under ${hash}.`));
+      return;
+    }
+    const carried = agent.carried.get(hash) || 0;
+    const facts = `First shown ${when(seen.event.time)}, and carried by ${carried} request${carried === 1 ? '' : 's'} since. Its hash is ${hash}.`;
+    if (seen.kind === 'tools') {
+      const tools = Array.isArray(seen.tools) ? seen.tools : [];
+      fill(main,
+        h('h1', null, `The tools the model was shown (${tools.length})`),
+        h('p', { class: 'quiet' }, facts, ' Click a tool for what it was told.'),
+        h('table', null, h('tbody', null, toolRows(`shown:${hash}`, tools))));
+      return;
+    }
+    fill(main,
+      h('h1', null, 'The system prompt the model was shown'),
+      h('p', { class: 'quiet' }, facts),
+      h('pre', { class: 'tall' }, shown(seen.text || '')));
+  }
+
+  /** Where the time of a run went, as bars along it: the model, each tool, and you. */
+  function drawRun(run) {
+    const s = state.model.sessions.get(run.session);
+    const end = run.end ? run.end.event.time : s.last.time;
+    const total = Math.max(1, end - run.began);
+    const status = run.end ? run.end.status : s.status;
+    const at = (time) => `${Math.max(0, Math.min(100, ((time - run.began) / total) * 100))}%`;
+    const bar = (start, took, tone, title) => {
+      const piece = h('span', { class: `piece ${tone}`, title });
+      piece.style.left = at(start);
+      piece.style.width = `max(2px, ${Math.max(0, Math.min(100, ((took || 0) / total) * 100))}%)`;
+      return piece;
+    };
+    const spent = { model: 0, tools: 0, you: 0 };
+    const lanes = [];
+    for (const part of run.parts) {
+      const id = part.event.id;
+      if (part.kind === 'model') {
+        const took = part.took != null ? part.took : end - part.event.time;
+        spent.model += took;
+        lanes.push([h('a', { href: link(run.session, id) }, `${part.provider}/${part.model}`), bar(part.event.time, took, part.failed ? 'bad' : 'model', `the model, ${span(took)}`), span(took)]);
+        continue;
+      }
+      const pieces = [];
+      if (part.gate && part.gate.verdict === 'ask') {
+        const waited = part.answer ? part.answer.waited : end - part.gate.event.time;
+        spent.you += waited || 0;
+        pieces.push(bar(part.gate.event.time, waited, 'you', `waited for you, ${span(waited)}`));
+      }
+      if (part.started != null) {
+        const took = part.took != null ? part.took : end - part.started;
+        spent.tools += took;
+        pieces.push(bar(part.started, took, part.result && !part.result.ok ? 'bad' : 'tool', `${part.tool}, ${span(took)}`));
+      }
+      const label = h('a', { href: link(run.session, id), title: brief(part.input) }, part.tool, h('span', { class: 'quiet' }, ` ${oneLine(brief(part.input), 50)}`));
+      lanes.push([label, pieces, part.took != null ? span(part.took) : '']);
+    }
+    return h('div', { class: 'run' },
+      h('div', { class: 'head' },
+        h('a', { href: link(run.session, run.end ? run.end.event.id : null) }, run.session), badge(status),
+        h('span', null, `began ${when(run.began)}, ${run.end ? 'took' : 'so far'} ${span(total)}`),
+        h('span', { class: 'quiet' }, `${run.requests} model requests · ${run.calls} tool calls · ${count(run.in)} tokens in, ${count(run.out)} out`)),
+      h('div', { class: 'spent quiet' }, [['model', 'the model'], ['tool', 'tools'], ['you', 'you']].map(([key, word]) =>
+        h('span', null, h('span', { class: `key ${key}` }), ` ${word} ${span(spent[key === 'tool' ? 'tools' : key])}`))),
+      lanes.length
+        ? h('div', { class: 'lanes' }, lanes.map(([label, pieces, took]) => h('div', { class: 'row' },
+          h('div', { class: 'name' }, label), h('div', { class: 'lane' }, pieces), h('div', { class: 'took' }, took))))
+        : h('div', { class: 'quiet' }, 'It asked the model nothing.'));
+  }
+
+  function drawRuns(main) {
+    const { runs } = state.model;
+    const { from, button } = more('runs', runs.length);
+    fill(main,
+      h('h1', null, 'Runs and what they waited on'),
+      h('p', { class: 'quiet' }, 'Newest first. What ', h('code', null, 'corduroy report'), ' works out from the log: how long each run took, and how much of it went to the model, to each tool, and to waiting for you. Click a line for where it happened.'),
+      runs.length ? null : h('p', { class: 'empty' }, 'No run yet.'),
+      button,
+      ...runs.slice(from).reverse().map(drawRun));
   }
 
   function drawEvents(main) {
@@ -888,10 +1159,16 @@
       type: 'search', placeholder: 'filter: a topic, a session, a word in the payload', value: state.filter, 'aria-label': 'Filter events',
       oninput: (typed) => { state.filter = typed.target.value; state.refocus = typed.target.selectionStart; draw(); },
     });
-    fill(main, 
+    // The topics the log holds most of, each a filter a click away.
+    const topics = new Map();
+    for (const event of state.events) topics.set(event.topic, (topics.get(event.topic) || 0) + 1);
+    const chips = [...topics].sort(([, a], [, b]) => b - a).slice(0, 14).map(([topic, number]) =>
+      h('button', { class: `chip${state.filter === topic ? ' on' : ''}`, onclick: () => { state.filter = state.filter === topic ? '' : topic; draw(); } }, topic, h('span', { class: 'quiet' }, ` ${number}`)));
+    fill(main,
       h('h1', null, 'Every event'),
-      h('p', { class: 'quiet' }, 'The log as it is, newest first. Click a line for its whole payload.'),
+      h('p', { class: 'quiet' }, 'The log as it is, newest first, as ', h('code', null, 'corduroy log'), ' prints it. Click a line for its whole payload. Words are all looked for: a topic, a session, a tool, a word of a payload, or ', h('code', null, '#42'), ' for one event.'),
       h('div', { class: 'bar' }, input, h('span', { class: 'quiet' }, `${matching.length} of ${state.events.length}`)),
+      h('div', { class: 'chips' }, chips),
       button,
       h('table', null, h('tbody', null, rows)),
     );
@@ -910,12 +1187,15 @@
     const sameView = state.drawn === view;
     const atEnd = main.scrollHeight - main.scrollTop - main.clientHeight < 80;
     const top = main.scrollTop;
-    main.className = current.view === 'events' ? 'wide' : '';
+    main.className = current.view === 'events' || current.view === 'runs' ? 'wide' : '';
     let shownSession = null;
     if (current.view === 'problems') drawProblems(main);
     else if (current.view === 'agent') drawAgent(main);
     else if (current.view === 'events') drawEvents(main);
+    else if (current.view === 'runs') drawRuns(main);
+    else if (current.view === 'shown') drawShown(main, current.hash);
     else shownSession = drawSession(main, current);
+    state.current = shownSession && shownSession.session;
     drawComposer(shownSession && shownSession.session);
     shownSession = shownSession && shownSession.id;
     drawNav({ view: current.view, id: shownSession });
@@ -948,5 +1228,7 @@
     draw();
   });
   setInterval(poll, POLL_MS);
+  // What a model is writing is asked for more often, and only while one is.
+  if (SERVED) setInterval(pollLive, 500);
   poll();
 })();

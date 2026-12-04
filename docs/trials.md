@@ -535,3 +535,38 @@ the second table, where nothing is bare, does it still find `pi-tools__read`? Wi
 list no longer names?
 
 > Found:
+
+## T21. The page's reads as JSON, for another front end
+
+*Answers:* [P14](open-questions.md#p14-how-does-it-reach-people), by
+[X25](prototypes.md#x25-the-pages-reads-as-json-for-another-front-end). Without the key the
+page serves what it reads only as the scripts it loads itself. With it, the same is
+served as JSON too, for a program that is not the page.
+
+```toml
+[extensions.page]
+kind = "page"
+port = 4747
+
+[experimental]
+page_json = true
+```
+
+```bash
+corduroy
+```
+
+```bash
+curl -s http://127.0.0.1:4747/<token>/agent.json
+```
+
+```bash
+curl -s "http://127.0.0.1:4747/<token>/events.json?after=0&limit=20"
+```
+
+*Look at:* without the key, each `curl` is answered `the page has no such file`, and the
+page in a browser shows the same as with it. With it, is what a front end needs there:
+could a desktop shell or a phone client be written against these five reads and the three
+posts alone? What did it have to work out from the log that it would rather be told?
+
+> Found:

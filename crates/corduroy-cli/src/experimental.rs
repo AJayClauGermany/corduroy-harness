@@ -15,6 +15,7 @@
 //! queue = "after"               # a message for a working session waits: "after" or "steer"
 //! store = "folder"              # the log as a folder, a file for each session
 //! loop = "default"              # the loop that takes each step, by name
+//! page_json = true              # the page serves what it reads as JSON, for another front end
 //!
 //! [experimental.harnesses.other]    # another harness, handed tasks over the Agent Client Protocol
 //! command = "corduroy"
@@ -39,7 +40,7 @@ use corduroy_harness::core::model::split_name;
 use corduroy_harness::{Harness, Queueing};
 use corduroy_std::Standard;
 use corduroy_std::experimental::{
-    ACP_AGENT, ACP_CLIENT, FALLBACK, GO_ON, SHORT_TOOLS, TOOL_INPUT, TRIM_RESULTS,
+    ACP_AGENT, ACP_CLIENT, FALLBACK, GO_ON, SHORT_TOOLS, TOOL_INPUT, TRIM_RESULTS, page_json,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -92,6 +93,10 @@ pub struct Experimental {
     /// bare name all the same. Left out, every tool is bare, as its add-on names it.
     #[serde(default)]
     pub tool_names: Option<ToolNames>,
+    /// Whether the page serves what it reads as JSON as well, for a front end that is not
+    /// the page. Left out, it does not.
+    #[serde(default)]
+    pub page_json: Option<bool>,
 }
 
 /// What `tool_names` takes: a table of the bare names there are, each with the add-on
@@ -149,7 +154,7 @@ pub struct Switch {
 }
 
 /// Every switch, in the order `corduroy experiments` lists them.
-pub const SWITCHES: [Switch; 11] = [
+pub const SWITCHES: [Switch; 12] = [
     Switch {
         key: "tool_seconds",
         question: "G15",
@@ -229,6 +234,14 @@ pub const SWITCHES: [Switch; 11] = [
         does: "each add-on's tools are named ADD-ON__TOOL, as an MCP server's are, and a \
                tool goes by a bare name only where the table gives it one, so no name is \
                taken by the order add-ons load in",
+    },
+    Switch {
+        key: "page_json",
+        question: "P14",
+        takes: "true or false",
+        does: "the page serves what it reads as JSON as well (agent.json, events.json, \
+               asks.json, live.json, index.json), for a front end that is not the page: a \
+               desktop shell, a script, a client on another device",
     },
 ];
 
@@ -312,6 +325,7 @@ impl Experimental {
                     .collect();
                 format!("{{{}}}", given.join(", "))
             }),
+            self.page_json.filter(|on| *on).map(|on| on.to_string()),
         ];
         SWITCHES
             .iter()
@@ -458,15 +472,20 @@ impl Experimental {
         if self.folder() { "log" } else { "log.jsonl" }
     }
 
-    /// `standard`, keeping the log as the table says: as it does, or as a folder with a
-    /// file for each session (`corduroy-folder`, a prototype).
+    /// `standard`, as the table says: keeping the log as it does, or as a folder with a
+    /// file for each session (`corduroy-folder`, a prototype); and building the page as it
+    /// does, or serving what it reads as JSON as well (`page_json`, a prototype).
     #[must_use]
     pub fn standard(&self, standard: &Standard) -> Standard {
+        let standard = if self.page_json == Some(true) {
+            standard.clone().with_kinds(&page_json())
+        } else {
+            standard.clone()
+        };
         if !self.folder() {
-            return standard.clone();
+            return standard;
         }
         standard
-            .clone()
             .with_log(|path| corduroy_folder::open(path).map_err(|error| error.to_string()))
             .with_removal(|path, session| {
                 let removed = corduroy_folder::remove(path, |events| {
@@ -601,6 +620,7 @@ mod tests {
             "[experimental]\ntool_seconds = 120\ntool_input = true\ntrim_results = 4\n\
              tool_descriptions = \"short\"\ngo_on = 2\nfallback = \"other/small\"\n\
              queue = \"steer\"\nstore = \"folder\"\nloop = \"default\"\ntool_names = true\n\
+             page_json = true\n\
              [experimental.harnesses.other]\ncommand = \"corduroy\"\nargs = [\"acp\"]\n",
         )
         .unwrap();

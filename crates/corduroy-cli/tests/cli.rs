@@ -153,6 +153,18 @@ fn post_to_page(host: &str, token: &str, what: &str, body: &Value) -> std::io::R
     Ok(answered.lines().next().unwrap_or_default().to_owned())
 }
 
+/// Ask the page at `host` for `file`, and return the status line of the answer.
+fn get_from_page(host: &str, token: &str, file: &str) -> std::io::Result<String> {
+    let mut stream = TcpStream::connect(host)?;
+    write!(
+        stream,
+        "GET /{token}/{file} HTTP/1.1\r\nHost: {host}\r\n\r\n"
+    )?;
+    let mut answered = String::new();
+    stream.read_to_string(&mut answered)?;
+    Ok(answered.lines().next().unwrap_or_default().to_owned())
+}
+
 /// Allow the call `call_1` of the session `main` on the page at `host`.
 fn allow_on_page(host: &str, token: &str) -> std::io::Result<String> {
     let allow = json!({"session": "main", "call": "call_1", "allow": true});
@@ -249,6 +261,45 @@ fn a_prompt_typed_on_the_page_runs_in_the_conversation_and_a_stop_ends_what_wait
         log.contains(r#""status":"stopped""#) && !log.contains(&token),
         "{log}"
     );
+}
+
+#[test]
+fn the_page_serves_its_reads_as_json_only_where_the_switch_says() {
+    for (switch, json) in [("", "404"), ("[experimental]\npage_json = true\n", "200")] {
+        let workspace = scratch("cli-page-json");
+        let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
+        let (address, _seen) = model(vec![]).unwrap();
+        let agent = format!(
+            "{}\n[extensions.page]\nkind = \"page\"\n{switch}",
+            agent_file(address, &add_ons)
+        );
+        fs::write(workspace.join("corduroy.toml"), agent).unwrap();
+        let mut child = attended(&workspace, &[]).unwrap();
+        let terminal = child.stdin.take().unwrap();
+        let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        let said = said_until(&mut lines, |line| line.contains("type a prompt"));
+        let (host, token) = said.iter().find_map(|line| page_at(line)).unwrap();
+
+        // What the page itself reads is served either way, as the scripts it loads.
+        for file in ["index.js", "agent.js", "live.js"] {
+            let got = get_from_page(&host, &token, file).unwrap();
+            assert!(got.contains("200"), "{switch}{file}: {got}");
+        }
+        for file in [
+            "index.json",
+            "events.json",
+            "agent.json",
+            "asks.json",
+            "live.json",
+        ] {
+            let got = get_from_page(&host, &token, file).unwrap();
+            assert!(got.contains(json), "{switch}{file}: {got}");
+        }
+
+        drop(terminal);
+        let rest: Vec<String> = lines.map_while(Result::ok).collect();
+        assert!(child.wait().unwrap().success(), "{said:?} {rest:?}");
+    }
 }
 
 #[test]

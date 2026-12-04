@@ -39,6 +39,18 @@ impl Request {
     pub(super) fn path(&self) -> &str {
         self.target.split(['?', '#']).next().unwrap_or_default()
     }
+
+    /// The value `name` has in the query, as sent (a page sends numbers and words, never
+    /// anything escaped).
+    #[must_use]
+    pub(super) fn query(&self, name: &str) -> Option<&str> {
+        let (_, query) = self.target.split_once('?')?;
+        let query = query.split('#').next().unwrap_or_default();
+        query
+            .split('&')
+            .filter_map(|pair| pair.split_once('='))
+            .find_map(|(key, value)| (key == name).then_some(value))
+    }
 }
 
 /// Why a request was not read.
@@ -259,6 +271,8 @@ mod tests {
         assert_eq!(read.method, "POST");
         assert_eq!(read.target, "/t/answer?x=1");
         assert_eq!(read.path(), "/t/answer");
+        assert_eq!(read.query("x"), Some("1"));
+        assert_eq!(read.query("y"), None);
         assert_eq!(read.header("host"), Some("127.0.0.1:9"));
         assert_eq!(read.header("content-type"), Some("application/json"));
         assert_eq!(read.body, b"{\"ok\":true}");
