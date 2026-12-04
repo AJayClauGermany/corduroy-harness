@@ -536,16 +536,48 @@ list no longer names?
 
 > Found:
 
-## T21. An add-on the agent writes for itself
+## T21. The page's reads as JSON, for another front end
+
+*Answers:* [P14](open-questions.md#p14-how-does-it-reach-people), by
+[X25](prototypes.md#x25-the-pages-reads-as-json-for-another-front-end). Without the key the
+page serves what it reads only as the scripts it loads itself. With it, the same is
+served as JSON too, for a program that is not the page.
+
+```toml
+[extensions.page]
+kind = "page"
+port = 4747
+
+[experimental]
+page_json = true
+```
+
+```bash
+corduroy
+```
+
+```bash
+curl -s http://127.0.0.1:4747/<token>/agent.json
+```
+
+```bash
+curl -s "http://127.0.0.1:4747/<token>/events.json?after=0&limit=20"
+```
+
+*Look at:* without the key, each `curl` is answered `the page has no such file`, and the
+page in a browser shows the same as with it. With it, is what a front end needs there:
+could a desktop shell or a phone client be written against these five reads and the three
+posts alone? What did it have to work out from the log that it would rather be told?
+## T22. An add-on the agent writes for itself
 
 *Answers:* [I6](open-questions.md#i6-what-does-the-agent-extends-itself-need-at-10) and
 [E16](open-questions.md#e16-are-loads-by-an-add-on-durable), by
-[X25](prototypes.md#x25-packages-the-agent-writes). Without the key the agent can write a
+[X26](prototypes.md#x26-packages-the-agent-writes). Without the key the agent can write a
 script but has no way to load it. With it the agent writes a package, you are asked about
 what it wants, and an allowed package is there at every start.
 
 Put `packages__load` on `approval`'s `allow` list, so that you are asked by the packages'
-own gate, which says what the package wants (finding 1 of X25):
+own gate, which says what the package wants (finding 1 of X26):
 
 ```toml
 [[add-ons]]
@@ -574,11 +606,11 @@ asked about that alone. Your answers are in `packages.json` in your own director
 
 > Found:
 
-## T22. A call that waits for a time
+## T23. A call that waits for a time
 
 *Answers:* [E6](open-questions.md#e6-can-an-add-ons-tool-call-wait-for-a-signal) and
 [G29](open-questions.md#g29-how-does-a-tool-do-work-that-outlasts-its-call), by
-[X26](prototypes.md#x26-a-tool-call-that-waits-for-a-time). Without the key a model that
+[X27](prototypes.md#x27-a-tool-call-that-waits-for-a-time). Without the key a model that
 has to wait sleeps in the shell, which holds the call and its thread. With it the run
 waits in the log, and goes on when the time comes, in this process or a later one.
 
@@ -603,10 +635,10 @@ that `continue` takes it on with the wait already over.
 
 > Found:
 
-## T23. An add-on that shapes what the model is sent
+## T24. An add-on that shapes what the model is sent
 
 *Answers:* [G19](open-questions.md#g19-who-decides-what-the-model-sees), by
-[X27](prototypes.md#x27-an-add-on-that-shapes-what-the-model-is-sent). Without the key
+[X28](prototypes.md#x28-an-add-on-that-shapes-what-the-model-is-sent). Without the key
 only the shapers compiled in can change a request. With it the add-on that provides the
 service `shaping`, one the agent wrote among them, changes each request before it is
 sent.

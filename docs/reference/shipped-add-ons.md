@@ -250,8 +250,10 @@ one is there when it does not.
 | --- | --- |
 | a session | what you said and the agent answered; each tool call with its input, its result, how long it took, and what a gate asked or refused and what you answered; each request to the model with its time and tokens; how each run ended. A sub-agent's session is linked from the call that started it |
 | Problems | failed runs, tools and model calls, what a gate refused, calls outside a grant, add-ons that failed, trapped or were stopped, runs cut short and turn limits, each linked to where it happened |
-| What it has and used | what wrote the log, the plugins started (and those that did not, with why), the models asked with their tokens, the tools called with how often they failed |
-| Every event | the log as `corduroy log` prints it, filtered as you type |
+| What it has and used | what wrote the log, the plugins started (and those that did not, with why), the system prompt and tool declarations the latest request carried, the models asked with their tokens, the tools called with how often they failed. Served by the `page` extension, also what the agent has now: its tools with their input, decision points, gates, providers, kernels, services and front ends |
+| Runs and timings | each run with how long it took, and a bar along it for each request to the model, each tool call and each wait for a person: what `corduroy report` works out |
+| What the model was shown | a system prompt, or the tool declarations, as a request carried them (`model/shown`), opened from the request |
+| Every event | the log as `corduroy log` prints it, filtered as you type or by a topic clicked |
 
 It only shows, and says so along its foot, with how to turn on the page that answers.
 While a gate's question waits, a bar over every view says which session waits, about what,

@@ -4,7 +4,7 @@
 //! **A prototype** of what `docs/design.md` decides and has not built ("How people meet
 //! it": an add-on ships as a package; what it wants is a request; the yes attaches to the
 //! grants, not to the code; an approved package comes back), and so of I6, E16, P10 and
-//! H7 in `docs/open-questions.md`. Nothing here is promised; `docs/prototypes.md`, X25,
+//! H7 in `docs/open-questions.md`. Nothing here is promised; `docs/prototypes.md`, X26,
 //! says what it found.
 //!
 //! A *package* is a folder in the project's place for them (`.corduroy/packages/<name>/`)

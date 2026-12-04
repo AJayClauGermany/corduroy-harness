@@ -3,7 +3,7 @@
 //! **A prototype** of the part of G19 in `docs/open-questions.md` that is decided for later
 //! ("an add-on may come to be such a step, after 1.0"), tried now because the agent writing
 //! its own add-ons ([`packages`](super::packages)) is most useful where what it writes can
-//! keep its own context in order. Nothing here is promised; `docs/prototypes.md`, X27, says
+//! keep its own context in order. Nothing here is promised; `docs/prototypes.md`, X28, says
 //! what it found.
 //!
 //! A shaper is a native step ([`Shape`]); an add-on cannot be one, and the add-on world's

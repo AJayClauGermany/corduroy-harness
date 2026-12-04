@@ -6,7 +6,7 @@
 //! asks what shape an add-on's tool call that waits for a signal takes, which the design
 //! says is tried as a service before it is an interface of the world. G29 asks whether a
 //! wait may outlast the process that recorded it. Nothing here is promised;
-//! `docs/prototypes.md`, X26, says what it found.
+//! `docs/prototypes.md`, X27, says what it found.
 //!
 //! What it adds, under the plugin's name (`scheduler` below):
 //!

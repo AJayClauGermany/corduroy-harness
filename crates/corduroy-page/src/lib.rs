@@ -24,7 +24,12 @@
 //! * the page is told to load and reach nothing but what is served beside it.
 //!
 //! What it speaks (the scripts the page loads, and `POST answer`, `say` and `stop`) is its
-//! own and the page's, and promised to nobody else.
+//! own and the page's, and promised to nobody else. **A prototype** (P14 in
+//! `docs/open-questions.md`; X25 in `docs/prototypes.md`), off unless
+//! [`Config::json`] says: what the page reads is served as JSON as well, for a front end that
+//! is not the page: what the agent has (`agent.json`),
+//! the log in pages (`events.json`), the questions that wait (`asks.json`) and what each
+//! model is writing (`live.json`). `docs/reference/page.md` lists all of it.
 
 #![expect(
     clippy::multiple_crate_versions,

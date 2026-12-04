@@ -1,6 +1,8 @@
 //! The page's server: the plugin, the front it registers, and the threads that answer.
 
+mod agent;
 mod http;
+mod live;
 mod served;
 
 use std::io;
@@ -13,7 +15,9 @@ use std::time::Duration;
 use corduroy_harness::core::{Context, EventStream, Plugin, PluginError};
 use corduroy_harness::{FRONTS, Front, Fronts, OUTSIDE, Outside};
 
+use agent::Registries;
 use http::{Response, Unread};
+use live::Preview;
 use served::Served;
 
 /// How long a connection may take to send its request, or to take its answer.
@@ -27,19 +31,35 @@ const MAX_CONNECTIONS: usize = 32;
 pub struct Config {
     /// The port to listen on, or 0 for any that is free.
     pub port: u16,
+    /// Whether what the page reads is served as JSON too, for a front end that is not the
+    /// page. **A prototype** (P14 in `docs/open-questions.md`; X25 in `docs/prototypes.md`),
+    /// off unless asked for: the switch `page_json` of the agent file's `[experimental]`
+    /// table turns it on.
+    pub json: bool,
 }
 
 impl Config {
     /// A page on any free port.
     #[must_use]
     pub const fn new() -> Self {
-        Self { port: 0 }
+        Self {
+            port: 0,
+            json: false,
+        }
     }
 
     /// On `port`, or on any free one if it is 0.
     #[must_use]
     pub const fn port(mut self, port: u16) -> Self {
         self.port = port;
+        self
+    }
+
+    /// Serving what the page reads as JSON as well, or not. A prototype: see
+    /// [`json`](Self::json).
+    #[must_use]
+    pub const fn json(mut self, json: bool) -> Self {
+        self.json = json;
         self
     }
 }
@@ -67,6 +87,7 @@ struct Page {
     config: Config,
     events: Arc<EventStream>,
     outside: Arc<Outside>,
+    registries: Arc<Registries>,
     serving: Mutex<Option<Serving>>,
 }
 
@@ -166,6 +187,9 @@ impl Front for Page {
             token: opened.token.clone(),
             events: Arc::clone(&self.events),
             outside: Arc::clone(&self.outside),
+            registries: Arc::clone(&self.registries),
+            preview: Mutex::new(Preview::new(self.outside.watch(None))),
+            json: self.config.json,
             last: Mutex::new(0),
         });
         let stop = Arc::clone(&opened.stop);
@@ -203,7 +227,11 @@ impl Plugin for PagePlugin {
     }
 
     fn inject(&self) -> Vec<String> {
-        vec![OUTSIDE.to_owned(), FRONTS.to_owned()]
+        // `FRONTS`, which it registers in, is among the registries it reads.
+        std::iter::once(OUTSIDE)
+            .chain(agent::INJECTED)
+            .map(str::to_owned)
+            .collect()
     }
 
     fn apply(&mut self, ctx: &mut Context<'_>) -> Result<(), PluginError> {
@@ -212,6 +240,7 @@ impl Plugin for PagePlugin {
             config: self.config,
             events: ctx.events(),
             outside: ctx.injected::<Outside>(OUTSIDE)?,
+            registries: Arc::new(Registries::injected(ctx)?),
             serving: Mutex::new(None),
         });
         let front: Arc<dyn Front> = Arc::<Page>::clone(&page);

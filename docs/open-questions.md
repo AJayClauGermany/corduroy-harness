@@ -158,7 +158,7 @@ component, with no registry and a version that decides nothing.
 finished before the SDKs' own packaging, and how much the tutorials turn towards reading
 and approving what an agent wrote.
 
-*Prototype.* [X25](prototypes.md#x25-packages-the-agent-writes): the package as the agent
+*Prototype.* [X26](prototypes.md#x26-packages-the-agent-writes): the package as the agent
 writes it, a manifest and a script, with a page of guidance the model reads before it
 writes one (`packages__guide`) and the reason a package did not start in its next request.
 It found that what a model needs to mend its own add-on is already there, and that what
@@ -185,6 +185,9 @@ That side may be built before 1.0 and does not hold it up
 *Prototype.* [X20](prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol): corduroy speaking the protocol as the agent, as a front end and a
 command that stays up for it, `corduroy acp`. Another corduroy has driven it; no editor
 has been pointed at it yet.
+[X25](prototypes.md#x25-the-pages-reads-as-json-for-another-front-end): the page
+showing what only the terminal did, and its reads served as JSON for a front end that is
+not the page, with what such a front end (a desktop shell, a phone) would still need.
 
 ## A. What the freeze is
 
@@ -306,7 +309,7 @@ and `Cell` and `Spawn` grow ([What a session runs on](design.md#what-a-session-r
 | `Denied` | `core/capability.rs:158` | Open, or closed on purpose. |
 | `Duplicate` | `core/registry.rs:22` | Closed is fine; confirm. |
 
-*Found by use.* [X25](prototypes.md#x25-packages-the-agent-writes): where two gates ask,
+*Found by use.* [X26](prototypes.md#x26-packages-the-agent-writes): where two gates ask,
 `Decision` names the first by name, and the person hears that gate's reason alone. A
 package's gate, which knows what the package asks for, was spoken over by `approval`'s
 "can change things". It is the case `Decision`'s direction anticipates.
@@ -766,7 +769,7 @@ on the answer in another process. An ask there reaches a person only in the form
 lost, and the other side is refused meanwhile; the decided form, in which what was asked
 for waits, is what a permission the other side is waiting for wants.
 
-*Found by use.* [X25](prototypes.md#x25-packages-the-agent-writes) asks about a load as a
+*Found by use.* [X26](prototypes.md#x26-packages-the-agent-writes) asks about a load as a
 tool call's ask, which reaches the person at every front end with nothing added. The call
 the person allowed is not handed what the gate asked them, so the tool cannot know what
 the yes was for unless the same process asked: what was asked, as the gate worded it, has
@@ -903,7 +906,7 @@ What it met bears on the shape: a signal can come before the step that recorded 
 is over, which the loop lost and now does not; what a signal brings is text, and the
 result it becomes always says it succeeded; and nothing bounds the wait.
 
-*Prototype.* [X26](prototypes.md#x26-a-tool-call-that-waits-for-a-time): the service form
+*Prototype.* [X27](prototypes.md#x27-a-tool-call-that-waits-for-a-time): the service form
 the design says comes first. An add-on's tool call waits through the service `scheduler`,
 under a `service` grant, for a signal the scheduler raises; the add-on raises nothing.
 What the add-on is handed is the service's answer (`{"signal", "due"}`), and what it
@@ -979,7 +982,7 @@ package to be loaded (a function of `add-ons`, inside its grant, or the load tha
 given a folder), and how "a person was asked" is said in the world, where `host-error` has
 no such case and gains none within 1.x ([E1](#e1-what-can-a-host-call-fail-with)).
 
-*Prototype.* [X25](prototypes.md#x25-packages-the-agent-writes): packages loaded again at
+*Prototype.* [X26](prototypes.md#x26-packages-the-agent-writes): packages loaded again at
 start from the person's answers, by an extension of the host's and with no loader; and a
 service, `packages`, by which an add-on loads one the person allowed. A load they have not
 allowed is refused to an add-on as `denied`, which is all it can be told today.
@@ -1306,9 +1309,9 @@ tool results sent as stubs (`trim_results`) and tools described in a sentence
 undoes a provider's cache, and that a shaper is handed a result without the tool that
 made it.
 
-*Prototype.* [X27](prototypes.md#x27-an-add-on-that-shapes-what-the-model-is-sent): an add-on
+*Prototype.* [X28](prototypes.md#x28-an-add-on-that-shapes-what-the-model-is-sent): an add-on
 as a shaper, through a service the harness names (`shaping`), switched on with `shaping`;
-with [X25](prototypes.md#x25-packages-the-agent-writes), one the agent wrote. It found that
+with [X26](prototypes.md#x26-packages-the-agent-writes), one the agent wrote. It found that
 a shaper that fails is silent unless it says so, that the whole conversation crosses the
 boundary at every request, and that nothing holds an add-on's answer to the
 conversation's shape.
@@ -1622,7 +1625,7 @@ and answered as interrupted otherwise. And whether the loop gives a host "stay w
 that waits for a signal", or each host writes it. A tool made of an asynchronous function
 is then a few lines of an extension, and need not be shipped.
 
-*Prototype.* [X26](prototypes.md#x26-a-tool-call-that-waits-for-a-time): a wait that
+*Prototype.* [X27](prototypes.md#x27-a-tool-call-that-waits-for-a-time): a wait that
 outlasts its process because what it waits for can be rebuilt from the log (the time is in
 the signal's name), armed again by the next process to drive runs. So a wait that ends
 with its process is one of two kinds. It also found that a signal recorded from outside
@@ -1715,7 +1718,7 @@ operating system's store of secrets, in place of *keychain*, which is one vendor
 Not chosen: the manifest's file name and its keys. `add-on.toml` says what the folder is;
 `corduroy-add-on.toml` also says whose, should something else come to have add-ons, and
 is long. Try both in a folder before choosing.
-[X25](prototypes.md#x25-packages-the-agent-writes) reads both, and refuses a folder that
+[X26](prototypes.md#x26-packages-the-agent-writes) reads both, and refuses a folder that
 holds both; its keys are `name`, `description`, `version`, `script` or `component`,
 `config` and `wants`. In the project's place, `.corduroy/packages/`, the folder already
 says whose it is, and `name` said the folder's name a second time. And two that are built under names not yet
@@ -1952,9 +1955,9 @@ loaded tool directly, gated and with its trail.
 still be there tomorrow, and the person must be the one who allowed it. Both are decided
 and neither is built; the second waits on the form of the answer (C15).
 
-*Prototype.* [X25](prototypes.md#x25-packages-the-agent-writes) is both, in one form, with
+*Prototype.* [X26](prototypes.md#x26-packages-the-agent-writes) is both, in one form, with
 nothing changed in the core, the loop or the world: the agent writes a package, the person
 is asked about what it wants through a gate, and an allowed package is there at every
-start. [X26](prototypes.md#x26-a-tool-call-that-waits-for-a-time) is the scheduler's first
+start. [X27](prototypes.md#x27-a-tool-call-that-waits-for-a-time) is the scheduler's first
 half, a call that waits for a time; starting work at a time with no run waiting needs a
 host that stays up, and is not tried.

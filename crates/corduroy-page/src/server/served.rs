@@ -1,5 +1,6 @@
-//! What the page is served: its own files, the events as the scripts it loads, and the one
-//! thing it can ask for, an answer recorded.
+//! What the page is served: its own files, the events as the scripts it loads, the same as
+//! JSON for any other front end, what the agent has and what its model is writing, and what
+//! the page can ask to have recorded (an answer, a message, a stop).
 //!
 //! Every request has to come to this machine's own address ([`Served::is_ours`]: a name
 //! that merely resolves here is someone else's page) and carry the token in its path
@@ -11,7 +12,9 @@ use corduroy_harness::core::{Event, EventId, EventStream, SessionId};
 use corduroy_harness::{Answer, HarnessError, Outside, Queueing};
 use serde_json::{Value, json};
 
+use super::agent::Registries;
 use super::http::{POLICY, Request, Response};
+use super::live::Preview;
 
 /// The page, as the `viewer` add-on also writes it: one page for both.
 const HTML: &str = include_str!("../../../../add-ons/viewer/page/index.html");
@@ -24,15 +27,26 @@ const FILE_POLICY: &str = "default-src 'none'; script-src 'self' file:; style-sr
                            base-uri 'none'; form-action 'none'";
 
 /// What the page is served under its address, besides the chunks of events.
-const FILES: [&str; 8] = [
+const FILES: [&str; 10] = [
     "",
     "index.html",
     "app.js",
     "style.css",
     "index.js",
+    "agent.js",
+    "live.js",
     "answer",
     "say",
     "stop",
+];
+/// What is served besides, as JSON, where the page is set to serve its reads so: a
+/// prototype (X25 in `docs/prototypes.md`), which the switch `page_json` turns on.
+const JSON_FILES: [&str; 5] = [
+    "index.json",
+    "events.json",
+    "agent.json",
+    "asks.json",
+    "live.json",
 ];
 /// The format of the scripts, which the page checks: the `viewer` add-on's.
 const FORMAT: u32 = 1;
@@ -42,6 +56,8 @@ const CHUNK: u64 = 200;
 const MAX_PAYLOAD: usize = 256 * 1024;
 /// Characters kept of a payload that is cut.
 const KEPT: usize = 4000;
+/// Events to one `events.json`, unless it asks for fewer.
+const EVENTS: usize = 500;
 
 /// The page as it is served: allowed what the response's own header allows it. A browser
 /// takes `frame-ancestors` from a header only, so the page's copy of the policy leaves it
@@ -62,6 +78,12 @@ pub(super) struct Served {
     pub(super) events: Arc<EventStream>,
     /// Where an answer is recorded.
     pub(super) outside: Arc<Outside>,
+    /// What the agent has.
+    pub(super) registries: Arc<Registries>,
+    /// What each session's model is writing.
+    pub(super) preview: Mutex<Preview>,
+    /// Whether what the page reads is served as JSON too, for another front end.
+    pub(super) json: bool,
     /// The id of the last event seen, so that finding the next is not a search.
     pub(super) last: Mutex<u64>,
 }
@@ -84,6 +106,12 @@ fn same(given: &str, token: &str) -> bool {
             .zip(token.bytes())
             .fold(0, |differ, (a, b)| differ | (a ^ b))
             == 0
+}
+
+/// A script that hands `value` to the page's function `function`, as the page loads what
+/// it reads: so that the same page opens as files, where it cannot fetch.
+fn script(function: &str, value: &Value) -> Response {
+    Response::new(200, "text/javascript", format!("{function}({value});\n"))
 }
 
 /// The answer to a request that did not say what it has to.
@@ -180,9 +208,9 @@ impl Served {
     }
 
     /// The index: how far the events go, and in how many chunks.
-    fn index(&self) -> Response {
+    fn index(&self) -> Value {
         let last = self.last();
-        let index = json!({
+        json!({
             "format": FORMAT,
             "generation": 1,
             "chunks": last.div_ceil(CHUNK),
@@ -197,8 +225,74 @@ impl Served {
                 Queueing::NextRequest => Some("steer"),
                 _ => None,
             },
-        });
-        Response::new(200, "text/javascript", format!("corduroyIndex({index});\n"))
+        })
+    }
+
+    /// The events after the id `after`, at most `limit` of them, oldest first.
+    fn events_after(&self, after: u64, limit: usize) -> Value {
+        let events: Vec<Value> = self
+            .events
+            .after(EventId::new(after), limit, |_| true)
+            .iter()
+            .map(shown)
+            .collect();
+        let reached = events
+            .last()
+            .and_then(|event| event["id"].as_u64())
+            .unwrap_or(after);
+        let last = self.last();
+        json!({"after": after, "reached": reached, "last": last, "more": reached < last, "events": events})
+    }
+
+    /// The questions of a gate that nobody has answered yet, in every session.
+    fn asks(&self) -> Value {
+        let asks: Vec<Value> = self
+            .outside
+            .asks()
+            .into_iter()
+            .map(|ask| {
+                let input = serde_json::from_str(&ask.input).unwrap_or(Value::String(ask.input));
+                json!({
+                    "session": ask.session.as_str(),
+                    "call": ask.call,
+                    "tool": ask.tool,
+                    "input": input,
+                    "reason": ask.reason,
+                    "gate": ask.gate,
+                })
+            })
+            .collect();
+        json!({ "asks": asks })
+    }
+
+    /// What each session's model is writing now.
+    fn live(&self) -> Value {
+        self.preview
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .read(&self.events)
+    }
+
+    /// What the JSON file `file` of [`JSON_FILES`] holds, as `request` asks for it.
+    fn read(&self, file: &str, request: &Request) -> Value {
+        match file {
+            "index.json" => self.index(),
+            "agent.json" => self.registries.shown(),
+            "asks.json" => self.asks(),
+            "live.json" => self.live(),
+            _ => {
+                let number = |name| request.query(name).and_then(|n| n.parse::<u64>().ok());
+                let limit = number("limit")
+                    .and_then(|limit| usize::try_from(limit).ok())
+                    .map_or(EVENTS, |limit| limit.clamp(1, EVENTS));
+                self.events_after(number("after").unwrap_or(0), limit)
+            }
+        }
+    }
+
+    /// Whether `file` is something served here, however it is asked for.
+    fn serves(&self, file: &str) -> bool {
+        FILES.contains(&file) || (self.json && JSON_FILES.contains(&file))
     }
 
     /// Chunk `number`: the events whose ids fall in it.
@@ -310,7 +404,12 @@ impl Served {
             ("GET", "" | "index.html", _) => Response::new(200, "text/html; charset=utf-8", page()),
             ("GET", "app.js", _) => Response::new(200, "text/javascript", APP),
             ("GET", "style.css", _) => Response::new(200, "text/css", STYLE),
-            ("GET", "index.js", _) => self.index(),
+            ("GET", "index.js", _) => script("corduroyIndex", &self.index()),
+            ("GET", "agent.js", _) => script("corduroyAgent", &self.registries.shown()),
+            ("GET", "live.js", _) => script("corduroyLive", &self.live()),
+            ("GET", file, _) if self.json && JSON_FILES.contains(&file) => {
+                Response::json(200, &self.read(file, request))
+            }
             ("GET", _, Some(number)) => self.chunk(number),
             ("POST", "answer" | "say" | "stop", _) => match (self.posted(request), rest) {
                 (Err(refused), _) => refused,
@@ -318,7 +417,7 @@ impl Served {
                 (Ok(asked), "say") => self.say(&asked),
                 (Ok(asked), _) => self.stop(&asked),
             },
-            (_, file, chunk) if chunk.is_some() || FILES.contains(&file) => {
+            (_, file, chunk) if chunk.is_some() || self.serves(file) => {
                 Response::plain(405, "not that way")
             }
             _ => Response::plain(404, "the page has no such file"),

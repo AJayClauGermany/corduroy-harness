@@ -1,4 +1,4 @@
-//! A prototype (I6 and E16 in `docs/open-questions.md`; `docs/prototypes.md`, X25): add-ons
+//! A prototype (I6 and E16 in `docs/open-questions.md`; `docs/prototypes.md`, X26): add-ons
 //! the agent writes as packages, through the `corduroy` binary. A model behind a fake
 //! chat-completions endpoint on the loopback interface asks for a package to be loaded, the
 //! person answers at the terminal, and the package comes back at the next start. No network
@@ -353,7 +353,7 @@ fn an_add_on_reloads_a_package_through_the_service_but_cannot_ask_the_person() {
     assert!(reloaded.contains("hash"), "{reloaded}");
 }
 
-// X27: a package the agent wrote shapes what the model is sent.
+// X28: a package the agent wrote shapes what the model is sent.
 #[test]
 fn a_script_package_shapes_what_the_model_is_sent_from_its_next_step() {
     if guest("script_host_js").is_none() {

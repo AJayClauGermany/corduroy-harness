@@ -1,4 +1,4 @@
-//! A prototype (I6, E6 and G29 in `docs/open-questions.md`; `docs/prototypes.md`, X26): a
+//! A prototype (I6, E6 and G29 in `docs/open-questions.md`; `docs/prototypes.md`, X27): a
 //! tool call that waits for a time, the model's and an add-on's, through the `corduroy`
 //! binary. A model behind a fake chat-completions endpoint on the loopback interface; no
 //! network and no real model.
