@@ -31,19 +31,35 @@ const MAX_CONNECTIONS: usize = 32;
 pub struct Config {
     /// The port to listen on, or 0 for any that is free.
     pub port: u16,
+    /// Whether what the page reads is served as JSON too, for a front end that is not the
+    /// page. **A prototype** (P14 in `docs/open-questions.md`; X25 in `docs/prototypes.md`),
+    /// off unless asked for: the switch `page_json` of the agent file's `[experimental]`
+    /// table turns it on.
+    pub json: bool,
 }
 
 impl Config {
     /// A page on any free port.
     #[must_use]
     pub const fn new() -> Self {
-        Self { port: 0 }
+        Self {
+            port: 0,
+            json: false,
+        }
     }
 
     /// On `port`, or on any free one if it is 0.
     #[must_use]
     pub const fn port(mut self, port: u16) -> Self {
         self.port = port;
+        self
+    }
+
+    /// Serving what the page reads as JSON as well, or not. A prototype: see
+    /// [`json`](Self::json).
+    #[must_use]
+    pub const fn json(mut self, json: bool) -> Self {
+        self.json = json;
         self
     }
 }
@@ -173,6 +189,7 @@ impl Front for Page {
             outside: Arc::clone(&self.outside),
             registries: Arc::clone(&self.registries),
             preview: Mutex::new(Preview::new(self.outside.watch(None))),
+            json: self.config.json,
             last: Mutex::new(0),
         });
         let stop = Arc::clone(&opened.stop);

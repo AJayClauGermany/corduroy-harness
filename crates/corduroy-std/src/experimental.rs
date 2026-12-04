@@ -14,10 +14,14 @@
 //! | [`fallback`] | G21 | a provider made of two: the second answers when the first cannot |
 //! | [`corduroy_acp::agent()`] | H16 | the agent as something a program drives over the Agent Client Protocol, on standard input and output |
 //! | [`corduroy_acp::connected()`] | the connected harness | another harness connected as a plugin, over the same protocol: a tool that hands it a task and waits for its answer |
+//! | [`page_json`] | P14 | the `page` kind, built with what the page reads served as JSON as well, for another front end |
 //!
 //! Each is an extension like any other (a plugin compiled in, registered through its
-//! `Context`), and each is an extension kind of the [`Standard`](crate::Standard), under a
-//! name that begins with `x-` so that nobody takes it for part of what is promised.
+//! `Context`), and each but the last is an extension kind of the [`Standard`](crate::Standard),
+//! under a name that begins with `x-` so that nobody takes it for part of what is promised.
+//! The last is no extension of its own: it changes how the page is built, so a switch puts
+//! it in place of the [`PAGE`](crate::extension::PAGE) kind, and the page's entry in an
+//! agent file stays as it is.
 
 pub mod fallback;
 pub mod go_on;
@@ -55,6 +59,19 @@ pub const ACP_AGENT: &str = "x-acp-agent";
 /// The extension kind of [`corduroy_acp::connected()`]: another harness connected as a
 /// plugin, which this agent hands tasks to.
 pub const ACP_CLIENT: &str = "x-acp-client";
+
+/// The page, with what it reads served as JSON as well.
+///
+/// It is the [`PAGE`](crate::extension::PAGE) kind as the standard set has it, but for
+/// that. **A prototype** (P14 in `docs/open-questions.md`; X25 in `docs/prototypes.md`):
+/// the switch `page_json` puts it in place of the standard kind.
+#[must_use]
+pub fn page_json() -> Extensions {
+    Extensions::none().kind(crate::extension::PAGE, |asked| {
+        let config = crate::extension::page_config(asked)?.json(true);
+        Ok(Box::new(corduroy_page::page(asked.name, config)))
+    })
+}
 
 /// A whole number under `key` of `asked`, or `default` where the entry has no such key.
 fn count(asked: &Asked<'_>, key: &str, default: usize) -> Result<usize, String> {

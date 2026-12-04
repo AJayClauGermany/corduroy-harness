@@ -52,16 +52,21 @@ struct Open {
 
 /// A harness whose model gives `replies`, with the page loaded and opened.
 fn open(replies: impl IntoIterator<Item = Message>) -> Result<Open, Box<dyn Error>> {
-    open_on(ScriptedProvider::new(replies))
+    open_on(ScriptedProvider::new(replies), Config::new())
 }
 
-/// A harness whose model is `model`, with the page loaded and opened.
-fn open_on(model: ScriptedProvider) -> Result<Open, Box<dyn Error>> {
+/// As [`open`], with the page serving what it reads as JSON as well.
+fn open_json(replies: impl IntoIterator<Item = Message>) -> Result<Open, Box<dyn Error>> {
+    open_on(ScriptedProvider::new(replies), Config::new().json(true))
+}
+
+/// A harness whose model is `model`, with the page set up as `config`, loaded and opened.
+fn open_on(model: ScriptedProvider, config: Config) -> Result<Open, Box<dyn Error>> {
     let runs = Arc::new(AtomicUsize::new(0));
     let model = Arc::new(model);
     let harness = Harness::resume(model, Arc::new(EventStream::new()))?;
     harness.plugin(asked_about(&runs));
-    harness.plugin(page("page", Config::new()));
+    harness.plugin(page("page", config));
     let front = harness
         .fronts()
         .get("page")
@@ -465,7 +470,7 @@ async fn a_refusal_on_the_page_carries_its_reason_to_the_model() {
 
 #[tokio::test]
 async fn a_front_end_that_is_not_a_browser_reads_the_log_as_json() {
-    let open = open([say("hello")]).unwrap();
+    let open = open_json([say("hello")]).unwrap();
     open.harness.run("say hello").await.unwrap();
     let json = |file: &str| -> Value {
         let got = open.file(file).unwrap();
@@ -506,7 +511,7 @@ async fn a_front_end_that_is_not_a_browser_reads_the_log_as_json() {
 
 #[tokio::test]
 async fn what_the_agent_has_is_served_as_its_registries_hold_it() {
-    let open = open([say("hello")]).unwrap();
+    let open = open_json([say("hello")]).unwrap();
     open.harness.run("say hello").await.unwrap();
     let json = |file: &str| -> Value {
         let got = open.file(file).unwrap();
@@ -553,7 +558,7 @@ async fn what_the_agent_has_is_served_as_its_registries_hold_it() {
 
 #[tokio::test]
 async fn a_question_is_served_as_json_and_answered_by_a_program_that_names_the_page() {
-    let open = open([call("c1", "poke", &json!({"hard": true})), say("poked")]).unwrap();
+    let open = open_json([call("c1", "poke", &json!({"hard": true})), say("poked")]).unwrap();
     let main = SessionId::new(MAIN);
     let waiting = open.harness.run("poke it").await.unwrap();
     assert!(matches!(waiting.status, Status::Waiting { .. }));
@@ -590,7 +595,7 @@ async fn what_the_model_is_writing_is_served_while_it_writes_and_a_stop_ends_it(
         Piece::Thinking("let me see. ".to_owned()),
         Piece::Text("The answer is ".to_owned()),
     ]);
-    let open = open_on(model).unwrap();
+    let open = open_on(model, Config::new().json(true)).unwrap();
     let (host, token, origin) = (open.host.clone(), open.token.clone(), open.origin());
 
     // What a front end on a thread of its own does: read until the text shows, then stop.
@@ -621,4 +626,28 @@ async fn what_the_model_is_writing_is_served_while_it_writes_and_a_stop_ends_it(
     assert_eq!(writing["request"].as_u64(), request);
     // A preview: nothing of it was recorded but what a stop keeps of every request.
     assert_eq!(open.recorded("model/partial").len(), 1);
+}
+
+#[tokio::test]
+async fn without_json_the_page_reads_what_it_shows_as_scripts_and_nothing_else_is_served() {
+    let open = open([say("hello")]).unwrap();
+    open.harness.run("say hello").await.unwrap();
+
+    // What the agent has, and what is being written, as the page loads them.
+    let agent = handed(&open.file("agent.js").unwrap().body, "corduroyAgent").unwrap();
+    assert_eq!(agent[0]["gates"], json!(["careful"]));
+    let live = handed(&open.file("live.js").unwrap().body, "corduroyLive").unwrap();
+    assert_eq!(live[0], json!({"sessions": {}}));
+    // The same as JSON, for another front end, is a prototype that is off.
+    for file in [
+        "index.json",
+        "events.json",
+        "agent.json",
+        "asks.json",
+        "live.json",
+    ] {
+        assert_eq!(open.file(file).unwrap().status, 404, "{file}");
+        let posted = open.post(file, Some(&open.origin()), &json!({})).unwrap();
+        assert_eq!(posted.status, 404, "{file}");
+    }
 }

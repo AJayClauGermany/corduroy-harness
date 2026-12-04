@@ -35,10 +35,10 @@
     trouble: new Map(),
     /** What the bar of questions was last drawn from, so that typing in it is not undone. */
     asked: '',
-    /** Served only: what the agent has now (`agent.json`), and when it was read. */
+    /** Served only: what the agent has now (`agent.js`), and when it was read. */
     agentNow: null,
     agentAt: 0,
-    /** Served only: what each session's model is writing now (`live.json`). */
+    /** Served only: what each session's model is writing now (`live.js`). */
     live: null,
     /** The session shown, if one is. */
     current: null,
@@ -51,6 +51,14 @@
   };
   window.corduroyChunk = (number, events) => {
     state.chunks[number] = events;
+  };
+  // Served only: what the agent has now, and what each session's model is writing.
+  window.corduroyAgent = (agent) => {
+    state.agentNow = agent;
+    state.agentAt = Date.now();
+  };
+  window.corduroyLive = (live) => {
+    state.live = live;
   };
 
   function load(src) {
@@ -886,8 +894,7 @@
     if (!SERVED || state.livePolling || !s || !s.request || document.hidden) return;
     state.livePolling = true;
     try {
-      const answered = await fetch('live.json', { cache: 'no-store' });
-      if (answered.ok) state.live = await answered.json();
+      await load(`live.js?t=${Date.now()}`);
       const main = document.getElementById('main');
       const atEnd = main.scrollHeight - main.scrollTop - main.clientHeight < 80;
       fillLive(state.current);
@@ -934,12 +941,8 @@
     if (!SERVED || state.agentFetching || Date.now() - state.agentAt < 10000) return;
     state.agentFetching = true;
     try {
-      const answered = await fetch('agent.json', { cache: 'no-store' });
-      if (answered.ok) {
-        state.agentNow = await answered.json();
-        state.agentAt = Date.now();
-        if (route().view === 'agent') draw();
-      }
+      await load(`agent.js?t=${Date.now()}`);
+      if (route().view === 'agent') draw();
     } catch (error) {
       // corduroy has gone: the index says so.
     } finally {

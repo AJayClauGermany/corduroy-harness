@@ -8,7 +8,8 @@ on it: a desktop shell, a script, a client for another device.
 **Promised to nobody.** What the page is served and posted is the page's own and may change
 with it ([How people meet it](../design.md#how-people-meet-it)). The reads as JSON are a
 [prototype](../prototypes.md#x25-the-pages-reads-as-json-for-another-front-end) of what
-another front end needs; no wire format freezes with 1.0.
+another front end needs, served only where the agent file turns them on
+([`page_json`](agent-file.md#experimental)); no wire format freezes with 1.0.
 
 ## Who is let in
 
@@ -29,7 +30,9 @@ a body of at most 64 KB.
 
 ## Reads
 
-All are `GET /<token>/<file>`. Every other method on them is `405`.
+All are `GET /<token>/<file>`, served only with
+[`page_json = true`](agent-file.md#experimental) in the agent file's `[experimental]`
+table; without it each is `404`. With it, every other method on them is `405`.
 
 | File | What it holds |
 | --- | --- |
@@ -45,11 +48,13 @@ the JSON it holds (text where it is not JSON). A payload over 256 KB is cut to i
 4000 characters, as text, and the event says `"cut"` with its whole length. What each topic
 holds is in [Events](events.md).
 
-The page itself reads the log as scripts, so that the same files open from a disk: `index.js`
-calls `corduroyIndex(index)` with what `index.json` holds, and `events-NNNNNN.js` (six
-digits) calls `corduroyChunk(N, events)` with the events whose ids are from `200·N + 1` to
-`200·(N + 1)`. The [`viewer`](shipped-add-ons.md#viewer) add-on writes the same two kinds of
-file. `index.html`, `app.js` and `style.css` are the page.
+The page itself reads as scripts, whatever the switch says, so that the same files open
+from a disk: `index.js` calls `corduroyIndex(index)` with what `index.json` holds, and
+`events-NNNNNN.js` (six digits) calls `corduroyChunk(N, events)` with the events whose ids
+are from `200·N + 1` to `200·(N + 1)`. The [`viewer`](shipped-add-ons.md#viewer) add-on
+writes the same two kinds of file. Served, `agent.js` calls `corduroyAgent(agent)` and
+`live.js` calls `corduroyLive(live)` with what `agent.json` and `live.json` hold.
+`index.html`, `app.js` and `style.css` are the page.
 
 ## Posts
 

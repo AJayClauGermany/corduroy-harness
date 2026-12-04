@@ -179,8 +179,8 @@ fn shell_kernel_in(asked: &Asked<'_>, shell: ShellKernel) -> Built {
 /// The MCP server `[mcp.<name>]` describes: a `command` started through a kernel (`shell` by
 /// default), or a `url`, with the `secret` or the variable (`bearer_token_env`) its bearer
 /// token comes from.
-/// The page an entry of the kind [`PAGE`] asks for.
-fn page_in(asked: &Asked<'_>) -> Built {
+/// How an entry of the kind [`PAGE`] sets its page up.
+pub(crate) fn page_config(asked: &Asked<'_>) -> Result<corduroy_page::Config, String> {
     asked.only(&["port"])?;
     let port = match asked.config.get("port") {
         None => 0,
@@ -189,8 +189,15 @@ fn page_in(asked: &Asked<'_>) -> Built {
             .and_then(|port| u16::try_from(port).ok())
             .ok_or("`port` is a whole number from 0 (any free port) to 65535")?,
     };
-    let config = corduroy_page::Config::new().port(port);
-    Ok(Box::new(corduroy_page::page(asked.name, config)))
+    Ok(corduroy_page::Config::new().port(port))
+}
+
+/// The page an entry of the kind [`PAGE`] asks for.
+fn page_in(asked: &Asked<'_>) -> Built {
+    Ok(Box::new(corduroy_page::page(
+        asked.name,
+        page_config(asked)?,
+    )))
 }
 
 /// The nudges an entry of the kind [`NUDGES`] asks for.

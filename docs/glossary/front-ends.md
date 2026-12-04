@@ -32,7 +32,7 @@ answers a gate's ask.
 Three things. The `page` extension is the agent's page in a browser, served on `127.0.0.1`
 while the host drives runs: a [front end](#front-end) on which a gate's question
 can be answered, a prompt typed and a run stopped. What it reads from its address another
-program can read too, as JSON (a prototype). The `viewer` add-on writes the same page
+program can read too, as JSON, where the switch `page_json` turns that on (a prototype). The `viewer` add-on writes the same page
 as files, which shows and cannot be answered through. And a read of the log comes in
 *pages*.
 

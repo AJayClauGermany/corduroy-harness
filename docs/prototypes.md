@@ -61,7 +61,7 @@ The rules a prototype is held to:
 | [X22](#x22-an-agent-written-for-a-model-init-is-told-of) | [H18](open-questions.md#h18-how-does-another-agent-set-corduroy-up-for-a-person) | `corduroy init` told where a model is served, what it is called and where its key comes from | `corduroy-cli` (`agent`, `command/init`) |
 | [X23](#x23-the-process-that-holds-the-log-is-named) | [H17](open-questions.md#h17-what-reaches-a-run-that-another-process-drives) | Each process records its id as it opens the log, and one refused the log is told which process holds it | `src/session.rs`, `corduroy-cli` (`agent`) |
 | [X24](#x24-tools-named-by-the-add-on-that-offers-them) | [B26](open-questions.md#b26-how-are-tool-names-kept-apart) | An add-on's tools registered as `<add-on>__<tool>`, and a bare name only where the agent file gives one | `corduroy-wasm` (`runtime`, `add_on`), `corduroy-cli` (`experimental`, `agent`) |
-| [X25](#x25-the-pages-reads-as-json-for-another-front-end) | [P14](open-questions.md#p14-how-does-it-reach-people) | The page's reads as JSON (what the agent has, the log in pages, the questions that wait, what a model is writing), and the page showing what the terminal alone did | `crates/corduroy-page` (`server/agent`, `server/live`, `server/served`), `add-ons/viewer/page/` |
+| [X25](#x25-the-pages-reads-as-json-for-another-front-end) | [P14](open-questions.md#p14-how-does-it-reach-people) | The page's reads as JSON (what the agent has, the log in pages, the questions that wait, what a model is writing), and the page showing what the terminal alone did | `crates/corduroy-page` (`server/agent`, `server/live`, `server/served`), `add-ons/viewer/page/`, `corduroy-std` (`experimental::page_json`), `corduroy-cli` (`experimental`) |
 
 [What is missing](#what-is-missing) gathers, in one list to work from, what X10 to X12,
 X20, X21 and X25 found the core and the loop do not give yet.
@@ -2069,18 +2069,27 @@ time along a bar for each wait (`corduroy report`), and the model's answer as it
 written. And from the log alone, so in the `viewer`'s copy too: the system prompt and tool
 declarations each request carried (`model/shown`), and a filter of the log by topic.
 
-No switch: the reads are part of the page, which is opt-in already
-(`[extensions.<name>] kind = "page"`), only read, and promised to nobody as everything it
-speaks is. Nothing in the agent file, the log or the add-on world changes.
+The page reads what the agent has and what a model is writing as scripts of its own
+(`agent.js`, `live.js`), as it reads the log, so it shows all of this whatever the switch
+says. The JSON is what the switch adds: `page_json = true` in the agent file's
+`[experimental]` table, with which `corduroy_std::experimental::page_json` builds the page
+in place of the standard kind (`corduroy_page::Config::json`). Off, the five files are not
+there. The page's own entry in the agent file gains no key. Nothing in the log or the
+add-on world changes.
 
-**Try it.** Turn the page on and open the address `corduroy` prints, or read it from
-another program: `curl -s http://127.0.0.1:<port>/<token>/agent.json`. The tests are
-`a_front_end_that_is_not_a_browser_reads_the_log_as_json` and the three after it in
+**Try it.** [T21](trials.md#t21-the-pages-reads-as-json-for-another-front-end). Turn the
+page and the switch on and read it from another program:
+`curl -s http://127.0.0.1:<port>/<token>/agent.json`. The tests are
+`a_front_end_that_is_not_a_browser_reads_the_log_as_json` and the four after it in
 `crates/corduroy-page/tests/page.rs`, each of which reads the page as a program that is
-not a browser does.
+not a browser does, and `the_page_serves_its_reads_as_json_only_where_the_switch_says` in
+`crates/corduroy-cli/tests/cli.rs`, which runs the command with the switch and without.
 
 **What building it answered.**
 
+- *A switch reaches an extension's settings without a key of its own.* The table swaps
+  the `page` kind of the `Standard`, as `store` swaps the log, so no key is added to the
+  page's entry for a prototype to hold.
 - *The handle an extension has is enough to show.* Every read here comes from what any
   extension is handed: the event stream, `Outside`, and the registries by name. Neither
   the core nor the loop changed, and the page needs no dependency it did not have.

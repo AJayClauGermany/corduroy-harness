@@ -96,16 +96,23 @@ is for looking, the report for sending.
 
 ## Read it from another program
 
-Everything the page shows it reads from its own address, and a program can read it the
-same way: `agent.json` for what the agent has, `events.json` for the log a page at a time,
-`asks.json` for the questions that wait, `live.json` for what a model is writing. A program
-answers a gate, says something or stops a run by posting to the page as the page does.
-[The page's address](../reference/page.md) lists all of it. It is a prototype, and promised
-to nobody:
+Everything the page shows it reads from its own address. A program can read the same as
+JSON, once the agent file says so: `agent.json` for what the agent has, `events.json` for
+the log a page at a time, `asks.json` for the questions that wait, `live.json` for what a
+model is writing. It is a prototype, promised to nobody, and off unless turned on:
+
+```toml
+[experimental]
+page_json = true
+```
 
 ```bash
 curl -s http://127.0.0.1:41873/8f3c…/asks.json
 ```
+
+A program answers a gate, says something or stops a run by posting to the page as the page
+does, with or without the switch. [The page's address](../reference/page.md) lists all of
+it.
 
 ## Who can open it
 
