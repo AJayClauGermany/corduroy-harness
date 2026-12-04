@@ -291,6 +291,32 @@ class Harness(unittest.TestCase):
         self.assertIn("| Not run: the agent offers no tool they need | `todo` |", table)
         self.assertIn("- small: `edit` (0/1 at tier 1) is in `fix_bug`", table)
 
+    def test_a_served_model_s_records_say_which_engine_served_it(self):
+        self.assertEqual(self.config(models="qwen3-0.6b", engine="mlx").engine, "mlx")
+        # A model the bench did not serve (a hosted one, or one at --url) names no engine.
+        self.assertIsNone(self.config(engine="mlx").engine)
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            for name, engine in (("llama", "llama"), ("mlx", "mlx")):
+                private = out / name / "private"
+                private.mkdir(parents=True)
+                row = {"task": "edit", "tier": 1, "trial": 1, "passed": True, "seconds": 1.0,
+                       "platform": "Darwin arm64", "isolated": True, "engine": engine}
+                (private / "results.jsonl").write_text(json.dumps(row) + "\n")
+            table = bench.compare(out, {1: "one"}, (1,), [{"name": "edit", "tier": 1, "builds_on": (), "coding": False}])
+        self.assertIn("Engine: llama, mlx.", table)
+
+    def test_the_engine_reaches_the_script_that_serves_the_models(self):
+        seen = {}
+        with (
+            mock.patch.object(sys, "argv", ["bench.py", "--engine", "mlx", "--label", "m"]),
+            mock.patch.dict(os.environ, {}, clear=True),
+            mock.patch.object(bench, "run_model", side_effect=lambda *_: seen.update(os.environ)),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(bench.main(), 0)
+        self.assertEqual(seen.get("CORDUROY_LOCAL_MODEL_ENGINE"), "mlx")
+
     def test_skip_coding_leaves_the_coding_tasks_out(self):
         result, run_model = Credentials.main(self, "--skip-coding", "--tier", "6", "--label", "m")
         self.assertEqual(result, 0)
