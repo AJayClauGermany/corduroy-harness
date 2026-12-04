@@ -248,13 +248,25 @@ model's wording.
 ### local model
 
 A small model served on this machine behind an OpenAI-compatible endpoint
-(`scripts/local-model.sh`, which runs llama.cpp's server on `127.0.0.1:8080`). The agent in
+(`scripts/local-model.sh`, which runs a server on `127.0.0.1:8080`: llama.cpp's, or MLX's;
+see *engine*). The agent in
 `examples/local-model/` asks it, and the evals run against it. *Lean* names three things
 made for one: the `lean-shell` add-on, the agent in `examples/local-model-lean/` with the
 fewest tools, and the bench's `--lean`.
 
 - **Not** what the [default agent](command.md#default-agent) asks when there is no agent
   file. That is also a model on this machine, but one served by Ollama.
+
+### engine
+
+What serves the local model: `llama` (llama.cpp's `llama-server`, a GGUF file; the default)
+or `mlx` (mlx-lm's server, an MLX conversion of the same model; a Mac with Apple Silicon
+only). `CORDUROY_LOCAL_MODEL_ENGINE` chooses it for `scripts/local-model.sh`, and `--engine`
+for the bench, whose records say which served. The agent sees no difference: the same
+address, the model named `local`. Built, in the scripts only.
+
+- **Not** a provider: the agent reaches either engine through the same `openai-compatible`
+  provider. Nor a kernel, which runs the agent's commands.
 
 ### conformance
 

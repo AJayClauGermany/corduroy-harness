@@ -169,6 +169,64 @@ The server answers to any model name. `scripts/local-model.sh stop` stops it.
 The script knows a few other small models by name (`scripts/local-model.sh models`):
 `CORDUROY_LOCAL_MODEL=qwen3-1.7b scripts/local-model.sh start` serves that one instead.
 
+### On a Mac with Apple Silicon: MLX
+
+The script can serve the same models with Apple's MLX in place of llama.cpp (which on a Mac
+already uses the GPU, through Metal):
+
+```bash
+CORDUROY_LOCAL_MODEL_ENGINE=mlx CORDUROY_LOCAL_MODEL=qwen3-1.7b scripts/local-model.sh start
+```
+
+The first start installs mlx-lm into a virtual environment of its own under
+`~/.cache/corduroy/local-model` and downloads the model's MLX conversion, at the
+quantization of its GGUF. It needs Python 3.10 or later: macOS's own `python3` is 3.9, so
+`brew install python@3.12` first, or name one with `CORDUROY_LOCAL_MODEL_PYTHON`. Nothing in
+the agent file changes: the address, the model name `local` and `context_tokens` are the
+same. `CORDUROY_LOCAL_MODEL_ENGINE=mlx scripts/local-model.sh models` lists what it serves:
+every model above but LFM3, which no mlx-lm release loads yet. Without a model named, MLX
+serves `minicpm5-2b`. `scripts/local-model.sh serving` says `qwen3-1.7b (mlx)` while it
+does; `stop` is the same for both.
+
+Each model samples as its makers recommend on both engines, penalties included, so a
+difference between them is the engine's.
+
+### On a Mac: LM Studio
+
+LM Studio also runs MLX models, and serves them the same way. Load the model under the name
+`local` with the context the agent file states, then point `base_url` at its port:
+
+```bash
+lms server start --port 1234
+```
+
+```bash
+lms load <model> --identifier local --context-length 16384
+```
+
+```toml
+base_url = "http://127.0.0.1:1234/v1/chat/completions"
+```
+
+LM Studio samples with its own settings for the model, not the script's.
+
+### Compare them
+
+The bench runs the same tasks against each and times them
+([model-bench](../../scripts/model-bench/README.md)); give each engine a run of its own:
+
+```bash
+scripts/model-bench/local.sh run qwen3-1.7b,minicpm5-2b llama-run tier=1,4
+```
+
+```bash
+scripts/model-bench/local.sh run qwen3-1.7b,minicpm5-2b mlx-run tier=1,4 engine=mlx
+```
+
+`.bench-runs/<run>/summary.md` holds each run's pass rates and hours. For LM Studio, run
+`bench.py` by hand with `--url http://127.0.0.1:1234/v1/chat/completions --label <name>`
+(see the bench's "One model, by hand").
+
 A model served on this machine reports nothing about itself. State what it holds, under the
 name you gave as `model`, so that `compact` condenses a long conversation before the context
 fills (it starts at three quarters of it):
