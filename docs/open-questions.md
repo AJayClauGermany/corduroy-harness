@@ -189,6 +189,20 @@ has been pointed at it yet.
 showing what only the terminal did, and its reads served as JSON for a front end that is
 not the page, with what such a front end (a desktop shell, a phone) would still need.
 
+*Found by reading* a comparison of harnesses (4 December 2026: Pi, Tardigrade, OpenCode,
+OpenClaw, Hermes). It names three ways to place what extends a harness: plugins in its own
+process (Pi), a server that thin clients watch (OpenCode), and a control plane above other
+harnesses. Corduroy tries all three: extensions and add-ons in process, a front end that
+serves a page ([X25](prototypes.md#x25-the-pages-reads-as-json-for-another-front-end)), and
+other harnesses connected over the protocol
+([X21](prototypes.md#x21-another-harness-connected-as-a-plugin), the switch `harnesses`).
+Read against its three questions about a run (who starts the work, how it ends, what lasts
+in between), 1.0 is an agent a person drives, with the children it starts and a command
+that calls a loaded tool directly; an agent that stays up and wakes itself comes after.
+What the freeze owes that later agent is that nothing closes the way to it:
+[H17](#h17-what-reaches-a-run-that-another-process-drives) and
+[G30](#g30-can-what-a-front-end-records-arrive-twice) are where it could.
+
 ## A. What the freeze is
 
 [What is stable](design.md#what-is-stable) says which contracts are frozen and which stable,
@@ -403,6 +417,15 @@ and a part may say where it belongs, by a method with a default added before the
 *Direction.* What is left is what a part may say: first or last, or that it changes at
 every request, which is what a provider's cache wants to know.
 
+*Found by reading* a comparison of harnesses (4 December 2026). Of the ways to keep a
+context within budget, it puts first a prefix that stays the same from one request to the
+next, so that a provider's cache holds. That says which of the three a part needs most:
+whether it changes at every request. A part that does is sent after every part that does
+not, whatever its name; first and last matter less and can be added later. The tool
+declarations are part of that prefix too, so a shaper that changes the tools
+([G19](#g19-who-decides-what-the-model-sees)) moves it as well
+([B11](#b11-are-tools-one-flat-global-set)).
+
 ### B11. Are tools one flat, global set?
 
 `Tools` is one registry for the whole agent, with no record of which plugin registered an
@@ -414,6 +437,14 @@ a scope over the one registry, and not a registry of its own
 
 *Direction.* What is left is ownership: confirm that which plugin registered a tool can be
 added later as a new method.
+
+*Found by reading* a comparison of harnesses (4 December 2026). Offering tools only when a
+task needs them is the second way it names to keep a context small, and it is a first use
+for ownership: a plugin's tools are offered or held back together. Since a shaper may change
+the tools ([G19](#g19-who-decides-what-the-model-sees)), such loading would be a shaper, and
+it pulls against a prefix that stays the same
+([B10](#b10-in-what-order-are-prompt-parts-rendered)): within a session, add tools and never
+take one away or swap it. Ownership can still be added later.
 
 ### B14. Do the closure implementations stay?
 
@@ -737,6 +768,13 @@ a branch is one `session/start` with `parent` and `from`. It found that a branch
 only where the conversation is whole, that `parent` then means two things, and that
 removing a session has to remove its branches, since they begin with its events. It has a
 command to try it by, `corduroy sessions branch`, as little promised as the rest.
+
+*Found by reading* a comparison of harnesses (4 December 2026). Harnesses that branch a
+conversation snapshot the workspace with it: a branch whose files went on changing in the
+session it began from is not at that point. A branch here refers to events and leaves the
+files as they are. Add to what is left: what a branch does to the workspace, and whether
+that waits on kernel snapshots ([B27](#b27-can-code-in-a-kernel-call-back-into-the-agent)),
+which want the same proof.
 
 ### C15. Can a person answer an ask at `add-on/load`?
 
@@ -1316,6 +1354,13 @@ a shaper that fails is silent unless it says so, that the whole conversation cro
 boundary at every request, and that nothing holds an add-on's answer to the
 conversation's shape.
 
+*Found by reading* a comparison of harnesses (4 December 2026). With
+[B10](#b10-in-what-order-are-prompt-parts-rendered): since a provider's cache holds a
+prefix, a shaper keeps it if it changes only what comes after a point that moves forward in
+steps. `trim_results`, which X16 found undoes the cache by sending one more result as a stub
+at each request, would stub results a block at a time, moving its point only when a block
+is full. Say whether that is a rule for every shaper or advice to shaper authors.
+
 ### G21. Who retries, and who falls back?
 
 Retries are the provider's, made by one layer and each recorded with who made it
@@ -1483,6 +1528,17 @@ program that gave it took the wait for its own; it now says the prompt was not r
 exits 7 ([Driven by another agent](driven-by-another-agent.md)). With the decided queue it
 could keep the prompt instead. Say which `run` does.
 
+*Found by reading* a comparison of harnesses (4 December 2026). The harnesses compared
+keep a message that comes mid-run until the run ends, by default, and steer by slipping one
+in after a step's tool results and before the next request, without cutting a tool short.
+Four things follow for the direction. `run` for a busy session keeps the prompt to follow
+the run, rather than exiting 7. The steer most wanted needs no interrupt: the interrupt is
+the rarer part, and can come after. The point a steered message is taken at is after the
+results and before the request, beside where shapers run
+([X2](prototypes.md#x2-shaping-a-request)), which is the place to try the step that takes
+what waits, since X14 found an `Operation` cannot. And, against what X14 does, a steered
+message is the same run going on, so the turn's counts carry on.
+
 ### G25. May a loop run the calls of one step side by side?
 
 [What an extension can reach](design.md#what-an-extension-can-reach) says there are no
@@ -1631,6 +1687,37 @@ the signal's name), armed again by the next process to drive runs. So a wait tha
 with its process is one of two kinds. It also found that a signal recorded from outside
 while the host continues the run reaches the model as its placeholder: `continue_run` does
 not wait for the recording, as `take_on` does.
+
+*Found by reading* a comparison of harnesses (4 December 2026). An agent that stays up is
+stopped and started again by whatever supervises it as a matter of course. For it, a wait
+that ends with its process is the ordinary case and not a failure, and a process that went
+away is to be told apart from a person's stop
+([H17](#h17-what-reaches-a-run-that-another-process-drives)).
+
+### G30. Can what a front end records arrive twice?
+
+A front end records what a person does through `Outside`, and what reaches a front end can
+come again: a client that sends once more after a timeout, a page sent twice, and later a
+webhook or a scheduler, which deliver at least once. Three of the calls are safe as they
+are: `answer` refuses a second answer to the same ask (`NotAsked`), `signal` records nothing
+once no call waits, and `start` refuses an id that is taken. `say` and `say_message` are
+not (`src/outside.rs`). A message said again to a session after its run ended starts a
+second run with it, and with the queue ([G24](#g24-what-form-does-the-queue-take), X14) one
+said again while the session works is kept twice. Nothing in the log tells either from a
+person who said the same thing twice.
+
+*Found by reading* a comparison of harnesses (4 December 2026), which gives every message
+that comes in an id, so that one delivered again is applied once.
+
+*Direction.* An id a front end may give with a message, as a field added to the `message`
+and `message/waiting` payloads (a new schema version; logs without it stay readable), and
+`Outside::say_message` refusing a message whose id the session already holds, as `answer`
+refuses a second answer. Decide whether the id is the front end's own (a client's, the
+page's) or one the harness hands out; how far back a session is searched for it; whether
+the refusal is an error or a quiet success, since what sent it again wants to hear that it
+worked; and whether `run` at the command takes one. Settle it before anything that delivers
+at least once (a scheduler, a webhook, a gateway for chat) records through `Outside`, since
+then it happens with no person there to notice.
 
 ## H. The standard set, the command and the agent file
 
@@ -1841,6 +1928,18 @@ without one, is a front end.
 *Prototype.* [X23](prototypes.md#x23-the-process-that-holds-the-log-is-named): a
 `process/start` holds the process's id, and a process refused the log is told which
 process last opened it. SIGTERM was not tried.
+
+*Found by reading* a comparison of harnesses (4 December 2026). The direction treats
+SIGTERM as SIGINT, which records a stop, and a stop is the panic button
+([G24](#g24-what-form-does-the-queue-take), decided): what would have woken the session is
+silent until the person speaks. A supervisor sends SIGTERM to start a process again, not to
+stop the agent, so for an agent that stays up a stop recorded then silences, at its first
+restart, every wake it had set ([X27](prototypes.md#x27-a-tool-call-that-waits-for-a-time)).
+Another direction: record that the process went away and leave the run unfinished, so that
+the next process continues it (`continue_run`) as after a crash, the call that was running
+made again only if its tool says that is safe. One writer for a workspace (decided) also
+means that an agent that stays up and the person's own terminal cannot share a workspace:
+a cost of the decision to meet then, and no reason to reopen it.
 
 ### H18. How does another agent set corduroy up for a person?
 
