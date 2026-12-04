@@ -568,5 +568,93 @@ curl -s "http://127.0.0.1:4747/<token>/events.json?after=0&limit=20"
 page in a browser shows the same as with it. With it, is what a front end needs there:
 could a desktop shell or a phone client be written against these five reads and the three
 posts alone? What did it have to work out from the log that it would rather be told?
+## T22. An add-on the agent writes for itself
+
+*Answers:* [I6](open-questions.md#i6-what-does-the-agent-extends-itself-need-at-10) and
+[E16](open-questions.md#e16-are-loads-by-an-add-on-durable), by
+[X26](prototypes.md#x26-packages-the-agent-writes). Without the key the agent can write a
+script but has no way to load it. With it the agent writes a package, you are asked about
+what it wants, and an allowed package is there at every start.
+
+Put `packages__load` on `approval`'s `allow` list, so that you are asked by the packages'
+own gate, which says what the package wants (finding 1 of X26):
+
+```toml
+[[add-ons]]
+name = "approval"
+path = "approval.wasm"
+config = { mode = "smart", allow = ["packages__load"] }
+
+[experimental]
+packages = true
+```
+
+```bash
+corduroy run 'Make yourself a tool that counts the words of a file, as a package, and count the words of README.md with it.'
+```
+
+```bash
+corduroy run 'Count the words of README.md again.'
+```
+
+*Look at:* whether the model reads `packages__guide` before writing, and gets the manifest
+right the first time; what you are asked, and whether it is enough to decide on (it names
+the folder to read); whether a package that did not start is mended from the reason in
+the model's instructions; whether the second run uses the tool without loading it. Then
+ask for a change that needs more (say, to write the count to a file), and see that you are
+asked about that alone. Your answers are in `packages.json` in your own directory.
+
+> Found:
+
+## T23. A call that waits for a time
+
+*Answers:* [E6](open-questions.md#e6-can-an-add-ons-tool-call-wait-for-a-signal) and
+[G29](open-questions.md#g29-how-does-a-tool-do-work-that-outlasts-its-call), by
+[X27](prototypes.md#x27-a-tool-call-that-waits-for-a-time). Without the key a model that
+has to wait sleeps in the shell, which holds the call and its thread. With it the run
+waits in the log, and goes on when the time comes, in this process or a later one.
+
+```toml
+[experimental]
+scheduler = true
+```
+
+```bash
+corduroy run 'Wait thirty seconds, then tell me the time.'
+```
+
+Run it again, press Ctrl-C while it waits, wait half a minute, then:
+
+```bash
+corduroy continue
+```
+
+*Look at:* whether the model reaches for `scheduler__wait` over `sleep`; what the command
+says while it waits; that after Ctrl-C the run is still waiting (`corduroy sessions`), and
+that `continue` takes it on with the wait already over.
+
+> Found:
+
+## T24. An add-on that shapes what the model is sent
+
+*Answers:* [G19](open-questions.md#g19-who-decides-what-the-model-sees), by
+[X28](prototypes.md#x28-an-add-on-that-shapes-what-the-model-is-sent). Without the key
+only the shapers compiled in can change a request. With it the add-on that provides the
+service `shaping`, one the agent wrote among them, changes each request before it is
+sent.
+
+```toml
+[experimental]
+packages = true
+shaping = true
+```
+
+```bash
+corduroy run 'Write yourself a package that provides the service shaping: before each request, replace every tool result older than the last four with a one-line summary of it. Load it, then read three files of this project and tell me what each is for.'
+```
+
+*Look at:* the `model/request` events of the log (`corduroy log`), which name the step
+that shaped a request; whether the answers stay as good with the package as without it;
+any `plugin/log` line of `add-on-shaping`, which says why a request went unshaped.
 
 > Found:

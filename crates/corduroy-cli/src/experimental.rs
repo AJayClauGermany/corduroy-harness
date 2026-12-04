@@ -24,6 +24,11 @@
 //! [experimental.tool_names]         # an add-on's tools are `<add-on>__<tool>`, but for these
 //! read = "pi-tools"
 //! bash = "lean-shell"
+//!
+//! [experimental]
+//! packages = true               # add-ons the agent writes, as packages the person allows
+//! scheduler = true              # a tool call, the model's or an add-on's, waits for a time
+//! shaping = true                # the add-on that provides `shaping` shapes each request
 //! ```
 //!
 //! **Nothing in the table is promised.** A key may change or go, and each is listed in
@@ -40,7 +45,8 @@ use corduroy_harness::core::model::split_name;
 use corduroy_harness::{Harness, Queueing};
 use corduroy_std::Standard;
 use corduroy_std::experimental::{
-    ACP_AGENT, ACP_CLIENT, FALLBACK, GO_ON, SHORT_TOOLS, TOOL_INPUT, TRIM_RESULTS, page_json,
+    ACP_AGENT, ACP_CLIENT, ADD_ON_SHAPING, FALLBACK, GO_ON, PACKAGES, SCHEDULER, SHORT_TOOLS,
+    TOOL_INPUT, TRIM_RESULTS, page_json,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -93,6 +99,16 @@ pub struct Experimental {
     /// bare name all the same. Left out, every tool is bare, as its add-on names it.
     #[serde(default)]
     pub tool_names: Option<ToolNames>,
+    /// Whether the agent can write add-ons of its own as packages in `.corduroy/packages`,
+    /// which the person allows and which are loaded again at every start.
+    #[serde(default)]
+    pub packages: Option<bool>,
+    /// Whether a tool call, the model's or an add-on's, can wait for a time.
+    #[serde(default)]
+    pub scheduler: Option<bool>,
+    /// Whether the add-on that provides the service `shaping` shapes each request.
+    #[serde(default)]
+    pub shaping: Option<bool>,
     /// Whether the page serves what it reads as JSON as well, for a front end that is not
     /// the page. Left out, it does not.
     #[serde(default)]
@@ -154,7 +170,7 @@ pub struct Switch {
 }
 
 /// Every switch, in the order `corduroy experiments` lists them.
-pub const SWITCHES: [Switch; 12] = [
+pub const SWITCHES: [Switch; 15] = [
     Switch {
         key: "tool_seconds",
         question: "G15",
@@ -234,6 +250,32 @@ pub const SWITCHES: [Switch; 12] = [
         does: "each add-on's tools are named ADD-ON__TOOL, as an MCP server's are, and a \
                tool goes by a bare name only where the table gives it one, so no name is \
                taken by the order add-ons load in",
+    },
+    Switch {
+        key: "packages",
+        question: "I6",
+        takes: "true or false",
+        does: "the agent writes add-ons of its own as packages in .corduroy/packages (a \
+               manifest and a script) and loads them with packages__load; what a package \
+               asks for is put to the person, their yes is kept in their own directory, and \
+               an allowed package is loaded again at every start",
+    },
+    Switch {
+        key: "scheduler",
+        question: "I6",
+        takes: "true or false",
+        does: "the model can wait for a time with scheduler__wait, and an add-on's tool \
+               call can through the service scheduler; the run waits in the log, the \
+               command stays with it, and a later process arms what an earlier one left",
+    },
+    Switch {
+        key: "shaping",
+        question: "G19",
+        takes: "true or false",
+        does: "before each request, the add-on that provides the service shaping (a \
+               package the agent wrote, say) is handed the system prompt, the messages and \
+               the tools, and may change the first two and leave tools out; the log keeps \
+               what happened whole",
     },
     Switch {
         key: "page_json",
@@ -325,6 +367,9 @@ impl Experimental {
                     .collect();
                 format!("{{{}}}", given.join(", "))
             }),
+            self.packages.filter(|on| *on).map(|on| on.to_string()),
+            self.scheduler.filter(|on| *on).map(|on| on.to_string()),
+            self.shaping.filter(|on| *on).map(|on| on.to_string()),
             self.page_json.filter(|on| *on).map(|on| on.to_string()),
         ];
         SWITCHES
@@ -540,12 +585,29 @@ impl Experimental {
             let config = json!({"first": file.provider, "second": second, "model": model});
             part(&Self::fallback_name(file), FALLBACK, config);
         }
+        if self.scheduler == Some(true) {
+            part("scheduler", SCHEDULER, json!({}));
+        }
+        if self.shaping == Some(true) {
+            part("add-on-shaping", ADD_ON_SHAPING, json!({}));
+        }
         for (name, harness) in &self.harnesses {
             // An entry is strings, lists and tables of them, which always have a JSON form.
             let config = serde_json::to_value(harness).unwrap_or(Value::Null);
             part(name, ACP_CLIENT, config);
         }
         parts
+    }
+
+    /// The extension that looks after the packages the agent writes, where the table turns
+    /// it on. It is loaded after the agent file's add-ons, so that a package never takes a
+    /// name one of them holds, and needs the runtime they were loaded by.
+    pub(crate) fn packages(&self) -> Option<Part> {
+        self.packages.filter(|on| *on).map(|_| Part {
+            name: "packages".to_owned(),
+            kind: PACKAGES,
+            config: json!({}),
+        })
     }
 
     /// Set on `harness` what the table says once everything is loaded, and say what is
@@ -620,7 +682,7 @@ mod tests {
             "[experimental]\ntool_seconds = 120\ntool_input = true\ntrim_results = 4\n\
              tool_descriptions = \"short\"\ngo_on = 2\nfallback = \"other/small\"\n\
              queue = \"steer\"\nstore = \"folder\"\nloop = \"default\"\ntool_names = true\n\
-             page_json = true\n\
+             packages = true\nscheduler = true\nshaping = true\npage_json = true\n\
              [experimental.harnesses.other]\ncommand = \"corduroy\"\nargs = [\"acp\"]\n",
         )
         .unwrap();
@@ -647,6 +709,8 @@ mod tests {
                 "x-short-tools",
                 "x-go-on",
                 "x-fallback",
+                "x-scheduler",
+                "x-add-on-shaping",
                 "x-acp-client"
             ]
         );
@@ -658,6 +722,8 @@ mod tests {
         );
         assert_eq!(file.experimental.log_name(), "log");
         assert_eq!(file.experimental.queueing(), Queueing::NextRequest);
+        // The packages come after the agent file's add-ons, and so apart from the rest.
+        assert_eq!(file.experimental.packages().unwrap().kind, "x-packages");
     }
 
     #[test]
@@ -665,12 +731,14 @@ mod tests {
         let file = agent(
             "[experimental]\ntool_seconds = 0\ntool_input = false\ntrim_results = 0\n\
              tool_descriptions = \"full\"\ngo_on = 0\nfallback = \"\"\nqueue = \"off\"\n\
-             store = \"file\"\nloop = \"\"\nharnesses = {}\ntool_names = false\n",
+             store = \"file\"\nloop = \"\"\nharnesses = {}\ntool_names = false\n\
+             packages = false\nscheduler = false\nshaping = false\n",
         )
         .unwrap();
 
         assert_eq!(file.experimental.on(), Vec::new());
         assert!(file.experimental.parts(&file).is_empty());
+        assert!(file.experimental.packages().is_none());
         assert_eq!(file.experimental.queueing(), Queueing::Refused);
     }
 

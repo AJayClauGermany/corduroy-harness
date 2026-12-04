@@ -63,8 +63,12 @@ The rules a prototype is held to:
 | [X24](#x24-tools-named-by-the-add-on-that-offers-them) | [B26](open-questions.md#b26-how-are-tool-names-kept-apart) | An add-on's tools registered as `<add-on>__<tool>`, and a bare name only where the agent file gives one | `corduroy-wasm` (`runtime`, `add_on`), `corduroy-cli` (`experimental`, `agent`) |
 | [X25](#x25-the-pages-reads-as-json-for-another-front-end) | [P14](open-questions.md#p14-how-does-it-reach-people) | The page's reads as JSON (what the agent has, the log in pages, the questions that wait, what a model is writing), and the page showing what the terminal alone did | `crates/corduroy-page` (`server/agent`, `server/live`, `server/served`), `add-ons/viewer/page/`, `corduroy-std` (`experimental::page_json`), `corduroy-cli` (`experimental`) |
 
+| [X26](#x26-packages-the-agent-writes) | [I6](open-questions.md#i6-what-does-the-agent-extends-itself-need-at-10), [E16](open-questions.md#e16-are-loads-by-an-add-on-durable), [P10](open-questions.md#p10-who-writes-add-ons-people-or-the-agent), [H7](open-questions.md#h7-which-names-are-still-to-choose) | Add-ons the agent writes as packages: what each asks for put to the person, their yes kept, an allowed package loaded again at every start | `corduroy-std` (`experimental::packages`), `corduroy-cli` (`experimental`, `agent`) |
+| [X27](#x27-a-tool-call-that-waits-for-a-time) | [I6](open-questions.md#i6-what-does-the-agent-extends-itself-need-at-10), [E6](open-questions.md#e6-can-an-add-ons-tool-call-wait-for-a-signal), [G29](open-questions.md#g29-how-does-a-tool-do-work-that-outlasts-its-call) | A tool call, the model's or an add-on's through a service, that waits for a time, armed again by a later process from the log | `corduroy-std` (`experimental::scheduler`) |
+| [X28](#x28-an-add-on-that-shapes-what-the-model-is-sent) | [G19](open-questions.md#g19-who-decides-what-the-model-sees) | A shaper that asks the plugin providing the service `shaping`, so that an add-on, one the agent wrote among them, shapes each request | `corduroy-std` (`experimental::shaping`) |
+
 [What is missing](#what-is-missing) gathers, in one list to work from, what X10 to X12,
-X20, X21 and X25 found the core and the loop do not give yet.
+X20, X21 and X25 to X27 found the core and the loop do not give yet.
 
 ## Switching them on
 
@@ -94,6 +98,11 @@ cwd = "/other/work"
 [experimental.tool_names]         # X24: add-ons' tools are `<add-on>__<tool>`, but for these
 read = "pi-tools"
 bash = "pi-tools"
+
+[experimental]
+packages = true               # X26: the agent writes add-ons of its own, which you allow
+scheduler = true              # X27: a tool call, the model's or an add-on's, waits for a time
+shaping = true                # X28: the add-on that provides `shaping` shapes each request
 ```
 
 ```bash
@@ -2138,14 +2147,250 @@ not a browser does, and `the_page_serves_its_reads_as_json_only_where_the_switch
 make it a wire format (design says none freezes with 1.0); whether writes beyond the three
 posts belong on the page at all (continuing or stopping an unfinished run, removing a
 session, branching one); and whether the projection of finding 1 is the harness's.
+## X26. Packages the agent writes
+
+*For:* [I6](open-questions.md#i6-what-does-the-agent-extends-itself-need-at-10), with
+[E16](open-questions.md#e16-are-loads-by-an-add-on-durable),
+[P10](open-questions.md#p10-who-writes-add-ons-people-or-the-agent) and the manifest's
+name in [H7](open-questions.md#h7-which-names-are-still-to-choose). Decided and not built
+([How people meet it](design.md#how-people-meet-it)): an add-on ships as a package, a
+folder with a manifest and a component or a script; what it wants is a request; the
+person's yes is kept for the grants and not the code; an approved package comes back at
+start. Left open: the manifest's name and keys, how a load asks and is answered, and what
+the agent is given to build one. This is all of that in one form, so that the agent
+extending itself can be tried end to end before any of it is decided.
+
+**The form tried.** An extension of the standard set, `x-packages`, switched on with
+`packages = true` in the `[experimental]` table. Nothing in the core, the loop, the add-on
+host or the world changed.
+
+- *A package* is a folder in `{data}/packages/<name>/`, named by the folder, holding a
+  manifest and the code it names:
+
+  ```toml
+  # .corduroy/packages/shout/add-on.toml   (or corduroy-add-on.toml)
+  description = "Says text back in capitals."
+  version = "0.1.0"
+  script = "main.js"            # run by the script host; or component = "shout.wasm"
+  [config]                      # handed to the code
+  [wants]                       # as an [[add-ons]] entry's grants
+  log = "*"
+  ```
+
+- *The model's side* is four tools, named under the plugin's name: `packages__list` (each
+  package and how it stands), `packages__load` (load, or load again after a change),
+  `packages__unload`, and `packages__guide` (how to write one, in one page). A prompt part
+  names each package and how it stands, so the model knows what it built in a session
+  that did not build it, and why one did not start.
+- *The person's side* is a gate at `tool/call`. A `packages__load` of a package the person
+  has never answered about, or that asks for more than they allowed, is an ask, worded
+  with only what is new, the folder to read and where the answer will be kept. It reaches
+  the person wherever a gate's question does, with nothing added to any front end.
+- *The answer* is kept in the person's own directory (`packages.json` beside their other
+  things), for the workspace by its path, with what was allowed and the hash of the day.
+  While a package asks for no more, it is loaded at every start and loaded again after a
+  change without anyone being asked, and it is granted what it asks for: every other
+  capability its code imports is linked and reaches nothing.
+- *An add-on* reaches the same through the service `packages` (`list`, `load`, `unload`).
+  It may load a package the person allowed; one they did not is refused, since an add-on
+  cannot ask them.
+- *Packages load last,* after the agent file's add-ons, so a package can never take a name
+  one of them holds; one that does not start is the model's to mend, and stops nothing
+  else from starting.
+
+**Try it.** [T22](trials.md#t22-an-add-on-the-agent-writes-for-itself). The tests are in
+`crates/corduroy-cli/tests/packages.rs`: a component package (the testbed) allowed, back at
+the next start, then asking for more and the person asked about that alone; a script
+package that runs, then is broken and the model is told why; an add-on that reloads a
+package and is refused one nobody allowed. The manifest's checks are unit tests in
+`crates/corduroy-std/src/experimental/packages/manifest.rs`.
+
+**What building it answered.**
+
+- *The agent extending itself needs nothing new in the core, the loop or the world.* A
+  native extension, the script host and a gate's ask were enough for the whole round:
+  write two files, ask, be allowed, use the new tool at the next step, find it there
+  tomorrow. The parts I6 waits on (a person approving a load, a load that lasts) can be
+  had in this form without C15's decided form being built.
+- *The yes attaches to the grants, as decided, and that is cheap to hold to.* A change to
+  the code within what was allowed is loaded again unasked, a change that asks for more is
+  asked about, and only the difference is shown.
+- *A model gets a tight error from what is already there.* A script that does not parse
+  reaches the model's next request as one line, with the engine's own words
+  (`SyntaxError: missing } after property list`); a host call outside what it was allowed
+  comes back from its tool as `denied`, with the capability named.
+- *Both manifest names work* (H7), and nothing in the code favours one. In the project's
+  own place, `.corduroy/packages/`, the folder already says whose it is.
+
+**What it found.**
+
+1. *When two gates ask, the person hears one, the first by name.* The default agent's
+   `approval` asks about any call that can change things, and `Gates::decide` keeps the
+   first of two verdicts of the same strictness, in name order. So `approval`'s
+   "`packages__load` can change things" is what the person sees, and not what the
+   package asks for. The tests and the trial put `packages__load` on `approval`'s `allow`
+   list to be heard. `Decision` is one of B1's closed types, with "the other gates'
+   verdicts may be wanted" as its direction: this is the case that wants them.
+2. *The call a person allowed is not handed what the gate showed them.* The tool has to
+   know what the person said yes to, and the gate's request is not given to the call it
+   allowed. The extension keeps what it asked about by session and call id in memory, so
+   an answer given in another process (`corduroy continue`) finds nothing and is asked
+   again. That bears on C15's decided form and on D2: what was asked for, as the gate
+   worded it, has to travel with the answer.
+3. *Whether one grant is within another can be said only because `*` matches anything.*
+   One pattern covers another when it matches the other's text with its `*` as a
+   character, and an exception (`deny`) given has to be kept to the letter. With the
+   two-star syntax that is decided, where `*` stops at `/`, this has to be worked out
+   again, and "only the difference is asked" depends on it.
+4. *Two decided rules part on a package that asks for nothing.* "The yes is for the
+   grants" would load it unasked; the fourth guarantee says a person approved the load.
+   It is asked about once, as new.
+5. *The name was said twice.* The folder names a package, and a manifest's `name` that
+   differs is refused. `name` could leave the manifest.
+6. *A lifecycle event names a plugin and not its fiber,* so a package loaded again cannot
+   tell the old one's `plugin/disposed` from the new one's start: the extension counts.
+7. *An add-on cannot ask the person, and has no way to say it was asked* (E16). Through the
+   service, a load the person has not allowed is a `denied` with words, the same as a
+   grant that refuses.
+8. *What a service method is handed differs by language.* The JavaScript SDK parses a
+   service's payload before the method sees it; a script that parses it again throws, and
+   the caller sees only that the call failed. `packages__guide` now says so.
+9. *Where the answers are kept is out of every add-on's reach, and not of the shell's.* The
+   add-on host already protects the person's directory; the agent's `bash` can still write
+   the file, as it can the agent file, until the confined shell is built.
+10. *The first load of a script is slow in a workspace that is new.* Compiling the script
+    host took about ten seconds in a debug build, since the compiled-code cache is each
+    workspace's (`{data}/cache`); a later process took under one. An account-level cache
+    (H6) would take this away.
+11. *What the agent built is in its instructions every request.* One line per package,
+    which changes only when one does.
+
+**Still to decide.** Everything I6, E16 and H7 leave open; whether the model's side is an
+extension of the standard set or a shipped add-on over a service; whether the answers sit
+in one file at account level or beside the other lasting answers G6 decides; and how a
+person lists and takes back an answer (`corduroy answers`, chosen and not built), which
+here is editing the file.
+
+## X27. A tool call that waits for a time
+
+*For:* [I6](open-questions.md#i6-what-does-the-agent-extends-itself-need-at-10), which
+leaves a scheduler for later ("what it cannot do until there is a scheduler is wake at a
+time"); [E6](open-questions.md#e6-can-an-add-ons-tool-call-wait-for-a-signal), whose shape
+is open and which [How the add-on world grows](design.md#how-the-add-on-world-grows) says
+is tried as a service first; and
+[G29](open-questions.md#g29-how-does-a-tool-do-work-that-outlasts-its-call), which asks
+whether a wait may say it ends with its process.
+
+**The form tried.** An extension of the standard set, `x-scheduler`, switched on with
+`scheduler = true`.
+
+- *The model* is offered `scheduler__wait` (`seconds`, an hour at most).
+- *An add-on* makes the tool call it serves wait through the service `scheduler`, method
+  `wait`, payload `{"seconds"}`; it is answered `{"signal", "due"}`.
+- *A wait* is the signal `scheduler/at/<due>/<call>`, recorded as every wait is. The time
+  is in the name, so the plugin keeps nothing of its own: a later process reads its waits
+  from the log (`Outside::waits`) when runs are about to be driven, and raises at once
+  those whose time has passed.
+- *The signal* is raised from a thread of the plugin's own once the `tool/wait` is heard,
+  never from a listener, as the connected harness does.
+
+**Try it.** [T23](trials.md#t23-a-call-that-waits-for-a-time). The tests are in
+`crates/corduroy-cli/tests/scheduler.rs`: the model and an add-on each wait a second in
+one run; a run left waiting by a process that was interrupted is over when the next
+process continues it.
+
+**What building it answered.**
+
+- *E6's shape, through a service.* The add-on holds `service = "scheduler"`, and the signal
+  it waits for is the scheduler's own, raised by the scheduler: "a signal is raised only by
+  the plugin whose name it carries" holds with no new grant, and the add-on never raises
+  anything.
+- *A wait can outlast its process* (G29). This one does, because what it waits for can be
+  rebuilt from the log alone. So "a wait may say it ends with its process" is one of two
+  kinds, and the other kind needs no help from the harness.
+- *A scheduler is a few dozen lines* of what extensions already have: `call::wait_for`, a
+  listener on `tool/wait`, `Outside::signal` from a thread, and the command staying with a
+  run that waits for a plugin it has.
+
+**What it found.**
+
+1. *What a call returns once it has said it waits is dropped, an error included,* and only
+   the first wait of a call counts; a second is dropped without a word
+   (`src/tools.rs`). E6's "what the call hands back to the add-on" is then whatever the
+   service says, and nothing the add-on returns afterwards reaches anyone. An interface
+   would have to say both.
+2. *A signal recorded from outside while the host continues the run reaches the model as
+   its placeholder.* The first version raised the signals whose time had passed just after
+   telling the host it was open; the command continued the run meanwhile, and the model
+   was sent `[waiting for scheduler/at/…]` where the result had just been recorded.
+   `Harness::take_on` waits for a recording under way; `continue_run` does not. Raising
+   them before answering mended it here; the race is the loop's.
+3. *Knowing that runs are about to be driven still means registering as a front end*
+   ([What is missing](#what-is-missing), 17), as the connected harness does, and saying a
+   line when opened.
+4. *Waking at a time with no run waiting is not tried.* Starting a session at a time, which
+   I6's automations want, needs a host that stays up for it; the command stays only with a
+   run that waits.
+5. *A stop of a run that waits ends the wait,* and the timer then raises a signal nothing
+   waits for, which records nothing. Not tested.
+
+**Still to decide.** E6's interface, if a service is not enough; whether a wait may carry
+its own bound; whether the scheduler is a kind of the standard set or the first package of
+its kind.
+
+## X28. An add-on that shapes what the model is sent
+
+*For:* [G19](open-questions.md#g19-who-decides-what-the-model-sees). Decided: what a step
+may change, and that "an add-on may come to be such a step, after 1.0". Tried now because
+an agent that writes its own add-ons ([X26](#x26-packages-the-agent-writes)) is most
+useful where what it writes can keep its own context in order.
+
+**The form tried.** An extension of the standard set, `x-add-on-shaping`, switched on with
+`shaping = true`: a shaper ([X2](#x2-shaping-a-request)) that asks, before every request,
+whichever plugin provides the service `shaping` (method `shape`), as the loop asks
+whichever provides `compaction`. The add-on is handed `{"session", "system", "messages",
+"tools"}` (messages as a `message` event holds them, tools by name) and answers with any
+of `system`, `messages` and `tools` to change: tools may be left out and never added. A
+call that fails, or an answer that cannot be read whole, changes nothing and is noted as a
+`plugin/log` line of the extension, in the session.
+
+**Try it.** [T24](trials.md#t24-an-add-on-that-shapes-what-the-model-is-sent). The test is
+`a_script_package_shapes_what_the_model_is_sent_from_its_next_step` in
+`crates/corduroy-cli/tests/packages.rs`: the model loads a script package of four lines,
+and its next request carries the package's system prompt and leaves `bash` out, with the
+`model/request` naming the step that shaped it.
+
+**What building it answered.**
+
+- *An add-on can be a shaper without a seventh export,* through a service the harness
+  names, as the exports being closed at six requires.
+- *With packages, the agent can write its own context policy* and have it in force from the
+  next step, under the same ask as any other package.
+
+**What it found.**
+
+1. *A shaper that fails is silent unless it says so itself.* The first version passed
+   without a word, and a script that threw went unnoticed: the request was sent as it was.
+   A step the agent writes needs its failures where the agent can read them.
+2. *The whole conversation crosses the boundary at every request.* What is sent grows with
+   the session, and is parsed and written again by the add-on each time; the shaper is
+   on the loop's own thread. Not measured.
+3. *The add-on can break the conversation's shape.* Nothing holds what it answers to
+   "ends with the user, and roles alternate"; a provider refuses what does not.
+4. *One provider of `shaping`* at a time, as for `compaction`: a name in `Services` is one
+   plugin's. Two policies are one add-on that calls another.
+
+**Still to decide.** Everything G19 leaves; whether the harness names the service, and
+under what (E18); what of the session an add-on is handed beyond the request.
 
 ## What is missing
 
 What [X10](#x10-an-agent-built-from-the-core-and-the-loop-alone),
 [X11](#x11-the-log-as-a-folder), [X12](#x12-checks-for-what-someone-else-implements),
 [X20](#x20-the-agent-driven-over-the-agent-client-protocol),
-[X21](#x21-another-harness-connected-as-a-plugin) and
-[X25](#x25-the-pages-reads-as-json-for-another-front-end) found the core and the loop do not give
+[X21](#x21-another-harness-connected-as-a-plugin),
+[X25](#x25-the-pages-reads-as-json-for-another-front-end), [X26](#x26-packages-the-agent-writes)
+and [X27](#x27-a-tool-call-that-waits-for-a-time) found the core and the loop do not give
 yet, gathered to be worked from. The surface was
 enough to build a second kind of agent and a second store; these are the gaps that
 building them met. Each is still a question or a piece of work, not a decision, and an
@@ -2176,9 +2421,14 @@ what an embedder meets early, then what is only untidy.
 | 18 | **A result a signal brings is text, and says it succeeded,** whatever became of what was waited for. | `another_side_that_goes_or_cannot_be_started_is_the_calls_result_and_the_run_goes_on` (same file) | [E6](open-questions.md#e6-can-an-add-ons-tool-call-wait-for-a-signal), whose shape is open |
 | 19 | **A decision point belongs to the one plugin that declared it,** so two extensions of a kind cannot both stand behind one. | nothing | [D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract) |
 | 20 | **A process a kernel starts has no error stream,** so what it says when it cannot start is lost. | nothing | [B6](open-questions.md#b6-what-does-a-cell-return-and-what-can-a-spawned-process-be-given) |
+| 21 | **A tool says of itself only whether it reads,** and an answer to a gate cannot say that it lasts: both are things a protocol other harnesses speak has words for. | `only_the_option_that_allows_is_a_yes`, `a_title_is_one_short_line_…` (`crates/corduroy-acp`) | [B26](open-questions.md#b26-how-are-tool-names-kept-apart), [G6](open-questions.md#g6-what-can-a-person-answer-to-an-ask) |
 | 22 | **Each front end projects the log into what a person looks at itself:** sessions, runs, calls and waits, four times so far. | nothing | [P14](open-questions.md#p14-how-does-it-reach-people) ([X25](#x25-the-pages-reads-as-json-for-another-front-end), 1) |
 | 23 | **A front end cannot be told when something is recorded** but by asking again: nothing an extension serves is pushed. | nothing | [P14](open-questions.md#p14-how-does-it-reach-people) ([X25](#x25-the-pages-reads-as-json-for-another-front-end), 2) |
-| 21 | **A tool says of itself only whether it reads,** and an answer to a gate cannot say that it lasts: both are things a protocol other harnesses speak has words for. | `only_the_option_that_allows_is_a_yes`, `a_title_is_one_short_line_…` (`crates/corduroy-acp`) | [B26](open-questions.md#b26-how-are-tool-names-kept-apart), [G6](open-questions.md#g6-what-can-a-person-answer-to-an-ask) |
+| 24 | **A lifecycle event names a plugin and not its fiber,** so a plugin loaded again under its name cannot tell the old one's going from the new one's start. | nothing | [F4](open-questions.md#f4-does-the-plugin-tree-know-an-add-on-has-stopped) ([X26](#x26-packages-the-agent-writes), 6) |
+| 25 | **A signal recorded from outside while the host continues the run reaches the model as its placeholder:** `continue_run` does not wait for a recording under way, as `take_on` does. | nothing: the scheduler raises before it answers the host | [G29](open-questions.md#g29-how-does-a-tool-do-work-that-outlasts-its-call) ([X27](#x27-a-tool-call-that-waits-for-a-time), 2) |
+| 26 | **When two gates ask, the person hears one,** the first by name, so a gate that knows what is at stake can be spoken over by one that does not. | nothing | [B1](open-questions.md#b1-which-public-types-are-closed-on-purpose) (`Decision`) ([X26](#x26-packages-the-agent-writes), 1) |
+| 27 | **The call a person allowed is not handed what the gate asked them,** so a yes given in another process is to a question the call cannot see. | nothing | [C15](open-questions.md#c15-can-a-person-answer-an-ask-at-add-onload), [D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract) ([X26](#x26-packages-the-agent-writes), 2) |
+| 28 | **What a call returns once it has said it waits is dropped, an error included,** and a second wait of one call is dropped without a word. | nothing | [E6](open-questions.md#e6-can-an-add-ons-tool-call-wait-for-a-signal) ([X27](#x27-a-tool-call-that-waits-for-a-time), 1) |
 
 Two of these have no open question of their own (10 and 17) and are kept here until one
 is written or they are built. A line keeps its number, so a gap is one that was built: 8, a reply that did

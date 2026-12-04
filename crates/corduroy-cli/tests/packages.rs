@@ -1,0 +1,406 @@
+//! A prototype (I6 and E16 in `docs/open-questions.md`; `docs/prototypes.md`, X26): add-ons
+//! the agent writes as packages, through the `corduroy` binary. A model behind a fake
+//! chat-completions endpoint on the loopback interface asks for a package to be loaded, the
+//! person answers at the terminal, and the package comes back at the next start. No network
+//! and no real model; the person's own directory is a scratch one.
+
+#[path = "support/chat.rs"]
+pub mod chat;
+
+use std::fs;
+use std::io::Write as _;
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+use corduroy_test_support::{add_on, guest, scratch};
+use serde_json::{Value, json};
+
+use crate::chat::{agent_file, answer, completion, model, tool_call};
+
+/// Run `corduroy` in `workspace` with `args`, typing `typed` at it, with `person` as the
+/// person's own directory.
+fn corduroy(
+    workspace: &Path,
+    person: &Path,
+    args: &[&str],
+    typed: &str,
+) -> std::io::Result<Output> {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_corduroy"))
+        .arg("--workspace")
+        .arg(workspace)
+        .args(["--progress", "stdout"])
+        .args(args)
+        .env_remove("ANTHROPIC_API_KEY")
+        .env_remove("OPENAI_API_KEY")
+        .env("XDG_CONFIG_HOME", person)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(typed.as_bytes())?;
+    }
+    child.wait_with_output()
+}
+
+/// What `output` wrote, which has to have succeeded.
+fn said(output: &Output) -> String {
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    assert!(
+        output.status.success(),
+        "{stdout}\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    stdout
+}
+
+/// The agent of the binary's other tests, asking the fake model at `address`, with packages
+/// switched on, and the approval gate leaving the question of what a package may do to the
+/// packages' own gate.
+fn agent(address: SocketAddr, add_ons: &Path) -> String {
+    let file = agent_file(address, add_ons).replace(
+        "config = { mode = \"smart\" }",
+        "config = { mode = \"smart\", allow = [\"packages__load\"] }",
+    );
+    format!("{file}\n[experimental]\npackages = true\n")
+}
+
+/// A workspace, the person's own directory beside it, and the folder of the package
+/// `name` in the workspace.
+fn places(test: &str, name: &str) -> std::io::Result<(PathBuf, PathBuf, PathBuf)> {
+    let root = scratch(test);
+    let workspace = root.join("work");
+    let person = root.join("person");
+    let package = workspace.join(".corduroy").join("packages").join(name);
+    fs::create_dir_all(&package)?;
+    fs::create_dir_all(&person)?;
+    Ok((workspace, person, package))
+}
+
+/// A reply calling `name` with `arguments`, under the call id `id`: the fake model's
+/// [`tool_call`] gives every call the same one.
+fn call(id: &str, name: &str, arguments: &Value) -> Value {
+    completion(
+        &json!({
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [{
+                "id": id,
+                "type": "function",
+                "function": {"name": name, "arguments": arguments.to_string()},
+            }],
+        }),
+        "tool_calls",
+    )
+}
+
+/// The names of the tools a request offered.
+fn tools(request: &Value) -> Vec<String> {
+    request
+        .get("tools")
+        .and_then(Value::as_array)
+        .map(|tools| {
+            tools
+                .iter()
+                .filter_map(|tool| tool.pointer("/function/name").and_then(Value::as_str))
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The system prompt a request carried.
+fn system(request: &Value) -> String {
+    request
+        .pointer("/messages/0/content")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// The last tool result a request carried.
+fn last_result(request: &Value) -> String {
+    request
+        .get("messages")
+        .and_then(Value::as_array)
+        .and_then(|messages| {
+            messages
+                .iter()
+                .rev()
+                .find(|message| message.get("role").and_then(Value::as_str) == Some("tool"))
+        })
+        .and_then(|message| message.get("content").and_then(Value::as_str))
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// A workspace, the person's own directory, a package's folder and its manifest.
+type Bench = (PathBuf, PathBuf, PathBuf, &'static str);
+
+/// The testbed as the package `bench` asking for `log` and `clock`, in a workspace of
+/// `test`: the workspace, the person's own directory, the package's folder and its
+/// manifest.
+fn bench(test: &str) -> std::io::Result<Bench> {
+    let (workspace, person, package) = places(test, "bench")?;
+    fs::copy(add_on("testbed"), package.join("bench.wasm"))?;
+    let manifest = "description = \"The testbed, as a package.\"\nversion = \"0.1.0\"\n\
+                    component = \"bench.wasm\"\n[config]\nprefix = \"bench_\"\n\
+                    [wants]\nlog = \"*\"\nclock = \"*\"\n";
+    fs::write(package.join("add-on.toml"), manifest)?;
+    Ok((workspace, person, package, manifest))
+}
+
+/// Have the model of `workspace` load `name` and end, the person answering `typed`.
+fn load(workspace: &Path, person: &Path, name: &str, typed: &str) -> std::io::Result<String> {
+    let add_ons = add_on("approval")
+        .parent()
+        .map(Path::to_owned)
+        .unwrap_or_default();
+    let (address, _seen) = model(vec![
+        tool_call("packages__load", &json!({ "name": name })),
+        answer("Loaded."),
+    ])?;
+    fs::write(workspace.join("corduroy.toml"), agent(address, &add_ons))?;
+    let output = corduroy(workspace, person, &["run", "load", "it"], typed)?;
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+#[test]
+fn a_package_the_person_allowed_is_back_at_the_next_start() {
+    let (workspace, person, _package, _manifest) = bench("cli-packages-allowed").unwrap();
+    let add_ons = add_on("approval").parent().unwrap().to_owned();
+
+    // The model loads the package it built and tries its tool; the person allows the load,
+    // and the tool's call, which the approval gate asks about.
+    let (address, seen) = model(vec![
+        tool_call("packages__load", &json!({"name": "bench"})),
+        call("call_2", "bench_probe", &json!({})),
+        answer("Built and tried."),
+    ])
+    .unwrap();
+    fs::write(workspace.join("corduroy.toml"), agent(address, &add_ons)).unwrap();
+    let run = said(&corduroy(&workspace, &person, &["run", "build", "it"], "y\ny\n").unwrap());
+
+    // The person was asked by the packages' gate, about everything, since it is new.
+    assert!(run.contains("packages asks"), "{run}");
+    assert!(
+        run.contains("is new, and asks for clock: *; log: *"),
+        "{run}"
+    );
+    assert!(run.contains("Built and tried."), "{run}");
+    let seen = seen.lock().unwrap().clone();
+    assert!(!tools(&seen[0]).contains(&"bench_probe".to_owned()));
+    assert!(tools(&seen[1]).contains(&"bench_probe".to_owned()));
+    // What it was not allowed is refused in words the model can act on.
+    let probed = last_result(&seen[2]);
+    assert!(probed.contains("\"logged\":true"), "{probed}");
+    assert!(probed.contains("\"random\":{\"denied\""), "{probed}");
+    // The answer is the person's, kept outside the workspace, for this workspace.
+    let kept = fs::read_to_string(person.join("corduroy").join("packages.json")).unwrap();
+    assert!(
+        kept.contains("\"bench\"") && kept.contains("\"clock\""),
+        "{kept}"
+    );
+
+    // At the next start it is there, and nobody is asked.
+    let check = said(&corduroy(&workspace, &person, &["check"], "").unwrap());
+    assert!(check.contains("tool      bench_probe\n"), "{check}");
+    assert!(check.contains("trying    packages = true"), "{check}");
+}
+
+#[test]
+fn a_package_that_asks_for_more_waits_for_the_person_and_is_asked_about_only_that() {
+    let (workspace, person, package, manifest) = bench("cli-packages-more").unwrap();
+    let add_ons = add_on("approval").parent().unwrap().to_owned();
+    let run = load(&workspace, &person, "bench", "y\n").unwrap();
+    assert!(run.contains("is new"), "{run}");
+    let kept = fs::read_to_string(person.join("corduroy").join("packages.json")).unwrap();
+
+    // Changed to ask for more, it is not loaded, and the model is told why and asks again:
+    // the person is asked about what is new, and only that.
+    fs::write(
+        package.join("add-on.toml"),
+        format!("{manifest}random = \"*\"\n"),
+    )
+    .unwrap();
+    let check = said(&corduroy(&workspace, &person, &["check"], "").unwrap());
+    assert!(!check.contains("bench_probe"), "{check}");
+    let (address, seen) = model(vec![
+        tool_call("packages__load", &json!({"name": "bench"})),
+        answer("Asked."),
+    ])
+    .unwrap();
+    fs::write(workspace.join("corduroy.toml"), agent(address, &add_ons)).unwrap();
+    let run = said(&corduroy(&workspace, &person, &["run", "again"], "n\n").unwrap());
+    let seen = seen.lock().unwrap().clone();
+    assert!(
+        system(&seen[0])
+            .contains("bench (not loaded: it asks for more than was allowed it: random: *"),
+        "{}",
+        system(&seen[0])
+    );
+    assert!(
+        run.contains("asks for more than was allowed it: random: *."),
+        "{run}"
+    );
+    // Refused, the answer that was kept stands as it was.
+    let after = fs::read_to_string(person.join("corduroy").join("packages.json")).unwrap();
+    assert_eq!(after, kept);
+}
+
+#[test]
+fn a_script_the_agent_wrote_runs_and_one_that_does_not_start_says_why() {
+    if guest("script_host_js").is_none() {
+        return;
+    }
+    let (workspace, person, package) = places("cli-packages-script", "shout").unwrap();
+    let add_ons = add_on("approval").parent().unwrap().to_owned();
+    fs::write(
+        package.join("add-on.toml"),
+        "description = \"Says text back in capitals.\"\nscript = \"main.js\"\n",
+    )
+    .unwrap();
+    fs::write(
+        package.join("main.js"),
+        "return { tools: { shout: { description: 'Say it loudly.', readOnly: true, \
+         input: { type: 'object', properties: { text: { type: 'string' } } }, \
+         run({ text }) { return text.toUpperCase(); } } } };",
+    )
+    .unwrap();
+
+    let (address, seen) = model(vec![
+        tool_call("packages__load", &json!({"name": "shout"})),
+        call("call_2", "shout", &json!({"text": "hello"})),
+        answer("Said."),
+    ])
+    .unwrap();
+    fs::write(workspace.join("corduroy.toml"), agent(address, &add_ons)).unwrap();
+    let run = said(&corduroy(&workspace, &person, &["run", "shout", "it"], "y\n").unwrap());
+    assert!(
+        run.contains("is new, and asks for nothing: it can only compute"),
+        "{run}"
+    );
+    let seen = seen.lock().unwrap().clone();
+    assert_eq!(last_result(&seen[2]), "HELLO");
+
+    // Broken, it is loaded again without asking, since it asks for no more, and the model
+    // is told in its next request why it did not start.
+    fs::write(package.join("main.js"), "return { tools: {").unwrap();
+    let (address, seen) = model(vec![
+        tool_call("packages__load", &json!({"name": "shout"})),
+        answer("Seen."),
+    ])
+    .unwrap();
+    fs::write(workspace.join("corduroy.toml"), agent(address, &add_ons)).unwrap();
+    let run = said(&corduroy(&workspace, &person, &["run", "again"], "").unwrap());
+    assert!(!run.contains("packages asks"), "{run}");
+    let seen = seen.lock().unwrap().clone();
+    assert!(
+        system(&seen[0]).contains("shout (did not start:"),
+        "{}",
+        system(&seen[0])
+    );
+    assert!(
+        system(&seen[1]).contains("shout (did not start:"),
+        "{}",
+        system(&seen[1])
+    );
+}
+
+#[test]
+fn an_add_on_reloads_a_package_through_the_service_but_cannot_ask_the_person() {
+    let (workspace, person, _package, _manifest) = bench("cli-packages-service").unwrap();
+    let add_ons = add_on("approval").parent().unwrap().to_owned();
+    // An add-on of the agent file that may call the packages' service.
+    let relay = format!(
+        "\n[[add-ons]]\nname = \"bed\"\npath = \"{}\"\nconfig = {{ prefix = \"bed_\" }}\n\
+         grants = {{ service = \"packages\", events = [], log = [], clock = [], \
+         random = [], tools = [], state = [], add-ons = [], llm = [], secret = [], \
+         http = [], log-read = [], session = [] }}\n",
+        add_on("testbed").display()
+    );
+    let ask = |payload: &str| json!({"service": "packages", "method": "load", "payload": payload});
+    let (address, seen) = model(vec![
+        call("call_1", "bed_relay", &ask(r#"{"name":"bench"}"#)),
+        answer("Refused."),
+    ])
+    .unwrap();
+    let file =
+        agent(address, &add_ons).replace("\n[experimental]", &format!("{relay}\n[experimental]"));
+    fs::write(workspace.join("corduroy.toml"), &file).unwrap();
+    said(&corduroy(&workspace, &person, &["run", "relay"], "y\n").unwrap());
+    // A package nobody allowed is refused to an add-on, which has no way to ask the person.
+    let refused = last_result(&seen.lock().unwrap()[1]);
+    assert!(refused.contains("Denied"), "{refused}");
+    assert!(
+        refused.contains("only the person can allow that"),
+        "{refused}"
+    );
+
+    // Once the person allowed it, an add-on may load it again, as the model may.
+    load(&workspace, &person, "bench", "y\n").unwrap();
+    let (address, seen) = model(vec![
+        call("call_1", "bed_relay", &ask(r#"{"name":"bench"}"#)),
+        answer("Reloaded."),
+    ])
+    .unwrap();
+    let file =
+        agent(address, &add_ons).replace("\n[experimental]", &format!("{relay}\n[experimental]"));
+    fs::write(workspace.join("corduroy.toml"), &file).unwrap();
+    said(&corduroy(&workspace, &person, &["run", "relay"], "y\n").unwrap());
+    let reloaded = last_result(&seen.lock().unwrap()[1]);
+    assert!(reloaded.contains("hash"), "{reloaded}");
+}
+
+// X28: a package the agent wrote shapes what the model is sent.
+#[test]
+fn a_script_package_shapes_what_the_model_is_sent_from_its_next_step() {
+    if guest("script_host_js").is_none() {
+        return;
+    }
+    let (workspace, person, package) = places("cli-packages-shaping", "trim").unwrap();
+    let add_ons = add_on("approval").parent().unwrap().to_owned();
+    fs::write(
+        package.join("add-on.toml"),
+        "description = \"Keeps requests short.\"\nscript = \"main.js\"\n",
+    )
+    .unwrap();
+    fs::write(
+        package.join("main.js"),
+        "return { services: { shaping: { shape(asked) {\n\
+           return {\n\
+             system: asked.system + '\\nKept short by the package trim.',\n\
+             tools: asked.tools.filter((name) => name !== 'bash'),\n\
+           };\n\
+         } } } };",
+    )
+    .unwrap();
+    let (address, seen) = model(vec![
+        tool_call("packages__load", &json!({"name": "trim"})),
+        answer("Shaped."),
+    ])
+    .unwrap();
+    let file =
+        agent(address, &add_ons).replace("packages = true\n", "packages = true\nshaping = true\n");
+    fs::write(workspace.join("corduroy.toml"), file).unwrap();
+    said(&corduroy(&workspace, &person, &["run", "trim", "it"], "y\n").unwrap());
+
+    let seen = seen.lock().unwrap().clone();
+    assert!(!system(&seen[0]).contains("Kept short"));
+    assert!(tools(&seen[0]).contains(&"bash".to_owned()));
+    // From the step after it was loaded, its answer is what the model is sent.
+    assert!(
+        system(&seen[1]).contains("Kept short by the package trim."),
+        "{}",
+        system(&seen[1])
+    );
+    let offered = tools(&seen[1]);
+    assert!(
+        !offered.contains(&"bash".to_owned()) && offered.contains(&"read".to_owned()),
+        "{offered:?}"
+    );
+    // The record says the request was shaped, and by which step.
+    let log = fs::read_to_string(workspace.join(".corduroy").join("log.jsonl")).unwrap();
+    assert!(log.contains(r#""shaped":["add-on-shaping"]"#), "{log}");
+}
