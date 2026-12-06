@@ -34,6 +34,8 @@ pub(super) struct Blueprint {
     pub(super) limits: Limits,
     /// Passed to `activate` when the add-on is restarted.
     pub(super) config: String,
+    /// What `names` answers.
+    pub(super) tools: super::host::ToolNames,
 }
 
 impl Blueprint {
@@ -57,6 +59,7 @@ impl Blueprint {
                 started: Instant::now(),
                 wait: self.limits.outbound_wait,
                 credentials: Vec::new(),
+                tools: self.tools.clone(),
             },
         );
         store.limiter(|state| &mut state.limits);

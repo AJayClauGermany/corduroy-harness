@@ -899,6 +899,71 @@ fn tools_go_by_full_names_but_for_the_bare_names_the_table_gives() {
 }
 
 #[test]
+fn a_bare_name_that_moves_is_said() {
+    let workspace = scratch("cli-name-moved");
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
+    let (address, _seen) = model(vec![answer("Hello.")]).unwrap();
+    let agent = agent_file(address, &add_ons);
+    fs::write(workspace.join("corduroy.toml"), &agent).unwrap();
+    let output = corduroy(&workspace, &["check"], "").unwrap();
+    assert!(!text(&output.stdout).contains("now goes to"));
+
+    let lean = format!(
+        "{}\n[[add-ons]]\nname = \"lean-shell\"\npath = \"{}\"\nconfig = {{ kernel = \"shell\" }}\n\
+         grants = {{ kernel = \"shell\" }}\n",
+        agent.replace("bash = \"pi-tools__bash\"", "bash = \"lean-shell__bash\""),
+        add_ons.join("lean_shell.wasm").display()
+    );
+    fs::write(workspace.join("corduroy.toml"), lean).unwrap();
+    let output = corduroy(&workspace, &["check"], "").unwrap();
+    let said = text(&output.stdout);
+    assert!(
+        said.contains(
+            "! `bash` now goes to `lean-shell__bash`, in the place of `pi-tools__bash`, which \
+             keeps its own name"
+        ),
+        "{said}"
+    );
+    assert!(said.contains("tool      pi-tools__bash"), "{said}");
+}
+
+#[test]
+fn a_deny_list_that_names_no_tool_drives_no_run() {
+    let workspace = scratch("cli-unmatched");
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
+    let (address, _seen) = model(vec![answer("Hello.")]).unwrap();
+    let agent = agent_file(address, &add_ons);
+    let lists = |deny: &str| {
+        agent.replace(
+            "config = { mode = \"smart\" }",
+            &format!("config = {{ mode = \"smart\", deny = [\"{deny}\"], allow = [\"note\"] }}"),
+        )
+    };
+    fs::write(workspace.join("corduroy.toml"), lists("shell")).unwrap();
+
+    let output = corduroy(&workspace, &["check"], "").unwrap();
+    let said = text(&output.stdout);
+    for line in [
+        "! `shell` on approval's deny list is the name of no tool",
+        "! `note` on approval's allow list is the name of no tool",
+    ] {
+        assert!(said.contains(line), "{line}: {said}");
+    }
+    let output = corduroy(&workspace, &["run", "hi"], "").unwrap();
+    let said = text(&output.stderr);
+    assert!(!output.status.success(), "{said}");
+    assert!(
+        said.contains("no run is driven while a deny list names no tool (`shell`)"),
+        "{said}"
+    );
+
+    // Named as [tools] names it, the run goes ahead; an allow naming nothing only warns.
+    fs::write(workspace.join("corduroy.toml"), lists("bash")).unwrap();
+    let output = corduroy(&workspace, &["run", "hi"], "").unwrap();
+    assert!(output.status.success(), "{}", text(&output.stderr));
+}
+
+#[test]
 fn a_delegated_task_is_shown_under_its_sub_agent() {
     let workspace = scratch("cli-subagent");
     let add_ons = add_on("pi-tools").parent().unwrap().to_owned();

@@ -57,14 +57,16 @@
 //! is not granted here.
 
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::fmt;
 use std::fs;
+use std::mem;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use corduroy_harness::core::{FiberId, FiberState, ModelInfo, Scope};
-use corduroy_harness::wasm::{CAPABILITIES, WORLD, WasmRuntime};
+use corduroy_harness::wasm::{CAPABILITIES, WORLD, WasmAddOn, WasmRuntime};
 use corduroy_harness::{Harness, ProcessInfo, provider};
 use corduroy_providers::ProviderSpec;
 use corduroy_std::experimental::packages;
@@ -80,7 +82,7 @@ use crate::extension::{Asked, Extensions};
 pub const AGENT_FILE: &str = "corduroy.toml";
 
 /// An agent file, as written.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AgentFile {
     /// The start of every system prompt; plugins' prompt parts follow it.
@@ -132,7 +134,7 @@ pub struct AgentFile {
 }
 
 /// An extension, of one of the kinds the command was built with.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct ExtensionEntry {
     /// Which kind of extension to build.
     pub kind: String,
@@ -142,7 +144,7 @@ pub struct ExtensionEntry {
 }
 
 /// A model provider.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(try_from = "toml::Table")]
 pub struct ProviderEntry {
     /// What to build and how to reach it: every key of the entry but `models`.
@@ -209,7 +211,7 @@ impl ModelEntry {
 }
 
 /// A kernel: an extension of the kind `<kind>-kernel`, such as `shell-kernel`.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct KernelEntry {
     /// `shell` (a persistent POSIX shell, `program` `sh` by default) or `powershell`
     /// (`powershell` on Windows, `pwsh` elsewhere), starting in `dir` (`{workspace}` by
@@ -227,7 +229,7 @@ pub struct KernelEntry {
 /// Without a `kind` it is kept in the system's keyring (`keyring-secret`), unless it names
 /// an environment variable (`env`): then it is read from there (`env-secret`). The safer
 /// source is the one that needs nothing written.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 pub struct SecretEntry {
     /// Where the value comes from: `keyring` (the system's keyring, where
     /// `corduroy secrets set` puts it), `env` (an environment variable, named by `env`) or
@@ -263,7 +265,7 @@ impl SecretEntry {
 
 /// An MCP server: a `command` started through a kernel, or a `url`. An extension of the kind
 /// `mcp`, with the entry's keys as its configuration.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct McpEntry {
     /// The program to start, speaking MCP over its standard input and output.
@@ -294,7 +296,7 @@ pub struct McpEntry {
 }
 
 /// An add-on and what it may do.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AddOnEntry {
     /// The name it is loaded under.
@@ -326,7 +328,7 @@ const fn yes() -> bool {
 }
 
 /// The scope of one grant.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(untagged)]
 pub enum Grant {
     /// One pattern.
@@ -483,6 +485,34 @@ impl AgentFile {
 
     /// The tools of the add-on `name` that go by a bare name: each tool's own name, with
     /// the bare one.
+    /// The parts of `other` that are not as they are here, but for its add-ons and its
+    /// `[tools]` table: what is put in place only when the agent is put together again.
+    fn differs_beyond_add_ons(&self, other: &Self) -> Vec<&'static str> {
+        let parts = [
+            ("system", self.system == other.system),
+            ("provider", self.provider == other.provider),
+            ("model", self.model == other.model),
+            ("max_turns", self.max_turns == other.max_turns),
+            ("max_seconds", self.max_seconds == other.max_seconds),
+            (
+                "max_output_tokens",
+                self.max_output_tokens == other.max_output_tokens,
+            ),
+            ("log", self.log == other.log),
+            ("providers", self.providers == other.providers),
+            ("kernels", self.kernels == other.kernels),
+            ("secrets", self.secrets == other.secrets),
+            ("mcp", self.mcp == other.mcp),
+            ("extensions", self.extensions == other.extensions),
+            ("experimental", self.experimental == other.experimental),
+        ];
+        parts
+            .into_iter()
+            .filter(|(_, same)| !same)
+            .map(|(part, _)| part)
+            .collect()
+    }
+
     fn bare_of(&self, name: &str) -> Vec<(String, String)> {
         self.tools
             .iter()
@@ -1189,9 +1219,215 @@ pub struct Agent {
     pub log: PathBuf,
     /// Plugins that did not start.
     pub failed: Vec<Unstarted>,
+    /// The add-ons as they are in place now, which reading the agent file again changes.
+    pub in_place: InPlace,
+}
+
+/// The add-ons of an agent as they are in place now: [`Agent::read_again`] changes them.
+#[derive(Debug)]
+pub struct InPlace(Mutex<Held>);
+
+impl InPlace {
+    /// Run `work` with what is in place, held for no longer.
+    fn with<R>(&self, work: impl FnOnce(&mut Held) -> R) -> R {
+        work(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
+/// The bare names an add-on's tools go by: each its own name and the bare one.
+type Bare = Vec<(String, String)>;
+
+/// What of the agent file is in place: its add-ons and `[tools]` table as last read, each
+/// add-on with the plugin it is.
+#[derive(Debug)]
+struct Held {
+    tools: BTreeMap<String, String>,
+    add_ons: Vec<Placed>,
+    /// The rest of the file, as the agent was put together from it.
+    rest: AgentFile,
+}
+
+/// One add-on in place, and what it was built from.
+#[derive(Debug)]
+struct Placed {
+    entry: AddOnEntry,
+    bare: Bare,
+    fiber: FiberId,
+}
+
+impl Placed {
+    /// The same add-on, kept in place.
+    fn again(&self) -> Self {
+        Self {
+            entry: self.entry.clone(),
+            bare: self.bare.clone(),
+            fiber: self.fiber,
+        }
+    }
+}
+
+/// What reading the agent file again changed. See [`Agent::read_again`].
+#[derive(Debug, Default)]
+#[non_exhaustive]
+pub struct ReadAgain {
+    /// The add-ons loaded again, or loaded for the first time, by name.
+    pub loaded: Vec<String>,
+    /// The add-ons taken out and not loaded again, by name.
+    pub removed: Vec<String>,
+    /// The parts of the file that changed and are put in place only when the agent is put
+    /// together again: everything but `[[add-ons]]` and `[tools]`.
+    pub on_restart: Vec<&'static str>,
+    /// The add-ons that did not start.
+    pub failed: Vec<Unstarted>,
+}
+
+impl ReadAgain {
+    /// Whether anything changed.
+    #[must_use]
+    pub const fn changed(&self) -> bool {
+        !(self.loaded.is_empty() && self.removed.is_empty() && self.on_restart.is_empty())
+    }
 }
 
 impl Agent {
+    /// Put in place what changed of the add-ons and the `[tools]` table in `file`, the
+    /// agent file read again, while the agent is up: each add-on whose entry or bare names
+    /// changed is taken out and loaded again, one no longer listed is taken out, and a new
+    /// one is loaded. An add-on that did not start is tried again, whether or not its entry
+    /// changed. The other parts of the file are not put in place, and are named in what
+    /// this returns. Call it between runs, never while one is driven.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`AgentError`] if an add-on cannot be found or compiled.
+    pub fn read_again(
+        &self,
+        file: &AgentFile,
+        places: &Places,
+        standard: &Standard,
+    ) -> Result<ReadAgain, AgentError> {
+        let (on_restart, before) = self.in_place.with(|held| {
+            let on_restart = held.rest.differs_beyond_add_ons(file);
+            (on_restart, mem::take(&mut held.add_ons))
+        });
+        let mut read = ReadAgain {
+            on_restart,
+            ..ReadAgain::default()
+        };
+        let wanted: Vec<(&AddOnEntry, Bare)> = file
+            .add_ons
+            .iter()
+            .filter(|entry| entry.enabled)
+            .map(|entry| (entry, file.bare_of(&entry.name)))
+            .collect();
+        // Taken out first, all of them: a bare name may go from one to another.
+        let kept = self.take_out(before, &wanted, &mut read.removed);
+        let runtime = (wanted.len() > kept.len())
+            .then(|| runtime(places, &self.log))
+            .transpose()?;
+        let mut now = Vec::new();
+        let mut loaded = Vec::new();
+        for (entry, bare) in wanted {
+            if let Some(index) = kept.iter().position(|held| held.entry == *entry) {
+                now.extend(kept.get(index).map(Placed::again));
+                continue;
+            }
+            let Some(runtime) = &runtime else { continue };
+            if !standard.add_ons() {
+                return Err(AgentError::new(format!(
+                    "this command loads no add-ons, and the agent file lists `{}`",
+                    entry.name
+                )));
+            }
+            let fiber = self.harness.plugin(built(runtime, file, places, entry)?);
+            read.removed.retain(|name| *name != entry.name);
+            read.loaded.push(entry.name.clone());
+            loaded.push((entry.name.clone(), fiber));
+            now.push(Placed {
+                entry: entry.clone(),
+                bare,
+                fiber,
+            });
+        }
+        read.failed = unstarted(&self.harness, loaded);
+        self.in_place.with(|held| {
+            held.add_ons = now;
+            held.tools.clone_from(&file.tools);
+        });
+        Ok(read)
+    }
+
+    /// Take out each of `placed` that is not as `wanted` says or did not start, naming it in
+    /// `removed`, and return the rest.
+    fn take_out(
+        &self,
+        placed: Vec<Placed>,
+        wanted: &[(&AddOnEntry, Bare)],
+        removed: &mut Vec<String>,
+    ) -> Vec<Placed> {
+        let started = |fiber: FiberId| {
+            let state = self.harness.app().state(fiber).cloned();
+            matches!(state, Some(FiberState::Active))
+        };
+        let (kept, out): (Vec<Placed>, Vec<Placed>) = placed.into_iter().partition(|placed| {
+            started(placed.fiber)
+                && wanted
+                    .iter()
+                    .any(|(entry, bare)| **entry == placed.entry && *bare == placed.bare)
+        });
+        for gone in out {
+            let _disposed = self.harness.app().dispose(gone.fiber);
+            removed.push(gone.entry.name);
+        }
+        kept
+    }
+
+    /// The names on the `allow` and `deny` lists of the shipped approval gate (an add-on
+    /// whose component is `approval.wasm`) that no tool goes by: a line of `[tools]` taken
+    /// out, or a tool renamed, leaves a list naming nothing, and a `deny` that names nothing
+    /// refuses nothing.
+    #[must_use]
+    pub fn unmatched(&self) -> Vec<Unmatched> {
+        let gates: Vec<AddOnEntry> = self.in_place.with(|held| {
+            held.add_ons
+                .iter()
+                .filter(|placed| {
+                    Path::new(&placed.entry.path).file_name() == Some(OsStr::new(APPROVAL))
+                })
+                .map(|placed| placed.entry.clone())
+                .collect()
+        });
+        let tools = self.harness.tools();
+        let mut unmatched = Vec::new();
+        for gate in &gates {
+            for list in ["deny", "allow"] {
+                unmatched.extend(
+                    listed(gate, list)
+                        .filter(|name| tools.get(name).is_none())
+                        .map(|name| Unmatched {
+                            add_on: gate.name.clone(),
+                            list,
+                            name,
+                        }),
+                );
+            }
+        }
+        unmatched
+    }
+
+    /// The add-ons in place that did not start, by name, each with why: those of the agent
+    /// as it was put together, and those reading its file again left.
+    #[must_use]
+    pub fn not_started(&self) -> Vec<Unstarted> {
+        let names: Vec<(String, FiberId)> = self.in_place.with(|held| {
+            held.add_ons
+                .iter()
+                .map(|placed| (placed.entry.name.clone(), placed.fiber))
+                .collect()
+        });
+        unstarted(&self.harness, names)
+    }
+
     /// The parts that did not start and that a run cannot do without: every one but a
     /// provider the loop does not ask. Any of them may have been a gate, and an agent
     /// without its gate would allow what the gate was there to ask about, so no run is
@@ -1199,6 +1435,35 @@ impl Agent {
     pub fn missing(&self) -> impl Iterator<Item = &Unstarted> {
         self.failed.iter().filter(|unstarted| unstarted.needed)
     }
+}
+
+/// The names on the list `list` of the configuration of `entry`.
+fn listed(entry: &AddOnEntry, list: &str) -> impl Iterator<Item = String> {
+    entry
+        .config
+        .as_ref()
+        .and_then(|config| config.get(list))
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|name| name.as_str().map(str::to_owned))
+        .collect::<Vec<_>>()
+        .into_iter()
+}
+
+/// The component of the shipped approval gate, whose `allow` and `deny` lists name tools.
+const APPROVAL: &str = "approval.wasm";
+
+/// A name on a list of the approval gate's that no tool goes by. See [`Agent::unmatched`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Unmatched {
+    /// The approval gate's name in the agent file.
+    pub add_on: String,
+    /// The list: `allow` or `deny`.
+    pub list: &'static str,
+    /// The name no tool goes by.
+    pub name: String,
 }
 
 /// A plugin that was loaded but did not start.
@@ -1294,15 +1559,22 @@ pub fn assemble_from(
     let mut failed = natives(&harness, file, places, standard)?;
     failed.extend(extend(&harness, file, places, standard)?);
     failed.extend(tried(&harness, file, places, standard)?);
-    failed.extend(add_ons(&harness, file, places, standard, &log)?);
+    let (unstarted_add_ons, in_place) = add_ons(&harness, file, places, standard, &log)?;
+    failed.extend(unstarted_add_ons);
     failed.extend(packages(&harness, file, places, standard, &log)?);
     file.experimental.settle(&harness)?;
+    let held = Held {
+        tools: file.tools.clone(),
+        add_ons: in_place,
+        rest: file.clone(),
+    };
     Ok(Agent {
         harness,
         file: file.clone(),
         source: places.file.clone(),
         log,
         failed,
+        in_place: InPlace(Mutex::new(held)),
     })
 }
 
@@ -1587,17 +1859,18 @@ fn runtime(places: &Places, log: &Path) -> Result<WasmRuntime, AgentError> {
     Ok(runtime)
 }
 
-/// The add-ons, each with its grants. Returns those that did not start.
+/// The add-ons, each with its grants. Returns those that did not start, and each add-on as
+/// it is in place.
 fn add_ons(
     harness: &Harness,
     file: &AgentFile,
     places: &Places,
     standard: &Standard,
     log: &Path,
-) -> Result<Vec<Unstarted>, AgentError> {
+) -> Result<Started, AgentError> {
     let mut enabled = file.add_ons.iter().filter(|entry| entry.enabled).peekable();
     if enabled.peek().is_none() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Vec::new()));
     }
     if !standard.add_ons() {
         let names: Vec<&str> = enabled.map(|entry| entry.name.as_str()).collect();
@@ -1609,38 +1882,59 @@ fn add_ons(
     }
     let runtime = runtime(places, log)?;
     let mut loaded = Vec::new();
+    let mut each = Vec::new();
     for entry in enabled {
-        let failed =
-            |error: &dyn fmt::Display| AgentError::new(format!("add-on `{}`: {error}", entry.name));
-        let component = places.find(&entry.path).map_err(AgentError::new)?;
-        let config = match &entry.config {
-            Some(config) => {
-                places.expand_json(serde_json::to_value(config).map_err(|error| failed(&error))?)
-            }
-            None => Value::Object(serde_json::Map::new()),
-        };
-        let mut add_on = runtime
-            .load(&component)
-            .map_err(|error| failed(&error))?
-            .named(entry.name.clone())
-            .config(config.to_string())
-            .bare(file.bare_of(&entry.name));
-        match entry.wait_seconds {
-            None => {}
-            Some(0) => {
-                return Err(failed(
-                    &"`wait_seconds` is how long its `llm` and `http` calls wait, and 0 is \
-                      no time at all; leave it out for the usual two minutes",
-                ));
-            }
-            Some(seconds) => add_on = add_on.waiting(Duration::from_secs(seconds)),
-        }
-        for (capability, grant) in &entry.grants {
-            add_on = add_on.grant(capability.clone(), grant.scope(places));
-        }
-        loaded.push((entry.name.clone(), harness.plugin(add_on)));
+        let fiber = harness.plugin(built(&runtime, file, places, entry)?);
+        loaded.push((entry.name.clone(), fiber));
+        each.push(Placed {
+            entry: entry.clone(),
+            bare: file.bare_of(&entry.name),
+            fiber,
+        });
     }
-    Ok(unstarted(harness, loaded))
+    Ok((unstarted(harness, loaded), each))
+}
+
+/// The add-ons that did not start, and each add-on as it is in place.
+type Started = (Vec<Unstarted>, Vec<Placed>);
+
+/// The add-on of `entry`, with its configuration, its grants and the bare names `file`
+/// gives its tools.
+fn built(
+    runtime: &WasmRuntime,
+    file: &AgentFile,
+    places: &Places,
+    entry: &AddOnEntry,
+) -> Result<WasmAddOn, AgentError> {
+    let failed =
+        |error: &dyn fmt::Display| AgentError::new(format!("add-on `{}`: {error}", entry.name));
+    let component = places.find(&entry.path).map_err(AgentError::new)?;
+    let config = match &entry.config {
+        Some(config) => {
+            places.expand_json(serde_json::to_value(config).map_err(|error| failed(&error))?)
+        }
+        None => Value::Object(serde_json::Map::new()),
+    };
+    let mut add_on = runtime
+        .load(&component)
+        .map_err(|error| failed(&error))?
+        .named(entry.name.clone())
+        .config(config.to_string())
+        .bare(file.bare_of(&entry.name));
+    match entry.wait_seconds {
+        None => {}
+        Some(0) => {
+            return Err(failed(
+                &"`wait_seconds` is how long its `llm` and `http` calls wait, and 0 is \
+                  no time at all; leave it out for the usual two minutes",
+            ));
+        }
+        Some(seconds) => add_on = add_on.waiting(Duration::from_secs(seconds)),
+    }
+    for (capability, grant) in &entry.grants {
+        add_on = add_on.grant(capability.clone(), grant.scope(places));
+    }
+    Ok(add_on)
 }
 
 #[cfg(test)]

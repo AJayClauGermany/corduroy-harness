@@ -4,7 +4,8 @@
 //
 //   {"name": "tidy", "script": "return { tools: { ... }, subscriptions: [...], onEvent(e) {} }"}
 //
-// The script is the body of a function called with `host` (every capability, by name),
+// The script is the body of a function called with `host` (every capability, by name, and
+// `names`, which is not one),
 // `ToolError`, `CallError` and `Content`; it returns an add-on object of the same shape the SDK
 // takes.
 // Nothing is compiled per automation, so the agent can write one as a file, and each loaded
@@ -24,6 +25,7 @@ import * as kernel from 'corduroy:add-on/kernel@0.1.0';
 import * as llm from 'corduroy:add-on/llm@0.1.0';
 import * as log from 'corduroy:add-on/log@0.1.0';
 import * as logRead from 'corduroy:add-on/log-read@0.1.0';
+import * as names from 'corduroy:add-on/names@0.1.0';
 import * as addOns from 'corduroy:add-on/add-ons@0.1.0';
 import * as random from 'corduroy:add-on/random@0.1.0';
 import * as secret from 'corduroy:add-on/secret@0.1.0';
@@ -43,6 +45,7 @@ const host = Object.freeze({
   llm,
   log,
   logRead,
+  names,
   addOns,
   random,
   secret,

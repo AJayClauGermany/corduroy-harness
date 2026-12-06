@@ -300,8 +300,16 @@ todo_write = "todo__write"
   start, and says why.
 - **One tool takes another's place by its line.** `bash = "lean-shell__bash"` gives the name
   to `lean-shell`'s `bash`; `pi-tools`' stays, as `pi-tools__bash`, unless `pi-tools`'
-  configuration leaves it out. Nothing compares the two. See
+  configuration leaves it out, so the name can be moved back. The log records where each
+  name goes (`tool/named`), and the command says when one moved. See
   [Replace a shipped tool](../how-to/replace-a-shipped-tool.md).
+- **A name goes only to a tool that takes what the model was told.** Where the tool taking
+  a name has an input schema not the same in shape as the one the model was last shown
+  under it, the name moves only if a gate at [`tool/name`](capabilities.md#decision-points)
+  allows it; with no gate's answer, the add-on taking it does not start.
+- **The approval gate's lists name tools by what they go by here.** A name on its `deny`
+  list that no tool goes by (a line taken out, a tool renamed) stops any run from being
+  driven, since it would refuse nothing; one on its `allow` list is warned about.
 - **What an add-on loads holds no bare name,** nor does a package the agent writes: their
   tools go by their full names.
 
@@ -310,6 +318,15 @@ had before tools were named by add-on (`memory_save = "memory__save"`), so the n
 add-ons' own instructions and `approval`'s lists use are the ones the model is offered.
 `corduroy check` shows a bare name with the tool it is: `tool      read (read-only) (=
 pi-tools__read)`.
+
+**While the agent is up, the file is read again.** Before each run that the command drives
+while it stays up (each prompt typed to `corduroy`, each run a front end such as `corduroy
+acp` hands it), it reads the agent file again. What changed of its `[[add-ons]]` and
+`[tools]` is put in place: an add-on whose entry or bare names changed is loaded again, one
+taken out of the file is unloaded, one added is loaded, and one that did not start is tried
+again. A change to anything else (`model`, a provider, a kernel, an extension, `[experimental]`)
+is said, and put in place when corduroy starts again. A file that cannot be read leaves
+everything as it is. Nothing changes in the middle of a run.
 
 ## `[experimental]`
 

@@ -59,8 +59,20 @@ one is the harness's
 ([What an extension can reach](../design.md#what-an-extension-can-reach)).
 
 - **Not** the tool's own name, what the add-on calls it (`write`): the full name is that
-  with the add-on's name before it, and a bare name may be anything (`todo_write`).
+  with the add-on's name before it, and a bare name may be anything (`todo_write`). An
+  add-on asks what its own tools go by (`names.tool`); it does not write a name down.
 - The second plugin to register a name is refused, a bare one included.
+
+### move (of a bare name)
+
+A bare name going to another tool than the one the log last recorded it for
+(`tool/named`, with `was`). **Built**: the person is told; the tool that had it stays under
+its full name; and the name moves only to a tool whose input schema is *the same in shape*
+as the one the model was last shown under it (equal once annotations are left out and
+unordered lists sorted), unless a gate at `tool/name` allows it.
+
+- **Not** a tool's schema changing under a name it keeps (a new version of the same add-on):
+  only a name that changes hands is compared.
 
 ### MCP server
 

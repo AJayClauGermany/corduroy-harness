@@ -9,9 +9,10 @@
 //! plan of the session that started it. The session comes from the `session` capability.
 //!
 //! Tools: `read`, and `write`, which replaces the whole list; the agent `init` writes names
-//! them `todo_read` and `todo_write`, the names its prompt uses. Needs `state` and `session`.
+//! them `todo_read` and `todo_write`. Its prompt names `write` as the model knows it, which
+//! the `names` interface says. Needs `state` and `session`.
 
-use corduroy_guest::host::{session, state};
+use corduroy_guest::host::{names, session, state};
 use corduroy_guest::{AddOn, AddOnInfo, ToolError, ToolSpec, parse};
 use serde::Deserialize;
 
@@ -105,8 +106,9 @@ impl AddOn for Todo {
         let list = current().ok()?;
         (!list.trim().is_empty()).then(|| {
             format!(
-                "<todo>\n{}\n</todo>\nThis is your todo list. Keep it current with todo_write.",
-                list.trim_end()
+                "<todo>\n{}\n</todo>\nThis is your todo list. Keep it current with {}.",
+                list.trim_end(),
+                names::tool("write")
             )
         })
     }

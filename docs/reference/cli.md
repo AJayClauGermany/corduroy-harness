@@ -74,6 +74,11 @@ then reads prompts until end of input or `/exit`. Typed commands:
 | `/session <name>` | switch to a session, starting it (as a child of the current one) if it is new |
 | `/exit`, `/quit`, Ctrl-D | leave |
 
+Before each run it reads the agent file again (so does `acp`): a changed add-on entry or
+`[tools]` line is put in place, other changes are said to wait until the agent starts again,
+and a bare name that moved to another tool is shown with a `!` line
+([how-to](../how-to/replace-a-shipped-tool.md#what-is-checked)).
+
 **`run <prompt>`** Run one prompt to its end. The words after `run` are the prompt. If the
 session has an unfinished run, that is finished first. If that run still waits for an
 answer once standard input has given what it has, the prompt is kept: it is recorded as a

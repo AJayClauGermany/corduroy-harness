@@ -1,5 +1,6 @@
 //! The `session` capability: an add-on learns which session it is being called for, and
-//! whether the run it serves was asked to stop. Uses the add-ons in `add-ons/`; build them
+//! whether the run it serves was asked to stop. And `names`, which needs no grant: what its
+//! tools go by. Uses the add-ons in `add-ons/`; build them
 //! first with `cargo add-ons`.
 
 use std::error::Error;
@@ -196,6 +197,8 @@ fn the_todo_add_on_keeps_a_list_for_each_session() {
         parts.into_iter().map(|(_, text)| text).collect::<String>()
     };
     assert!(render("main").contains("the parent's plan"));
+    // It names its tool as the model knows it, here by its full name.
+    assert!(render("main").contains("Keep it current with todo__write."));
     assert!(!render("main").contains("sub-agent"));
     assert!(render("main/1").contains("the sub-agent's plan"));
     assert_eq!(render("main/2"), "");
@@ -204,4 +207,38 @@ fn the_todo_add_on_keeps_a_list_for_each_session() {
     write("main/1", "");
     assert_eq!(read("main/1"), "(the list is empty)");
     assert_eq!(read("main"), "- [ ] the parent's plan");
+}
+
+#[test]
+fn an_add_on_learns_what_its_tools_go_by_without_a_grant() {
+    let mut host = host().unwrap();
+    let testbed = load("testbed", &[]).unwrap().bare([("probe", "look")]);
+    assert!(!testbed.requires().iter().any(|import| import == "names"));
+    host.app.plugin(testbed);
+
+    let input = json!({"tools": ["probe", "count"]}).to_string();
+    let said: Value =
+        serde_json::from_str(&host.tools.call("testbed__names", &input).unwrap().to_text())
+            .unwrap();
+    assert_eq!(said, json!({"probe": "look", "count": "testbed__count"}));
+}
+
+#[test]
+fn the_todo_add_on_names_its_tool_by_the_bare_name_it_was_given() {
+    let mut host = host().unwrap();
+    let grants = [("state", Scope::any()), ("session", Scope::any())];
+    let todo = load("todo", &grants)
+        .unwrap()
+        .bare([("write", "todo_write")]);
+    host.app.plugin(todo);
+    let input = json!({"content": "- [ ] a plan"});
+    call_in(&host, "main", "w", "todo_write", &input);
+
+    let prompts = host.app.provided::<Prompts>(PROMPTS).unwrap();
+    let (parts, _) = Serve::session(SessionId::new("main")).run(|| prompts.render());
+    let prompt = parts.into_iter().map(|(_, text)| text).collect::<String>();
+    assert!(
+        prompt.contains("Keep it current with todo_write."),
+        "{prompt}"
+    );
 }

@@ -19,12 +19,13 @@ use crate::runtime::{Limits, WasmError, WasmRuntime};
 mod bindings;
 mod host;
 mod instance;
+mod naming;
 mod paths;
 mod world;
 
 use bindings::corduroy::add_on::{
-    add_ons, clock, events, fs_read, fs_write, http, kernel, llm, log, log_read, random, secret,
-    service, session, state, tools, types,
+    add_ons, clock, events, fs_read, fs_write, http, kernel, llm, log, log_read, names, random,
+    secret, service, session, state, tools, types,
 };
 use host::{HostState, Lent, Loader};
 use instance::{Blueprint, Heard, Instance};
@@ -43,6 +44,10 @@ pub const CAPABILITIES: [&str; 16] = [
     "fs-read", "fs-write", "kernel", "events", "log", "clock", "random", "tools", "state",
     "service", "add-ons", "llm", "secret", "http", "log-read", "session",
 ];
+
+/// The host interfaces that are not capabilities: linked for every add-on that imports them,
+/// with no grant, since they reach nothing outside the add-on itself.
+const UNGRANTED: [&str; 2] = ["types", "names"];
 
 /// The capabilities whose host functions reach a registry the host provides, and its name.
 const LENT: [(&str, &str); 4] = [
@@ -112,7 +117,7 @@ impl WasmAddOn {
             built = built.max(version);
             if CAPABILITIES.contains(&interface) {
                 requires.push(interface.to_owned());
-            } else if interface != "types" {
+            } else if !UNGRANTED.contains(&interface) {
                 unknown.push(interface.to_owned());
             }
         }
@@ -237,6 +242,8 @@ impl WasmAddOn {
         let mut linker: Linker<HostState> = Linker::new(self.runtime.engine());
         types::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state)
             .map_err(|error| link_error(&error))?;
+        names::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state)
+            .map_err(|error| link_error(&error))?;
         for capability in &self.requires {
             match capability.as_str() {
                 "fs-read" => fs_read::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state),
@@ -332,6 +339,7 @@ impl WasmAddOn {
             lent,
             limits: self.limits(),
             config: self.config.clone(),
+            tools: self.tool_names(),
         };
         let inner = blueprint.instantiate().map_err(PluginError::new)?;
         Ok(Instance::new(blueprint, inner, ctx.events()))
@@ -370,7 +378,8 @@ impl Plugin for WasmAddOn {
                 PluginError::new(format!("add-on `{}` refused to start: {reason}", self.name))
             })?;
 
-        self.register_tools(ctx, &instance, info.tools)?;
+        // Where a bare name moved, recorded once the add-on is in place.
+        let named = self.register_tools(ctx, &instance, info.tools)?;
 
         for topics in info.subscriptions {
             let listener = Arc::clone(&instance);
@@ -393,6 +402,14 @@ impl Plugin for WasmAddOn {
             });
             services.register(ctx, name, provider)?;
         }
+        if !named.is_empty() {
+            ctx.events().commit(named).map_err(|error| {
+                PluginError::new(format!(
+                    "add-on `{}`: where its tools' names went could not be recorded: {error}",
+                    self.name
+                ))
+            })?;
+        }
         Ok(())
     }
 }
@@ -414,6 +431,12 @@ fn plain(name: &str) -> bool {
 }
 
 impl WasmAddOn {
+    /// What `names` answers: the names the add-on's tools go by, as far as they are known
+    /// before its tools are listed.
+    fn tool_names(&self) -> host::ToolNames {
+        host::ToolNames::new(self.name.clone(), self.bare.clone())
+    }
+
     /// The name the tool this add-on calls `tool` is registered under: the bare name it
     /// was given, or `<add-on>__<tool>`.
     fn registered(&self, tool: &str) -> Result<String, PluginError> {
@@ -447,19 +470,30 @@ impl WasmAddOn {
         Ok(name)
     }
 
-    /// Register the tools the add-on said it offers, each under the name it goes by here.
+    /// Register the tools the add-on said it offers, each under the name it goes by here,
+    /// and return what records where a bare name went, for the log.
     fn register_tools(
         &self,
         ctx: &mut Context<'_>,
         instance: &Arc<Instance>,
         specs: Vec<types::ToolSpec>,
-    ) -> Result<(), PluginError> {
+    ) -> Result<Vec<Draft>, PluginError> {
         let tools = ctx.injected::<Tools>(TOOLS)?;
+        let gates = ctx.injected::<Gates>(GATES)?;
         let mut own = Vec::new();
+        let mut named = Vec::new();
         for spec in specs {
             let name = spec.name.clone();
             // The name the tool goes by here: its bare one, or under the add-on's name.
             let registered = self.registered(&name)?;
+            if self.bare.contains_key(&name) {
+                let naming = naming::Naming {
+                    name: &registered,
+                    tool: &self.tool_names().full(&name),
+                    input_schema: &spec.input_schema,
+                };
+                named.extend(self.hand_over(&ctx.events(), &gates, &tools, &naming)?);
+            }
             let tool = WasmTool {
                 instance: Arc::clone(instance),
                 spec: said(
@@ -480,7 +514,31 @@ impl WasmAddOn {
                 self.name
             )));
         }
-        Ok(())
+        Ok(named)
+    }
+
+    /// Whether the bare name of `naming` may go to its tool, and what records it, if it
+    /// moved.
+    fn hand_over(
+        &self,
+        events: &EventStream,
+        gates: &Gates,
+        tools: &Tools,
+        naming: &naming::Naming<'_>,
+    ) -> Result<Option<Draft>, PluginError> {
+        let handed = naming::hand_over(events, gates, tools, naming).map_err(|error| {
+            PluginError::new(format!(
+                "add-on `{}`: the log could not be read: {error}",
+                self.name
+            ))
+        })?;
+        match handed {
+            naming::Handed::To(record) => Ok(record),
+            naming::Handed::Refused(why) => Err(PluginError::new(format!(
+                "add-on `{}` does not start: {why}",
+                self.name
+            ))),
+        }
     }
 
     /// Register the add-on as a gate at `points`, if it named any.

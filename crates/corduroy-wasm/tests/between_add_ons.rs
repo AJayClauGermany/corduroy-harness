@@ -304,7 +304,7 @@ fn a_gate_guards_a_point_only_once_something_declares_it() {
     assert_eq!(
         reason,
         "add-on `testbed` wants to gate `outbound/request`, which is not a declared decision \
-         point; the points are: add-on/load, tool/call"
+         point; the points are: add-on/load, tool/call, tool/name"
     );
 
     // An extension that asks at a point of its own declares it; then the gate may guard it.

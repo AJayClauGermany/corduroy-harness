@@ -1,8 +1,9 @@
 # Capabilities and the add-on world
 
 An add-on is a WebAssembly component built against the world `corduroy:add-on/add-on` in
-[`wit/corduroy.wit`](../../wit/corduroy.wit). The world has sixteen **imports**, each a
-capability an add-on may be granted, and six **exports**, the functions the add-on provides.
+[`wit/corduroy.wit`](../../wit/corduroy.wit). The world has sixteen **imports** that are
+each a capability an add-on may be granted, one that is not (`names`, below), and six
+**exports**, the functions the add-on provides.
 There is no WASI: an add-on has no clock, filesystem, network, environment or randomness
 except through these imports.
 
@@ -67,6 +68,15 @@ through. See [Grants](agent-file.md#grants) for how to write one in the agent fi
 | `log-read` | read events of any session, by topic, in pages of up to 1000 | `<session>:<topic>` (session percent-encodes `%` and `:`; empty for harness events) | `["*:message", "*:session/start"]` |
 | `session` | which session and tool call it is serving, whether the run was asked to stop, and how much the call's result may take | session id | `"*"` |
 
+One more interface is not a capability, and is linked for every add-on that imports it with
+no grant: **`names`**, what the add-on host says of the add-on itself. Its `tool(name)` is
+the name the add-on's tool `name` (as `activate` lists it) goes by: the one the model calls
+it by and its `tool/*` events and a gate's request say, `<add-on>__<tool>` or the bare name
+the agent file's [`[tools]`](agent-file.md#tools) gives it. An add-on that names its own
+tools to the model, or looks for its own calls among events, asks it rather than writing a
+name down. It holds for the life of the instance: an add-on whose names change is loaded
+again.
+
 Whatever a grant says:
 
 - **Protected paths** (the host binary, the compiled-code cache, and, in the `corduroy`
@@ -106,16 +116,17 @@ Each tool an add-on lists in `add-on-info` has:
 
 ## Decision points
 
-A gate is asked only at a declared point. The core declares two, the loop one, and an
+A gate is asked only at a declared point. The core declares three, the loop one, and an
 extension may declare more (`corduroy check` lists them under `points`).
 
 | Point | Asked | Request |
 | --- | --- | --- |
 | `tool/call` | before each tool call, the model's or an add-on's | `{"session", "id", "tool", "input", "read-only", "caller"}`; `caller` is `agent` or `plugin:<name>` |
 | `add-on/load` | before an add-on loads another | the loader, the child's name, the SHA-256 of its component, the capabilities it imports and the grants requested |
+| `tool/name` | before a bare name goes to a tool other than the one that last held it, where the new tool's input schema is not the same in shape as the one the model was last shown under the name | `{"name", "tool", "was", "input_schema", "shown_schema"}`: the bare name, the tool it would go to and the one that held it, by full names, and the two schemas. Unlike every other point, the name moves only if a gate allows it: with no gate's answer it does not, and the add-on that would take it does not start. Schemas are the same in shape where they are equal once `description`, `title` and `$comment` are left out and `required`, `enum` and `type` lists are sorted |
 | `session/start` | before the `sessions` service starts a child session | `{"session", "parent", "starter", "task"}`: the id the session would have, the session whose tool call starts it, who asks (`plugin:<name>`) and what it is for. A [prototype](../prototypes.md#x5-the-decision-point-before-a-session-starts): the request gains what a session is started with as that is built |
 
-An ask from an add-on's own tool call, at `add-on/load` or at `session/start` is a denial:
+An ask from an add-on's own tool call, at `add-on/load`, at `tool/name` or at `session/start` is a denial:
 nobody is there to answer it. A host other than the command, a program that embeds the
 harness, can take a person's answers at the last two ([a
 prototype](../prototypes.md#x9-an-ask-that-reaches-a-person-anywhere)); the `corduroy`

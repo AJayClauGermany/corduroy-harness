@@ -116,7 +116,7 @@ Five more are commands and not switches: `corduroy sessions branch` (X8),
 `corduroy run --attach` (X19), `corduroy secrets set --hosts` (X1), `corduroy acp` (X20)
 and `corduroy init --url … --model …` (X22).
 
-[Built from decisions](#built-from-decisions-and-what-that-left-open) lists three things
+[Built from decisions](#built-from-decisions-and-what-that-left-open) lists the things
 that were decided and are now built, each of which made a choice an open question still has
 to confirm. [What waits on a decision](#what-waits-on-a-decision) says what has to be
 chosen before the next question can be tried.
@@ -2475,21 +2475,44 @@ name stays, under its full one. The shipped tools lost the names they put in by 
 and the table gives each the bare name it had (`memory_save`), so what a model is offered
 and what a gate's list names did not change.
 
-- *A swap offers both tools.* `bash = "lean-shell__bash"` leaves `pi-tools__bash` on
-  offer, so the model sees two shells unless `pi-tools`' own `tools` list leaves `bash`
-  out. `init`'s comment on `lean-shell` says to; nothing checks it.
-- *Nothing compares the two.* A line moved from one add-on's tool to another's is checked
-  against nothing, where `replaces` held the newcomer to the same input schema and the same
-  word on being repeated.
-- *A list of names that matches nothing says nothing.* A gate's `allow` or `deny` list, or
-  an add-on's prompt, names the bare names of the default table; take a line out and they
-  name a tool that is not there. `approval`'s `allow` fails towards asking, a `deny` list
-  the other way. `check` does not say.
-- *An add-on does not know what its tools go by.* `todo` tells the model to "keep it current
-  with todo_write", and `skills` counts a call as its own when the tool is `skill_manage` or
-  ends in `__manage`. Both are right only under the default table. An add-on that an add-on
-  loads is given no bare name, so its prompt names a tool the model is not offered (a
-  `todo` loaded by `add-on-manager` is `todo__write`).
+- *A swap offers both tools,* as decided: `bash = "lean-shell__bash"` leaves
+  `pi-tools__bash` on offer, so the name can be moved back, unless `pi-tools`' own `tools`
+  list leaves `bash` out. `init`'s comment on `lean-shell` says to; nothing checks it.
+
+What was left of it was decided on 6 December and is built:
+
+- *A moved name is recorded and said.* The add-on host records `tool/named` where the log
+  has no record of a bare name or names another tool for it, with `was` where it moved,
+  as the add-on taking it starts; the command says each move. Found: the record is the
+  add-on host's, since it is what gives bare names, so it is written as the add-on applies
+  and not by the command; an add-on that a reload takes out and loads again finds its own
+  record and writes nothing.
+- *The file is read again.* `Agent::read_again` puts in place what changed of `[[add-ons]]`
+  and `[tools]`: every add-on whose entry or bare names changed is taken out first, so a
+  name can pass from one to another, then loaded in the file's order. The command calls it
+  before each run it drives while it stays up (`chat`, and `corduroy acp`'s runs), never
+  inside one, and says what else changed and waits for a restart. Found: comparing an
+  entry needs the file's types to compare (`PartialEq` on each entry); an add-on that did
+  not start is tried again on every reading, which is what brings back one refused at
+  `tool/name` once its gate allows.
+- *The input is compared.* Where a name moves, the input schema the model was last shown
+  under it (the `model/shown` of the latest `model/request` that carried it; else the
+  schema of the tool that held it, if it is loaded) is compared by shape with the new
+  tool's. Where they differ, the core's new point `tool/name` is asked; unlike every other
+  point, no answer is a refusal, so the add-on does not start. Found: a point whose default
+  is to refuse does not fit "the strictest verdict wins", which lets gates only take away;
+  it is the first, and how a gate's ask there reaches a person in the command is not done.
+- *An add-on is told its names* by `names.tool`, a new interface of the world that is not a
+  capability: it says nothing of anything but the add-on itself, so it is linked with no
+  grant, and agent files that exist need no new grant for the shipped add-ons that use it
+  (`todo`, `memory`, `skills`). The JavaScript and Python SDKs accept it in their lists.
+  Found: an add-on that an add-on loads gets no bare names, so it now names its tools by
+  their full names, which are the ones offered.
+- *A list that names nothing is said.* The command checks the shipped approval gate's
+  `allow` and `deny` against the tools registered, as the agent is put together and as its
+  file is read again; a `deny` entry that names no tool keeps it from driving a run, an
+  `allow` one is a warning. Found: the gate is known by its component, `approval.wasm`,
+  since nothing in the world says which configuration of a gate names tools.
 - *It reaches add-ons only.* An MCP server's and a connected harness's tools follow the
   rule because they were written so; an extension's are bare unless it names them, and the
   table cannot give one a bare name. The core's `Tools::register` does not know which plugin

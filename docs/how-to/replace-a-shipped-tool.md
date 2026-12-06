@@ -67,10 +67,32 @@ a model can be sent: letters, digits, `-` and single `_`, 64 at most. A line nam
 add-on the file does not list is refused when the file is read; one naming a tool the
 add-on does not offer stops that add-on from starting, and `check` says which.
 
-Nothing compares the tool that takes the name with the one that had it. The model was
-told the other's schema in earlier sessions, a gate reads the input, and the harness goes
-by whether a call may be made again after a crash (replay-safe) when it picks a run up: a
-replacement that differs in any of those is yours to answer for.
+The input it takes is compared with what the model was last told under the name: the
+schema in the tool declarations of the latest request that carried it (`model/shown`), or,
+where no request has, the input of the tool that held the name. The two must be the same in
+shape: what only describes a value (`description`, `title`, `$comment`) is left out, and
+neither the order of keys nor that of `required`, `enum` or `type` counts. Where they
+differ, the add-on that would take the name does not start, unless a gate at the decision
+point `tool/name` allows it ([reference](../reference/events.md)); with no gate's answer,
+it does not. A gate that asks a person is a refusal in the command for now, and the person
+is asked again when the file is next read.
+
+Where the name goes to another tool than it last went to, the log records it
+(`tool/named`, with `was` naming the tool that had it) and `check`, `run` and `chat` say so:
+
+```
+! `bash` now goes to `lean-shell__bash`, in the place of `pi-tools__bash`, which keeps its own name; [tools] in the agent file says which
+```
+
+The tool that had the name stays, under its full name, until the file stops offering it.
+
+`chat` and `acp` read the agent file again before each run: a changed `[tools]` line or
+add-on entry is put in place there and then, and any other change is said to wait until the
+agent starts again. An `allow` list of `approval` that names a tool the agent does not have
+is a warning; a `deny` list that does is a refusal, and no run is driven until it is fixed.
+
+What is not compared is whether a call may be made again after a crash (replay-safe) and
+what the result looks like: a replacement that differs in either is yours to answer for.
 
 ## Write a replacement that really is one
 

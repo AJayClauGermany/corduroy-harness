@@ -122,7 +122,9 @@ Skills the agent writes for itself, after Hermes: `<dir>/<name>/SKILL.md` with `
 Tools: `list` (`skills_list`), `view` (`skill_view`; read-only), `manage` (`skill_manage`; `create`; `patch`, either one
 unique string or, with `content`, the whole file; `delete`). After `nudge_interval` tool calls without a skill being saved, it emits
 `skills/review-due` at the end of the turn and reminds the model until one is. Emits
-`skills/changed` on every change.
+`skills/changed` on every change. Its prompt names its tools, and it tells its own calls
+from others, by the names they go by here, which it asks
+[`names`](capabilities.md#the-imports) for.
 
 Config: `dir` (`skills`), `nudge_interval` (10). Grants: `fs-read` and `fs-write` on `dir`,
 `events` on `skills/*`.
@@ -139,7 +141,10 @@ A gate at `tool/call`: permission modes, after Goose.
 | `chat` | refused | refused |
 
 Config: `mode`, `allow` (tool names that always run), `deny` (tool names that never run;
-wins over `allow`). Names are matched exactly. Grants: none.
+wins over `allow`). Names are matched exactly, as the tools go by in this agent (the bare
+name where [`[tools]`](agent-file.md#tools) gives one): a `deny` entry that is the name of no
+tool keeps `corduroy` from driving any run, and an `allow` entry that is warns. Grants:
+none.
 
 ## inspect
 
@@ -176,7 +181,8 @@ it dates and times are UTC, and say so. Grants: `clock` on `wall`.
 
 A todo list per session, in the system prompt while it is not empty.
 
-Tools: `read` (`todo_read`; read-only), `write` (`todo_write`; replaces the whole list). Grants: `state`,
+Tools: `read` (`todo_read`; read-only), `write` (`todo_write`; replaces the whole list). Its
+prompt names `write` by the name it goes by here, which it asks `names` for. Grants: `state`,
 `session`.
 
 ## memory
@@ -185,8 +191,9 @@ Memories by category, one Markdown file per category, one entry per paragraph, s
 read and edit them. What is saved goes in the system prompt.
 
 Tools: `save` (`memory_save`), `recall` (`memory_recall`; read-only), `forget`
-(`memory_forget`). Config: `dir` (`memory`),
-`prompt_bytes` (8 KiB). Grants: `fs-read`, `fs-write` on `dir`.
+(`memory_forget`). Its prompt names them by the names they go by here, which it asks `names`
+for. Config: `dir` (`memory`), `prompt_bytes` (8 KiB). Grants: `fs-read`, `fs-write` on
+`dir`.
 
 ## recall
 

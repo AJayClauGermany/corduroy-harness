@@ -427,9 +427,13 @@ judged by. What it is judged by is what a person gets here and not there, which 
 
 ## Capabilities
 
-The add-on world in `wit/corduroy.wit` imports sixteen host interfaces and nothing else.
-There is no WASI in the linker, so an add-on has no clock, environment, filesystem or
-network of its own beyond what these give it.
+The add-on world in `wit/corduroy.wit` imports sixteen host interfaces that are
+capabilities, one more that is not, and nothing else. There is no WASI in the linker, so an
+add-on has no clock, environment, filesystem or network of its own beyond what these give
+it. The one that is not a capability is `names` (decided on 6 December, B26): what the
+add-on's own tools go by, which reaches nothing outside the add-on and so is linked with no
+grant. An add-on that names its tools to the model asks it, since the agent file, not the
+add-on, gives a tool its bare name.
 
 | Capability | Grants | Scoped by |
 | --- | --- | --- |

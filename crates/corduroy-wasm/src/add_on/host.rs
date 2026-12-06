@@ -27,8 +27,8 @@ use wasmtime::component::Resource;
 use super::bindings::Credential;
 use super::bindings::corduroy::add_on::types::{Ask, CallError, HostError, ToolError, ToolSpec};
 use super::bindings::corduroy::add_on::{
-    add_ons, clock, events, fs_read, fs_write, http, kernel, llm, log, log_read, random, secret,
-    service, session, state, tools, types,
+    add_ons, clock, events, fs_read, fs_write, http, kernel, llm, log, log_read, names, random,
+    secret, service, session, state, tools, types,
 };
 use super::paths;
 use crate::runtime::WasmRuntime;
@@ -132,6 +132,35 @@ pub(super) struct HostState {
     pub(super) wait: Duration,
     /// The names of the credentials `secret` handed out, by handle; `None` once dropped.
     pub(super) credentials: Vec<Option<String>>,
+    /// What `names` answers.
+    pub(super) tools: ToolNames,
+}
+
+/// The names an add-on's tools go by: `<add-on>__<tool>`, but for those the agent file
+/// gives a bare name. What the `names` interface answers.
+#[derive(Debug, Clone)]
+pub(super) struct ToolNames {
+    add_on: String,
+    bare: BTreeMap<String, String>,
+}
+
+impl ToolNames {
+    pub(super) const fn new(add_on: String, bare: BTreeMap<String, String>) -> Self {
+        Self { add_on, bare }
+    }
+
+    /// The name the add-on's tool `tool` goes by.
+    pub(super) fn of(&self, tool: &str) -> String {
+        self.bare
+            .get(tool)
+            .cloned()
+            .unwrap_or_else(|| self.full(tool))
+    }
+
+    /// The add-on's tool `tool` by its full name, `<add-on>__<tool>`, whatever it goes by.
+    pub(super) fn full(&self, tool: &str) -> String {
+        format!("{}{}{tool}", self.add_on, super::UNDER)
+    }
 }
 
 impl HostState {
@@ -416,6 +445,12 @@ impl clock::Host for HostState {
         self.check("clock", "monotonic")?;
         // Saturates after some 584 years of one instance.
         Ok(u64::try_from(self.started.elapsed().as_nanos()).unwrap_or(u64::MAX))
+    }
+}
+
+impl names::Host for HostState {
+    fn tool(&mut self, tool: String) -> String {
+        self.tools.of(&tool)
     }
 }
 

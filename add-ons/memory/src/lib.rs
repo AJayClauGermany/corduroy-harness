@@ -6,7 +6,8 @@
 //! system prompt (within a bound), so the next session starts knowing it.
 //!
 //! Tools: `save`, `recall` and `forget`, which the agent `init` writes names `memory_save`,
-//! `memory_recall` and `memory_forget`, the names its prompt uses. Needs `fs-read` and
+//! `memory_recall` and `memory_forget`. Its prompt names them as the model knows them, which
+//! the `names` interface says. Needs `fs-read` and
 //! `fs-write` on its directory, `dir` in the configuration (`memory` in the workspace by
 //! default).
 
@@ -15,7 +16,7 @@ mod entries;
 use std::fmt::Write as _;
 use std::sync::OnceLock;
 
-use corduroy_guest::host::{fs_read, fs_write};
+use corduroy_guest::host::{fs_read, fs_write, names};
 use corduroy_guest::{AddOn, AddOnInfo, HostError, ToolError, ToolSpec, parse};
 use entries::{Entry, category_name};
 use serde::Deserialize;
@@ -222,13 +223,15 @@ impl AddOn for Memory {
             cut -= 1;
         }
         let more = if cut < all.len() {
-            "\n[more: use memory_recall]"
+            format!("\n[more: use {}]", names::tool("recall"))
         } else {
-            ""
+            String::new()
         };
         Some(format!(
-            "<memories>\n{}{more}\n</memories>\nThese are things you saved with memory_save in earlier sessions.",
-            all.get(..cut).unwrap_or_default().trim_end()
+            "<memories>\n{}{more}\n</memories>\nThese are things you saved with {} in earlier \
+             sessions.",
+            all.get(..cut).unwrap_or_default().trim_end(),
+            names::tool("save")
         ))
     }
 }

@@ -458,8 +458,18 @@ interface session {
     result-budget: func() -> option<u32>;
 }
 
-/// An add-on. Every import is a capability the add-on must be granted before it is
-/// instantiated; an add-on that imports nothing can only compute.
+/// What the add-on host says of the add-on itself. Not a capability: it reaches nothing
+/// outside the add-on, so it is linked for every add-on that imports it, with no grant.
+interface names {
+    /// The name the add-on's tool `tool` (its name as `activate` lists it) goes by: the one
+    /// the model calls it by, the `tool` of its `tool/*` events and of a gate's request.
+    /// That is `<add-on>__<tool>`, or the bare name the agent file gives it. It holds for the
+    /// life of the instance: an add-on whose names change is loaded again.
+    tool: func(tool: string) -> string;
+}
+
+/// An add-on. Every import but `names` is a capability the add-on must be granted before it
+/// is instantiated; an add-on that imports nothing else can only compute.
 world add-on {
     use types.{add-on-info, tool-error, content, event, verdict, call-error, service-call};
 
@@ -479,6 +489,7 @@ world add-on {
     import http;
     import log-read;
     import session;
+    import names;
 
     /// Called once per instantiation with the add-on's configuration as JSON text.
     export activate: func(config: string) -> result<add-on-info, string>;

@@ -15,8 +15,8 @@ subscription: the emitter gets nothing back. Deciding whether something may happ
 
 ### decision point
 
-A named place where the gates are asked: `tool/call` and `add-on/load` (the core's),
-`session/start` (the loop's), and any an extension
+A named place where the gates are asked: `tool/call`, `add-on/load` and `tool/name` (the
+core's), `session/start` (the loop's), and any an extension
 [declares](#declare). *Point* for short. Asking at a point nobody
 declared is denied.
 
@@ -26,7 +26,8 @@ declared is denied.
 ### declare
 
 To bring a decision point into being (`Gates::declare`, an effect like any other, with a
-description of the request sent there). The core declares `tool/call` and `add-on/load`,
+description of the request sent there). The core declares `tool/call`, `add-on/load` and
+`tool/name`,
 the loop declares `session/start`, and an extension declares the points it asks at. A point
 nobody declared does not exist: asking at one is denied, and an add-on that lists one is
 refused at activation.
@@ -59,6 +60,9 @@ How several gates' verdicts become one: deny over ask over allow. Every gate wit
 opinion is asked, in name order, and only the first to give the strictest kind is recorded,
 so the outcome does not depend on which plugin loaded first and the reason comes from one
 gate.
+
+- With no gate's opinion, what is asked about goes ahead, at every point but `tool/name`,
+  where a bare name moves only if a gate allows it.
 
 ### decision
 

@@ -292,6 +292,27 @@ return {
     assert!(said.contains("missing.txt"), "{said}");
 }
 
+/// A script learns what its tools go by through `names`, which it is granted nothing for.
+#[test]
+fn a_script_learns_what_its_tools_go_by() {
+    let dir = scratch("script-host-names");
+    let mut host = host(Arc::new(EventStream::new())).unwrap();
+    let script = r"
+return {
+  tools: {
+    me: { description: 'Say what this tool and its sibling go by', run() {
+      return `${host.names.tool('me')} ${host.names.tool('sib')}`;
+    } },
+    sib: { description: 'Nothing', run() { return ''; } },
+  },
+};";
+    let Some(namer) = automation(&dir, "namer", script, &[]).unwrap() else {
+        return;
+    };
+    host.app.plugin(namer.bare([("me", "who")]));
+    assert_eq!(call(&host, "who", &json!({})).unwrap(), "who namer__sib");
+}
+
 /// An automation's trigger is an event subscription and its action a host call: here it
 /// answers every `ping` with a `pong`, with no model involved.
 #[test]

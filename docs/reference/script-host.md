@@ -28,7 +28,8 @@ again from the top: keep what must last in `host.state`.
 The component imports every capability, and an add-on is started only with every
 capability it imports. So an automation's entry names all sixteen, with an empty list for
 each one it may not use: that links the capability and lets nothing through. A call outside
-a grant is refused as `denied`.
+a grant is refused as `denied`. A script also has `host.names`, which needs no grant:
+`host.names.tool('look')` is the name its tool `look` goes by.
 
 ```toml
 [[add-ons]]

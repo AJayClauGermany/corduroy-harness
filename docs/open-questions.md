@@ -572,30 +572,48 @@ changed, and the tool that held the name stays, under its full one. `replaces` a
 `Tools::stand_in` are gone, and the shipped tools lost the names they put in by hand
 (`memory_save` is `memory__save`, kept bare as `memory_save` by the table).
 
+*Decided since* (6 December), and built ([Built from
+decisions](prototypes.md#built-from-decisions-and-what-that-left-open)):
+
+- *The tool that loses a name stays,* under its full name, so the name can be moved back;
+  taking it away is the person's (leaving it out of its add-on's `tools`).
+- *The person is told when a name moves.* The log records where each bare name goes
+  (`tool/named`, with `was` where it moved), and the command says so. The agent file is
+  the one place names are given, and the running agent is kept to it: the command reads it
+  again before each run it drives while it stays up, and puts in place what changed of its
+  add-ons and `[tools]`; anything else is said, and waits for a restart.
+- *A name goes only to a tool that takes the same input:* the input schema the model was
+  last shown under the name, compared by shape (annotations left out, unordered lists
+  sorted). Where they differ, the name moves only if a gate at `tool/name` allows it;
+  with none, it is refused. Whether the output's shape is compared too is not decided.
+- *An add-on is told what its tools go by,* through `names`, an interface of the world
+  that is not a capability and needs no grant. `todo`, `memory` and `skills` ask it.
+- *A `deny` that names no tool stops the agent,* and an `allow` that names none is warned
+  about.
+
 *Direction.* What is left:
 
-- *What tells the person that a bare name has changed hands.* The person asked for a
-  notice that names the tool being replaced, to allow or refuse, and left its form for
-  later. Two places would do it with no new decision point. Where a package asks for a
-  bare name, the request at `add-on/load` names it and what holds it now, so the person's
-  answer covers it. Where the person changed the file, `corduroy check` says which names
-  moved since the log last recorded what the model was shown.
-- *What is compared then.* `replaces` held a newcomer to the same input schema and the
-  same word on being repeated; a line of `[tools]` moved to another tool is held to
-  nothing. Comparing every loaded tool of the same own name would be wrong: `todo`'s
-  `write` and `pi-tools`' `write` are different tools. The comparison belongs where a name
-  changes hands, between what held it and what holds it, which the log knows
-  (`model/shown`).
-- *How an add-on learns what its tools go by,* since it names them in what it tells the
-  model (`todo`: "keep it current with todo_write"), and `skills` counts its own calls by
-  name. The world has no way to say; both are right only under the default table.
-- *How an extension's tools are held to it.* An MCP server's follow it because the
-  extension was written so. The core's `Tools::register` does not know which plugin
-  registers ([B11](#b11-are-tools-one-flat-global-set)), and the table cannot give an
-  extension's tool a bare name.
-- *What a list of names that matches nothing says.* A gate's `allow` or `deny` list names
-  bare names; take a line out of `[tools]` and it names a tool that is not there, and
-  nothing reports it.
+- *How an extension's tools are held to it,* and whether an extension offers tools at all.
+  An MCP server's follow `<server>__<tool>` because the extension was written so; the
+  core's `Tools::register` does not know which plugin registers
+  ([B11](#b11-are-tools-one-flat-global-set)), and the table cannot give an extension's
+  tool a bare name. The person leans towards one rule for every plugin, and asked whether
+  an extension should offer tools only by way of add-ons (an MCP server and a connected
+  harness offer theirs directly today).
+- *How a gate says which of its configuration names tools.* The check of `allow` and
+  `deny` knows the shipped approval gate by its component (`approval.wasm`); `inspect`'s
+  `deny` holds substrings, so a key's name says nothing. The world has no way for a gate
+  to say it.
+- *Whether a tool that takes more than the one it replaces is a replacement:* one that
+  accepts every input the other did, and more. Not now: the shapes are compared as equal.
+- *The file kept in step from the other side.* An add-on loaded or unloaded at run time,
+  or a name taken away, could be written back into the agent file, so that the running
+  agent and the file do not drift; the person is wary of an agent rewriting its own file,
+  and suggested it only under a policy that allows exactly that change (a line taken out
+  when its add-on is). Reading the file again between steps, and not only between runs,
+  is not done either.
+- *An ask at `tool/name`* is a refusal in the command, as at `add-on/load`, until asks
+  reach a person there.
 - *What becomes of a log that names `tree`* when the table no longer gives it.
 
 Then whether a tool may declare its
