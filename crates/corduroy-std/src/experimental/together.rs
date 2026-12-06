@@ -26,7 +26,7 @@ use corduroy_harness::{Called, HarnessError, LOOPS, Loop, Loops, Run, StandardLo
 pub const TOGETHER: &str = "together";
 
 /// The extension, as the plugin `name`: the loop, registered in
-/// [`Loops`](corduroy_harness::Loops) under `name`.
+/// [`Loops`] under `name`.
 #[must_use]
 pub fn together(name: impl Into<String>) -> impl Plugin + 'static {
     let name = name.into();

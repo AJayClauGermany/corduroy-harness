@@ -536,6 +536,13 @@ whose call has returned, and which waits to raise a signal, hears of a stop as a
 
 *Direction.* Confirm; a notification can be added.
 
+*Prototype.* [X32](prototypes.md#x32-told-of-a-stop-not-only-asking): `call::on_stop`, a
+notification given once, on the thread that asks to stop, to work that registered it
+while serving the call, and `call::stop`, which sets a stop flag and gives them. The
+harness sets its flags through it, and an MCP server's call that is not answered ends at
+a stop instead of at its timeout. It found that the notification can be added without
+changing the flag `Serve` is handed, and that whoever sets a flag has to say so.
+
 ### B22. Does a plugin, or its stored state, have a version?
 
 `Plugin` has a name and nothing else; the `state` store is keyed by that name. Design lists

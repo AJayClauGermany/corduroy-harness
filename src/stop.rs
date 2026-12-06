@@ -50,7 +50,9 @@ impl Default for Stop {
 impl Stop {
     /// Ask the run to stop. Whatever waits in [`asked_now`](Self::asked_now) wakes.
     pub(crate) fn ask(&self) {
-        self.flag.store(true, Ordering::SeqCst);
+        // Through the core, so that work told of a stop ([`corduroy_core::call::on_stop`],
+        // a prototype: X32) hears of it now.
+        corduroy_core::call::stop(&self.flag);
         // Woken outside the lock: a waker may run code that looks at this stop again.
         for waker in self.waiting.with(mem::take) {
             waker.wake();
@@ -161,7 +163,7 @@ impl Stop {
         let mut told = false;
         poll_fn(|cx| {
             if !told && asked.as_mut().poll(cx).is_ready() {
-                ended.store(true, Ordering::SeqCst);
+                corduroy_core::call::stop(ended);
                 told = true;
             }
             // Work that is done in time counts, even if the time is up as it is looked at.
@@ -169,7 +171,7 @@ impl Stop {
                 return Poll::Ready(Some(done));
             }
             if rang.as_mut().poll(cx).is_ready() {
-                ended.store(true, Ordering::SeqCst);
+                corduroy_core::call::stop(ended);
                 return Poll::Ready(None);
             }
             Poll::Pending

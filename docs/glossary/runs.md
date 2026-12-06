@@ -104,6 +104,10 @@ A person's request that a run end now: Ctrl-C, `corduroy stop`, the page, `Harne
 It is recorded as `run/stop`, the running tool is told through the current call, calls not
 yet begun are answered as not run, and the run ends as `stopped`.
 
+The running tool learns of it by looking (`call::stopping`), or, where it is blocked and
+cannot look, by being told (`call::on_stop`, a prototype:
+[X32](../prototypes.md#x32-told-of-a-stop-not-only-asking)).
+
 - **Not** a [stop reason](models.md#stop-reason), which is why a model stopped
   writing.
 - **Not** an add-on that was *stopped* after trapping too often, and not `Next::Stop`, by

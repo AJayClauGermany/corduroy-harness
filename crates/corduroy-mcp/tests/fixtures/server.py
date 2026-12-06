@@ -1,6 +1,6 @@
 """A small MCP server over standard input and output, for the tests: newline-delimited
 JSON-RPC, the handshake, tools/list and tools/call. Tools: echo (read-only), add, fail, where,
-chart (text, an image, then two more texts).
+chart (text, an image, then two more texts), hang (never answered).
 """
 
 import json
@@ -22,6 +22,7 @@ TOOLS = [
     },
     {"name": "fail", "description": "Always fails", "inputSchema": {"type": "object"}},
     {"name": "where", "description": "The working directory and GREETING", "inputSchema": {"type": "object"}},
+    {"name": "hang", "description": "Never answers", "inputSchema": {"type": "object"}},
     {
         "name": "chart",
         "description": "A caption, a picture and two notes",
@@ -82,6 +83,8 @@ for line in sys.stdin:
         continue
     if "id" not in message:
         continue  # a notification
+    if message.get("method") == "tools/call" and (message.get("params") or {}).get("name") == "hang":
+        continue  # never answered
     try:
         reply = {"jsonrpc": "2.0", "id": message["id"], "result": answer(message)}
     except KeyError as missing:
