@@ -1695,6 +1695,12 @@ it keeps without writing on the journal, and whether asking twice for one step i
 to be told as one ([G21](#g21-who-retries-and-who-falls-back)). Add the part before the
 write side is closed, not after.
 
+*Prototype.* [X34](prototypes.md#x34-an-answer-looked-at-before-it-is-recorded):
+`Run::ask_aside`, which asks under the run's limits and stop and returns the reply
+unrecorded, `Run::keep`, and `Run::set_aside`, which records the answer as `model/aside`
+with its cost; and a loop (`x-ask-again`, the switch `ask_again`) that sets aside an answer
+calling a tool the model was not offered and asks again.
+
 ### G29. How does a tool do work that outlasts its call?
 
 Call and wait leaves one way

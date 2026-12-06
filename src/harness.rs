@@ -19,8 +19,9 @@ use corduroy_core::call::Serve;
 use corduroy_core::sync::Lock;
 use corduroy_core::{
     App, Asks, ContextError, EventId, EventStream, FiberId, GATES, Gates, HTTP, HttpClients,
-    LogError, MODELS, Message, ModelInfo, ModelRequest, Models, PROMPTS, Plugin, Prompts, Registry,
-    Role, SECRETS, SERVICES, Secrets, Services, SessionId, TOOLS, ToolCall, ToolResult, Tools,
+    LogError, MODELS, Message, ModelInfo, ModelReply, ModelRequest, Models, PROMPTS, Plugin,
+    Prompts, Registry, Role, SECRETS, SERVICES, Secrets, Services, SessionId, TOOLS, ToolCall,
+    ToolResult, Tools,
 };
 #[cfg(feature = "std")]
 use corduroy_core::{KERNELS, Kernels};
@@ -1574,13 +1575,29 @@ impl Harness {
         shaped: &Shaped,
         stop: &Stop,
     ) -> Result<Step, HarnessError> {
+        match self.hear_model(journal, shaped, stop).await? {
+            Ok(reply) => Self::keep_reply(journal, reply),
+            Err(ended) => Ok(ended),
+        }
+    }
+
+    /// Ask the model `request` as [`ask_model`](Self::ask_model) does, under the run's
+    /// limits and its stop, and return the reply without recording it: `Err` is the step
+    /// that ends the run instead. The reply names the model that answered. A prototype
+    /// (G28; X34).
+    pub(crate) async fn hear_model(
+        &self,
+        journal: &Arc<Journal>,
+        shaped: &Shaped,
+        stop: &Stop,
+    ) -> Result<Result<ModelReply, Step>, HarnessError> {
         let request = &shaped.request;
         let Some(provider) = self.providers.get(&self.provider) else {
             let reason = format!("no model provider is registered as `{}`", self.provider);
-            return Ok(Step::End(End::Failed(reason)));
+            return Ok(Err(Step::End(End::Failed(reason))));
         };
         if let Some(end) = self.spent(journal, stop) {
-            return Ok(Step::End(end));
+            return Ok(Err(Step::End(end)));
         }
         journal.ask_started(
             &self.provider,
@@ -1606,31 +1623,56 @@ impl Harness {
             Some(Some(reply)) => reply,
             Some(None) => {
                 heard.unanswered(Unanswered::Stopped)?;
-                return self.stopped(journal);
+                return self.stopped(journal).map(Err);
             }
             None => {
                 heard.unanswered(Unanswered::TimeLimit)?;
-                return Ok(Step::End(End::TimeLimit));
+                return Ok(Err(Step::End(End::TimeLimit)));
             }
         };
-        if let Err(error) = &reply {
-            heard.unanswered(Unanswered::Failed(error.kind()))?;
-        }
         match reply {
-            Ok(reply) => {
-                let mut message = reply.message;
-                message.role = Role::Assistant;
+            Ok(mut reply) => {
+                reply.message.role = Role::Assistant;
                 // The model that answered is the one asked, unless the reply names another.
-                let usage = Effect::Usage {
-                    model: reply.model.unwrap_or_else(|| request.model.clone()),
-                    usage: reply.usage,
-                    stop: reply.stop,
-                };
-                journal.apply(vec![Effect::from(message), usage])?;
-                Ok(Step::Applied("model".to_owned()))
+                reply.model.get_or_insert_with(|| request.model.clone());
+                Ok(Ok(reply))
             }
-            Err(error) => Ok(Step::End(End::ModelFailed(error))),
+            Err(error) => {
+                heard.unanswered(Unanswered::Failed(error.kind()))?;
+                Ok(Err(Step::End(End::ModelFailed(error))))
+            }
         }
+    }
+
+    /// Record `reply` as the model's answer, with what it cost, as one commit.
+    pub(crate) fn keep_reply(journal: &Journal, reply: ModelReply) -> Result<Step, HarnessError> {
+        let usage = Effect::Usage {
+            model: reply.model.unwrap_or_default(),
+            usage: reply.usage,
+            stop: reply.stop,
+        };
+        journal.apply(vec![Effect::from(reply.message), usage])?;
+        Ok(Step::Applied("model".to_owned()))
+    }
+
+    /// Record `reply` as an answer not kept, for `why`, with what it cost, as one commit:
+    /// outside the conversation, where the model is never shown it. A prototype (G28; X34).
+    pub(crate) fn set_aside(
+        journal: &Journal,
+        reply: ModelReply,
+        why: &str,
+    ) -> Result<(), HarnessError> {
+        let usage = Effect::Usage {
+            model: reply.model.unwrap_or_default(),
+            usage: reply.usage,
+            stop: reply.stop,
+        };
+        let aside = Effect::SetAside {
+            message: Box::new(reply.message),
+            why: why.to_owned(),
+        };
+        journal.apply(vec![aside, usage])?;
+        Ok(())
     }
 
     /// The limit a run has used up, if it has: its time, as `stop` has counted it, or what

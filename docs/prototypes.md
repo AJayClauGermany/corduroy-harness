@@ -101,6 +101,7 @@ shaping = true                # X28: the add-on that provides `shaping` shapes e
 prompt_order = "steady-first" # X30: prompt parts that vary are sent after those that do not
 calls = "together"            # X31: a step's read-only tool calls are made side by side
 tool_progress = true          # X33: a running tool's reports are shown and checkpointed
+ask_again = 1                 # X34: an answer calling a tool not offered is set aside, once
 ```
 
 ```bash
@@ -2600,6 +2601,77 @@ between `tool/start` and `tool/result`. `a_cells_lines_are_reported_while_it_run
 whether a report is part of the result (2); whether the grain is the model's or a
 setting of its own; and whether an add-on's own code gets an interface (E14's decided
 direction), now that the case it was for is met without one.
+
+## X34. An answer looked at before it is recorded
+
+*For:* [G28](open-questions.md#g28-can-a-loop-ask-the-model-and-look-before-the-answer-is-recorded).
+Open: the part of `Run` that asks and returns the reply, the topic an answer not kept is
+recorded under, how a loop records the one it keeps, and whether asking again is a retry.
+Tried by building the part and one loop that needs it.
+
+**The form tried.** `Run::ask_model` split in two, with a third part beside them:
+
+- `Run::ask_aside(shaped)`: asks as `ask_model` does (the request recorded, the run's time,
+  output limit and stop holding, what the model writes shown and checkpointed) and returns
+  the reply unrecorded, or the step that ends the run (a stop, a limit, a model that failed),
+  recorded already. The reply names the model that answered.
+- `Run::keep(reply)`: records it as `ask_model` would, the `message` and its `usage` as one
+  commit. `ask_model` is now these two.
+- `Run::set_aside(reply, why)`: records it as `model/aside` (the message as a `message`
+  event holds it, and `why`), with its `usage`, as one commit (a new `Effect::SetAside`).
+  Outside the conversation; what it wrote counts toward the run's output limit and its
+  totals.
+
+One loop uses them, `x-ask-again` (the switch `ask_again = <times>`): the standard loop,
+but where a step asks the model, an answer that calls a tool the request did not offer, or
+with an input that is not a JSON object, is set aside, and the same request is made again
+with a note after the conversation that says what was wrong (recorded as shaped by
+`ask-again`). The last answer it may ask for is kept whatever it holds.
+
+**Try it.** `crates/corduroy-std/tests/ask_again.rs`: a call to a tool not offered is set
+aside and the conversation holds only the kept answer, with three requests and three costs
+in the log; the last answer is kept when the times are used up; an input that is not an
+object is asked for again; two answers set aside use up an output limit and the model is
+not asked a third time. Every other test of the loop runs through the split `ask_model`.
+[T28](trials.md#t28-an-answer-looked-at-before-it-is-recorded).
+
+**What building it answered.**
+
+- *The part is an addition.* `ask_model` became `ask_aside` then `keep` without a change
+  any test saw, and the limits, the stop, the live channel and the checkpoints hold for an
+  answer asked for aside because they were already the request's, not the record's.
+- *The topic:* `model/aside`, source `agent` (the words are the model's), whole, beside
+  `model/partial` (what a request that never answered had written). Its cost goes in the
+  ordinary `usage` event of the same commit, so totals and the output limit needed nothing.
+- *Asking again is not a retry.* A retry ([G21](open-questions.md#g21-who-retries-and-who-falls-back))
+  makes the same request after it failed; this makes another after an answer, and it is
+  recorded as its own `model/request`, with `shaped` saying who changed it. Telling it as
+  a retry would say the first request failed, which it did not.
+
+**What it found.**
+
+1. *A loop cannot replace only the ask.* To ask its own way, the loop had to say again
+   when the standard loop asks (no call pending, nothing waited for, no answer yet, the
+   turn limit not reached), because `StandardLoop::step` decides and asks in one. A part
+   that says what the standard step would do (`Run::next`: call these, wait, end, or ask
+   this request) would let a loop take one of them and leave the rest. The same is why
+   `ask_again` and `calls = "together"` cannot both be on: loops do not compose, and each
+   prototype of a loop has been a copy of the standard one with one part changed.
+2. *Why the model stopped is the last answer's, kept or not.* The projection takes it from
+   the last `usage`, so a run that ends at a limit just after an answer was set aside says
+   that answer's reason. A decided form would keep a set-aside answer's cost out of it.
+3. *The turn limit does not count an answer set aside;* the output limit and the time do.
+   A loop asking again without a bound of its own is held only by those two.
+4. *The note is a second message from the person after the conversation,* which can follow
+   another (the prompt, or tool results). The scripted model takes it; a provider that
+   wants turns to alternate is not tried.
+5. *Nothing yet measures what it is for:* whether a small model's runs end better when a
+   bad call never reaches the conversation. The evals can say, with the switch on and off.
+
+**Still to decide.** Whether the three parts are in 1.0 as they are (`ask_aside` returning
+the ending as an `Err` is the shape most open to change); whether a set-aside answer is an
+`Effect` or a part of `Run` alone; and whether a loop should be able to take one part of
+the standard step instead of all of it (1).
 
 ## What is missing
 

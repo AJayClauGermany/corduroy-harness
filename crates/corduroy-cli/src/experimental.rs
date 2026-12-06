@@ -19,6 +19,7 @@
 //! prompt_order = "steady-first" # prompt parts that vary are sent after those that do not
 //! calls = "together"            # a step's read-only tool calls are made side by side
 //! tool_progress = true          # a running tool's progress is shown and checkpointed
+//! ask_again = 1                 # an answer calling a tool not offered is set aside, once
 //!
 //! [experimental.harnesses.other]    # another harness, handed tasks over the Agent Client Protocol
 //! command = "corduroy"
@@ -43,10 +44,11 @@ use corduroy_harness::core::LogError;
 use corduroy_harness::core::model::split_name;
 use corduroy_harness::{Harness, PromptOrder, Queueing};
 use corduroy_std::Standard;
+use corduroy_std::experimental::ask_again::ASK_AGAIN as ASK_AGAIN_LOOP;
 use corduroy_std::experimental::together::TOGETHER;
 use corduroy_std::experimental::{
-    ACP_AGENT, ACP_CLIENT, ADD_ON_SHAPING, CALLS_TOGETHER, FALLBACK, GO_ON, PACKAGES, SCHEDULER,
-    SHORT_TOOLS, TOOL_INPUT, TRIM_RESULTS, page_json,
+    ACP_AGENT, ACP_CLIENT, ADD_ON_SHAPING, ASK_AGAIN, CALLS_TOGETHER, FALLBACK, GO_ON, PACKAGES,
+    SCHEDULER, SHORT_TOOLS, TOOL_INPUT, TRIM_RESULTS, page_json,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -121,6 +123,10 @@ pub struct Experimental {
     /// checkpointed. Left out, it goes nowhere.
     #[serde(default)]
     pub tool_progress: Option<bool>,
+    /// How many times in one step the model is asked again when its answer calls a tool
+    /// it was not offered, the answer set aside. 0, or left out, keeps every answer.
+    #[serde(default)]
+    pub ask_again: Option<u64>,
 }
 
 /// One `[experimental.harnesses.<name>]` entry: another harness this agent hands tasks to.
@@ -167,7 +173,7 @@ pub struct Switch {
 }
 
 /// Every switch, in the order `corduroy experiments` lists them.
-pub const SWITCHES: [Switch; 17] = [
+pub const SWITCHES: [Switch; 18] = [
     Switch {
         key: "tool_seconds",
         question: "G15",
@@ -299,6 +305,16 @@ pub const SWITCHES: [Switch; 17] = [
                command writes, say) is shown while it runs and checkpointed in the log as \
                tool/progress; the model is still shown only the result",
     },
+    Switch {
+        key: "ask_again",
+        question: "G28",
+        takes: "a number of times, or 0 (off)",
+        does: "an answer that calls a tool the model was not offered, or with an input that \
+               is not a JSON object, is set aside (model/aside, outside the conversation) and \
+               the model asked again with a note, up to that many times in a step; the last \
+               answer is kept whatever it holds. Takes the loop's place, so it cannot be on \
+               with loop or calls",
+    },
 ];
 
 /// The name of the front end `corduroy acp` loads, where the agent file has none of its
@@ -385,6 +401,7 @@ impl Experimental {
             word(&self.prompt_order, "names"),
             word(&self.calls, "in-order"),
             self.tool_progress.filter(|on| *on).map(|on| on.to_string()),
+            count(self.ask_again),
         ];
         SWITCHES
             .iter()
@@ -403,6 +420,11 @@ impl Experimental {
     /// Whether the read-only calls of a step are made side by side.
     fn together(&self) -> bool {
         self.calls.as_deref() == Some("together")
+    }
+
+    /// Whether an answer is looked at, and asked for again, before it is recorded.
+    fn asks_again(&self) -> bool {
+        self.ask_again.is_some_and(|times| times > 0)
     }
 
     /// Whether the log is kept as a folder.
@@ -460,6 +482,14 @@ impl Experimental {
             return Err(AgentError::new(
                 "`[experimental] calls = \"together\"` is a loop of its own, and `loop` names \
                  another: leave one of them out",
+            ));
+        }
+        if self.asks_again()
+            && (self.together() || self.looping.as_deref().is_some_and(|name| !name.is_empty()))
+        {
+            return Err(AgentError::new(
+                "`[experimental] ask_again` is a loop of its own, and `calls = \"together\"` \
+                 or `loop` names another: leave one of them out",
             ));
         }
         let Some(fallback) = self.fallback.as_deref().filter(|name| !name.is_empty()) else {
@@ -526,6 +556,9 @@ impl Experimental {
         if self.together() {
             harness = harness.with_loop(TOGETHER);
         }
+        if self.asks_again() {
+            harness = harness.with_loop(ASK_AGAIN_LOOP);
+        }
         if self.tool_progress == Some(true) {
             harness = harness.with_tool_progress(true);
         }
@@ -563,6 +596,9 @@ impl Experimental {
         }
         if self.together() {
             part(TOGETHER, CALLS_TOGETHER, json!({}));
+        }
+        if let Some(times) = self.ask_again.filter(|times| *times > 0) {
+            part(ASK_AGAIN_LOOP, ASK_AGAIN, json!({"times": times}));
         }
         if self.scheduler == Some(true) {
             part("scheduler", SCHEDULER, json!({}));
@@ -673,18 +709,14 @@ mod tests {
             .into_iter()
             .map(|(key, _)| key)
             .collect();
-        // Every switch but `loop`: `calls = "together"` is a loop of its own.
+        // Every switch but `loop` and `ask_again`: `calls = "together"` is a loop of its
+        // own, and so is each of them.
         let keys: Vec<&str> = SWITCHES
             .iter()
             .map(|switch| switch.key)
-            .filter(|key| *key != "loop")
+            .filter(|key| !["loop", "ask_again"].contains(key))
             .collect();
         assert_eq!(on, keys);
-        let looping = agent("[experimental]\nloop = \"default\"\n").unwrap();
-        assert_eq!(
-            looping.experimental.on(),
-            [("loop", "\"default\"".to_owned())]
-        );
         let kinds: Vec<&str> = file
             .experimental
             .parts(&file)
@@ -718,13 +750,30 @@ mod tests {
     }
 
     #[test]
+    fn a_switch_that_is_a_loop_is_on_alone() {
+        let looping = agent("[experimental]\nloop = \"default\"\n").unwrap();
+        assert_eq!(
+            looping.experimental.on(),
+            [("loop", "\"default\"".to_owned())]
+        );
+        let again = agent("[experimental]\nask_again = 2\n").unwrap();
+        assert_eq!(again.experimental.on(), [("ask_again", "2".to_owned())]);
+        let part = again.experimental.parts(&again).pop().unwrap();
+        assert_eq!(
+            (part.name.as_str(), part.kind, part.config),
+            ("ask-again", "x-ask-again", json!({"times": 2}))
+        );
+    }
+
+    #[test]
     fn each_key_has_a_value_that_turns_it_off() {
         let file = agent(
             "[experimental]\ntool_seconds = 0\ntool_input = false\ntrim_results = 0\n\
              tool_descriptions = \"full\"\ngo_on = 0\nfallback = \"\"\nqueue = \"off\"\n\
              store = \"file\"\nloop = \"\"\nharnesses = {}\n\
              packages = false\nscheduler = false\nshaping = false\n\
-             prompt_order = \"names\"\ncalls = \"in-order\"\ntool_progress = false\n",
+             prompt_order = \"names\"\ncalls = \"in-order\"\ntool_progress = false\n\
+             ask_again = 0\n",
         )
         .unwrap();
 
@@ -740,6 +789,8 @@ mod tests {
         let wrong = |table: &str| agent(table).unwrap_err().to_string();
 
         let error = wrong("[experimental]\ncalls = \"together\"\nloop = \"mine\"\n");
+        assert!(error.contains("leave one of them out"), "{error}");
+        let error = wrong("[experimental]\nask_again = 1\ncalls = \"together\"\n");
         assert!(error.contains("leave one of them out"), "{error}");
         let error = wrong("[experimental]\nqueue = \"later\"\n");
         assert!(

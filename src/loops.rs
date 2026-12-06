@@ -56,7 +56,7 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 
 use async_trait::async_trait;
-use corduroy_core::{Registry, Role, ToolCall};
+use corduroy_core::{ModelReply, Registry, Role, ToolCall};
 
 use crate::harness::{Harness, HarnessError};
 use crate::operation::Operation;
@@ -253,6 +253,53 @@ impl<'run> Run<'run> {
         self.harness
             .ask_model(self.journal, shaped, self.stop)
             .await
+    }
+
+    /// Ask the model as [`ask_shaped`](Self::ask_shaped) does, held to the run's time, what
+    /// the model may write and its stop, and with the request recorded as any is, but
+    /// return the answer without recording it. `Err` is the step that ends the run instead
+    /// (a stop, a limit, a model that failed), already recorded. The reply names the model
+    /// that answered.
+    ///
+    /// An answer asked for this way joins the conversation only when the loop
+    /// [keeps](Self::keep) it; one it does not keep is [set aside](Self::set_aside), so
+    /// that what it cost is counted and the log shows it. **A prototype** of one answer to
+    /// G28 in `docs/open-questions.md`; `docs/prototypes.md` (X34) says what it found.
+    ///
+    /// # Errors
+    ///
+    /// As [`ask_model`](Self::ask_model).
+    pub async fn ask_aside(
+        &self,
+        shaped: &Shaped,
+    ) -> Result<Result<ModelReply, Step>, HarnessError> {
+        self.harness
+            .hear_model(self.journal, shaped, self.stop)
+            .await
+    }
+
+    /// Record `reply`, an answer [asked for aside](Self::ask_aside), as the model's answer,
+    /// with what it cost, as [`ask_model`](Self::ask_model) records one. A prototype (G28;
+    /// X34).
+    ///
+    /// # Errors
+    ///
+    /// Fails if the commit cannot be stored.
+    pub fn keep(&self, reply: ModelReply) -> Result<Step, HarnessError> {
+        Harness::keep_reply(self.journal, reply)
+    }
+
+    /// Record `reply`, an answer [asked for aside](Self::ask_aside), as one not kept, for
+    /// `why`, with what it cost: a `model/aside` event, outside the conversation. The model
+    /// is never shown it and a tool call in it is never run, but what it wrote counts
+    /// toward what the model [may write](Harness::with_output_limit). A prototype (G28;
+    /// X34).
+    ///
+    /// # Errors
+    ///
+    /// Fails if the commit cannot be stored.
+    pub fn set_aside(&self, reply: ModelReply, why: &str) -> Result<(), HarnessError> {
+        Harness::set_aside(self.journal, reply, why)
     }
 
     /// Ask the model `request`, of the provider the harness asks, and store its answer and

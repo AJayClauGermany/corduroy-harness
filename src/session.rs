@@ -23,6 +23,7 @@
 //! | `model/progress` | `harness` | `{"provider", "model", "tokens", "elapsed_ms"}` with `"text"`, `"thinking"` and `"calls"` (each `{"id", "tool", "input"}`) where there is some: a checkpoint of an answer the model is still writing, holding what it wrote since the checkpoint before; `tokens` is what the attempt has written so far, with `"estimated": true` where that is reckoned from the length of the text; not part of the conversation |
 //! | `tool/progress` | `harness` | `{"id", "text"}`: a checkpoint of what a running tool call reported of how far it has got, since the checkpoint before; a prototype (X33), written only where the host turned it on; not part of the conversation |
 //! | `model/partial` | `harness` | the same fields, holding the whole of what the model had written when its request ended without an answer, and `"why"`: `stopped`, `time-limit` or `failed` (with the `"kind"` a failed `run/end` names); not part of the conversation, and nothing in it is run |
+//! | `model/aside` | `agent` | the message, in the shape [`crate::message`] reads and writes, with `"why"`: an answer a loop looked at and did not keep; a prototype (G28; X34); not part of the conversation, and a tool call in it is never run |
 //! | `usage` | `agent` | `{"model", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "reasoning_tokens", "stop"}`, each count only if the provider gave it; the cache counts are part of `input_tokens` and the reasoning count of `output_tokens`; `stop` is why the model stopped (`finished`, `limit`, `tool_calls` or `refused`), if the provider said |
 //! | `run/end` | `harness` | `{"status"}`: `finished`, `cut-off` (the answer stopped at the most the model may write), `turn-limit`, `time-limit`, `output-limit`, `failed` (with `"reason"`, and `"kind"` where the model gave no answer: `context-overflow`, `rate-limit`, `auth`, `timeout`, `unreachable` or `other`), `stopped` or `yielded` |
 //! | `run/restart` | `harness` | `{"attempt"}`: an unfinished run was picked up again |
@@ -161,6 +162,10 @@ pub const TOOL_PROGRESS: &str = "tool/progress";
 /// Topic of the event that keeps what a model had written when its request ended without
 /// an answer.
 pub const MODEL_PARTIAL: &str = "model/partial";
+
+/// Topic of the event that keeps an answer a loop looked at and did not keep. A prototype
+/// (G28; X34): see [`Run::set_aside`](crate::Run::set_aside).
+pub const MODEL_ASIDE: &str = "model/aside";
 
 /// Topic of the event that records an unfinished run being picked up again.
 const RESTART: &str = "run/restart";
@@ -950,6 +955,16 @@ impl Session {
     }
 }
 
+/// The payload of a `model/aside` event: `message` as a `message` event holds it, and
+/// `why`. A prototype (G28; X34).
+fn aside_payload(message: &Message, why: String) -> Value {
+    let mut payload = encode(message);
+    if let Some(fields) = payload.as_object_mut() {
+        fields.insert("why".to_owned(), Value::String(why));
+    }
+    payload
+}
+
 /// The counts a `usage` event may give.
 const COUNTS: [&str; 5] = [
     "input_tokens",
@@ -1035,6 +1050,14 @@ pub enum Effect {
         call: String,
         /// The strictest verdict and the gate that gave it.
         decision: Decision,
+    },
+    /// Keep `message`, an answer the model gave, outside the conversation: a loop looked at
+    /// it and did not keep it, for `why`. A prototype (G28; X34).
+    SetAside {
+        /// The answer.
+        message: Box<Message>,
+        /// Why it was not kept.
+        why: String,
     },
     /// Stand `summary` in for the messages before the `message` event `keep_from`.
     Compacted {
@@ -1371,6 +1394,19 @@ struct Asked {
 }
 
 impl Batch {
+    /// Note what a model request cost.
+    fn usage(&mut self, model: &str, usage: Usage, stop: Option<StopReason>) {
+        let payload = usage_payload(model, usage, stop);
+        self.drafts
+            .push(Draft::new(Source::Agent, USAGE).payload(payload.to_string()));
+        self.asked = Some(Asked {
+            input: usage.input_tokens.unwrap_or(0),
+            output: usage.output_tokens.unwrap_or(0),
+            stopped: stop,
+            usage: payload,
+        });
+    }
+
     /// Add the `tool/call` event for `call`, caused by the message at `message`.
     fn call(&mut self, call: &ToolCall, message: usize) {
         let input: Value = serde_json::from_str(&call.input).unwrap_or_else(|_| json!({}));
@@ -2029,17 +2065,12 @@ impl Journal {
                 Effect::Message(message) => {
                     self.draft_message(&mut batch, &message);
                 }
-                Effect::Usage { model, usage, stop } => {
-                    let payload = usage_payload(&model, usage, stop);
+                Effect::Usage { model, usage, stop } => batch.usage(&model, usage, stop),
+                Effect::SetAside { message, why } => {
+                    let payload = aside_payload(&message, why);
                     batch
                         .drafts
-                        .push(Draft::new(Source::Agent, USAGE).payload(payload.to_string()));
-                    batch.asked = Some(Asked {
-                        input: usage.input_tokens.unwrap_or(0),
-                        output: usage.output_tokens.unwrap_or(0),
-                        stopped: stop,
-                        usage: payload,
-                    });
+                        .push(Draft::new(Source::Agent, MODEL_ASIDE).payload(payload.to_string()));
                 }
                 Effect::Compacted {
                     summary,

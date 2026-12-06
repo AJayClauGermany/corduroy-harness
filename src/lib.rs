@@ -131,9 +131,9 @@ pub use provider::{
 };
 pub use session::{
     Answer, Ask, COMPACTION, DECLINED, Effect, End, Journal, MAIN, MESSAGE_REPEATED,
-    MESSAGE_WAITING, MODEL_PARTIAL, MODEL_PROGRESS, MODEL_REQUEST, MODEL_RETRY, MODEL_SHOWN,
-    PROCESS_START, ProcessInfo, RUN_END, Removal, SESSION_REMOVED, SIGNAL, Session, SessionInfo,
-    Sessions, TOOL_PROGRESS, TURN_END, Wait, ends_run, removal,
+    MESSAGE_WAITING, MODEL_ASIDE, MODEL_PARTIAL, MODEL_PROGRESS, MODEL_REQUEST, MODEL_RETRY,
+    MODEL_SHOWN, PROCESS_START, ProcessInfo, RUN_END, Removal, SESSION_REMOVED, SIGNAL, Session,
+    SessionInfo, Sessions, TOOL_PROGRESS, TURN_END, Wait, ends_run, removal,
 };
 pub use shape::{SHAPERS, Shape, Shaped, Shapers};
 pub use tools::Called;
