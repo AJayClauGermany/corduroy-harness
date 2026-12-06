@@ -70,7 +70,8 @@ rest are by topic in `docs/glossary/`, so read the file for the topic you are wo
 | `scripts/local-model.sh start` | Serve a small model (LFM3 1.7B, 4-bit; `CORDUROY_LOCAL_MODEL` names another, `models` lists them) on `127.0.0.1:8080` as an OpenAI-compatible endpoint: builds llama.cpp's `llama-server` and fetches the model on first use (~4 min), both pinned by SHA-256. `stop` stops it. |
 | `cargo eval` | The evals: the agent in `examples/local-model/` doing small real tasks against that model, checked by outcome. Minutes, not seconds; needs `cargo add-ons` and the server. |
 | `cargo demo` | Run a scripted agent through two add-ons and print the event stream |
-| `scripts/check.sh` | fmt + clippy + add-ons + nextest + doctests + docs, for the root workspace and the add-ons': exactly what CI runs |
+| `python3 docs/diagrams/generate.py` | Write the Mermaid diagrams in `docs/diagrams/` from the code (`--check` fails if one is stale). **Run after changing a name the diagrams show**: a capability, topic, registry, decision point, shipped add-on or extension kind |
+| `scripts/check.sh` | fmt + diagrams + clippy + add-ons + nextest + doctests + docs, for the root workspace and the add-ons': exactly what CI runs |
 | `scripts/trusted-base.sh` | Measure the trusted base (lines and outside crates of the core, the add-on host, the loop and the world); `--budget` compares with `scripts/trusted-base.budget`. A prototype, not part of the check. |
 
 If `cargo nextest` is missing: `cargo install cargo-nextest --locked` (slow, ~3 min).

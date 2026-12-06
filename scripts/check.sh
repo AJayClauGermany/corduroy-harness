@@ -15,6 +15,10 @@ step "rustfmt"
 cargo fmt --all -- --check
 cargo fmt "${add_ons[@]}" --all -- --check
 
+# The diagrams in docs/diagrams/ are generated from the code: fail if one is out of date.
+step "diagrams"
+python3 docs/diagrams/generate.py --check
+
 step "clippy (warnings are errors)"
 cargo clippy --all-targets --all-features -- -D warnings
 # The core and the loop without the standard library, on a microcontroller, and the loop
