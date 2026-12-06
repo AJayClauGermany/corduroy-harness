@@ -17,7 +17,7 @@ grants, like any add-on's.
 | Key | What it is |
 | --- | --- |
 | `script` | Required. The body of a function, as text. It is called once at activation with `host`, `ToolError`, `CallError` and `Content` in reach, and returns the add-on object. |
-| `name` | The name the automation's tools, events and state go under (`script` when absent). |
+| `name` | The name the automation's tools (`<name>__<tool>`), events and state go under (`script` when absent). |
 | `config` | Handed to the add-on object's `activate`, if it has one (`{}` when absent). |
 
 An instance that trapped is activated again with the same configuration, so the script runs

@@ -7,6 +7,10 @@ listed here. Configuration goes in the entry's `config`; every key is optional u
 
 Each crate's documentation (`src/lib.rs`) is the authoritative description.
 
+A tool is named here by its own name. In an agent it is `<add-on>__<tool>` (`todo__write`),
+unless the agent file's [`[tools]`](agent-file.md#tools) gives it a bare name; `init` gives
+each the name in brackets where one is shown (`todo_write`), and every other its own.
+
 ## pi-tools
 
 The minimal coding toolset, after [Pi](https://github.com/earendil-works/pi), with `tree`
@@ -44,10 +48,10 @@ names another. Off in the default agent; its entry there is commented out.
 The tool's name, its input and the form of its result (the end of the output, a line when
 earlier output was dropped, `[exit status N]`, binary output named by kind and size) are the
 same code as `pi-tools`' (`add-ons/shell-tool`), so a gate's rule for `bash`, the log and the
-model's own habits hold whichever add-on answers. A tool's name belongs to one add-on: an
-agent with both lists `lean-shell` after `pi-tools` with `replaces = ["bash"]`, which lets
-it take the name over because its `bash` takes what `pi-tools`' takes; without that the
-second to offer `bash` does not start
+model's own habits hold whichever add-on answers. Its tool is `lean-shell__bash`: an agent
+gives it the name `bash` by a line of [`[tools]`](agent-file.md#tools),
+`bash = "lean-shell__bash"`, and leaves `bash` out of `pi-tools`' `tools`, so that the
+model is not offered `pi-tools__bash` as well
 ([Replace a shipped tool](../how-to/replace-a-shipped-tool.md)).
 
 By default the model's script is given to `rtk rewrite`, which answers with the script with
@@ -115,7 +119,7 @@ agent grants every one.
 Skills the agent writes for itself, after Hermes: `<dir>/<name>/SKILL.md` with `name` and
 `description` front matter. Only an index goes in the system prompt.
 
-Tools: `skills_list`, `skill_view` (read-only), `skill_manage` (`create`; `patch`, either one
+Tools: `list` (`skills_list`), `view` (`skill_view`; read-only), `manage` (`skill_manage`; `create`; `patch`, either one
 unique string or, with `content`, the whole file; `delete`). After `nudge_interval` tool calls without a skill being saved, it emits
 `skills/review-due` at the end of the turn and reminds the model until one is. Emits
 `skills/changed` on every change.
@@ -172,7 +176,7 @@ it dates and times are UTC, and say so. Grants: `clock` on `wall`.
 
 A todo list per session, in the system prompt while it is not empty.
 
-Tools: `todo_read` (read-only), `todo_write` (replaces the whole list). Grants: `state`,
+Tools: `read` (`todo_read`; read-only), `write` (`todo_write`; replaces the whole list). Grants: `state`,
 `session`.
 
 ## memory
@@ -180,14 +184,15 @@ Tools: `todo_read` (read-only), `todo_write` (replaces the whole list). Grants: 
 Memories by category, one Markdown file per category, one entry per paragraph, so you can
 read and edit them. What is saved goes in the system prompt.
 
-Tools: `memory_save`, `memory_recall` (read-only), `memory_forget`. Config: `dir` (`memory`),
+Tools: `save` (`memory_save`), `recall` (`memory_recall`; read-only), `forget`
+(`memory_forget`). Config: `dir` (`memory`),
 `prompt_bytes` (8 KiB). Grants: `fs-read`, `fs-write` on `dir`.
 
 ## recall
 
 Search earlier conversations in the log.
 
-Tools: `recall_sessions`, `recall_search` (both read-only). Grants: `log-read` on
+Tools: `sessions` (`recall_sessions`), `search` (`recall_search`), both read-only. Grants: `log-read` on
 `*:message` and `*:session/start`; narrow the session part to keep sessions out of reach.
 
 ## summarize
@@ -281,7 +286,8 @@ Lets the model find, load and unload add-ons while it runs. Each load is asked o
 at `add-on/load`, and each grant is narrowed to what `add-on-manager` itself holds. Off in the
 default agent (`enabled = false`).
 
-Tools: `add_on_search`, `add_on_list`, `add_on_load`, `add_on_unload`. Config: `dirs`, where
+Tools: `search` (`add_on_search`), `list` (`add_on_list`), `load` (`add_on_load`), `unload`
+(`add_on_unload`). Config: `dirs`, where
 to look. Grants: `fs-read` on `dirs`, `add-ons`, and whatever it should be able to pass on.
 
 ## Examples and test add-ons

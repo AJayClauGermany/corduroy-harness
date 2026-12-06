@@ -166,3 +166,48 @@ pub fn scratch(test: &str) -> PathBuf {
     );
     dir.canonicalize().unwrap_or(dir)
 }
+
+/// The bare names the agent `corduroy init` writes gives the shipped add-ons' tools, in its
+/// `[tools]` table: each the add-on, the tool's own name, and its bare name.
+///
+/// The command's tests hold its template to this list.
+pub const SHIPPED_NAMES: [(&str, &str, &str); 26] = [
+    ("pi-tools", "read", "read"),
+    ("pi-tools", "write", "write"),
+    ("pi-tools", "edit", "edit"),
+    ("pi-tools", "bash", "bash"),
+    ("pi-tools", "tree", "tree"),
+    ("search", "grep", "grep"),
+    ("search", "find", "find"),
+    ("fetch", "web_fetch", "web_fetch"),
+    ("skills", "list", "skills_list"),
+    ("skills", "view", "skill_view"),
+    ("skills", "manage", "skill_manage"),
+    ("today", "now", "now"),
+    ("todo", "read", "todo_read"),
+    ("todo", "write", "todo_write"),
+    ("memory", "save", "memory_save"),
+    ("memory", "recall", "memory_recall"),
+    ("memory", "forget", "memory_forget"),
+    ("recall", "search", "recall_search"),
+    ("recall", "sessions", "recall_sessions"),
+    ("summarize", "summarize", "summarize"),
+    ("review", "review", "review"),
+    ("subagents", "delegate", "delegate"),
+    ("add-on-manager", "search", "add_on_search"),
+    ("add-on-manager", "list", "add_on_list"),
+    ("add-on-manager", "load", "add_on_load"),
+    ("add-on-manager", "unload", "add_on_unload"),
+];
+
+/// The bare names of the add-on `add_on`'s tools, as the agent `corduroy init` writes gives
+/// them (see [`SHIPPED_NAMES`]): each pair the tool's own name and the name it goes by, as
+/// `WasmAddOn::bare` takes them.
+#[must_use]
+pub fn bare_names(add_on: &str) -> Vec<(&'static str, &'static str)> {
+    SHIPPED_NAMES
+        .iter()
+        .filter(|(of, _, _)| *of == add_on)
+        .map(|(_, tool, bare)| (*tool, *bare))
+        .collect()
+}

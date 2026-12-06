@@ -863,6 +863,42 @@ fn an_mcp_server_in_the_agent_file_gives_the_model_its_tools() {
 /// A sub-agent from the agent file: the model delegates, the child's work is shown indented
 /// under its session, and its answer comes back to the parent.
 #[test]
+fn tools_go_by_full_names_but_for_the_bare_names_the_table_gives() {
+    let workspace = scratch("cli-tool-names");
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
+    let (address, _seen) = model(vec![answer("Hello.")]).unwrap();
+    let agent = agent_file(address, &add_ons)
+        .replace(
+            "bash = \"pi-tools__bash\"\n",
+            "shell = \"pi-tools__bash\"\n",
+        )
+        .replace("edit = \"pi-tools__edit\"\n", "");
+    fs::write(workspace.join("corduroy.toml"), &agent).unwrap();
+
+    let output = corduroy(&workspace, &["check"], "").unwrap();
+    let check = text(&output.stdout);
+    for tool in [
+        "tool      shell (= pi-tools__bash)\n",
+        "tool      read (read-only) (= pi-tools__read)\n",
+        "tool      pi-tools__edit\n",
+    ] {
+        assert!(check.contains(tool), "{tool}: {check}");
+    }
+    assert!(!check.contains("tool      bash"), "{check}");
+    assert!(!check.contains("tool      edit"), "{check}");
+
+    // A line for an add-on the file does not list is found before anything starts.
+    let wrong = agent.replace("read = \"pi-tools__read\"", "read = \"files__read\"");
+    fs::write(workspace.join("corduroy.toml"), wrong).unwrap();
+    let output = corduroy(&workspace, &["check"], "").unwrap();
+    let said = text(&output.stderr);
+    assert!(
+        !output.status.success() && said.contains("of an add-on this file lists"),
+        "{said}"
+    );
+}
+
+#[test]
 fn a_delegated_task_is_shown_under_its_sub_agent() {
     let workspace = scratch("cli-subagent");
     let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
@@ -875,7 +911,8 @@ fn a_delegated_task_is_shown_under_its_sub_agent() {
     .unwrap();
     let agent = format!(
         "{}\n[[add-ons]]\nname = \"subagents\"\npath = \"{}\"\ngrants = {{ service = \"sessions\" }}\n",
-        agent_file(address, &add_ons),
+        agent_file(address, &add_ons)
+            .replace("[tools]\n", "[tools]\ndelegate = \"subagents__delegate\"\n"),
         add_ons.join("subagents.wasm").display()
     );
     fs::write(workspace.join("corduroy.toml"), agent).unwrap();

@@ -495,47 +495,6 @@ the model you named; and what you still had to open the file for.
 
 > Found:
 
-## T20. Tools under their add-on's name, or bare?
-
-*Answers:* [B26](open-questions.md#b26-how-are-tool-names-kept-apart), by
-[X24](prototypes.md#x24-tools-named-by-the-add-on-that-offers-them). Without the key every
-tool goes by the name its add-on gave it, and the second add-on to offer a name is
-refused. With it an add-on's tools are `<add-on>__<tool>`, and a tool is bare only where
-the table says so.
-
-Which it is to be has since been answered (2 December 2026): named by plugin, with every
-bare name written down. The trial stays until the code is made to match, and for what is
-left: how a model takes to the full names.
-
-```toml
-[experimental.tool_names]
-read = "pi-tools"
-write = "pi-tools"
-edit = "pi-tools"
-bash = "pi-tools"
-```
-
-```toml
-[experimental]
-tool_names = true
-```
-
-```bash
-corduroy check
-```
-
-```bash
-corduroy run 'Save a note to memory that the build takes four minutes, then list the files here.'
-```
-
-*Look at:* the `tool` lines of `check`, each way. Does the model call
-`memory__memory_save` as readily as `memory_save`, and `pi-tools__tree` as `tree`? With
-the second table, where nothing is bare, does it still find `pi-tools__read`? With
-`approval` in `smart` mode: are you now asked about `todo__todo_write`, which the `allow`
-list no longer names?
-
-> Found:
-
 ## T21. The page's reads as JSON, for another front end
 
 *Answers:* [P14](open-questions.md#p14-how-does-it-reach-people), by

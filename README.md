@@ -38,7 +38,9 @@ harness.plugin(
 ```
 
 An add-on that imports an interface it was not granted is never instantiated; a call outside a
-grant's scope is refused and recorded on the event stream.
+grant's scope is refused and recorded on the event stream. Its tools are named
+`pi_tools__read` and so on (`<add-on>__<tool>`), unless given a bare name (`.bare(..)`, the
+agent file's `[tools]`).
 
 Runs are **durable**. Each step of the loop is one atomic commit to a log, stored before
 anyone sees it, and a run that was cut short is picked up from the log:

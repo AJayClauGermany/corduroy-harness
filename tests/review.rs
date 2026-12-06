@@ -13,7 +13,7 @@ use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::wasm::WasmRuntime;
 use corduroy_harness::{Harness, provider};
 use corduroy_shell::shell_kernel;
-use corduroy_test_support::{add_on, scratch};
+use corduroy_test_support::{add_on, bare_names, scratch};
 use serde_json::{Value, json};
 
 /// Run `git args` in `work`.
@@ -61,6 +61,7 @@ fn agent(
         WasmRuntime::new()?
             .with_root(work)
             .load(add_on("review"))?
+            .bare(bare_names("review"))
             .grant("fs-read", Scope::subtree(&work.to_string_lossy()))
             .grant("kernel", Scope::none().allow("shell"))
             .grant("llm", Scope::none().allow("helper/reviewer"))

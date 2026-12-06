@@ -11,7 +11,7 @@ use corduroy_harness::core::{
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::wasm::WasmRuntime;
 use corduroy_harness::{Answer, Harness, MAIN, SIGNAL, Status};
-use corduroy_test_support::add_on;
+use corduroy_test_support::{add_on, bare_names};
 use serde_json::json;
 
 fn spec(name: &str) -> ToolSpec {
@@ -43,6 +43,7 @@ fn harness(model: &Arc<ScriptedProvider>, events: Arc<EventStream>) -> Harness {
         WasmRuntime::new()
             .unwrap()
             .load(add_on("subagents"))
+            .map(|add_on| add_on.bare(bare_names("subagents")))
             .unwrap()
             .grant("service", Scope::none().allow("sessions")),
     );
@@ -504,7 +505,11 @@ async fn a_sub_agent_keeps_a_todo_list_of_its_own() {
         say("all done"),
     ]));
     let harness = harness(&model, Arc::new(EventStream::new()));
-    let mut todo = WasmRuntime::new().unwrap().load(add_on("todo")).unwrap();
+    let mut todo = WasmRuntime::new()
+        .unwrap()
+        .load(add_on("todo"))
+        .unwrap()
+        .bare(bare_names("todo"));
     for capability in todo.requires().to_vec() {
         todo = todo.grant(capability, Scope::any());
     }

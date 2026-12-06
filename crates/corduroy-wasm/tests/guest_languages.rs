@@ -77,7 +77,11 @@ fn this_year() -> u64 {
 
 /// What `note_list` returns, parsed.
 fn listed(host: &Host) -> Result<Vec<Value>, Box<dyn Error>> {
-    Ok(serde_json::from_str(&call(host, "note_list", &json!({}))?)?)
+    Ok(serde_json::from_str(&call(
+        host,
+        "notes__note_list",
+        &json!({}),
+    )?)?)
 }
 
 /// A test that the notes add-on built as `$guest` passes the checks every language must: its tools
@@ -106,19 +110,19 @@ macro_rules! notes_add_on_works {
             assert_eq!(
                 flags,
                 [
-                    ("note_add".to_owned(), false, false),
-                    ("note_list".to_owned(), true, true),
-                    ("note_remove".to_owned(), false, false)
+                    ("notes__note_add".to_owned(), false, false),
+                    ("notes__note_list".to_owned(), true, true),
+                    ("notes__note_remove".to_owned(), false, false)
                 ]
             );
             // And what the list said of the size of its results, by name.
-            let listing = host.tools.get("note_list").unwrap().spec().result.unwrap();
+            let listing = host.tools.get("notes__note_list").unwrap().spec().result.unwrap();
             assert_eq!((listing.tokens, listing.keep), (4096, Keep::Head));
             assert!(host.prompts.render().is_empty(), "no notes, no prompt part");
 
             // Ids come from the add-on host's random source, so two differ; times from its clock.
-            let first = call(&host, "note_add", &json!({"text": "buy milk"})).unwrap();
-            let second = call(&host, "note_add", &json!({"text": "call home"})).unwrap();
+            let first = call(&host, "notes__note_add", &json!({"text": "buy milk"})).unwrap();
+            let second = call(&host, "notes__note_add", &json!({"text": "call home"})).unwrap();
             assert_eq!(first.len(), 8);
             assert_ne!(first, second);
             let saved = listed(&host).unwrap();
@@ -129,18 +133,18 @@ macro_rules! notes_add_on_works {
 
             // A tool's own error and bad input come back as the right kinds.
             assert!(matches!(
-                call(&host, "note_add", &json!({"text": ""})),
+                call(&host, "notes__note_add", &json!({"text": ""})),
                 Err(ToolError::InvalidInput(_))
             ));
             assert!(matches!(
-                host.tools.call("note_add", "not json"),
+                host.tools.call("notes__note_add", "not json"),
                 Err(ToolError::InvalidInput(_))
             ));
             assert!(matches!(
-                call(&host, "note_remove", &json!({"id": "nope"})),
+                call(&host, "notes__note_remove", &json!({"id": "nope"})),
                 Err(ToolError::InvalidInput(_))
             ));
-            let removed = call(&host, "note_remove", &json!({"id": first})).unwrap();
+            let removed = call(&host, "notes__note_remove", &json!({"id": first})).unwrap();
             assert_eq!(removed, format!("removed {first}"));
 
             // The prompt part counts what is left, and the add-on's own log line was recorded.
@@ -246,11 +250,11 @@ fn the_script_host_runs_automations_each_within_its_own_grants() {
 
     let path = dir.join("out.txt").to_string_lossy().into_owned();
     let input = json!({"path": path, "text": "hi"});
-    assert_eq!(call(&host, "save", &input).unwrap(), "saved");
+    assert_eq!(call(&host, "writer__save", &input).unwrap(), "saved");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "hi");
     // The same script, granted nothing: the add-on host refuses the write.
     assert!(matches!(
-        call(&host, "keep", &input),
+        call(&host, "reader__keep", &input),
         Err(ToolError::Denied(_))
     ));
 }
@@ -281,8 +285,8 @@ return {
     let missing = dir.join("missing.txt").to_string_lossy().into_owned();
     let input = json!({ "path": missing });
 
-    assert_eq!(call(&host, "peek", &input).unwrap(), "not-found");
-    let Err(ToolError::Failed(said)) = call(&host, "look", &input) else {
+    assert_eq!(call(&host, "reader__peek", &input).unwrap(), "not-found");
+    let Err(ToolError::Failed(said)) = call(&host, "reader__look", &input) else {
         panic!("a missing file is a failure of the tool");
     };
     assert!(said.contains("missing.txt"), "{said}");
@@ -338,11 +342,11 @@ fn snap(host: &Host) -> Result<(), Box<dyn Error>> {
 fn content_tools(host: &Host) -> Result<[ToolOutput; 4], Box<dyn Error>> {
     let every_byte: Vec<u8> = (0..=u8::MAX).collect();
     let picture = json!({"bytes": every_byte}).to_string();
-    let picture = host.tools.call("picture", &picture)?;
-    let image = host.tools.call("image", "{}")?;
-    let numbers = host.tools.call("numbers", "{}")?.to_text();
+    let picture = host.tools.call("blocks__picture", &picture)?;
+    let image = host.tools.call("blocks__image", "{}")?;
+    let numbers = host.tools.call("blocks__numbers", "{}")?.to_text();
     let numbers: Value = serde_json::from_str(&numbers)?;
-    let relayed = host.tools.call("relay", r#"{"tool":"snap"}"#)?;
+    let relayed = host.tools.call("blocks__relay", r#"{"tool":"snap"}"#)?;
     Ok([
         picture,
         image,

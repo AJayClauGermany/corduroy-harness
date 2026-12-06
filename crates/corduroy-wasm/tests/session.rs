@@ -50,7 +50,7 @@ fn load(name: &str, grants: &[(&str, Scope)]) -> Result<WasmAddOn, Box<dyn Error
 /// What the testbed's `session` tool reports.
 fn asked(host: &Host) -> Result<Value, Box<dyn Error>> {
     Ok(serde_json::from_str(
-        &host.tools.call("session", "{}")?.to_text(),
+        &host.tools.call("testbed__session", "{}")?.to_text(),
     )?)
 }
 
@@ -178,9 +178,9 @@ fn the_todo_add_on_keeps_a_list_for_each_session() {
     host.app.plugin(load("todo", &grants).unwrap());
     let write = |session: &str, content: &str| {
         let input = json!({"content": content});
-        call_in(&host, session, "w", "todo_write", &input)
+        call_in(&host, session, "w", "todo__write", &input)
     };
-    let read = |session: &str| call_in(&host, session, "r", "todo_read", &json!({}));
+    let read = |session: &str| call_in(&host, session, "r", "todo__read", &json!({}));
 
     write("main", "- [ ] the parent's plan");
     write("main/1", "- [ ] the sub-agent's plan");

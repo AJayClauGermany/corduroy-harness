@@ -561,27 +561,18 @@ than its tool then asks for, and that refusing an input is not the same as mendi
 
 ### B26. How are tool names kept apart?
 
-There is one flat set of names. An MCP server's tools are `<server>__<tool>`; an add-on's
-are bare, and the second to register a name is refused.
+There is one flat set of names, and the second plugin to register a name is refused. The
+rule is decided, for tools as for every other name
+([What an extension can reach](design.md#what-an-extension-can-reach)), and built for
+add-ons ([Built from decisions](prototypes.md#built-from-decisions-and-what-that-left-open)):
+an add-on's tool is `<add-on>__<tool>`, and holds a bare name only where the agent file's
+`[tools]` table gives it one (`todo_write = "todo__write"`), which `init` writes for every
+shipped tool. A tool has one name. One tool takes another's place by its line being
+changed, and the tool that held the name stays, under its full one. `replaces` and
+`Tools::stand_in` are gone, and the shipped tools lost the names they put in by hand
+(`memory_save` is `memory__save`, kept bare as `memory_save` by the table).
 
-How one tool replaces another is decided, and built
-([What an extension can reach](design.md#what-an-extension-can-reach)): where the agent
-file says so, and only by a tool with the same input schema and the same word on being
-repeated. Two things it showed are left. What a tool returns is not compared, because no
-tool declares the shape of its output: `lean-shell` and `pi-tools` agree on the form of
-`bash`'s result only because they share its code. And the loser of a clash that was not
-said to be a replacement does not start at all, its other tools with it, by the order of
-the agent file.
-
-The rule is decided, for tools as for every other name
-([What an extension can reach](design.md#what-an-extension-can-reach)): a plugin's tool is
-`<plugin>__<tool>`, and it holds a bare name only where the agent file gives it one. A
-tool has one name; every bare name is written down, in one table, by `init` to begin
-with; one tool takes another's place by the line being changed, and the tool that held
-the name is still there under its full one; `replaces` goes; and the shipped tools lose
-the names they put in by hand.
-
-*Direction.* What is left, before it is built:
+*Direction.* What is left:
 
 - *What tells the person that a bare name has changed hands.* The person asked for a
   notice that names the tool being replaced, to allow or refuse, and left its form for
@@ -590,36 +581,22 @@ the names they put in by hand.
   answer covers it. Where the person changed the file, `corduroy check` says which names
   moved since the log last recorded what the model was shown.
 - *What is compared then.* `replaces` held a newcomer to the same input schema and the
-  same word on being repeated. Comparing every loaded tool of the same own name would be
-  wrong: `todo`'s `write` and `pi-tools`' `write` are different tools. The comparison
-  belongs where a name changes hands, between what held it and what holds it, which the
-  log knows (`model/shown`).
-- *Whether the tool that lost the name should still be offered.* It is, as decided. For a
-  shell swapped for a confined one that is a tool the gates' lists no longer name.
-- *The table's form.* One table for the whole agent is decided, and that the shipped
-  tools drop the names they put in by hand (`memory_save` becomes `memory__save`). Left:
-  the table's key, outside `[experimental]`; and what a line's value is. The add-on's
-  name alone (`read = "pi-tools"`) makes the bare name the tool's own. The tool's full
-  name (`todo_write = "todo__write"`) lets a bare name differ from it, so that the names
-  a model and a gate's list already know stay as they are when the tools are renamed.
+  same word on being repeated; a line of `[tools]` moved to another tool is held to
+  nothing. Comparing every loaded tool of the same own name would be wrong: `todo`'s
+  `write` and `pi-tools`' `write` are different tools. The comparison belongs where a name
+  changes hands, between what held it and what holds it, which the log knows
+  (`model/shown`).
 - *How an add-on learns what its tools go by,* since it names them in what it tells the
-  model (`todo`: "keep it current with todo_write"). The world has no way to say.
+  model (`todo`: "keep it current with todo_write"), and `skills` counts its own calls by
+  name. The world has no way to say; both are right only under the default table.
 - *How an extension's tools are held to it.* An MCP server's follow it because the
   extension was written so. The core's `Tools::register` does not know which plugin
-  registers ([B11](#b11-are-tools-one-flat-global-set)).
-- *What becomes of a log that names `tree`* when the tool is `pi-tools__tree`.
-
-*Decided since (6 December 2026).* The table's form. Its key is `[tools]`, outside
-`[experimental]`, and it is set aside now, before it is built. A line's value is the tool's
-full name (`todo_write = "todo__write"`), so a bare name may differ from the tool's own and
-the default agent keeps every bare name a model and a gate's list already know. The other
-items above are still open. `Tools::stand_in` goes with `replaces`, for an extension too:
-the table is the one way a tool takes another's name.
-
-*Prototype.* [X24](prototypes.md#x24-tools-named-by-the-add-on-that-offers-them): the
-add-on host's part, with the bare names in one table of the agent file, switched on with
-`tool_names`. It is where the items above come from. What is still to build for the
-decision is listed there, step by step, under "What is left to build".
+  registers ([B11](#b11-are-tools-one-flat-global-set)), and the table cannot give an
+  extension's tool a bare name.
+- *What a list of names that matches nothing says.* A gate's `allow` or `deny` list names
+  bare names; take a line out of `[tools]` and it names a tool that is not there, and
+  nothing reports it.
+- *What becomes of a log that names `tree`* when the table no longer gives it.
 
 Then whether a tool may declare its
 output's shape. The place for it is there already: a named value in the tail of

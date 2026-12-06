@@ -49,7 +49,10 @@ fn host(dir: &Path) -> Result<Host, Box<dyn Error>> {
 }
 
 fn load(name: &str, dir: &Path) -> Result<WasmAddOn, WasmError> {
-    WasmRuntime::new()?.with_root(dir).load(add_on(name))
+    Ok(WasmRuntime::new()?
+        .with_root(dir)
+        .load(add_on(name))?
+        .named(name))
 }
 
 fn topics(app: &App, pattern: &str) -> Vec<String> {
@@ -84,7 +87,7 @@ fn an_add_on_without_its_capabilities_is_never_instantiated() {
     assert_eq!(
         host.app.state(id),
         Some(&FiberState::Failed(
-            "add-on `pi_tools` was not granted: fs-write, kernel".into()
+            "add-on `pi-tools` was not granted: fs-write, kernel".into()
         ))
     );
     assert_eq!(host.tools.names(), Vec::<String>::new());
@@ -104,20 +107,18 @@ fn granted_tools_work_within_their_scope() {
             .grant("kernel", Scope::none().allow("shell")),
     );
 
-    assert_eq!(
-        host.tools.names(),
-        ["bash", "edit", "read", "tree", "write"]
-    );
+    let tools = ["bash", "edit", "read", "tree", "write"].map(|tool| format!("pi-tools__{tool}"));
+    assert_eq!(host.tools.names(), tools);
     assert_eq!(
         host.tools.call(
-            "write",
+            "pi-tools__write",
             r#"{"path":"notes/a.txt","content":"one\ntwo\nthree\n"}"#
         ),
         Ok("Wrote 14 bytes to notes/a.txt".into())
     );
     assert_eq!(
         host.tools.call(
-            "edit",
+            "pi-tools__edit",
             r#"{"path":"notes/a.txt","edits":[{"oldText":"two","newText":"2"}]}"#
         ),
         Ok("Applied 1 edit(s) to notes/a.txt".into())
@@ -125,14 +126,14 @@ fn granted_tools_work_within_their_scope() {
     // One replacement written flat, as a model that loses the list's shape sends it.
     assert_eq!(
         host.tools.call(
-            "edit",
+            "pi-tools__edit",
             r#"{"path":"notes/a.txt","oldText":"three","newText":"3"}"#
         ),
         Ok("Applied 1 edit(s) to notes/a.txt".into())
     );
     assert_eq!(
         host.tools
-            .call("edit", r#"{"path":"notes/a.txt"}"#)
+            .call("pi-tools__edit", r#"{"path":"notes/a.txt"}"#)
             .map_err(|error| error.to_string()),
         Err(
             "invalid input: give `edits`, a list of {\"oldText\": .., \"newText\": ..}, or one \
@@ -141,8 +142,10 @@ fn granted_tools_work_within_their_scope() {
         )
     );
     assert_eq!(
-        host.tools
-            .call("read", r#"{"path":"notes/a.txt","offset":2,"limit":1}"#),
+        host.tools.call(
+            "pi-tools__read",
+            r#"{"path":"notes/a.txt","offset":2,"limit":1}"#
+        ),
         Ok("2\n\n[Showing lines 2-2 of 3. Use offset=3 to continue.]".into())
     );
     assert_eq!(
@@ -163,7 +166,7 @@ fn write_and_edit_refuse_a_file_that_changed_since_it_was_last_read() {
             .grant("fs-write", workspace)
             .grant("kernel", Scope::none()),
     );
-    let call = |tool: &str, input: &str| host.tools.call(tool, input);
+    let call = |tool: &str, input: &str| host.tools.call(&format!("pi-tools__{tool}"), input);
     let stale = |what: &str| {
         Err::<corduroy_core::ToolOutput, _>(ToolError::Failed(format!(
             "{what} has changed since it was last read: something else wrote to it. Read it \
@@ -213,18 +216,22 @@ fn bash_runs_in_a_kernel_that_keeps_its_state() {
     );
 
     host.tools
-        .call("bash", r#"{"command":"mkdir sub && cd sub && answer=42"}"#)
+        .call(
+            "pi-tools__bash",
+            r#"{"command":"mkdir sub && cd sub && answer=42"}"#,
+        )
         .unwrap();
 
     assert_eq!(
         host.tools.call(
-            "bash",
+            "pi-tools__bash",
             r#"{"command":"echo $answer in $(basename $(pwd))"}"#
         ),
         Ok("42 in sub\n[the shell is now in `sub`, not the directory it started in]".into())
     );
     assert_eq!(
-        host.tools.call("bash", r#"{"command":"echo oops; false"}"#),
+        host.tools
+            .call("pi-tools__bash", r#"{"command":"echo oops; false"}"#),
         Ok(
             "oops\n[the shell is now in `sub`, not the directory it started in]\n[exit status 1]"
                 .into()
@@ -247,14 +254,19 @@ fn calls_outside_the_scope_are_denied_and_logged() {
             .grant("kernel", Scope::none().allow("python")),
     );
 
-    let read = host
+    let read = host.tools.call(
+        "pi-tools__read",
+        &format!(r#"{{"path":"{}"}}"#, secret.display()),
+    );
+    let escape = host
         .tools
-        .call("read", &format!(r#"{{"path":"{}"}}"#, secret.display()));
-    let escape = host.tools.call("read", r#"{"path":"../../etc/passwd"}"#);
+        .call("pi-tools__read", r#"{"path":"../../etc/passwd"}"#);
     let write = host
         .tools
-        .call("write", r#"{"path":"a.txt","content":"x"}"#);
-    let bash = host.tools.call("bash", r#"{"command":"cat /etc/passwd"}"#);
+        .call("pi-tools__write", r#"{"path":"a.txt","content":"x"}"#);
+    let bash = host
+        .tools
+        .call("pi-tools__bash", r#"{"command":"cat /etc/passwd"}"#);
 
     for result in [&read, &escape, &write, &bash] {
         assert!(matches!(result, Err(ToolError::Denied(_))), "{result:?}");
@@ -284,7 +296,9 @@ fn a_symbolic_link_does_not_widen_a_scope() {
             .grant("kernel", Scope::none()),
     );
 
-    let result = host.tools.call("read", r#"{"path":"link/key.txt"}"#);
+    let result = host
+        .tools
+        .call("pi-tools__read", r#"{"path":"link/key.txt"}"#);
 
     assert!(matches!(result, Err(ToolError::Denied(_))), "{result:?}");
 }
@@ -302,7 +316,7 @@ fn unloading_an_add_on_removes_everything_it_registered() {
     let id = host.app.plugin(skills);
     assert_eq!(
         host.tools.names(),
-        ["skill_manage", "skill_view", "skills_list"]
+        ["skills__list", "skills__manage", "skills__view"]
     );
     assert_eq!(host.prompts.names(), ["skills"]);
 
@@ -406,7 +420,7 @@ fn bytes_that_are_not_an_add_on_are_rejected() {
 /// The output of the testbed's `probe`, as JSON.
 fn probe(host: &Host) -> Result<serde_json::Value, Box<dyn Error>> {
     Ok(serde_json::from_str(
-        &host.tools.call("probe", "{}")?.to_text(),
+        &host.tools.call("testbed__probe", "{}")?.to_text(),
     )?)
 }
 
@@ -530,10 +544,16 @@ fn a_trapped_add_on_starts_again_from_fresh_memory_on_its_next_call() {
     let dir = scratch("restart");
     let mut host = host(&dir).unwrap();
     host.app.plugin(restartable(&dir, 3).unwrap());
-    assert_eq!(host.tools.call("count", "{}").unwrap().to_text(), "1");
-    assert_eq!(host.tools.call("count", "{}").unwrap().to_text(), "2");
+    assert_eq!(
+        host.tools.call("testbed__count", "{}").unwrap().to_text(),
+        "1"
+    );
+    assert_eq!(
+        host.tools.call("testbed__count", "{}").unwrap().to_text(),
+        "2"
+    );
 
-    let trapped = host.tools.call("trap", "{}");
+    let trapped = host.tools.call("testbed__trap", "{}");
 
     assert!(
         matches!(&trapped, Err(ToolError::Failed(reason)) if reason.contains("trapped")),
@@ -541,7 +561,10 @@ fn a_trapped_add_on_starts_again_from_fresh_memory_on_its_next_call() {
     );
     assert_eq!(topics(&host.app, "add-on/restarted").len(), 0);
     // The next call finds a new instance, with its registrations intact and its memory new.
-    assert_eq!(host.tools.call("count", "{}").unwrap().to_text(), "1");
+    assert_eq!(
+        host.tools.call("testbed__count", "{}").unwrap().to_text(),
+        "1"
+    );
     assert_eq!(
         topics(&host.app, "add-on/restarted"),
         [r#"{"add-on":"testbed","attempt":1}"#]
@@ -560,9 +583,9 @@ fn an_add_on_that_keeps_trapping_is_stopped_until_reloaded() {
     let mut host = host(&dir).unwrap();
     let id = host.app.plugin(restartable(&dir, 1).unwrap());
 
-    host.tools.call("trap", "{}").unwrap_err();
-    host.tools.call("trap", "{}").unwrap_err();
-    let stopped = host.tools.call("count", "{}").unwrap_err();
+    host.tools.call("testbed__trap", "{}").unwrap_err();
+    host.tools.call("testbed__trap", "{}").unwrap_err();
+    let stopped = host.tools.call("testbed__count", "{}").unwrap_err();
 
     assert_eq!(
         stopped.to_string(),
@@ -576,5 +599,8 @@ fn an_add_on_that_keeps_trapping_is_stopped_until_reloaded() {
 
     // Reloading applies the add-on afresh, with a new count of traps.
     host.app.reload(id).unwrap();
-    assert_eq!(host.tools.call("count", "{}").unwrap().to_text(), "1");
+    assert_eq!(
+        host.tools.call("testbed__count", "{}").unwrap().to_text(),
+        "1"
+    );
 }

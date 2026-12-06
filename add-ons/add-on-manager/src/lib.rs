@@ -11,7 +11,8 @@
 //! Configuration: `dirs`, where to look for components. Needs `fs-read` on them and
 //! `add-ons`; to hand a loaded add-on a capability it must hold that capability itself.
 //!
-//! Tools: `add_on_search`, `add_on_list`, `add_on_load`, `add_on_unload`.
+//! Tools: `search`, `list`, `load`, `unload`, which the agent `init` writes names
+//! `add_on_search`, `add_on_list`, `add_on_load` and `add_on_unload`.
 
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -124,7 +125,7 @@ impl AddOn for Manager {
         Ok(AddOnInfo::new("add-on-manager", env!("CARGO_PKG_VERSION"))
             .tool(
                 ToolSpec::new(
-                    "add_on_search",
+                    "search",
                     "List the add-on components that can be loaded.",
                     r#"{"type":"object","properties":{}}"#,
                 )
@@ -133,7 +134,7 @@ impl AddOn for Manager {
             )
             .tool(
                 ToolSpec::new(
-                    "add_on_list",
+                    "list",
                     "List the add-ons you loaded.",
                     r#"{"type":"object","properties":{}}"#,
                 )
@@ -141,14 +142,14 @@ impl AddOn for Manager {
                 .replay_safe(),
             )
             .tool(ToolSpec::new(
-                "add_on_load",
+                "load",
                 "Load an add-on component under a name, with its configuration and the \
                  capabilities it is granted (each a pattern, a list of patterns, or \
                  {allow, deny}). It can be granted no more than this add-on holds.",
                 r#"{"type":"object","properties":{"name":{"type":"string"},"path":{"type":"string"},"config":{"type":"object"},"grants":{"type":"object"}},"required":["name","path"]}"#,
             ))
             .tool(ToolSpec::new(
-                "add_on_unload",
+                "unload",
                 "Unload an add-on you loaded.",
                 r#"{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}"#,
             )))
@@ -156,8 +157,8 @@ impl AddOn for Manager {
 
     fn call_tool(name: String, input: String) -> Result<String, ToolError> {
         match name.as_str() {
-            "add_on_search" => Ok(search()),
-            "add_on_list" => {
+            "search" => Ok(search()),
+            "list" => {
                 let loaded = add_ons::loaded();
                 Ok(if loaded.is_empty() {
                     "None.".to_owned()
@@ -165,8 +166,8 @@ impl AddOn for Manager {
                     loaded.join("\n")
                 })
             }
-            "add_on_load" => load(parse(&input)?),
-            "add_on_unload" => {
+            "load" => load(parse(&input)?),
+            "unload" => {
                 let Unload { name } = parse(&input)?;
                 add_ons::unload(&name)?;
                 Ok(format!("Unloaded `{name}`."))

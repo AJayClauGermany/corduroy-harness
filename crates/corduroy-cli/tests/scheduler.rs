@@ -54,7 +54,7 @@ fn agent(address: SocketAddr) -> String {
         .unwrap_or_default();
     let file = agent_file(address, &add_ons).replace(
         "config = { mode = \"smart\" }",
-        "config = { mode = \"smart\", allow = [\"scheduler__wait\", \"bed_relay\"] }",
+        "config = { mode = \"smart\", allow = [\"scheduler__wait\", \"bed__bed_relay\"] }",
     );
     format!(
         "{file}\n[[add-ons]]\nname = \"bed\"\npath = \"{}\"\nconfig = {{ prefix = \"bed_\" }}\n\
@@ -105,7 +105,7 @@ fn the_model_and_an_add_on_each_wait_for_a_time_and_the_run_goes_on() {
         tool_call("scheduler__wait", &json!({"seconds": 1})),
         call(
             "call_2",
-            "bed_relay",
+            "bed__bed_relay",
             &json!({"service": "scheduler", "method": "wait", "payload": "{\"seconds\":1}"}),
         ),
         answer("Waited twice."),

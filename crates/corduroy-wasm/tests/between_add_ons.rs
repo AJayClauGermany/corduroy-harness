@@ -119,12 +119,12 @@ fn an_add_on_calls_tools_within_its_scope_and_through_the_gates() {
         .plugin(testbed(&dir, "testbed", &json!({}), scoped).unwrap());
 
     // Listing leaves out what the scope does not reach, the add-on's own tools included.
-    let listed = call(&host, "tools", &json!({})).unwrap();
+    let listed = call(&host, "testbed__tools", &json!({})).unwrap();
     assert_eq!(listed, json!(["peek", "poke"]));
 
-    let peeked = call(&host, "relay", &json!({"tool": "peek"})).unwrap();
-    let poked = call(&host, "relay", &json!({"tool": "poke"})).unwrap();
-    let outside = call(&host, "relay", &json!({"tool": "count"})).unwrap();
+    let peeked = call(&host, "testbed__relay", &json!({"tool": "peek"})).unwrap();
+    let poked = call(&host, "testbed__relay", &json!({"tool": "poke"})).unwrap();
+    let outside = call(&host, "testbed__relay", &json!({"tool": "testbed__count"})).unwrap();
 
     assert_eq!(peeked, json!({"ok": "peek"}));
     assert_eq!(
@@ -133,7 +133,7 @@ fn an_add_on_calls_tools_within_its_scope_and_through_the_gates() {
     );
     assert_eq!(
         outside["error"],
-        r#"ToolError::Denied("capability `tools` does not cover `count`")"#
+        r#"ToolError::Denied("capability `tools` does not cover `testbed__count`")"#
     );
     // Each call the add-on made is on the stream, with the add-on as its source and caller.
     let calls = host.app.events().matching(&Pattern::new("tool/call"));
@@ -158,14 +158,17 @@ fn an_add_ons_tool_returns_an_image_as_a_content_block() {
     host.app
         .plugin(testbed(&dir, "testbed", &json!({}), scoped).unwrap());
 
-    let picture = host.tools.call("picture", "{}").unwrap();
+    let picture = host.tools.call("testbed__picture", "{}").unwrap();
     // Bytes of every value, to show that an image crosses the boundary as it is.
     let every_byte: Vec<u8> = (0..=u8::MAX).collect();
     let chosen = host
         .tools
-        .call("picture", &json!({"bytes": every_byte}).to_string())
+        .call(
+            "testbed__picture",
+            &json!({"bytes": every_byte}).to_string(),
+        )
         .unwrap();
-    let text = host.tools.call("count", "{}").unwrap();
+    let text = host.tools.call("testbed__count", "{}").unwrap();
 
     assert_eq!(
         picture.content(),
@@ -189,7 +192,7 @@ fn an_add_ons_tool_returns_an_image_as_a_content_block() {
     assert_eq!(text.content(), [Content::text("1")]);
     // Bad input to a tool that returns blocks is still that tool's error.
     assert!(matches!(
-        host.tools.call("picture", "not json"),
+        host.tools.call("testbed__picture", "not json"),
         Err(corduroy_core::ToolError::InvalidInput(_))
     ));
 }
@@ -214,8 +217,8 @@ fn an_add_on_that_calls_a_tool_receives_its_content_blocks() {
     host.app
         .plugin(testbed(&dir, "testbed", &json!({}), scoped).unwrap());
 
-    let snapped = call(&host, "relay", &json!({"tool": "snap"})).unwrap();
-    let peeked = call(&host, "relay", &json!({"tool": "peek"})).unwrap();
+    let snapped = call(&host, "testbed__relay", &json!({"tool": "snap"})).unwrap();
+    let peeked = call(&host, "testbed__relay", &json!({"tool": "peek"})).unwrap();
 
     // The testbed says what `tools.call` gave it, block by block: the image's bytes arrived.
     assert_eq!(
@@ -255,7 +258,7 @@ fn a_gate_that_asks_cannot_hold_an_add_ons_call() {
     host.app
         .plugin(testbed(&dir, "testbed", &json!({}), scoped).unwrap());
 
-    let asked = call(&host, "relay", &json!({"tool": "peek"})).unwrap();
+    let asked = call(&host, "testbed__relay", &json!({"tool": "peek"})).unwrap();
 
     assert_eq!(
         asked["error"],
@@ -328,10 +331,10 @@ fn an_add_on_is_never_called_back_while_it_runs() {
         .plugin(testbed(&dir, "testbed", &config, scoped).unwrap());
 
     // Its own tool, and its own service, while it is running the call that asks for them.
-    let tool = call(&host, "relay", &json!({"tool": "count"})).unwrap();
+    let tool = call(&host, "testbed__relay", &json!({"tool": "testbed__count"})).unwrap();
     let service = call(
         &host,
-        "relay",
+        "testbed__relay",
         &json!({"service": "testbed", "method": "echo", "payload": "hi"}),
     )
     .unwrap();
@@ -341,7 +344,10 @@ fn an_add_on_is_never_called_back_while_it_runs() {
     assert_eq!(tool["error"], format!("ToolError::Failed({refused:?})"));
     assert_eq!(service["error"], format!("CallError::Failed({refused:?})"));
     // Refusing is not a trap: the instance is the same one, its count where it was.
-    assert_eq!(host.tools.call("count", "{}").unwrap().to_text(), "1");
+    assert_eq!(
+        host.tools.call("testbed__count", "{}").unwrap().to_text(),
+        "1"
+    );
     assert_eq!(payloads(&host.app, "add-on/trapped"), Vec::<Value>::new());
 }
 
@@ -370,7 +376,7 @@ fn pair(host: &mut Host, dir: &Path) -> Result<(), Box<dyn Error>> {
 /// Have `beta` call `method` of `service` with `payload`, and say what came of it.
 fn via(host: &Host, service: &str, method: &str, payload: &Value) -> Value {
     let input = json!({"service": service, "method": method, "payload": payload.to_string()});
-    call(host, "b.relay", &input).unwrap_or_else(|error| json!({"host": error.to_string()}))
+    call(host, "beta__b.relay", &input).unwrap_or_else(|error| json!({"host": error.to_string()}))
 }
 
 #[test]
@@ -587,7 +593,7 @@ fn state_is_kept_across_restarts_reloads_and_processes_but_not_from_a_trapped_ca
     let id = host
         .app
         .plugin(testbed(&dir, "testbed", &json!({}), scoped()).unwrap());
-    let state = |host: &Host, input: Value| call(host, "state", &input).unwrap();
+    let state = |host: &Host, input: Value| call(host, "testbed__state", &input).unwrap();
 
     assert_eq!(
         state(&host, json!({"op": "set", "key": "public/a", "value": "1"})),
@@ -612,7 +618,7 @@ fn state_is_kept_across_restarts_reloads_and_processes_but_not_from_a_trapped_ca
     // This write is made and then the call traps, so it is not kept.
     host.tools
         .call(
-            "state",
+            "testbed__state",
             &json!({"op": "set", "key": "public/b", "value": "2", "trap": true}).to_string(),
         )
         .unwrap_err();
@@ -718,7 +724,7 @@ fn a_call_from_inside_an_add_on_waits_only_so_long_for_one_busy_elsewhere() {
     let tools = Arc::clone(&host.tools);
 
     // Alpha is busy on another thread, inside `hold`.
-    let busy = thread::spawn(move || tools.call("a.relay", r#"{"tool":"hold"}"#));
+    let busy = thread::spawn(move || tools.call("alpha__a.relay", r#"{"tool":"hold"}"#));
     hold.entered.recv_timeout(Duration::from_secs(10)).unwrap();
     let started = Instant::now();
     let refused = via(&host, "alpha", "echo", &json!("hi"));

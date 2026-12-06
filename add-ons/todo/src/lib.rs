@@ -8,8 +8,8 @@
 //! Each session has a list of its own: a sub-agent planning its task does not overwrite the
 //! plan of the session that started it. The session comes from the `session` capability.
 //!
-//! Tools: `todo_read`, and `todo_write`, which replaces the whole list. Needs `state` and
-//! `session`.
+//! Tools: `read`, and `write`, which replaces the whole list; the agent `init` writes names
+//! them `todo_read` and `todo_write`, the names its prompt uses. Needs `state` and `session`.
 
 use corduroy_guest::host::{session, state};
 use corduroy_guest::{AddOn, AddOnInfo, ToolError, ToolSpec, parse};
@@ -47,7 +47,7 @@ impl AddOn for Todo {
         Ok(AddOnInfo::new("todo", env!("CARGO_PKG_VERSION"))
             .tool(
                 ToolSpec::new(
-                    "todo_read",
+                    "read",
                     "Read your todo list.",
                     r#"{"type":"object","properties":{}}"#,
                 )
@@ -56,7 +56,7 @@ impl AddOn for Todo {
             )
             .tool(
                 ToolSpec::new(
-                    "todo_write",
+                    "write",
                     "Replace your todo list with `content`, for example a Markdown checklist. \
                      Use it to plan a task of several steps and to tick steps off as you go; \
                      write an empty list when the task is done.",
@@ -70,7 +70,7 @@ impl AddOn for Todo {
 
     fn call_tool(name: String, input: String) -> Result<String, ToolError> {
         match name.as_str() {
-            "todo_read" => {
+            "read" => {
                 let list = current()?;
                 Ok(if list.trim().is_empty() {
                     "(the list is empty)".to_owned()
@@ -78,7 +78,7 @@ impl AddOn for Todo {
                     list
                 })
             }
-            "todo_write" => {
+            "write" => {
                 let Write { content } = parse(&input)?;
                 if content.len() > MAX_BYTES {
                     return Err(ToolError::InvalidInput(format!(

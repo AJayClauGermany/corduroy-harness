@@ -14,12 +14,15 @@ use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::wasm::{WasmAddOn, WasmRuntime};
 use corduroy_harness::{Harness, removal};
 use corduroy_jsonl as jsonl;
-use corduroy_test_support::{add_on, scratch};
+use corduroy_test_support::{add_on, bare_names, scratch};
 use serde_json::{Value, json};
 
 /// The add-on `name`, with every capability it imports linked but empty, then `grants`.
 fn load(work: &Path, name: &str, grants: &[(&str, Scope)]) -> Result<WasmAddOn, Box<dyn Error>> {
-    let mut loaded = WasmRuntime::new()?.with_root(work).load(add_on(name))?;
+    let mut loaded = WasmRuntime::new()?
+        .with_root(work)
+        .load(add_on(name))?
+        .bare(bare_names(name));
     for capability in loaded.requires().to_vec() {
         loaded = loaded.grant(capability, Scope::none());
     }

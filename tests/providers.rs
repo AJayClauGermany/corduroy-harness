@@ -151,7 +151,7 @@ async fn an_add_on_asks_a_model_a_provider_serves_during_a_run() {
     let main = Arc::new(ScriptedProvider::new([
         call(
             "1",
-            "ask",
+            "testbed__ask",
             &json!({"model": "helper/small", "system": "terse", "prompt": "summarise"}),
         ),
         say("done"),

@@ -238,7 +238,7 @@ after every extension above.
 | `path` | string | required | The `.wasm` file: absolute, or found on the add-on path (below). |
 | `config` | any TOML value | none | Its configuration, handed to its `activate` as JSON. |
 | `grants` | table | none | Each capability it is granted, with its scope (below). |
-| `replaces` | list of strings | none | The tools it offers in the place of tools an add-on listed before it registered, by name. Without it, the second add-on to offer a name does not start. With it, each tool named takes the name over, and only if it can be taken for the tool it replaces: the same input schema (as JSON, spacing aside) and the same word on whether a call may be made again after a crash. A tool that differs, a name nothing has registered, or a name this add-on does not offer stops the add-on from starting, and says which. What it replaced is called again once this add-on is unloaded. See [Replace a shipped tool](../how-to/replace-a-shipped-tool.md). |
+| `replaces` | | | Refused, with the line of [`[tools]`](#tools) to write in its place. |
 | `wait_seconds` | integer | `120` | How long each of its `llm` and `http` calls waits for an answer before the call fails. Raise it for an add-on that asks a slow model, such as `summarize` or `compact` asking one served on the same machine: the provider's own `timeout_seconds` does not apply to an add-on's request, and the shorter of the two ends it. 0 is refused. An add-on this one loads waits the usual time. |
 | `enabled` | boolean | `true` | `false` keeps the entry without loading it. |
 
@@ -277,6 +277,40 @@ error.
 Whatever a grant says, the agent file, the log and the compiled-code cache cannot be read or
 written through `fs-read` and `fs-write`.
 
+## `[tools]`
+
+The names the model knows the tools by. Each tool of an add-on is named
+`<add-on>__<tool>` (`pi-tools__read`), and an MCP server's `<server>__<tool>`. A line here
+gives an add-on's tool a bare name, which it goes by in place of its full one: the key is
+the bare name, the value the tool's full name.
+
+```toml
+[tools]
+read = "pi-tools__read"
+bash = "pi-tools__bash"
+todo_write = "todo__write"
+```
+
+- **A tool has one name.** One given a bare name goes by it alone: the model is offered it,
+  a gate's list and a grant name it, the log records it. One without a line keeps its full
+  name.
+- **A bare name belongs to one tool.** It is a key of the table, so it is written once. It
+  holds letters, digits, `-` and single `_`, 64 characters at most. The value names an add-on
+  this file lists and one of its tools; an add-on that offers no tool of that name does not
+  start, and says why.
+- **One tool takes another's place by its line.** `bash = "lean-shell__bash"` gives the name
+  to `lean-shell`'s `bash`; `pi-tools`' stays, as `pi-tools__bash`, unless `pi-tools`'
+  configuration leaves it out. Nothing compares the two. See
+  [Replace a shipped tool](../how-to/replace-a-shipped-tool.md).
+- **What an add-on loads holds no bare name,** nor does a package the agent writes: their
+  tools go by their full names.
+
+`corduroy init` writes a line for each tool of the add-ons it lists, each the name the tool
+had before tools were named by add-on (`memory_save = "memory__save"`), so the names the
+add-ons' own instructions and `approval`'s lists use are the ones the model is offered.
+`corduroy check` shows a bare name with the tool it is: `tool      read (read-only) (=
+pi-tools__read)`.
+
 ## `[experimental]`
 
 Prototypes switched on, a key each. **Nothing in this table is promised**: where the rest
@@ -302,7 +336,6 @@ line beginning `trying` for each that is.
 | `store` | string | `"file"`, or left out | `"folder"`: the log is kept as a folder, `{data}/log` unless `log` names another, with a file for each session. Each store keeps a log of its own, so changing this begins an empty one and changing it back finds the old one. ([X11](../prototypes.md#x11-the-log-as-a-folder)) |
 | `loop` | string | `""`, or left out | The loop that takes each step, by the name an extension registered it under. `"default"` is the standard loop. A name nothing registered is an error when the agent is put together. ([X19](../prototypes.md#x19-prototypes-switched-on-from-the-agent-file)) |
 | `harnesses` | a table for each, `[experimental.harnesses.<name>]` | none, or left out | Another agent harness that speaks the Agent Client Protocol as the agent, connected under `<name>`. The model is offered the tool `<name>__prompt`, which hands it a task (`prompt`, and to go on in an earlier conversation the `session` its answer named) and waits for its answer; the run waits, in the log, and the command stays until the answer comes. The other harness is started when a task is first handed to it. What it does is recorded as [`connected/…` events](events.md#a-connected-harness), and stopping the run stops it. ([X21](../prototypes.md#x21-another-harness-connected-as-a-plugin)) |
-| `tool_names` | a table, `[experimental.tool_names]`, or `true` | `false`, or left out | Each add-on's tools are named `<add-on>__<tool>`, as an MCP server's are, so that two add-ons never clash over a name. The table gives the bare names there are: `read = "pi-tools"` lets the `read` of the add-on `pi-tools` go by `read`. `true` gives none. A bare name is given to an add-on this file loads, and no entry may say `replaces` beside it. ([X24](../prototypes.md#x24-tools-named-by-the-add-on-that-offers-them)) |
 | `packages` | boolean | `false`, or left out | The agent writes add-ons of its own as packages: a folder in `{data}/packages` holding a manifest (`add-on.toml`, or `corduroy-add-on.toml`) and a script the script host runs or a component. The model is offered `packages__list`, `packages__load`, `packages__unload` and `packages__guide`, and its instructions name each package and how it stands. A load of a package that asks for what you have not allowed it is asked of you, through the gates, naming only what is new; your yes is kept in your own directory (`packages.json` there), for this workspace, and from then on the package is loaded at every start, and again after the agent changes it, while it asks for no more. Add-ons reach the same through the service `packages`, and are refused a load you have not allowed. Packages load after this file's add-ons, and one that does not start keeps nothing else from starting. ([X26](../prototypes.md#x26-packages-the-agent-writes)) |
 | `scheduler` | boolean | `false`, or left out | A tool call can wait for a time. The model is offered `scheduler__wait` (`seconds`, an hour at most); an add-on's tool call waits through the service `scheduler`, method `wait`, with `{"seconds"}`. The run waits in the log as for any signal, the command stays with it, and when the time comes the call's result says the wait is over. A wait left by a process that ended is taken up by the next one that drives runs, and is over at once if its time has passed. ([X27](../prototypes.md#x27-a-tool-call-that-waits-for-a-time)) |
 | `shaping` | boolean | `false`, or left out | Before each request, the add-on that provides the service `shaping` (method `shape`), a package the agent wrote among them, is handed `{"session", "system", "messages", "tools"}` and may answer with a `system` and `messages` to send in their place and the `tools` to keep, of those it was handed. The log keeps what happened whole, and a `model/request` names the step that shaped it, `add-on-shaping`. An answer that cannot be read, or a call that fails, changes nothing, and a `plugin/log` line says why. ([X28](../prototypes.md#x28-an-add-on-that-shapes-what-the-model-is-sent)) |
@@ -352,10 +385,16 @@ env = "GITHUB_TOKEN"
 command = "uvx"
 args = ["mcp-server-fetch"]
 
+[tools]
+read = "pi-tools__read"
+write = "pi-tools__write"
+edit = "pi-tools__edit"
+bash = "pi-tools__bash"
+
 [[add-ons]]
 name = "pi-tools"
 path = "pi_tools.wasm"
-config = { kernel = "shell" }
+config = { kernel = "shell", tools = ["read", "write", "edit", "bash"] }
 [add-ons.grants]
 fs-read = ["{workspace}", "{workspace}/*"]
 fs-write = { allow = ["{workspace}", "{workspace}/*"], deny = ["{workspace}/.git/*"] }
@@ -364,7 +403,7 @@ kernel = "shell"
 [[add-ons]]
 name = "approval"
 path = "approval.wasm"
-config = { mode = "smart", allow = ["todo_write"] }
+config = { mode = "smart", allow = ["fetch__fetch"] }
 ```
 
 `corduroy init` writes the full default agent, with a comment on each entry; it is the best

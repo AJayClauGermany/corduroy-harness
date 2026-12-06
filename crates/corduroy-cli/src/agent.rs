@@ -121,6 +121,11 @@ pub struct AgentFile {
     /// Add-ons, loaded in order.
     #[serde(default, rename = "add-ons")]
     pub add_ons: Vec<AddOnEntry>,
+    /// The bare tool names there are, each with the full name of the add-on's tool that
+    /// goes by it (`todo_write = "todo__write"`). Every other tool of an add-on goes by
+    /// `<add-on>__<tool>`.
+    #[serde(default)]
+    pub tools: BTreeMap<String, String>,
     /// Prototypes switched on, a key each: promised to nobody. Left out, nothing is on.
     #[serde(default)]
     pub experimental: Experimental,
@@ -303,8 +308,8 @@ pub struct AddOnEntry {
     /// Each capability it is granted, with its scope.
     #[serde(default)]
     pub grants: BTreeMap<String, Grant>,
-    /// The tools it offers in the place of tools add-ons before it registered, by name.
-    /// Each has to be one that can be taken for the tool it replaces.
+    /// Gone: a tool takes another's name by a line of `[tools]`. Read only to be refused
+    /// with the line to write in its place.
     #[serde(default)]
     pub replaces: Vec<String>,
     /// How many seconds its `llm` and `http` calls wait for an answer, where that is not
@@ -412,6 +417,7 @@ impl AgentFile {
             )));
         }
         self.no_old_keyring_word()?;
+        self.check_tools()?;
         for (name, server) in &self.mcp {
             if let Some(secret) = &server.secret
                 && !self.secrets.contains_key(secret)
@@ -438,6 +444,53 @@ impl AgentFile {
             }
         }
         self.experimental.check(self)
+    }
+
+    /// What is wrong with `[tools]`, if anything is: a bare name a model could not be sent,
+    /// a full name that is not `<add-on>__<tool>` of an add-on the file lists, or an add-on
+    /// entry that still says `replaces`.
+    fn check_tools(&self) -> Result<(), AgentError> {
+        for (bare, full) in &self.tools {
+            let plain = bare
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+            if bare.is_empty() || !plain || bare.contains("__") || bare.len() > 64 {
+                return Err(AgentError::new(format!(
+                    "`[tools] {bare}`: a bare name holds letters, digits, `-` and single `_` \
+                     only, 64 at most"
+                )));
+            }
+            let listed = full.split_once("__").filter(|(add_on, tool)| {
+                !tool.is_empty() && self.add_ons.iter().any(|entry| entry.name == *add_on)
+            });
+            if listed.is_none() {
+                return Err(AgentError::new(format!(
+                    "`[tools] {bare} = \"{full}\"`: the value is an add-on's tool, \
+                     `<add-on>__<tool>`, of an add-on this file lists"
+                )));
+            }
+        }
+        if let Some(entry) = self.add_ons.iter().find(|entry| !entry.replaces.is_empty()) {
+            let tool = entry.replaces.first().map_or("", String::as_str);
+            return Err(AgentError::new(format!(
+                "add-on `{}` says `replaces`, which is gone: a tool takes another's name by a \
+                 line of [tools]. Write `{tool} = \"{}__{tool}\"` there instead",
+                entry.name, entry.name
+            )));
+        }
+        Ok(())
+    }
+
+    /// The tools of the add-on `name` that go by a bare name: each tool's own name, with
+    /// the bare one.
+    fn bare_of(&self, name: &str) -> Vec<(String, String)> {
+        self.tools
+            .iter()
+            .filter_map(|(bare, full)| {
+                let (add_on, tool) = full.split_once("__")?;
+                (add_on == name).then(|| (tool.to_owned(), bare.clone()))
+            })
+            .collect()
     }
 
     /// Refuses the word the keyring had before it was renamed, with the line to change: it
@@ -900,6 +953,38 @@ kind = "{{kind}}"   # anthropic, openai, ollama, *-compatible, or a provider oi-
 # [extensions.nudges]
 # kind = "nudges"
 
+# The names the model knows the tools by. Each add-on's tool is named <add-on>__<tool>
+# (pi-tools__read); a line here gives it a shorter name, and a name belongs to one tool.
+# Take a line out and the tool keeps its full name; point one at another add-on's tool to
+# have that tool go by the name.
+[tools]
+read = "pi-tools__read"
+write = "pi-tools__write"
+edit = "pi-tools__edit"
+bash = "pi-tools__bash"
+tree = "pi-tools__tree"
+grep = "search__grep"
+find = "search__find"
+web_fetch = "fetch__web_fetch"
+skills_list = "skills__list"
+skill_view = "skills__view"
+skill_manage = "skills__manage"
+now = "today__now"
+todo_read = "todo__read"
+todo_write = "todo__write"
+memory_save = "memory__save"
+memory_recall = "memory__recall"
+memory_forget = "memory__forget"
+recall_search = "recall__search"
+recall_sessions = "recall__sessions"
+summarize = "summarize__summarize"
+review = "review__review"
+delegate = "subagents__delegate"
+add_on_search = "add-on-manager__search"
+add_on_list = "add-on-manager__list"
+add_on_load = "add-on-manager__load"
+add_on_unload = "add-on-manager__unload"
+
 # read, write, edit and bash, within the workspace. The agent file and the log are out of
 # reach whatever this says.
 [[add-ons]]
@@ -913,13 +998,13 @@ kernel = "shell"
 
 # bash from another add-on, in pi-tools' place: each command goes through rtk, which
 # shortens what it prints before the model reads it (it has to be installed; a call says so
-# when it is not). A tool's name belongs to one add-on, and `replaces` says this one takes
-# bash over: it is let to only because its bash takes what pi-tools' takes. To turn it on,
-# take the # off these lines.
+# when it is not). To turn it on, take the # off these lines, write
+# bash = "lean-shell__bash" in [tools] above, and give pi-tools
+# config = { kernel = "shell", tools = ["read", "write", "edit", "tree"] }, so that the
+# model is not offered two shells.
 # [[add-ons]]
 # name = "lean-shell"
 # path = "lean_shell.wasm"
-# replaces = ["bash"]
 # config = { kernel = "shell" }
 # grants = { kernel = "shell" }
 
@@ -1449,7 +1534,7 @@ fn packages(
              is one",
         ));
     }
-    let runtime = runtime(file, places, log)?;
+    let runtime = runtime(places, log)?;
     harness
         .app()
         .provide(packages::RUNTIME, Arc::new(runtime))
@@ -1487,7 +1572,7 @@ fn unstarted(harness: &Harness, loaded: Vec<(String, FiberId)>) -> Vec<Unstarted
 /// The runtime the agent's add-ons are loaded by: compiled code kept in the agent's own
 /// directory, and the log, the agent file and what is the person's own out of every
 /// add-on's reach.
-fn runtime(file: &AgentFile, places: &Places, log: &Path) -> Result<WasmRuntime, AgentError> {
+fn runtime(places: &Places, log: &Path) -> Result<WasmRuntime, AgentError> {
     let mut runtime = WasmRuntime::cached(places.data.join("cache"))
         .map_err(|error| AgentError::new(error.to_string()))?
         .with_root(&places.workspace)
@@ -1498,11 +1583,6 @@ fn runtime(file: &AgentFile, places: &Places, log: &Path) -> Result<WasmRuntime,
     // What is the person's own, a sign-in among it, is no add-on's to read.
     if let Ok(own) = Places::person() {
         runtime = runtime.protect(own);
-    }
-    // A prototype (B26): an add-on's tools named by the add-on, where the agent file's
-    // `[experimental]` table says so.
-    if file.experimental.bare_names().is_some() {
-        runtime = runtime.naming_tools_by_add_on();
     }
     Ok(runtime)
 }
@@ -1527,7 +1607,7 @@ fn add_ons(
             names.join(", ")
         )));
     }
-    let runtime = runtime(file, places, log)?;
+    let runtime = runtime(places, log)?;
     let mut loaded = Vec::new();
     for entry in enabled {
         let failed =
@@ -1544,7 +1624,7 @@ fn add_ons(
             .map_err(|error| failed(&error))?
             .named(entry.name.clone())
             .config(config.to_string())
-            .replacing(entry.replaces.iter().cloned());
+            .bare(file.bare_of(&entry.name));
         match entry.wait_seconds {
             None => {}
             Some(0) => {
@@ -1557,9 +1637,6 @@ fn add_ons(
         }
         for (capability, grant) in &entry.grants {
             add_on = add_on.grant(capability.clone(), grant.scope(places));
-        }
-        if let Some(bare) = file.experimental.bare_of(&entry.name) {
-            add_on = add_on.bare(bare);
         }
         loaded.push((entry.name.clone(), harness.plugin(add_on)));
     }
@@ -1583,6 +1660,52 @@ mod tests {
             16
         );
         assert!(file.add_ons[0].grants.contains_key("kernel"));
+    }
+
+    #[test]
+    fn the_default_agent_gives_each_shipped_tool_its_own_name_bare() {
+        let file = AgentFile::parse(&AgentFile::default_text()).unwrap();
+        let given: Vec<(String, String)> = file.tools.into_iter().collect();
+        let mut shipped: Vec<(String, String)> = corduroy_test_support::SHIPPED_NAMES
+            .iter()
+            .map(|(add_on, tool, bare)| ((*bare).to_owned(), format!("{add_on}__{tool}")))
+            .collect();
+        shipped.sort();
+        assert_eq!(given, shipped);
+    }
+
+    #[test]
+    fn a_line_of_tools_is_refused_unless_it_names_a_listed_add_ons_tool() {
+        let file = |tools: &str| {
+            let text = format!(
+                "provider = \"p\"\nmodel = \"m\"\n[providers.p]\nkind = \"ollama\"\n[[add-ons]]\nname = \"files\"\npath = \"pi_tools.wasm\"\n\
+                 [add-ons.grants]\nkernel = \"shell\"\n[tools]\n{tools}"
+            );
+            AgentFile::parse(&text).map(|file| file.bare_of("files"))
+        };
+        assert_eq!(
+            file("read = \"files__read\"\nsh = \"files__bash\"").unwrap(),
+            [
+                ("read".to_owned(), "read".to_owned()),
+                ("bash".to_owned(), "sh".to_owned())
+            ]
+        );
+        let refused = |tools: &str| file(tools).unwrap_err().to_string();
+        assert!(refused("read = \"other__read\"").contains("of an add-on this file lists"));
+        assert!(refused("read = \"files\"").contains("`<add-on>__<tool>`"));
+        assert!(refused("\"a.b\" = \"files__read\"").contains("a bare name holds"));
+        assert!(refused("a__b = \"files__read\"").contains("a bare name holds"));
+    }
+
+    #[test]
+    fn replaces_is_refused_with_the_line_that_says_it_now() {
+        let text = "provider = \"p\"\nmodel = \"m\"\n[providers.p]\nkind = \"ollama\"\n[[add-ons]]\nname = \"lean-shell\"\npath = \"lean_shell.wasm\"\n\
+                    replaces = [\"bash\"]\n";
+        let refused = AgentFile::parse(text).unwrap_err().to_string();
+        assert!(
+            refused.contains("Write `bash = \"lean-shell__bash\"` there instead"),
+            "{refused}"
+        );
     }
 
     /// The model the default agent's `review` asks, and the providers it has.

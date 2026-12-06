@@ -1076,19 +1076,14 @@ which files, which host names, which models, which tools. It is the
 - *The tools offered are the session's `tools` grant.* The model is offered, and may call,
   only the tools that scope reaches. The registry stays one flat set, and a tool is in a
   session by its name.
-- *A tool is replaced only where that is said, and only by one that can be taken for it.*
-  A name belongs to one plugin, and the second to register it is refused. One plugin's
-  tool stands in for another's when whoever loads it says so (`replaces` on an add-on's
-  entry in the agent file; `Tools::stand_in` for an extension): from then on a call of
-  that name is a call of the replacement, which is what an alias is. The core lets it
-  only if the two declare the same input schema (as JSON text, spacing aside) and the same
-  word on whether a call may be made again after a crash, and says which differs when it
-  refuses. What a tool says of itself to the model, whether it only reads and how much of
-  a result it keeps are its own. The tool that was replaced stays registered beneath, and
-  is the one called again when the replacement is unloaded: the replacement is an effect
-  like any registration. What a tool returns is not checked, since no tool declares it
-  ([Open questions](open-questions.md), B26). Built, and tried with `lean-shell` in
-  `pi-tools`' place (`tests/replacement.rs`).
+- *A tool takes another's name only where the agent file says so.* A name belongs to one
+  plugin, and the second to register it is refused. A bare name is given by the agent
+  file's `[tools]` table (below, under the rule for names), and moving a line from one
+  add-on's tool to another's is how one takes the other's place: the one that held it
+  stays, under its full name. Nothing compares the two; what a tool returns could not be
+  compared in any case, since no tool declares it ([Open questions](open-questions.md),
+  B26). Built, and tried with `lean-shell` in `pi-tools`' place
+  (`tests/replacement.rs`).
 - *The record is among what a session sees.* `log-read` is narrowed like the rest, so one
   agent of a pair does not read the other's session.
 - *A tool from an extension or an MCP server is offered or not.* It is code the grants do
@@ -1312,9 +1307,8 @@ loop.
   prefix is set aside for them: a bare name *is* the harness's, and a plugin that claims
   one the harness has not defined is refused.
 - *A tool is named under its plugin too, and holds a bare name only where the agent file
-  gives it one* (decided 2 December 2026, not built; a
-  [prototype](prototypes.md#x24-tools-named-by-the-add-on-that-offers-them) does the
-  add-on host's part). A plugin's tool is `<plugin>__<tool>`, the form an MCP server's
+  gives it one* (decided 2 December 2026; built for add-ons, see
+  [Built from decisions](prototypes.md#built-from-decisions-and-what-that-left-open)). A plugin's tool is `<plugin>__<tool>`, the form an MCP server's
   tools already have, since the APIs a model is asked through take no `/` in a tool's
   name. The agent file says which tools go by a bare name (`read`, `bash`), each written
   down once, so that a clash is found when the file is checked and no name is taken by
@@ -1326,25 +1320,25 @@ loop.
     written twice is a key the file itself refuses. `corduroy init` writes the table for
     the agent it writes, and the person or the agent changes it from there.
   - *The table is `[tools]`, and a line names the tool in full* (decided 6 December 2026,
-    not built). `todo_write = "todo__write"`: the key is the bare name and the value the
+    built). `todo_write = "todo__write"`: the key is the bare name and the value the
     tool's full name, so the two may differ, and the default agent keeps every bare name a
-    model and a gate's list already know while the tools beneath are renamed. The key is
-    set aside now, ahead of the build. The table is the one way a tool takes another's
-    name: `Tools::stand_in` goes with `replaces`, for an extension as for an add-on.
+    model and a gate's list already know while the tools beneath are renamed. The table is
+    the one way a tool takes another's name: `Tools::stand_in` went with `replaces`, for an
+    extension as for an add-on.
   - *The shipped tools lose the names they put in by hand.* `memory_save` was named so
-    because there was one set of names; under its add-on's name it is `memory__save`.
-    They are renamed in the change that builds this, since that change touches every
-    file that names a tool in any case.
+    because there was one set of names; under its add-on's name it is `memory__save`,
+    and the table `init` writes keeps `memory_save` as its bare name.
   - *One tool takes another's place by the line being changed.* `bash` goes from one
     add-on's tool to another's, and the tool that held it goes back to its full name: it
     is still there, and still offered, until it is unloaded or turned off, so no tool is
-    lost by a swap and none is hidden. `replaces` goes. Whoever swaps a tool for a
+    lost by a swap and none is hidden. `replaces` went. Whoever swaps a tool for a
     confined one says separately that the other is no longer wanted.
   - *What the agent builds holds no bare name* until the person gives it one, so a tool
     nobody blessed says where it came from wherever it is named.
   - *Still open* (B26 in [Open questions](open-questions.md)): what tells the person that
     a bare name has changed hands, and what is compared then; how an add-on learns what
-    its tools go by; and how an extension's tools are held to the rule.
+    its tools go by; how an extension's tools are held to the rule; and what a list of
+    names that matches nothing says.
 - *A host that drives by hand still can.* `Harness::run_in`, `answer` and `signal` stay for a
   program that embeds the harness and awaits its runs itself.
 

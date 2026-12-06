@@ -72,11 +72,9 @@ pub struct WasmAddOn {
     requires: Vec<String>,
     grants: Grants,
     config: String,
-    /// The names of the tools it offers in the place of tools already registered.
-    replaces: Vec<String>,
-    /// The tools it registers under their own names where the runtime names tools by
-    /// add-on. A prototype: see [`bare`](Self::bare).
-    bare: Vec<String>,
+    /// The bare names some of its tools go by, by the tool's own name: see
+    /// [`bare`](Self::bare).
+    bare: BTreeMap<String, String>,
     /// How long its `llm` and `http` calls wait, where that is not the runtime's own time.
     wait: Option<Duration>,
     /// The SHA-256 of the component's bytes, in hex.
@@ -132,8 +130,7 @@ impl WasmAddOn {
             requires,
             grants: Grants::none(),
             config: "{}".to_owned(),
-            replaces: Vec::new(),
-            bare: Vec::new(),
+            bare: BTreeMap::new(),
             wait: None,
             hash,
         };
@@ -175,30 +172,21 @@ impl WasmAddOn {
         self
     }
 
-    /// Offer the tools named in `tools` in the place of the tools already registered under
-    /// those names, where the add-on would otherwise be refused the names as taken.
-    ///
-    /// A tool takes another's place only if it can be taken for it
-    /// ([`Tools::stand_in`](corduroy_core::Registry::stand_in)): the add-on does not start
-    /// if one of them differs from the tool it would replace, if no tool of that name is
-    /// registered, or if the add-on offers no tool of that name.
+    /// Register some of the add-on's tools under a bare name of their own, each pair the
+    /// tool's own name and the name it goes by; every other tool is registered as
+    /// `<add-on>__<tool>`. The add-on does not start if it offers no tool of one of those
+    /// names, or if a bare name is one a model cannot be sent. A bare name is the agent
+    /// file's to give (its `[tools]` table), so that no bare name is taken by the order
+    /// add-ons load in; an add-on that an add-on loads is given none.
     #[must_use]
-    pub fn replacing(mut self, tools: impl IntoIterator<Item = impl Into<String>>) -> Self {
-        self.replaces = tools.into_iter().map(Into::into).collect();
-        self
-    }
-
-    /// Register the tools named in `tools` under their own bare names, where the runtime
-    /// registers every other as `<add-on>__<tool>`
-    /// ([`WasmRuntime::naming_tools_by_add_on`]). The add-on does not start if it offers no
-    /// tool of one of those names. Under a runtime that does not name tools by add-on,
-    /// every tool is bare already and this says nothing.
-    ///
-    /// **A prototype** of one answer to B26 in `docs/open-questions.md`, promised to
-    /// nobody (`docs/prototypes.md`, X24).
-    #[must_use]
-    pub fn bare(mut self, tools: impl IntoIterator<Item = impl Into<String>>) -> Self {
-        self.bare = tools.into_iter().map(Into::into).collect();
+    pub fn bare(
+        mut self,
+        tools: impl IntoIterator<Item = (impl Into<String>, impl Into<String>)>,
+    ) -> Self {
+        self.bare = tools
+            .into_iter()
+            .map(|(own, bare)| (own.into(), bare.into()))
+            .collect();
         self
     }
 
@@ -426,12 +414,18 @@ fn plain(name: &str) -> bool {
 }
 
 impl WasmAddOn {
-    /// The name the tool this add-on calls `tool` is registered under: `tool` itself, or
-    /// `<add-on>__<tool>` where the runtime names tools by add-on and this one was not
-    /// given the bare name. A prototype (B26; `docs/prototypes.md`, X24).
+    /// The name the tool this add-on calls `tool` is registered under: the bare name it
+    /// was given, or `<add-on>__<tool>`.
     fn registered(&self, tool: &str) -> Result<String, PluginError> {
-        if !self.runtime.names_tools_by_add_on() || self.bare.iter().any(|bare| bare == tool) {
-            return Ok(tool.to_owned());
+        if let Some(bare) = self.bare.get(tool) {
+            if !plain(bare) || bare.len() > LONGEST {
+                return Err(PluginError::new(format!(
+                    "add-on `{}`: its tool `{tool}` is to go by `{bare}`, and a model is sent \
+                     a name of letters, digits, `-` and `_`, {LONGEST} at most",
+                    self.name
+                )));
+            }
+            return Ok(bare.clone());
         }
         // A name the model could not be sent, or one that could be read two ways, is
         // refused here and not left for a provider to refuse at the first request.
@@ -461,12 +455,10 @@ impl WasmAddOn {
         specs: Vec<types::ToolSpec>,
     ) -> Result<(), PluginError> {
         let tools = ctx.injected::<Tools>(TOOLS)?;
-        let mut offered = Vec::new();
         let mut own = Vec::new();
         for spec in specs {
             let name = spec.name.clone();
-            // The name the tool goes by here, which is the add-on's own for it unless
-            // tools are named by add-on (a prototype: see `registered`).
+            // The name the tool goes by here: its bare one, or under the add-on's name.
             let registered = self.registered(&name)?;
             let tool = WasmTool {
                 instance: Arc::clone(instance),
@@ -478,25 +470,13 @@ impl WasmAddOn {
                 ),
                 own: spec.name,
             };
-            own.push(name.clone());
-            if self.replaces.contains(&name) {
-                offered.push(name);
-                tools.stand_in(ctx, Arc::new(tool))?;
-            } else {
-                tools.register(ctx, registered, Arc::new(tool))?;
-            }
+            own.push(name);
+            tools.register(ctx, registered, Arc::new(tool))?;
         }
-        if let Some(missing) = self.replaces.iter().find(|name| !offered.contains(name)) {
+        if let Some(missing) = self.bare.keys().find(|name| !own.contains(name)) {
             return Err(PluginError::new(format!(
-                "add-on `{}` is to replace the tool `{missing}`, and offers no tool of that \
-                 name",
-                self.name
-            )));
-        }
-        if let Some(missing) = self.bare.iter().find(|name| !own.contains(name)) {
-            return Err(PluginError::new(format!(
-                "add-on `{}` is to hold the tool name `{missing}`, and offers no tool of that \
-                 name",
+                "add-on `{}` is to give its tool `{missing}` a bare name, and offers no tool of \
+                 that name",
                 self.name
             )));
         }

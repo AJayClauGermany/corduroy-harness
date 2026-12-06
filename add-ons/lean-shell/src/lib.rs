@@ -5,8 +5,10 @@
 //! It is a drop-in replacement, and is here partly to show one. The tool's name, its input
 //! and the shape of its result are the `shell-tool` crate's, which `pi-tools` builds on as
 //! well, so the model, the gates and the log cannot tell which add-on answered: only what a
-//! command printed differs. A name belongs to one add-on, so an agent that loads this one
-//! configures `pi-tools` without `bash` (`tools = ["read", "write", "edit", "tree"]`).
+//! command printed differs. Its tool is `lean-shell__bash` until the agent file's `[tools]`
+//! gives it the name: `bash = "lean-shell__bash"`, in place of `pi-tools__bash`. An agent
+//! that does so configures `pi-tools` without `bash` (`tools = ["read", "write", "edit",
+//! "tree"]`), so that the model is not offered two shells.
 //!
 //! # How a command is run
 //!

@@ -5,8 +5,10 @@
 //! entry per paragraph, so a person can read and edit them too. What is saved is put in the
 //! system prompt (within a bound), so the next session starts knowing it.
 //!
-//! Tools: `memory_save`, `memory_recall` and `memory_forget`. Needs `fs-read` and `fs-write`
-//! on its directory, `dir` in the configuration (`memory` in the workspace by default).
+//! Tools: `save`, `recall` and `forget`, which the agent `init` writes names `memory_save`,
+//! `memory_recall` and `memory_forget`, the names its prompt uses. Needs `fs-read` and
+//! `fs-write` on its directory, `dir` in the configuration (`memory` in the workspace by
+//! default).
 
 mod entries;
 
@@ -170,7 +172,7 @@ impl AddOn for Memory {
         Ok(AddOnInfo::new("memory", env!("CARGO_PKG_VERSION"))
             .tool(
                 ToolSpec::new(
-                    "memory_save",
+                    "save",
                     "Remember something for later sessions: a preference the user stated, a \
                      fact about the project, a command that worked. Filed under a category.",
                     &format!(
@@ -182,7 +184,7 @@ impl AddOn for Memory {
             )
             .tool(
                 ToolSpec::new(
-                    "memory_recall",
+                    "recall",
                     "Read what was remembered, in one category or in all of them.",
                     &format!(r#"{{"type":"object","properties":{{{category}}}}}"#),
                 )
@@ -190,7 +192,7 @@ impl AddOn for Memory {
                 .replay_safe(),
             )
             .tool(ToolSpec::new(
-                "memory_forget",
+                "forget",
                 "Forget the entries of a category that contain some text, or the whole \
                  category.",
                 &format!(
@@ -202,9 +204,9 @@ impl AddOn for Memory {
 
     fn call_tool(name: String, input: String) -> Result<String, ToolError> {
         match name.as_str() {
-            "memory_save" => save(&parse(&input)?),
-            "memory_recall" => recall(&parse(&input)?),
-            "memory_forget" => forget(&parse(&input)?),
+            "save" => save(&parse(&input)?),
+            "recall" => recall(&parse(&input)?),
+            "forget" => forget(&parse(&input)?),
             _ => Err(ToolError::UnknownTool(name)),
         }
     }

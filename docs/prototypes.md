@@ -60,9 +60,7 @@ The rules a prototype is held to:
 | [X21](#x21-another-harness-connected-as-a-plugin) | The second proof [the freeze waits on](design.md#what-the-freeze-waits-on), [B16](open-questions.md#b16-how-does-an-extension-emit-an-event-for-a-session) | Another harness connected as a plugin, over the same protocol: a tool that hands it a task and waits for a signal | `crates/corduroy-acp` (`connected`), `corduroy-core` (`context`), `src/outside.rs` |
 | [X22](#x22-an-agent-written-for-a-model-init-is-told-of) | [H18](open-questions.md#h18-how-does-another-agent-set-corduroy-up-for-a-person) | `corduroy init` told where a model is served, what it is called and where its key comes from | `corduroy-cli` (`agent`, `command/init`) |
 | [X23](#x23-the-process-that-holds-the-log-is-named) | [H17](open-questions.md#h17-what-reaches-a-run-that-another-process-drives) | Each process records its id as it opens the log, and one refused the log is told which process holds it | `src/session.rs`, `corduroy-cli` (`agent`) |
-| [X24](#x24-tools-named-by-the-add-on-that-offers-them) | [B26](open-questions.md#b26-how-are-tool-names-kept-apart) | An add-on's tools registered as `<add-on>__<tool>`, and a bare name only where the agent file gives one | `corduroy-wasm` (`runtime`, `add_on`), `corduroy-cli` (`experimental`, `agent`) |
 | [X25](#x25-the-pages-reads-as-json-for-another-front-end) | [P14](open-questions.md#p14-how-does-it-reach-people) | The page's reads as JSON (what the agent has, the log in pages, the questions that wait, what a model is writing), and the page showing what the terminal alone did | `crates/corduroy-page` (`server/agent`, `server/live`, `server/served`), `add-ons/viewer/page/`, `corduroy-std` (`experimental::page_json`), `corduroy-cli` (`experimental`) |
-
 | [X26](#x26-packages-the-agent-writes) | [I6](open-questions.md#i6-what-does-the-agent-extends-itself-need-at-10), [E16](open-questions.md#e16-are-loads-by-an-add-on-durable), [P10](open-questions.md#p10-who-writes-add-ons-people-or-the-agent), [H7](open-questions.md#h7-which-names-are-still-to-choose) | Add-ons the agent writes as packages: what each asks for put to the person, their yes kept, an allowed package loaded again at every start | `corduroy-std` (`experimental::packages`), `corduroy-cli` (`experimental`, `agent`) |
 | [X27](#x27-a-tool-call-that-waits-for-a-time) | [I6](open-questions.md#i6-what-does-the-agent-extends-itself-need-at-10), [E6](open-questions.md#e6-can-an-add-ons-tool-call-wait-for-a-signal), [G29](open-questions.md#g29-how-does-a-tool-do-work-that-outlasts-its-call) | A tool call, the model's or an add-on's through a service, that waits for a time, armed again by a later process from the log | `corduroy-std` (`experimental::scheduler`) |
 | [X28](#x28-an-add-on-that-shapes-what-the-model-is-sent) | [G19](open-questions.md#g19-who-decides-what-the-model-sees) | A shaper that asks the plugin providing the service `shaping`, so that an add-on, one the agent wrote among them, shapes each request | `corduroy-std` (`experimental::shaping`) |
@@ -95,10 +93,6 @@ loop = "default"              # X19: the loop that takes each step, by name
 command = "corduroy"
 args = ["--workspace", "/other/work", "acp"]
 cwd = "/other/work"
-
-[experimental.tool_names]         # X24: add-ons' tools are `<add-on>__<tool>`, but for these
-read = "pi-tools"
-bash = "pi-tools"
 
 [experimental]
 packages = true               # X26: the agent writes add-ons of its own, which you allow
@@ -1913,161 +1907,6 @@ process to signal, from the refusal or from the log, which it reads alongside.
 **Still to decide.** Everything H17 asks; whether the id belongs in the log at all, or
 beside it.
 
-## X24. Tools named by the add-on that offers them
-
-*For:* [B26](open-questions.md#b26-how-are-tool-names-kept-apart). Decided for every other
-name: what a plugin makes is under the plugin's name, and a bare name is the harness's
-([What an extension can reach](design.md#what-an-extension-can-reach)). For tools the
-person gave a direction to look into (2 December 2026): a tool is known under its plugin's
-name and holds a bare one only where the agent file says so, so that a clash is found when
-the file is checked and never by the order of loading. This is that direction, built to
-see what it costs.
-
-*Decided since (2 December 2026).* Tools follow the rule, in the form tried here: one
-name for a tool, and every bare name written in the agent file, which `init` writes to
-begin with ([What an extension can reach](design.md#what-an-extension-can-reach)). A swap
-is the line changed, and the tool that held the name stays under its full one. The code
-is not yet made to match: the key is still a switch, `init` writes nothing, and
-`replaces` is still there for an agent without the switch. One table for the whole agent
-is decided, as here, and so is finding 4: the shipped tools are renamed when this is
-built. Findings 2, 3, 6, 8 and 9 are what is left of B26.
-
-**The form tried.** Two additions to the add-on host and one switch.
-
-- `WasmRuntime::naming_tools_by_add_on`: every add-on the runtime loads registers its
-  tools as `<add-on>__<tool>`, the form an MCP server's tools and a connected harness's
-  already have. The add-on is still called with its own name for the tool.
-- `WasmAddOn::bare`: the tools of that add-on which keep their own bare names.
-- `[experimental.tool_names]` in the agent file, a table from a bare name to the add-on
-  that holds it (`true` for no bare names at all, `false` for off):
-
-  ```toml
-  [experimental.tool_names]
-  read = "pi-tools"
-  edit = "pi-tools"
-  bash = "lean-shell"
-  ```
-
-A tool has one name, the bare one where the table gives it and its full one otherwise.
-The model is offered that name, and the gates, the grants and the log see the same one.
-
-**Try it.** [T20](trials.md#t20-tools-under-their-add-ons-name-or-bare). The tests are
-`tools_named_by_add_on_hold_a_bare_name_only_where_that_is_said` and the four after it in
-`crates/corduroy-wasm/tests/loading.rs`, and
-`tools_are_named_by_add_on_but_for_the_bare_names_the_table_gives` in
-`crates/corduroy-cli/tests/experimental.rs`.
-
-**What building it answered.**
-
-- *The form holds.* The default agent starts and runs with it. Two add-ons that offer the
-  same tools load side by side, in either order, and neither is refused
-  (`one__read`, `two__read`). An add-on that an add-on loads is given no bare name, since
-  nobody wrote one down for it, so what the agent builds for itself never takes `read`.
-- *A clash is found when the file is read.* The bare names are the keys of one table, and
-  a key written twice is a file TOML itself refuses. A name given to an add-on the file
-  does not load is refused by `corduroy check`, before anything starts.
-- *`replaces` is not needed with it.* `bash = "lean-shell"` says what
-  `replaces = ["bash"]` on the entry said. The switch refuses an entry that still says
-  `replaces`, and names the line to write.
-- *What it costs the model is small.* The default agent's seventeen tools, four of them
-  kept bare, come to about a hundred characters more in the names a request carries.
-
-**What it found.**
-
-1. *A tool can have only one name.* The person asked that the full name always work
-   beside a bare one. Whatever decides by name would then decide twice: `approval`'s
-   `deny` list names `bash`, and a call to `pi-tools__bash` would pass it. So either a
-   tool has one name, as here, or every name is turned into one before the gates are
-   asked, which is the core's to do and not an add-on host's.
-2. *A list of tool names that matches nothing says nothing.* With the switch on, the
-   default agent's `approval` still has `allow = ["todo_write", "memory_save", …]`, which
-   now name no tool, and nothing reports it. An `allow` list fails towards asking. A
-   `deny` list fails the other way: a tool that is renamed is no longer denied. This is
-   read from `add-ons/approval/src/policy.rs`; no test holds it. It is the strongest
-   reason to keep a bare name for a tool once it has one, and to have `check` say when a
-   gate's list names a tool that does not exist, which it cannot today: a gate's
-   configuration is its own.
-3. *An add-on does not know what its tools are called.* `todo` tells the model to "keep
-   it current with todo_write", and `memory` ends a long result with "use
-   memory_recall". Named by add-on those tools are `todo__todo_write` and
-   `memory__memory_recall`, and the text names tools the model was not offered. An add-on
-   would have to be told the names its tools go by, which the world has no way to say.
-4. *Add-ons already put their name in by hand.* `memory_save`, `todo_write`,
-   `skill_view` and `recall_search` are that, done because the one set of names made
-   them. Under the rule they stutter (`memory__memory_save`), and the tools would be
-   renamed `save`, `write` and `view`: a change to every shipped add-on's tools, which
-   their reference page and every log name.
-5. *The bare names are still first come, first served beneath the table.* Two add-ons
-   each told to hold `read` are a refusal for the second, by order, as before. The table
-   is what keeps it from happening, so only the command is safe from it, and a host that
-   builds its own agent has to keep its own table.
-6. *It reaches add-ons only.* An extension names its tools in its own code, so the rule
-   cannot be held to there from outside: an MCP server's and a connected harness's follow
-   it because they were written so. Holding every plugin to it is the core's
-   `Tools::register` knowing which plugin registers, which it does not record
-   ([B11](open-questions.md#b11-are-tools-one-flat-global-set)). And the table cannot give
-   an MCP server's tool a bare name.
-7. *Two limits come from the model's side.* A name the model is sent holds letters,
-   digits, `_` and `-`, and 64 characters. So an add-on named `my.files` cannot be a
-   prefix, and a long add-on name with a long tool name does not fit. Both are refused
-   when the add-on starts, with what to change. `__` in an add-on's own name is refused
-   too, so that a name divides one way.
-8. *A log written before does not match.* A session whose calls say `tree` would be
-   continued by an agent where that tool is `pi-tools__tree`: the conversation names a
-   tool the agent no longer has. Not tried. The names in a log are the ones of the day.
-9. *Nothing compares the tool that takes a bare name over with the one that had it.*
-   `replaces` held the newcomer to the same input schema. A line of the table moved from
-   one add-on to another is checked against nothing.
-
-**What is left to build.** Written down on 2 December 2026 so that the work can be picked
-up from here. The decision is in
-[What an extension can reach](design.md#what-an-extension-can-reach); the switch and this
-entry go when the code matches it.
-
-*Decided since (6 December 2026).* What a line of the table holds, which was the one thing
-to ask first: the tool's full name (`todo_write = "todo__write"`), so the two may differ and
-the default agent keeps every bare name a model and a gate's list already know. The table's
-key is `[tools]`, set aside now. And under step 2: `Tools::stand_in` goes too, so the
-table is the one way a tool takes another's name.
-
-1. *The agent file.* The table outside `[experimental]`, read and checked as
-   `Experimental::check_names` checks the switch's: a line names a tool of an add-on the
-   file loads, and a bare name holds what a model can be sent. `replaces` on an entry is
-   refused with the line to write in its place, as the word the keyring had is refused.
-   The switch `tool_names`, its row in the reference and trial T20 go.
-2. *The add-on host.* Tools are named by add-on always:
-   `WasmRuntime::naming_tools_by_add_on` goes, `WasmAddOn::bare` takes each tool's own
-   name with the bare one it goes by, and `WasmAddOn::replacing` goes. Whether the core's
-   `Tools::stand_in` stays, for an extension, is the person's to say.
-3. *`init` and the agents that ship.* The templates in `crates/corduroy-cli/src/agent.rs`
-   (the vendors' and `Served`), the agent used when there is no file, and the agent files
-   under `examples/` each write the table.
-4. *The shipped tools.* `memory`: `save`, `recall`, `forget`. `todo`: `read`, `write`.
-   `skills`: `list`, `view`, `manage`. `recall`: `search`, `sessions`. The table of the
-   default agent gives each the bare name it has today (`todo_write`), so what the model
-   is offered does not change. What those add-ons tell the model names the bare ones
-   (`todo`: "keep it current with todo_write"), which is right only while they hold them
-   (finding 3).
-5. *Everything that names a tool.* About 127 places load an add-on, in 23 files of tests
-   and examples, and the names above are written about 100 times in code, examples and
-   pages. `tests/replacement.rs` becomes one tool taking another's place by the table.
-   The guest SDKs' tests, `scripts/model-bench` and the evals name tools too.
-6. *The pages.* The agent file's reference, the shipped add-ons' reference, the tutorials
-   and how-to pages that show an agent file, the glossary (`stand-in` goes), and the two
-   rules of `CLAUDE.md` that speak of `replaces`.
-
-Not part of it, and still open in B26: what tells the person that a bare name has changed
-hands, how an extension's tools are held to the rule, and how an add-on learns what its
-tools go by.
-
-**Still to decide.** Written before the decision above, and kept for what it weighed.
-Whether tools follow the rule at all, given 2 to 4: it buys no clash
-and nothing taken by the order of loading, and it costs every list that names a tool, the
-text add-ons write for the model and the shipped tools' names. If they do: whether the
-shipped tools are renamed first; how an add-on learns its tools' names; whether the bare
-names are a table of their own, as here, or a key on each entry; and whether the core
-holds extensions to it.
-
 ## X25. The page's reads as JSON, for another front end
 
 *For:* [P14](open-questions.md#p14-how-does-it-reach-people). [How people meet
@@ -2555,7 +2394,7 @@ and two of the proofs the freeze waits on: a confined kernel, and the test-drive
 
 ## Built from decisions, and what that left open
 
-Four things were decided and are now built. Building each meant choosing something an
+Five things were decided and are now built. Building each meant choosing something an
 open question has not settled; the choices are listed so that they are confirmed or changed
 on purpose and not inherited.
 
@@ -2620,6 +2459,48 @@ possible.
   three times at most, so that a loop which says it waits and records nothing is not
   asked for ever. And an operation that stops a run to wait answers `Next::Wait`, which
   never ends the run, where `Next::Stop` ends one that nothing waits in.
+
+**Tools are named by the add-on that offers them** (decided in
+[What an extension can reach](design.md#what-an-extension-can-reach); the rest of
+[B26](open-questions.md#b26-how-are-tool-names-kept-apart) is open). It was tried first as
+the switch `tool_names` (X24, now gone). Built in the add-on host and the command: every
+add-on's tool is registered as `<add-on>__<tool>`, and holds a bare name only where the
+agent file's `[tools]` table gives it one (`todo_write = "todo__write"`), which `init`
+writes for every shipped tool. A tool has one name, the bare one where it is given and its
+full one otherwise, and the model, the gates, the grants and the log all see that one.
+`replaces`, `WasmAddOn::replacing`, `Tools::stand_in` and the core's `Registry::replace`
+went: the table is the one way a tool takes another's name, and the tool that held the
+name stays, under its full one. The shipped tools lost the names they put in by hand
+(`memory__save`, `todo__write`, `skills__view`, `recall__search`, `add-on-manager__load`),
+and the table gives each the bare name it had (`memory_save`), so what a model is offered
+and what a gate's list names did not change.
+
+- *A swap offers both tools.* `bash = "lean-shell__bash"` leaves `pi-tools__bash` on
+  offer, so the model sees two shells unless `pi-tools`' own `tools` list leaves `bash`
+  out. `init`'s comment on `lean-shell` says to; nothing checks it.
+- *Nothing compares the two.* A line moved from one add-on's tool to another's is checked
+  against nothing, where `replaces` held the newcomer to the same input schema and the same
+  word on being repeated.
+- *A list of names that matches nothing says nothing.* A gate's `allow` or `deny` list, or
+  an add-on's prompt, names the bare names of the default table; take a line out and they
+  name a tool that is not there. `approval`'s `allow` fails towards asking, a `deny` list
+  the other way. `check` does not say.
+- *An add-on does not know what its tools go by.* `todo` tells the model to "keep it current
+  with todo_write", and `skills` counts a call as its own when the tool is `skill_manage` or
+  ends in `__manage`. Both are right only under the default table. An add-on that an add-on
+  loads is given no bare name, so its prompt names a tool the model is not offered (a
+  `todo` loaded by `add-on-manager` is `todo__write`).
+- *It reaches add-ons only.* An MCP server's and a connected harness's tools follow the
+  rule because they were written so; an extension's are bare unless it names them, and the
+  table cannot give one a bare name. The core's `Tools::register` does not know which plugin
+  registers.
+- *A log written before names the tools of its day.* A session whose calls say `tree` is
+  continued by an agent where that tool is `tree` only if the table still says so. Not
+  tried.
+- *Limits the model sets.* A bare name holds letters, digits, `-` and single `_`, 64 at
+  most, and so does `<add-on>__<tool>`: an add-on named `my.files`, or one with `__` in its
+  name, is refused when it starts, and a line of `[tools]` that breaks it when the file is
+  read.
 
 ## What waits on a decision
 
