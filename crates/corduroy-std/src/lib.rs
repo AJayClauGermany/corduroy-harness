@@ -30,7 +30,10 @@
 //!     &Extensions::none().kind("sandbox-kernel", |_asked| Err("not built here".into())),
 //! );
 //! assert!(!standard.add_ons());
-//! assert_eq!(standard.kinds().kernel_kinds(), ["powershell", "sandbox", "shell"]);
+//! assert_eq!(
+//!     standard.kinds().kernel_kinds(),
+//!     ["confined", "powershell", "sandbox", "shell"]
+//! );
 //! ```
 
 #![expect(

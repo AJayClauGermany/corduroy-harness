@@ -30,16 +30,29 @@ where keys are, reaches a shell.
 
 ### plain shell
 
-The shell kernel as it ships today: a persistent shell with no confinement, which can do
-whatever the account running `corduroy` can. A kernel is not a sandbox.
+The shell kernel `kind = "shell"` (or `powershell`): a persistent shell with no
+confinement, which can do whatever the account running `corduroy` can. Chosen by name, for
+when an outer sandbox is the confinement; the default agent's shell on Windows, where
+nothing confines one yet.
 
 ### confined shell
 
-**Planned.** A shell kernel the operating system holds to the files, host names and
-variables listed for it, as an add-on is held to its grants. It is to be the default agent's
-shell at 1.0, with the plain shell chosen by name. Built first with Landlock on Linux and
-Seatbelt on macOS. *No silent downgrade*: where a shell
-cannot be confined it does not start.
+**Built** (the kernel kind `confined`; [X29](../prototypes.md#x29-the-confined-shell)). A
+shell kernel the operating system holds to the folders it reads and writes, the paths it
+only reads (`read_only`) and the host names it reaches, as an add-on is held to its grants:
+Landlock on Linux (6.2 for files, 6.7 for connections), Seatbelt on macOS. Host names are
+held by a proxy of the kernel's, the only place the shell may connect to. The default
+agent's shell on Linux and macOS, with the plain shell chosen by name. *No silent
+downgrade*: where a shell cannot be confined it does not start. Not the *sandbox* an outer
+container is.
+
+### unheld
+
+What a kernel was asked to hold its cells and processes to and does not
+(`Kernel::unheld`): a confined shell's network let go unconfined where the system cannot
+hold it, a `read_only` path Landlock cannot keep from being written. Said by the command at
+every start, and listed by `check`. Not a failure: a kernel that cannot hold what it must
+does not start.
 
 ### sandbox
 

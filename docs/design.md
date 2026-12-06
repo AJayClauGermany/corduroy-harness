@@ -1832,6 +1832,12 @@ failure has been dealt with.
 | A second store for the log | That the `Log` trait is enough for a store that is not the file: a folder with a file per session, read on request ([What the record promises](#what-the-record-promises)). |
 | The test-driven pair, end to end | The second [measured use](#what-it-is-for): two agents with different loops, tools and views finishing one task. It needs an add-on to define a loop and sessions to differ. |
 
+**The sandboxed kernel is built** ([X29](prototypes.md#x29-the-confined-shell)), as the
+confined shell: Landlock on Linux, Seatbelt on macOS. What it starts is confined through
+`Kernel::spawn` with no change to the core. Saying what a kernel does not hold took one
+change: `Kernel::unheld`, a method added with a default. What the proof found still to do
+on Linux (a mount and a network namespace) is listed there.
+
 **The connected harness speaks the Agent Client Protocol (decided, not built).** The proof
 is an extension that is the protocol's client, to an agent it starts through
 `Kernel::spawn`, so that the other side runs confined, as anything a kernel starts does.
@@ -2770,7 +2776,8 @@ the default agent's shell.
 - *Linux and macOS are promised.* What confines a shell on Windows is still to be found
   (H10 in [Open questions](open-questions.md)); until then the shell there is opt-in. The
   file tools work everywhere, since they are add-ons.
-- *Landlock first, then Seatbelt* (decided 6 December 2026, not built). The proof is built
+- *Landlock first, then Seatbelt* (decided 6 December 2026; built as
+  [X29](prototypes.md#x29-the-confined-shell), with Seatbelt tried on CI's macOS runner). The proof is built
   with Landlock on Linux, which needs no program beside the command, and with Seatbelt
   (`sandbox-exec`) on macOS beside it where it can be tested, on CI's macOS runner. Reads
   are listed by folder from the start, as the table below says. On Windows a narrowed
@@ -2799,8 +2806,8 @@ the default agent's shell.
   start, unless the agent file says its network goes unconfined there; then the command
   says so at every start, in words the person cannot take for a confined network, and
   `corduroy check` and `doctor` say it too. The line `init` writes for the workspace's own
-  files is the same kind of thing until a mount namespace holds it: shown, and said to be
-  unheld.
+  files (`read_only`) is the same kind of thing until a mount namespace holds it: shown,
+  and said to be unheld. A kernel says what it does not hold through `Kernel::unheld`.
 
 **A kernel is given things as an add-on is granted them.** Nothing by default, and each
 thing listed, in the patterns every scope uses:

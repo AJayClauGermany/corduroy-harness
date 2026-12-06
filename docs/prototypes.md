@@ -66,6 +66,7 @@ The rules a prototype is held to:
 | [X26](#x26-packages-the-agent-writes) | [I6](open-questions.md#i6-what-does-the-agent-extends-itself-need-at-10), [E16](open-questions.md#e16-are-loads-by-an-add-on-durable), [P10](open-questions.md#p10-who-writes-add-ons-people-or-the-agent), [H7](open-questions.md#h7-which-names-are-still-to-choose) | Add-ons the agent writes as packages: what each asks for put to the person, their yes kept, an allowed package loaded again at every start | `corduroy-std` (`experimental::packages`), `corduroy-cli` (`experimental`, `agent`) |
 | [X27](#x27-a-tool-call-that-waits-for-a-time) | [I6](open-questions.md#i6-what-does-the-agent-extends-itself-need-at-10), [E6](open-questions.md#e6-can-an-add-ons-tool-call-wait-for-a-signal), [G29](open-questions.md#g29-how-does-a-tool-do-work-that-outlasts-its-call) | A tool call, the model's or an add-on's through a service, that waits for a time, armed again by a later process from the log | `corduroy-std` (`experimental::scheduler`) |
 | [X28](#x28-an-add-on-that-shapes-what-the-model-is-sent) | [G19](open-questions.md#g19-who-decides-what-the-model-sees) | A shaper that asks the plugin providing the service `shaping`, so that an add-on, one the agent wrote among them, shapes each request | `corduroy-std` (`experimental::shaping`) |
+| [X29](#x29-the-confined-shell) | The proof [the freeze waits on](design.md#what-the-freeze-waits-on), [H10](open-questions.md#h10-which-platforms-does-10-promise) | The confined shell: Landlock on Linux, Seatbelt on macOS, host names through a proxy of its own, and what it does not hold said at every start | `corduroy-shell` (`confine`), `corduroy-core` (`Kernel::unheld`), `corduroy-std` (`confined-kernel`), `corduroy-cli` (`agent`, `command`) |
 
 [What is missing](#what-is-missing) gathers, in one list to work from, what X10 to X12,
 X20, X21 and X25 to X27 found the core and the loop do not give yet.
@@ -2398,6 +2399,99 @@ and its next request carries the package's system prompt and leaves `bash` out, 
 
 **Still to decide.** Everything G19 leaves; whether the harness names the service, and
 under what (E18); what of the session an add-on is handed beyond the request.
+
+## X29. The confined shell
+
+*For:* the proof [the freeze waits on](design.md#what-the-freeze-waits-on) that a kernel can
+be held as an add-on is, and [H10](open-questions.md#h10-which-platforms-does-10-promise).
+Decided, 6 December 2026: Landlock first, with Seatbelt beside it; reads listed by folder;
+Linux 6.2 for files and 6.7 for the network; Windows refused; the workspace's own files
+accepted as a gap and said; host names in the prototype
+([What is safe by default](design.md#what-is-safe-by-default)). Not a switch: the
+decided form, built, and the default agent's shell on Linux and macOS.
+
+**The form built.** A kernel kind of the standard set, `confined` (`[kernels.<name>]` with
+`kind = "confined"`), over `corduroy_shell::Confinement`:
+
+- *Files.* `read` and `write` list folders, read beneath and read and written beneath
+  (`write` is the workspace by default); the system's program and library folders are read
+  as well. `read_only` lists paths read and not written even inside a folder that is
+  written: the agent file and `{data}` by default.
+- *Host names.* `hosts` lists them, none by default. The shell may connect to one port of
+  loopback, where a proxy of the kernel's takes `CONNECT` and plain HTTP and connects on
+  only for a host name the list allows, and is told of it by `HTTPS_PROXY` and the rest.
+  What it refuses is kept (`Confined::refused_hosts`).
+- *A temporary folder of its own*, named by `TMPDIR`, since the system's is not given;
+  removed with the kernel.
+- *On Linux*, Landlock: the shell is started from a thread of its own that restricts itself
+  first (Landlock holds a thread and what it starts), so no code runs between `fork` and
+  `exec` and nothing is `unsafe`. Version 3 (6.2) holds files, version 4 (6.7)
+  connections. *On macOS*, Seatbelt: `sandbox-exec` with a profile that denies everything
+  and then allows what is listed, put before the shell as the kernel's launcher.
+- *No silent downgrade.* Where the system cannot hold what is listed, the kernel does not
+  start, and the error says why and names the change. Where Landlock holds files and not
+  connections, `network = "unconfined"` starts it all the same.
+- *What it does not hold is said.* The core's `Kernel` gained `unheld` (a default of
+  nothing): what a kernel was asked to hold and does not, a sentence each. The command says
+  each one at every start (`! kernel shell holds less than it was given: …`), and `check`
+  lists them (`unheld    …`).
+
+`init` writes it as the agent's shell on Linux and macOS, with `read_only` naming the agent
+file and `{data}`, and `read`, `hosts` and `network` as lines to take the `#` off. On Windows
+it writes the plain PowerShell, as before.
+
+**Try it.** `crates/corduroy-shell/tests/confined.rs` (writes, reads, connections around the
+proxy and through it, a process the kernel spawns, the temporary folder) and
+`the_confined_shell_writes_the_workspace_and_says_what_it_does_not_hold` in
+`crates/corduroy-cli/tests/cli.rs`, the agent's own `bash` refused a write outside the
+workspace. CI runs them where they must not skip (`CORDUROY_REQUIRE_CONFINEMENT`): on Linux,
+and on the macOS runner, which is the only place the Seatbelt profile is tried.
+
+**What building it answered.**
+
+- *A kernel can be held without `unsafe`*, on Linux, by restricting a thread that does
+  nothing but start the process.
+- *Host names can be held where the system holds only ports*, for whatever honours a proxy
+  variable, and what does not reaches nothing.
+- *The kernel can say what it does not hold* through the core, by adding a method with a
+  default, and the command says it without knowing which kernel it is.
+
+**What it found.**
+
+1. *Landlock grants a folder with all beneath it, and nothing of a folder alone.* `/`
+   cannot be listed without granting everything, so `ls /` fails; so does whatever walks
+   up from the workspace to look for a file above it (a `.git` in a parent folder, a
+   toolchain's configuration). The agent file and `{data}` inside the workspace stay
+   writable on Linux, as decided, and said at every start. A mount namespace closes it.
+2. *The port is held, not the address.* Landlock lets the shell connect to the proxy's port
+   on any address, not only loopback's; and UDP is not held at all, so a name can be looked
+   up and a datagram sent anywhere. Seatbelt holds both. A network namespace closes it on
+   Linux.
+3. *Not every program honours a proxy variable.* Those that do not reach nothing, which is
+   safe and is a confusing failure: the error is the program's own (a refused connection),
+   not one that says the shell is confined.
+4. *A host refused is kept and not yet asked about.* The design has the list grow by the
+   person's answers; that wants a decision point (a gate asked when the proxy refuses) and
+   a way to add to the running proxy's list. Neither is built.
+5. *The home folder is not read*, so a toolchain installed there (`~/.cargo`,
+   `~/.rustup`, `~/.nvm`) is a `read` line the person adds; `init` writes one for Rust,
+   commented out. Programs that write their caches there fail, or fall back.
+6. *`/tmp` is not the shell's.* Programs that honour `TMPDIR` use the shell's own folder;
+   one that names `/tmp` itself is refused.
+7. *Every kernel built at start starts the proxy*, a thread and a socket, even for `check`.
+8. *`keep` was already a word of the agent file* (where a sign-in is kept), so the key for
+   paths not to be written is `read_only`.
+9. *The `landlock` crate brings a second version of `syn`*, so `corduroy-shell` carries the
+   standing `multiple_crate_versions` exception.
+10. *The kernel trait alone could not say what is not held*, which the command has to say
+    at every start. The core gained `Kernel::unheld`, a method with a default: the one
+    change to the core this proof made. Confining what a kernel starts needed none:
+    `Kernel::spawn` goes through the same launcher and the same thread as the shell.
+
+**Still to decide.** What H10 leaves for Windows; whether a mount and a network namespace
+come next on Linux (and through bubblewrap or the kernel's own code); how a refused host is
+put to the person; whether the system's folders read (`SYSTEM` in `confine.rs`) are the
+right list on each system.
 
 ## What is missing
 

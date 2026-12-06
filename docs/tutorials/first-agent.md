@@ -146,7 +146,11 @@ tool      grep (read-only)
 tool      write
 ```
 
-`check` loads every plugin without asking the model anything. Two of the add-ons are
+`check` loads every plugin without asking the model anything. The kernel `shell` is a
+**confined** shell: the system lets it write the workspace and read what its entry lists,
+and nothing else. On Linux `check` adds a line beginning `unheld    shell:`, and `corduroy`
+says the same each time it starts: Landlock cannot keep the agent file and `.corduroy/`,
+inside the workspace, from being written. Two of the add-ons are
 **gates**: `approval` and `inspect` are asked before every tool call (`tool/call` is the
 decision point). Tools marked `read-only` said they change nothing, and `approval`, in its
 default `smart` mode, lets those through without asking you.

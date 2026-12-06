@@ -385,7 +385,32 @@ fn load(
         );
         say(out, &line);
     }
+    // What a kernel was asked to hold and does not, said every time: the person is not to
+    // take an unconfined network, or a file left writable, for one that is held.
+    for (kernel, note) in unheld(&agent) {
+        say(
+            out,
+            &format!("! kernel {kernel} holds less than it was given: {note}"),
+        );
+    }
     Ok(Loaded { agent, places })
+}
+
+/// What each kernel does not hold of what it was asked ([`Kernel::unheld`]), a note each.
+///
+/// [`Kernel::unheld`]: corduroy_harness::core::Kernel::unheld
+fn unheld(agent: &Agent) -> Vec<(String, String)> {
+    let kernels = agent.harness.kernels();
+    kernels
+        .names()
+        .into_iter()
+        .flat_map(|kernel| {
+            kernels
+                .unheld(&kernel)
+                .into_iter()
+                .map(move |note| (kernel.clone(), note))
+        })
+        .collect()
 }
 
 /// Refuse to drive runs with `agent` if a part it cannot do without did not start
@@ -935,6 +960,9 @@ fn described(agent: &Agent) -> Vec<String> {
     // one its other lines describe.
     for (key, value) in file.experimental.on() {
         lines.push(format!("trying    {key} = {value}"));
+    }
+    for (kernel, note) in unheld(agent) {
+        lines.push(format!("unheld    {kernel}: {note}"));
     }
     for spec in harness.tools().specs() {
         let flags = if spec.read_only { " (read-only)" } else { "" };

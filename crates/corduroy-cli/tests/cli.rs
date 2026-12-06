@@ -1162,6 +1162,65 @@ fn the_shell_sees_the_variables_the_agent_file_lists_and_not_the_providers_key()
     assert!(!log.contains("s3cret-key"), "{log}");
 }
 
+/// The confined shell (X29): the agent's commands write the workspace and nothing outside
+/// it, and what the system does not hold of what the agent file lists is said every time.
+/// Where the system cannot confine a shell the test says so and passes, unless
+/// `CORDUROY_REQUIRE_CONFINEMENT` is set (CI).
+#[test]
+fn the_confined_shell_writes_the_workspace_and_says_what_it_does_not_hold() {
+    let workspace = scratch("cli-confined");
+    let elsewhere = scratch("cli-confined-elsewhere");
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
+    let command = format!(
+        "echo in > made; echo out > '{}'; echo done",
+        elsewhere.join("made").display()
+    );
+    let (address, _seen) = model(vec![
+        tool_call("bash", &json!({ "command": command })),
+        answer("Tried."),
+    ])
+    .unwrap();
+    let agent = agent_file(address, &add_ons).replace(
+        "kind = \"shell\"\n",
+        &format!(
+            "kind = \"confined\"\nread_only = [\"{}\"]\n",
+            workspace.join("corduroy.toml").display()
+        ),
+    );
+    fs::write(workspace.join("corduroy.toml"), agent).unwrap();
+
+    let check = corduroy(&workspace, &["check"], "").unwrap();
+    let said = text(&check.stdout);
+    if said.contains("failed    kernel-shell")
+        && std::env::var_os("CORDUROY_REQUIRE_CONFINEMENT").is_none()
+    {
+        // This system cannot confine a shell: nothing more to try here.
+        return;
+    }
+    assert!(said.contains("kernels   shell\n"), "{said}");
+    if cfg!(target_os = "linux") {
+        // Landlock cannot keep the agent file from being written inside the workspace.
+        assert!(
+            said.contains("unheld    shell: `") && said.contains("corduroy.toml` can be written"),
+            "{said}"
+        );
+    }
+
+    // `y` answers the approval gate, which asks before a command runs.
+    let output = corduroy(&workspace, &["run", "write"], "y\n").unwrap();
+    let stdout = text(&output.stdout);
+    assert!(
+        output.status.success(),
+        "{stdout}\n{}",
+        text(&output.stderr)
+    );
+    if cfg!(target_os = "linux") {
+        assert!(stdout.contains("! kernel shell holds less"), "{stdout}");
+    }
+    assert_eq!(fs::read_to_string(workspace.join("made")).unwrap(), "in\n");
+    assert!(!elsewhere.join("made").exists());
+}
+
 #[test]
 fn without_an_agent_file_no_key_is_read_and_the_agent_says_what_it_is() {
     let workspace = scratch("cli-no-agent-file");
@@ -1187,6 +1246,12 @@ fn without_an_agent_file_no_key_is_read_and_the_agent_says_what_it_is() {
     // Talking to it says which agent it is, before anything is asked of a model.
     let chat = corduroy_with(&workspace, &[], "/exit\n", &env).unwrap();
     let said = text(&chat.stdout);
+    // What the confined shell does not hold is said first, where there is any (Linux).
+    let said = said
+        .lines()
+        .skip_while(|line| line.starts_with("! kernel shell holds less"))
+        .collect::<Vec<_>>()
+        .join("\n");
     assert!(
         said.starts_with(
             "no corduroy.toml here: this is the default agent, which asks Ollama on this machine \

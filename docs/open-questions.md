@@ -1881,6 +1881,10 @@ CI. On Windows a narrowed session is refused a shell, as the design says. Linux 
 least it starts on, and 6.7 where the network is held as well
 ([What is safe by default](design.md#what-is-safe-by-default)).
 
+*Built since* ([X29](prototypes.md#x29-the-confined-shell)): the confined shell, `kind =
+"confined"`, the default agent's shell on Linux and macOS; on Windows `init` writes the
+plain PowerShell.
+
 *Direction.* What is left is what is said of Windows. Find out what it offers for confining
 a process, and then either promise a confined shell there or say that 1.0's shell on
 Windows is the plain one, chosen by the person. Say how much of the suite runs there. And

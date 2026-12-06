@@ -676,15 +676,31 @@ impl Served {
     }
 }
 
-/// The kind of the kernel the default agent's shell is on this system, and what its
-/// system prompt says of it.
+/// The default agent's shell on this system, as its entry's lines, and what its system
+/// prompt says of it. Confined where the system can hold a shell (Linux and macOS), and the
+/// plain `PowerShell` elsewhere.
 const fn shell_of_this_system() -> (&'static str, &'static str) {
     if cfg!(windows) {
-        ("powershell", " Commands run in PowerShell.")
+        (POWERSHELL, " Commands run in PowerShell.")
     } else {
-        ("shell", "")
+        (CONFINED, "")
     }
 }
+
+/// The default agent's shell where the system confines one.
+const CONFINED: &str = r#"kind = "confined"   # a shell the system holds to what is listed here; "shell" is one held to nothing
+write = ["{workspace}"]
+# Read and not written, even so. Seatbelt (macOS) holds this; Landlock (Linux) cannot yet,
+# and corduroy says so each time it starts.
+read_only = ["{workspace}/corduroy.toml", "{data}"]
+# read = ["{home}/.cargo", "{home}/.rustup"]   # folders it may read as well, such as a toolchain
+# hosts = ["crates.io", "*.crates.io"]          # host names it may reach; none by default
+# network = "unconfined"   # Linux 6.2 to 6.6 cannot hold connections: start anyway, said each time
+"#;
+
+/// The default agent's shell on Windows, where nothing confines one yet.
+const POWERSHELL: &str = r#"kind = "powershell"   # a persistent shell in {workspace}, held to nothing
+"#;
 
 /// Where the default agent's keys come from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -868,8 +884,7 @@ kind = "{{kind}}"   # anthropic, openai, ollama, *-compatible, or a provider oi-
 # thinking = "medium"  # off, low, medium, high or max, for a model that can think
 {{reviewer}}{{secrets}}
 [kernels.shell]
-kind = "{{shell}}"      # a persistent shell in {workspace}: shell (sh) or powershell
-
+{{shell}}
 # The agent's page in a browser, served on this machine while corduroy runs: what the agent
 # does as it does it, Allow and Refuse for what a gate asks, a box to type a prompt in and
 # a button that stops a run. Take the # off the two lines below to turn it on. corduroy
@@ -1868,7 +1883,7 @@ mod tests {
         assert_eq!(
             error,
             "extension `box`: this command has no extension kind `docker-kernel` (it has: \
-             chatgpt-secret, env-secret, http-client, keyring-secret, mcp, nudges, \
+             chatgpt-secret, confined-kernel, env-secret, http-client, keyring-secret, mcp, nudges, \
              page, powershell-kernel, shell-kernel, x-acp-agent, x-acp-client, \
              x-add-on-shaping, x-fallback, x-go-on, x-packages, x-scheduler, x-short-tools, \
              x-tool-input, x-trim-results)"
@@ -1907,7 +1922,7 @@ mod tests {
         assert_eq!(
             error,
             "kernel `box` is of kind `docker`, which this command does not have (it has: \
-             powershell, shell)"
+             confined, powershell, shell)"
         );
         // A command that brings the kind has it.
         let with_docker =

@@ -24,15 +24,17 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use corduroy_chatgpt::{ChatGpt, Store, Vault, chatgpt_secret};
-use corduroy_harness::core::{Plugin, SECRETS, Scope, Secret, Secrets, Spawn, plugin_fn};
+use corduroy_harness::core::{
+    KernelError, Plugin, SECRETS, Scope, Secret, Secrets, Spawn, plugin_fn,
+};
 use corduroy_keyring::{Keyring, Os, keyring_secret};
 use corduroy_mcp::{Transport, mcp_server};
-use corduroy_shell::{ShellKernel, shell_kernel_of};
+use corduroy_shell::{Confinement, ShellKernel, shell_kernel_of};
 use serde_json::Value;
 
 use crate::places::Places;
@@ -174,6 +176,93 @@ fn shell_kernel_in(asked: &Asked<'_>, shell: ShellKernel) -> Built {
         .into_iter()
         .fold(shell, ShellKernel::passing);
     Ok(Box::new(shell_kernel_of(asked.name.to_owned(), shell)))
+}
+
+/// The confined shell `confined` asks for: a shell the operating system holds to what
+/// [`confinement_in`] reads from the entry, with a temporary folder of its own, and the
+/// variables `env` and `pass` give it as `shell`'s. Where it cannot be held, it does not
+/// start.
+fn confined_kernel_in(asked: &Asked<'_>) -> Built {
+    asked.only(&[
+        "dir",
+        "program",
+        "env",
+        "pass",
+        "read",
+        "write",
+        "read_only",
+        "hosts",
+        "network",
+    ])?;
+    let dir = asked
+        .text("dir")
+        .map_or_else(|| asked.places.workspace.clone(), PathBuf::from);
+    let confined = confinement_in(asked, &dir)?
+        .with_temporary_folder()
+        .prepare()
+        .map_err(|error| match error {
+            KernelError::Unavailable(why) => why,
+            other => other.to_string(),
+        })?;
+    let shell = asked
+        .text("program")
+        .map_or_else(ShellKernel::new, ShellKernel::program)
+        .in_dir(dir)
+        .confined(confined);
+    let shell = asked
+        .table("env")?
+        .into_iter()
+        .fold(shell, |shell, (name, value)| shell.with_env(name, value));
+    let shell = asked
+        .texts("pass")?
+        .into_iter()
+        .fold(shell, ShellKernel::passing);
+    Ok(Box::new(shell_kernel_of(asked.name.to_owned(), shell)))
+}
+
+/// What a `confined` entry holds its shell to: the folders it reads (`read`) and writes
+/// (`write`, `dir` by default), what it only reads even there (`read_only`, the agent file
+/// and the data folder by default), and the host names it reaches (`hosts`, none by
+/// default). `network = "unconfined"` lets it start with its network unconfined where the
+/// system cannot hold it, which is then said every time. A relative path is the workspace's.
+fn confinement_in(asked: &Asked<'_>, dir: &Path) -> Result<Confinement, String> {
+    let path = |path: String| asked.places.workspace.join(path);
+    let write: Vec<PathBuf> = match asked.config.get("write") {
+        None => vec![dir.to_owned()],
+        Some(_) => asked.texts("write")?.into_iter().map(path).collect(),
+    };
+    let read_only: Vec<PathBuf> = match asked.config.get("read_only") {
+        None => asked
+            .places
+            .file
+            .iter()
+            .cloned()
+            .chain([asked.places.data.clone()])
+            .collect(),
+        Some(_) => asked.texts("read_only")?.into_iter().map(path).collect(),
+    };
+    let unconfined = match asked.text("network") {
+        None | Some("held") => false,
+        Some("unconfined") => true,
+        Some(other) => {
+            return Err(format!(
+                "`network = \"{other}\"` is not a setting: it is `held` (the default) or \
+                 `unconfined`, for a system that cannot hold the shell's connections"
+            ));
+        }
+    };
+    let confinement = asked.texts("read")?.into_iter().map(path).fold(
+        Confinement::new().network_unconfined_where_unheld(unconfined),
+        Confinement::reading,
+    );
+    let confinement = write.into_iter().fold(confinement, Confinement::writing);
+    let confinement = read_only
+        .into_iter()
+        .fold(confinement, Confinement::read_only);
+    Ok(asked
+        .texts("hosts")?
+        .into_iter()
+        .fold(confinement, Confinement::reaching))
 }
 
 /// The MCP server `[mcp.<name>]` describes: a `command` started through a kernel (`shell` by
@@ -468,6 +557,7 @@ impl Extensions {
     /// | --- | --- | --- |
     /// | `shell-kernel` | `dir` (default `{workspace}`), `program` (default `sh`; any POSIX shell, such as `bash`, Git for Windows' included), `prefix` (a launcher argv), `env` (variables to set), `pass` (variables of the command's own environment to hand through) | a persistent shell as the kernel named like the entry, starting from an empty environment; what `[kernels.<name>]` with `kind = "shell"` builds |
     /// | `powershell-kernel` | `dir` (default `{workspace}`), `program` (default `powershell` on Windows, `pwsh` elsewhere), `prefix`, `env`, `pass` | a persistent PowerShell as the kernel named like the entry; what `[kernels.<name>]` with `kind = "powershell"` builds |
+    /// | `confined-kernel` | `dir` (default `{workspace}`), `program`, `env`, `pass` as `shell-kernel`'s; `read` and `write` (folders read beneath, and read and written beneath: `write` is the workspace by default), `read_only` (paths read and not written even there: the agent file and `{data}` by default), `hosts` (host names it reaches, or patterns over them: none by default), `network` (`held`, or `unconfined` to start where the system cannot hold connections) | a shell the operating system holds to what is listed (Landlock on Linux 6.2 and later, Seatbelt on macOS), with a temporary folder of its own, as the kernel named like the entry; it does not start where it cannot be held; what `[kernels.<name>]` with `kind = "confined"` builds |
     /// | `http-client` | none | the client the `http` capability sends through, for `http` and `https` |
     /// | `page` | `port` (any free one by default) | the agent's page in a browser, served on `127.0.0.1` at an address the command says when it is about to run the agent: the record as it grows, a gate's question answered there, a prompt typed and a run stopped |
     /// | `nudges` | `empty_answer` (`true`), `repeats` (3; 0 for no limit) | two steps of the loop for a model that has lost its way: a reply with no words and no tool call is answered once with a request for the answer, and a call made `repeats` times in a row with the same input and the same result (or that begins a cycle of two or three calls come round `repeats` times, each the same each time) is answered with why instead of being run again |
@@ -493,6 +583,7 @@ impl Extensions {
                     .map_or_else(ShellKernel::powershell, ShellKernel::powershell_program);
                 shell_kernel_in(asked, shell)
             })
+            .kind(kernel_kind("confined"), confined_kernel_in)
             .kind("http-client", |asked| {
                 asked.only(&[])?;
                 Ok(Box::new(corduroy_http::http_client()))

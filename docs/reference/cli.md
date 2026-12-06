@@ -57,6 +57,12 @@ so the command says which did not start and exits 1 without asking the model. A 
 the loop does not ask is the one exception: the agent can do without it, and `check` lists
 it. `check` says why each did not start.
 
+Every command that loads the agent says, before anything else, what a kernel was asked to
+hold and does not, a line each beginning `! kernel <name> holds less than it was given`:
+on Linux, that a [confined shell](agent-file.md#kernelsname) cannot keep its `read_only`
+paths from being written, and its network, where `network = "unconfined"` let it start
+unconfined.
+
 **(none)** Talk to the agent. First finishes the session's run if one was left unfinished,
 then reads prompts until end of input or `/exit`. Typed commands:
 
@@ -97,8 +103,9 @@ which records the stop and exits 130. The error says so.
 model, log, providers, kernels, gates, decision points, front ends, extra loop steps and
 tools, without calling a model. An agent that has prototypes switched on says so, a line
 beginning `trying` for each ([`[experimental]`](agent-file.md#experimental)), with a
-`shapers` line for what changes a request before it is sent. Lists plugins that did not start, and exits non-zero if any
-did not.
+`shapers` line for what changes a request before it is sent, and an `unheld` line for
+each thing a kernel does not hold. Lists plugins that did not start, and exits non-zero if
+any did not.
 
 - `agent` is the file that was read, or says that there is none and this is the default
   agent. With more than one agent file about, this is the line that says which one a

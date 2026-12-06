@@ -93,12 +93,30 @@ name is what a `kernel` grant and an add-on's configuration refer to.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `kind` | string | `shell` (a persistent POSIX shell) or `powershell`, or a kernel kind a command of your own adds. `<kind>` builds the extension kind `<kind>-kernel`. |
+| `kind` | string | `confined` (a persistent POSIX shell the system holds to what is listed: below), `shell` (the same, held to nothing) or `powershell`, or a kernel kind a command of your own adds. `<kind>` builds the extension kind `<kind>-kernel`. |
 | `dir` | string | Where it starts. Default `{workspace}`. |
 | `program` | string | The shell to run. `shell`: `sh` by default, any POSIX shell such as `bash`. `powershell`: `powershell` on Windows, `pwsh` elsewhere. |
 | `prefix` | list of strings | Optional trusted executable and arguments prepended to the shell and to every subprocess started through the kernel (including stdio MCP). The original program and its arguments follow as separate arguments. An empty list uses no launcher. |
 | `env` | table | Environment variables to set for the shell and for what the kernel starts, such as `env = { CARGO_TERM_COLOR = "never" }`. |
 | `pass` | list of strings | Variables of your own environment to hand through by name, such as `pass = ["CARGO_HOME", "HTTPS_PROXY"]`. One that is not set is left out. |
+
+`confined` takes `dir`, `program`, `env` and `pass` as `shell` does (not `prefix`), and these:
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `read` | list of strings | Folders it reads beneath, and runs programs from, besides the system's own (`/usr`, `/bin`, `/etc` and their like). Nothing of the home folder unless listed: `read = ["{home}/.cargo", "{home}/.rustup"]`. |
+| `write` | list of strings | Folders it reads and writes beneath. Default: `dir`, the workspace. |
+| `read_only` | list of strings | Paths it reads and does not write, even inside a folder it writes. Default: the agent file and `{data}`. Seatbelt holds this; Landlock cannot, and `corduroy` says so each time it starts. |
+| `hosts` | list of strings | Host names it reaches, or patterns over them (`*.crates.io`), through a proxy of its own that `HTTPS_PROXY` and the rest name. Default: none. A program that ignores those variables reaches nothing. |
+| `network` | string | `held` (the default) or `unconfined`: start where the system can hold files and not connections (Linux 6.2 to 6.6), with the network unconfined, which `corduroy` says each time it starts. |
+
+A relative path is the workspace's. The shell has a temporary folder of its own, which
+`TMPDIR` names and which is removed when `corduroy` exits. On Linux it is held by Landlock
+and needs Linux 6.2, and 6.7 for its connections to be held; on macOS by Seatbelt
+(`sandbox-exec`). Where what is listed cannot be held, the kernel does not start, and no
+run is driven until the entry is changed: to `network = "unconfined"`, or to `kind =
+"shell"`, the plain shell, which is your choice alone. On Windows nothing confines a shell
+yet.
 
 **The environment.** A kernel's shell, and an MCP server it starts, begin from an empty
 environment and not from the one `corduroy` runs in, which is where a provider's API key
@@ -108,9 +126,9 @@ as you have it, and beyond those only what `env` sets and `pass` names. Whatever
 this way is in the open: a command can print it, and what it prints is in the log. So
 `pass` a credential only when a command needs the value itself.
 
-A shell kernel without a sandbox launcher can do whatever the account running `corduroy`
-can. `prefix` can put its processes under an OS sandbox; it does not constrain the host or
-its provider clients. See [Security model](../explanation/security-model.md).
+A `shell` or `powershell` kernel without a sandbox launcher can do whatever the account
+running `corduroy` can. `prefix` can put its processes under an OS sandbox; it does not
+constrain the host or its provider clients. See [Security model](../explanation/security-model.md).
 
 ## `[secrets.<name>]`
 
