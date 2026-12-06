@@ -116,10 +116,11 @@ kernel is built is in [What is safe by default](design.md#what-is-safe-by-defaul
 `host-error` gains its cases now is in
 [How the add-on world grows](design.md#how-the-add-on-world-grows). None of it is built, so
 each entry stays below with a paragraph marked *Decided since*, beside what is still open in
-it. The same day, that the add-on runtime is an extension of the standard set and the
-contract every runtime keeps is the core's was decided too, in
-[Three tiers](design.md#three-tiers-core-extensions-add-ons); how it is written down and
-wired is F7.
+it. The same day, that an add-on host is an extension of the standard set, the contract
+every add-on host keeps is written in the core, the capabilities are that contract, an
+`[[add-ons]]` entry picks its add-on host by a `runtime` key and a load may cross add-on
+hosts was decided too, in [Three tiers](design.md#three-tiers-core-extensions-add-ons);
+what is left of it is F7.
 
 ## P. Purpose and place
 
@@ -1135,14 +1136,19 @@ events (`Limits::missed_events`) and drops the oldest with an `add-on/missed`; i
 trap, and the instance started in its place hears what was kept; a stopped add-on's is
 dropped.
 
-### F7. What does every add-on runtime keep, and how is one chosen?
+### F7. What do add-on hosts other than WebAssembly's still need settled?
 
-*Decided since* (6 December 2026, not built): the add-on runtime is an extension of the
-standard set, `corduroy-wasm` the reference one, and the contract every runtime keeps is
-the core tier's ([Three tiers](design.md#three-tiers-core-extensions-add-ons)). What is
-open is how that is written down and wired.
+*Decided since* (6 December 2026, not built): an add-on host is an extension of the
+standard set, and `corduroy-wasm` the reference one; the contract every add-on host keeps
+is written in `corduroy-core`, as data and plain functions, and stays `no_std` and
+dependency-free; the capabilities are the contract and `wit/corduroy.wit` is their
+WebAssembly binding; an `[[add-ons]]` entry picks its add-on host by an optional `runtime`
+key, the WebAssembly one when it is left out, with no value for "none"; a command may hold
+several; a load may cross add-on hosts, since the grant is checked and not the code; and
+*add-on host* becomes the word for any of them
+([Three tiers](design.md#three-tiers-core-extensions-add-ons)).
 
-Where the code stands. `corduroy-core` and the loop name no runtime: `corduroy-wasm` is
+Where the code stands. `corduroy-core` and the loop name no add-on host: `corduroy-wasm` is
 built on the core's public API alone, and the loop only re-exports it behind the `wasm`
 feature. What ties add-ons to WebAssembly is above them:
 
@@ -1152,51 +1158,39 @@ feature. What ties add-ons to WebAssembly is above them:
   agent file's grants against that list (`crates/corduroy-cli/src/agent.rs`).
 - The command builds `WasmRuntime` and `WasmAddOn` itself (`runtime` and `built` in
   `agent.rs`); the `Standard` has a switch for add-ons, not a part to swap.
-- An `[[add-ons]]` entry names a component by `path` and says nothing of what runs it.
+- An `[[add-ons]]` entry names a component by `path` and says nothing of what loads it.
 - The `add-ons` capability loads through the loader's `WasmRuntime` (`add_ons::Host::load`
   in `crates/corduroy-wasm/src/add_on/host.rs`), and so does `x-packages`
   (`x-add-on-runtime`).
 - Every rule of the contract (protected paths, narrowing a grant, bounded waits, secrets
   as handles, `state/*`, no re-entry and `add-on/missed`, restarts, naming) is code in
-  `corduroy-wasm` that a second runtime would write again, with nothing to check it
+  `corduroy-wasm` that a second add-on host would write again, with nothing to check it
   against.
 
-What has to be decided:
+What is left:
 
-1. *Where the contract is written.* In `corduroy-core`, as data (the capabilities and their
-   resources) and as rules a runtime calls (narrowing, the protected-path check, naming);
-   or in a crate of its own beside the core. The core is `no_std` and has no
-   dependencies, which the first keeps and the second need not.
-2. *What the add-on world is.* Either the capabilities are the contract and
-   `wit/corduroy.wit` is the WebAssembly binding of them, with another runtime binding the
-   same functions in its own language; or the WIT world stays the one statement of them,
-   and other runtimes are held to it as a reading. The first means describing each
-   capability once outside WIT; the second keeps one file but makes it more than a
-   WebAssembly file.
-3. *How a runtime is plugged in.* A trait a runtime implements (given code and grants, it
-   returns a `Plugin`), a part of the `Standard` holding the runtimes by kind, and how an
-   entry picks one: a `runtime` key on `[[add-ons]]` (added, defaulting to the
-   WebAssembly one, so every agent file keeps working), the file's extension, or both.
-4. *What crosses runtimes.* Whether an add-on of one runtime may load one of another
-   through `add-ons`, and whether a load names the runtime or leaves it to the file.
-5. *What is the reference runtime's alone.* Fuel, memory limits, instances, the
-   compiled-code cache and `Limits` are WebAssembly's ways of keeping the contract, not the
-   contract. Say which of `Limits` every runtime has (a wait, a cascade depth, restarts,
-   missed events) and which are the reference runtime's.
-6. *How a runtime shows it keeps the contract.* A check in the conformance kit
-   ([A12](#a12-is-there-a-conformance-kit)), driving a runtime through a fixed add-on of its
-   own form and catching a call that reaches past its grant.
-7. *The words.* Whether *add-on host* stays the name of `corduroy-wasm` or becomes what
-   any runtime is, and whether the add-on events (`add-on/trapped` and the rest) are every
-   runtime's.
+1. *What of `Limits` is every add-on host's.* Fuel, memory caps, instances and the
+   compiled-code cache are WebAssembly's ways of keeping the contract, not the contract; a
+   wait, a cascade depth, restarts and missed events may be every add-on host's. Say which,
+   and whether the agent file sets the rest per add-on host.
+2. *How an add-on host shows it keeps the contract.* A check in the conformance kit
+   ([A12](#a12-is-there-a-conformance-kit)), driving an add-on host through a fixed add-on
+   of its own form and catching a call that reaches past its grant.
+3. *Which events are every add-on host's.* `add-on/trapped`, `add-on/restarted`,
+   `add-on/stopped`, `add-on/missed` and `add-on/cascade` are raised by `corduroy-wasm`
+   today; say which any add-on host raises, and with which payload.
+4. *What the `runtime` key's values are.* The name the WebAssembly add-on host goes by as a
+   kind of the `Standard`, and whether a `path` with no `runtime` may be read by its file's
+   extension.
 
-*Direction.* The contract in `corduroy-core` as data and plain functions, which keeps it
-`no_std`; the capabilities as the contract and the WIT world as their WebAssembly binding;
-a `runtime` key defaulting to the reference runtime; loads across runtimes allowed, since
-the grant is what is checked and not the code; and a runtime-conformance check before a
-second runtime is built, so that the second is written against it. A prototype would be a
-runtime that is not WebAssembly (a small JavaScript one is the cheapest to try) built from
-the contract alone, which is the proof that the contract is all of it.
+*Direction.* Leave the limits as they are and let the prototype show which an add-on host
+that is not WebAssembly needs (1); the conformance check as tests in `corduroy-conformance`,
+written before a second add-on host is (2); the five events every add-on host's, a trap
+meaning whatever ends one of its instances (3); `runtime = "wasm"`, and no reading by
+extension, so that what loads an add-on is always said or the default (4). A prototype
+would be an add-on host that is not WebAssembly (a small JavaScript one is the cheapest to
+try), built from the contract in the core alone, which is the proof that the contract is all
+of it.
 
 ## G. The loop and the extension tier
 

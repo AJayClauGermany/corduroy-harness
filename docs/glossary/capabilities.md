@@ -29,25 +29,16 @@ this, and so is the `host` module a Rust add-on calls through (`corduroy_guest::
   inside it; the words say which job is meant. The add-on host checks a grant and counts
   fuel. The host hands out the grants and drives the runs.
 - It is never shortened to "the host", in the docs or in a doc comment.
-- **Decided, not built:** it leaves the core tier and becomes the reference
-  [add-on runtime](#add-on-runtime), an extension of the standard set
-  ([Three tiers](../design.md#three-tiers-core-extensions-add-ons)). Whether *add-on host*
-  then names it alone or any runtime is open (F7).
-
-### add-on runtime
-
-**Decided, not built.** An extension that loads add-ons: it takes code the person did not
-compile in, holds it to the contract the core tier writes down for every runtime (the
-capabilities, grants within their loader's, protected paths, bounded waits, secrets as
-handles, state as events, no re-entry, restarts, naming, `add-on/load`), and sandboxes it
-however it can. The standard set ships one, `corduroy-wasm` on wasmtime, the reference
-runtime; a command of one's own may swap or add another (another WebAssembly engine, or
-QuickJS, V8 or RustPython for one language alone), or have none and so no add-ons. Open:
-F7 in [Open questions](../open-questions.md).
-
-- **Not** a [kernel](../../GLOSSARY.md#what-plugins-contribute), which runs what the model
-  or a tool asks for, and is reached through a capability; a runtime runs an add-on's own
-  code.
+- **Decided, not built:** *the add-on host* becomes the word for any extension that loads
+  add-ons, holds them to the contract `corduroy-core` writes down for every one, and
+  sandboxes them however it can ([Three tiers](../design.md#three-tiers-core-extensions-add-ons)).
+  `corduroy-wasm`, on wasmtime, is then *the WebAssembly add-on host*, the reference one and
+  the one the standard set ships; another (another WebAssembly engine, or QuickJS, V8 or
+  RustPython for one language alone) is a part a command of one's own swaps or adds. An
+  `[[add-ons]]` entry names the one it is loaded by with the key `runtime`, which is not
+  `host` because a `host` key holds host names. Not a
+  [kernel](../../GLOSSARY.md#what-plugins-contribute), which runs what the model or a tool
+  asks for: an add-on host runs an add-on's own code.
 
 ### component
 

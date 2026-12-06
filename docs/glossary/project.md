@@ -163,8 +163,8 @@ no credential's value reaches an add-on. Most are built in part:
 The code that enforces the rules whatever the plugins become: the core tier
 ([core](../../GLOSSARY.md#the-whole), second sense). Its size is to be kept to a *budget* of
 lines and dependencies, which `scripts/trusted-base.sh` measures (a prototype, X4). **Decided, not
-built:** the core tier and the [add-on runtimes](capabilities.md#add-on-runtime) a command
-loads, since a runtime enforces the sandbox from outside the core tier.
+built:** the core tier and the [add-on hosts](capabilities.md#add-on-host) a command
+loads, since an add-on host enforces the sandbox from outside the core tier.
 
 ### tier
 

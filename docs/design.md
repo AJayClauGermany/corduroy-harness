@@ -755,39 +755,55 @@ are trusted with, not by what they contribute. Underneath both is the core.
 | **Extension** | a plugin compiled into the command, in Rust | rebuilding the command with it; the agent file then turns it on | the host's authority |
 | **Add-on** | a plugin that is a WebAssembly component, built against the add-on world | a `.wasm` file, plugged in at start or while the agent runs; nothing is rebuilt but the add-on | none beyond its grants |
 
-**The add-on runtime is an extension; what every runtime keeps is the core's** (decided 6
+**An add-on host is an extension; what every add-on host keeps is the core's** (decided 6
 December 2026, not built; what is left is F7 in [Open questions](open-questions.md)). The
-table above is the code as it stands: the add-on host sits in the core tier, and the command
-builds it by hand. The split being worked to:
+table above is the code as it stands: the one add-on host, `corduroy-wasm`, sits in the core
+tier, and the command builds it by hand. The split being worked to:
 
-- *The core tier holds the contract every add-on runtime keeps*, and no runtime. That is
-  the list of capabilities and what each one reaches and is scoped by; that a grant passed
-  on is within its loader's; the protected paths; that a wait on the outside world is
-  bounded; that a secret crosses as a handle and is sent only where it says; that an
+- *The core tier holds the contract every add-on host keeps*, and no add-on host. The
+  contract is the capabilities and what each one reaches and is scoped by; that a grant
+  passed on is within its loader's; the protected paths; that a wait on the outside world
+  is bounded; that a secret crosses as a handle and is sent only where it says; that an
   add-on's state is `state/*` events; that an add-on is never called back into while it
   runs and the events it misses are said; that a trap ends an instance and not the add-on;
   that a gate of a point does not hold the capability decided there; that a tool is
   `<add-on>__<tool>` until `[tools]` gives it a bare name; and that every load is asked at
   `add-on/load`. Today each of these is written in `corduroy-wasm` and nowhere else.
-- *A runtime is an extension.* It loads code the person did not compile in, holds it to the
-  contract, and sandboxes it however it can. The standard set ships one: `corduroy-wasm`, on
-  wasmtime, as the reference runtime, chosen for being the easiest to sandbox and for taking
-  any language that compiles to a component. Another engine for the same world, or a runtime
-  that is not WebAssembly at all (QuickJS or V8 for JavaScript alone, RustPython for Python
-  alone, with the package manager of that language bundled if its author wants), is a
-  command of one's own swapping that part of the `Standard`, as a kernel is swapped. How
-  well one sandboxes is its own business and its author's claim; that it keeps the contract
-  is checked the same way for each.
-- *No runtime is allowed.* A command built without one has extensions only: nothing is
-  plugged in without a rebuild, and an `[[add-ons]]` entry is an error, as it is today with
-  `Standard::without_add_ons`. It is not a goal, only not ruled out.
-- *The trusted base is no longer the core tier alone.* A runtime enforces the sandbox, so
-  the trusted base of a command is the core tier and the runtimes it loads.
+- *The contract is written in `corduroy-core`*, as data (the capabilities and their
+  resources) and as plain functions an add-on host calls (narrowing a grant, the
+  protected-path check, naming). Not a crate of its own: none of it needs the standard
+  library or a dependency, so the core stays `no_std` and dependency-free, and a build with
+  no add-on host carries it as it carries the `add-on/load` point today.
+- *The capabilities are the contract, and the add-on world is how WebAssembly says them.*
+  `wit/corduroy.wit` is the WebAssembly binding of the capabilities; another add-on host
+  binds the same functions in its own language. Each capability is described once, outside
+  WIT, and the world is held to that description.
+- *An add-on host is an extension.* It loads code the person did not compile in, holds it to
+  the contract, and sandboxes it however it can. The standard set ships one: `corduroy-wasm`,
+  on wasmtime, the reference add-on host, chosen for being the easiest to sandbox and for
+  taking any language that compiles to a component. Another engine for the same world, or an
+  add-on host that is not WebAssembly at all (QuickJS or V8 for JavaScript alone, RustPython
+  for Python alone, with that language's package manager bundled if its author wants), is a
+  part of the `Standard` a command of one's own swaps or adds, as a kernel is. How well one
+  sandboxes is its own business and its author's claim; that it keeps the contract is
+  checked the same way for each.
+- *A command may hold several add-on hosts, and an entry picks one.* An `[[add-ons]]` entry
+  gains an optional `runtime` key naming the add-on host it is loaded by, a kind of the
+  `Standard`; left out, it is the WebAssembly one, so every agent file keeps working. There
+  is no value for "none": a command with no add-on host loads no add-ons, and an
+  `[[add-ons]]` entry is then an error, as it is today with `Standard::without_add_ons`. The
+  key is `runtime` and not `host` because `host` in a key holds host names.
+- *A load may cross add-on hosts.* An add-on of one may load an add-on of another through
+  `add-ons`: what is checked is the grant, never the code, and the load is asked at
+  `add-on/load` as any other.
+- *The trusted base is no longer the core tier alone.* An add-on host enforces the sandbox,
+  so the trusted base of a command is the core tier and the add-on hosts it loads.
 
-What this changes in words, once built: an *add-on* is a plugin a runtime loads, with no
-authority beyond its grants; a WebAssembly component is the reference form of one. Until it
-is built, every other paragraph of this document that says *WebAssembly* of add-ons
-describes the reference runtime.
+What this changes in words, once built: an *add-on* is a plugin an add-on host loads, with
+no authority beyond its grants, and a WebAssembly component is the reference form of one;
+*the add-on host* is any of them, and `corduroy-wasm` is *the WebAssembly add-on host*. Until
+it is built, every other paragraph of this document that says *WebAssembly* of add-ons, or
+*the add-on host* of one, describes `corduroy-wasm`.
 
 The names say what each is usually for. An extension *extends what the core can do*: a new
 kind of ability, such as a kernel, an HTTP client, a model, a decision point or a step of
@@ -2739,7 +2755,7 @@ Three different things go by this name, and they land in different places.
 
 | Layer | Question it answers | Where |
 | --- | --- | --- |
-| Add-on isolation | What can an add-on's code do? | **Core** (`corduroy-wasm`): no WASI, granted interfaces only, scope checks, fuel and memory limits. Built. Decided, not built: the rules are the core's and the isolation is the runtime's, an extension ([Three tiers](#three-tiers-core-extensions-add-ons)). |
+| Add-on isolation | What can an add-on's code do? | **Core** (`corduroy-wasm`): no WASI, granted interfaces only, scope checks, fuel and memory limits. Built. Decided, not built: the rules are the core's and the isolation is the add-on host's, an extension ([Three tiers](#three-tiers-core-extensions-add-ons)). |
 | Execution sandbox | What can a command the model runs do? | **Plugin**: a kernel implementation. A container, bubblewrap or Landlock kernel registers under a name like any other. |
 | Policy | Should this call happen at all? | **Plugin**: a gate (approval modes, allow lists, injection scanning). |
 
@@ -2754,7 +2770,7 @@ The core supplies the choke points, not the sandbox. What it must guarantee:
 - **Extensions are trusted.** An extension runs with the host's authority and no check
   applies to it. Anything that comes from a third party, or that the agent writes for
   itself, must be WebAssembly. (Decided since, not built: it must be an add-on, loaded by
-  a runtime that keeps the core's contract, of which WebAssembly is the reference; see
+  an add-on host that keeps the core's contract, of which WebAssembly is the reference; see
   [Three tiers](#three-tiers-core-extensions-add-ons).)
 
 Which of these a person gets without setting anything up is decided in the next section.
