@@ -17,6 +17,7 @@
 //! loop = "default"              # the loop that takes each step, by name
 //! page_json = true              # the page serves what it reads as JSON, for another front end
 //! prompt_order = "steady-first" # prompt parts that vary are sent after those that do not
+//! calls = "together"            # a step's read-only tool calls are made side by side
 //!
 //! [experimental.harnesses.other]    # another harness, handed tasks over the Agent Client Protocol
 //! command = "corduroy"
@@ -41,9 +42,10 @@ use corduroy_harness::core::LogError;
 use corduroy_harness::core::model::split_name;
 use corduroy_harness::{Harness, PromptOrder, Queueing};
 use corduroy_std::Standard;
+use corduroy_std::experimental::together::TOGETHER;
 use corduroy_std::experimental::{
-    ACP_AGENT, ACP_CLIENT, ADD_ON_SHAPING, FALLBACK, GO_ON, PACKAGES, SCHEDULER, SHORT_TOOLS,
-    TOOL_INPUT, TRIM_RESULTS, page_json,
+    ACP_AGENT, ACP_CLIENT, ADD_ON_SHAPING, CALLS_TOGETHER, FALLBACK, GO_ON, PACKAGES, SCHEDULER,
+    SHORT_TOOLS, TOOL_INPUT, TRIM_RESULTS, page_json,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -110,6 +112,10 @@ pub struct Experimental {
     /// `names` (or left out) to send them in name order.
     #[serde(default)]
     pub prompt_order: Option<String>,
+    /// `together` to make the read-only tool calls of a step side by side, `in-order` (or
+    /// left out) to make every call after the one before.
+    #[serde(default)]
+    pub calls: Option<String>,
 }
 
 /// One `[experimental.harnesses.<name>]` entry: another harness this agent hands tasks to.
@@ -156,7 +162,7 @@ pub struct Switch {
 }
 
 /// Every switch, in the order `corduroy experiments` lists them.
-pub const SWITCHES: [Switch; 15] = [
+pub const SWITCHES: [Switch; 16] = [
     Switch {
         key: "tool_seconds",
         question: "G15",
@@ -271,6 +277,15 @@ pub const SWITCHES: [Switch; 15] = [
                after them (a part that says so, or one seen to change in a session), so \
                that a provider's cache holds more of each request",
     },
+    Switch {
+        key: "calls",
+        question: "G25",
+        takes: "\"together\" or \"in-order\" (off)",
+        does: "the tool calls of one step whose tools say they are read-only, next to one \
+               another in the model's order, are made side by side; any other call is made \
+               alone, and the results are recorded in the model's order. Takes the loop's \
+               place, so it cannot be on with loop",
+    },
 ];
 
 /// The name of the front end `corduroy acp` loads, where the agent file has none of its
@@ -355,6 +370,7 @@ impl Experimental {
             self.shaping.filter(|on| *on).map(|on| on.to_string()),
             self.page_json.filter(|on| *on).map(|on| on.to_string()),
             word(&self.prompt_order, "names"),
+            word(&self.calls, "in-order"),
         ];
         SWITCHES
             .iter()
@@ -368,6 +384,11 @@ impl Experimental {
         self.on()
             .into_iter()
             .find_map(|(on, value)| (on == key).then_some(value))
+    }
+
+    /// Whether the read-only calls of a step are made side by side.
+    fn together(&self) -> bool {
+        self.calls.as_deref() == Some("together")
     }
 
     /// Whether the log is kept as a folder.
@@ -420,6 +441,13 @@ impl Experimental {
             &self.prompt_order,
             &["steady-first", "names"],
         )?;
+        word("calls", &self.calls, &["together", "in-order"])?;
+        if self.together() && self.looping.as_deref().is_some_and(|name| !name.is_empty()) {
+            return Err(AgentError::new(
+                "`[experimental] calls = \"together\"` is a loop of its own, and `loop` names \
+                 another: leave one of them out",
+            ));
+        }
         let Some(fallback) = self.fallback.as_deref().filter(|name| !name.is_empty()) else {
             return Ok(());
         };
@@ -481,6 +509,9 @@ impl Experimental {
         if self.fallback_to().is_some() {
             harness = harness.with_provider(Self::fallback_name(file));
         }
+        if self.together() {
+            harness = harness.with_loop(TOGETHER);
+        }
         if self.prompt_order.as_deref() == Some("steady-first") {
             harness = harness.with_prompt_order(PromptOrder::SteadyFirst);
         }
@@ -512,6 +543,9 @@ impl Experimental {
         if let Some((second, model)) = self.fallback_to() {
             let config = json!({"first": file.provider, "second": second, "model": model});
             part(&Self::fallback_name(file), FALLBACK, config);
+        }
+        if self.together() {
+            part(TOGETHER, CALLS_TOGETHER, json!({}));
         }
         if self.scheduler == Some(true) {
             part("scheduler", SCHEDULER, json!({}));
@@ -609,9 +643,9 @@ mod tests {
         let file = agent(
             "[experimental]\ntool_seconds = 120\ntool_input = true\ntrim_results = 4\n\
              tool_descriptions = \"short\"\ngo_on = 2\nfallback = \"other/small\"\n\
-             queue = \"steer\"\nstore = \"folder\"\nloop = \"default\"\n\
+             queue = \"steer\"\nstore = \"folder\"\n\
              packages = true\nscheduler = true\nshaping = true\npage_json = true\n\
-             prompt_order = \"steady-first\"\n\
+             prompt_order = \"steady-first\"\ncalls = \"together\"\n\
              [experimental.harnesses.other]\ncommand = \"corduroy\"\nargs = [\"acp\"]\n",
         )
         .unwrap();
@@ -622,8 +656,18 @@ mod tests {
             .into_iter()
             .map(|(key, _)| key)
             .collect();
-        let keys: Vec<&str> = SWITCHES.iter().map(|switch| switch.key).collect();
+        // Every switch but `loop`: `calls = "together"` is a loop of its own.
+        let keys: Vec<&str> = SWITCHES
+            .iter()
+            .map(|switch| switch.key)
+            .filter(|key| *key != "loop")
+            .collect();
         assert_eq!(on, keys);
+        let looping = agent("[experimental]\nloop = \"default\"\n").unwrap();
+        assert_eq!(
+            looping.experimental.on(),
+            [("loop", "\"default\"".to_owned())]
+        );
         let kinds: Vec<&str> = file
             .experimental
             .parts(&file)
@@ -638,6 +682,7 @@ mod tests {
                 "x-short-tools",
                 "x-go-on",
                 "x-fallback",
+                "x-together",
                 "x-scheduler",
                 "x-add-on-shaping",
                 "x-acp-client"
@@ -662,7 +707,7 @@ mod tests {
              tool_descriptions = \"full\"\ngo_on = 0\nfallback = \"\"\nqueue = \"off\"\n\
              store = \"file\"\nloop = \"\"\nharnesses = {}\n\
              packages = false\nscheduler = false\nshaping = false\n\
-             prompt_order = \"names\"\n",
+             prompt_order = \"names\"\ncalls = \"in-order\"\n",
         )
         .unwrap();
 
@@ -677,6 +722,8 @@ mod tests {
     fn a_word_a_key_does_not_take_and_a_key_there_is_not_are_named() {
         let wrong = |table: &str| agent(table).unwrap_err().to_string();
 
+        let error = wrong("[experimental]\ncalls = \"together\"\nloop = \"mine\"\n");
+        assert!(error.contains("leave one of them out"), "{error}");
         let error = wrong("[experimental]\nqueue = \"later\"\n");
         assert!(
             error.contains("`queue` is one of \"after\", \"steer\", \"off\""),

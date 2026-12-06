@@ -643,3 +643,29 @@ tokens were read from the cache, with the key and without it. Is the difference 
 method on every part, or is it only the conversation's cache that counts (finding 3)?
 
 > Found:
+
+## T26. Read-only calls side by side
+
+*Answers:* [G25](open-questions.md#g25-may-a-loop-run-the-calls-of-one-step-side-by-side),
+by [X31](prototypes.md#x31-read-only-calls-side-by-side). Without the key every tool call
+of a step is made after the one before. With it, the read-only calls next to one another
+are made together.
+
+```toml
+[experimental]
+calls = "together"
+```
+
+```bash
+corduroy run "read Cargo.toml, README.md and docs/design.md, then say in one line what this project is"
+```
+
+```bash
+corduroy report
+```
+
+*Look at:* whether the model asks for several reads in one step at all; how long the
+step of calls took each way; and whether any answer differs because the calls were made
+together.
+
+> Found:

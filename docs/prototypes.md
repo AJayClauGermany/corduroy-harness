@@ -99,6 +99,7 @@ packages = true               # X26: the agent writes add-ons of its own, which 
 scheduler = true              # X27: a tool call, the model's or an add-on's, waits for a time
 shaping = true                # X28: the add-on that provides `shaping` shapes each request
 prompt_order = "steady-first" # X30: prompt parts that vary are sent after those that do not
+calls = "together"            # X31: a step's read-only tool calls are made side by side
 ```
 
 ```bash
@@ -2392,6 +2393,69 @@ request before began with.
 instead (first, last); whether an add-on can say it (a function under its `prompt` grant,
 or a field of what it exports, which the world does not have); whether what varies moves
 out of the system prompt altogether (3).
+
+## X31. Read-only calls side by side
+
+*For:* [G25](open-questions.md#g25-may-a-loop-run-the-calls-of-one-step-side-by-side).
+Decided: whether calls run in order or together is a loop's choice or a tool's, and
+`StandardLoop` stays in order; `Run` is to gain a single tool call that leaves its whole
+trail. Open: the shape of that part, and what says a tool may run beside another.
+
+**The form tried.** Two parts of `Run`, as G25's direction has them:
+
+- `Run::call_tool` makes one call and leaves its whole trail (`tool/start`, then
+  `tool/result`, or `tool/wait`), and returns a `Called`, its result and the bound it is
+  held to, which no message carries yet. A call asked once the run is asked to stop is
+  answered as not run, as today. `PluginTools` makes every call through it, so the
+  standard loop's calls are the same code.
+- `Run::record_results` records a step's `Called` as one message, in the order given, held
+  to each call's bound and to the step's together: what `call_tools` did at its end.
+
+And a loop built from them, `x-together` (`crates/corduroy-std/src/experimental/together.rs`),
+switched on with `calls = "together"`: the standard step, but each run of calls next to
+one another whose tools say they are `read_only` is made together, and any other call
+alone, in the model's order; the results go to the model in the order it asked. A
+write is never beside anything, so the order of what changes is the model's.
+
+**Try it.** [T26](trials.md#t26-read-only-calls-side-by-side). The tests are in
+`crates/corduroy-std/tests/together.rs`.
+
+**What building it answered.**
+
+- *The single call is enough to write the loop G25 found by accident,* without the two
+  faults it had: the results are one message in the model's order, and the step's bound
+  is held over all of them. Three read-only calls of 300, 150 and 150 ms took over 0.6 s
+  in order and under 0.5 s together; the model was sent the same message both ways.
+- *The trails interleave and the log reads them:* a call's `tool/start` can come between
+  another's `tool/start` and `tool/result`, and the session, the bound and the run's end
+  are as they would be.
+- *`read_only` is enough to say a call may go beside another,* for a first form, and it is
+  already in the world: the shipped tools that only look say it (`pi-tools`' `read` and
+  `tree`, `search`, `memory`'s reads), and a gate already trusts it.
+
+**What it found.**
+
+1. *Calls to one add-on do not overlap.* An add-on has one instance, and it takes one call
+   at a time: the second waits, holding a thread of tokio's blocking pool, for as long as
+   the first takes. Two `read`s of `pi-tools` both answer, one after the other. Only calls
+   to different add-ons, or to native tools, run together. A second instance for a session
+   is decided against at 1.0 ([What an extension can reach](design.md#what-an-extension-can-reach)),
+   so a tool's `read_only` says what it does, and not that its add-on can take two calls.
+2. *Grouping by the model's order keeps fewer together than it could.* `read, write, read`
+   is three steps of one call each, though the two reads might not care about the write.
+   Only the model knows whether they do; the order it gave is the only word on it.
+3. *A step's calls are no longer one commit each in turn,* but nothing read that they were:
+   a crash with two calls started reads as two calls that were running, each told so on
+   `continue_run`, which is what a single one gets.
+4. *The step repeats the operations when it has no calls of its own:* it asks them, finds
+   no calls, and hands the step to `StandardLoop`, which asks them again. An operation
+   only reads, so that is waste and not harm; a loop built from parts would want the
+   standard step's tail as a part of its own.
+
+**Still to decide.** Whether `read_only` is the word or a tool says more (that it may run
+beside others, or beside itself); whether each `tool/start` stays a commit of its own;
+what two calls to one kernel do; and whether `Run::call_tool` and `Run::record_results`
+are the shape of the single call the decision asks for.
 
 ## What is missing
 

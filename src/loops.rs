@@ -63,6 +63,7 @@ use crate::operation::Operation;
 use crate::session::{End, Journal, Session};
 use crate::shape::{self, Shaped};
 use crate::stop::Stop;
+use crate::tools::Called;
 use corduroy_core::ModelRequest;
 
 /// Name under which the harness provides the [`Loops`] registry.
@@ -190,6 +191,40 @@ impl<'run> Run<'run> {
         self.harness
             .call_tools(self.journal, calls, self.stop)
             .await
+    }
+
+    /// Run one `call` from the [`Tools`](corduroy_core::Tools) registry, leaving its whole
+    /// trail in the log (`tool/start`, `tool/result`, or `tool/wait` for a call that waits
+    /// for a signal), and return what it came to. No message carries it to the model until
+    /// [`record_results`](Self::record_results) does. A call asked once the run is asked
+    /// to stop is answered as not run, and leaves no trail.
+    ///
+    /// Calls of one step may be made one after another or side by side: the trails of
+    /// different calls may interleave in the log.
+    ///
+    /// **A prototype** (G25 in `docs/open-questions.md`; X31 in `docs/prototypes.md`): the
+    /// single call that leaves its whole trail, which `Run` is to gain.
+    ///
+    /// # Errors
+    ///
+    /// [`HarnessError::Log`] if the log refused a commit. A tool that fails is a result for
+    /// the model, not an error.
+    pub async fn call_tool(&self, call: ToolCall) -> Result<Called, HarnessError> {
+        self.harness.call_tool(self.journal, call, self.stop).await
+    }
+
+    /// Store `called` as the one message that carries a step's results to the model, in
+    /// the order given, which should be the order the model asked for them: each result
+    /// held to its call's bound and all of them together to the step's, as
+    /// [`call_tools`](Self::call_tools) does.
+    ///
+    /// **A prototype** (G25; X31).
+    ///
+    /// # Errors
+    ///
+    /// [`HarnessError::Log`] if the log refused the commit.
+    pub fn record_results(&self, called: Vec<Called>) -> Result<Step, HarnessError> {
+        self.harness.record_called(self.journal, called)
     }
 
     /// The request the harness would make of the model for `session`: its model, the system

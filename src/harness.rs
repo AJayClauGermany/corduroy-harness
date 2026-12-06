@@ -42,7 +42,7 @@ use crate::session::{
 };
 use crate::shape::{SHAPERS, Shaped, Shapers};
 use crate::stop::Stop;
-use crate::tools::{NOT_RUN, PluginTools};
+use crate::tools::{Called, NOT_RUN, PluginTools};
 
 /// Name under which the harness provides the [`Operations`] registry.
 pub const OPERATIONS: &str = "operations";
@@ -1452,13 +1452,39 @@ impl Harness {
         calls: Vec<ToolCall>,
         stop: &Stop,
     ) -> Result<Step, HarnessError> {
-        let bounds = Bounds::for_model(&self.model_info());
-        let tools = PluginTools::new(Arc::clone(&self.tools))
-            .bounded(bounds)
-            .within(self.budget.tool);
-        let results = tools.run(journal, calls, stop).await?;
+        let results = self.plugin_tools().run(journal, calls, stop).await?;
         journal.apply(vec![Effect::from(results)])?;
         Ok(Step::Applied("tools".to_owned()))
+    }
+
+    /// Run one `call` from the [`Tools`] registry, with its trail in the log, and return
+    /// what it came to without recording it as a message. A prototype (G25; X31).
+    pub(crate) async fn call_tool(
+        &self,
+        journal: &Arc<Journal>,
+        call: ToolCall,
+        stop: &Stop,
+    ) -> Result<Called, HarnessError> {
+        Ok(self.plugin_tools().call(journal, call, stop).await?)
+    }
+
+    /// Store `called` as the one message that carries a step's results to the model, in
+    /// the order given. A prototype (G25; X31).
+    pub(crate) fn record_called(
+        &self,
+        journal: &Journal,
+        called: Vec<Called>,
+    ) -> Result<Step, HarnessError> {
+        journal.apply(vec![Effect::from(self.plugin_tools().results(called))])?;
+        Ok(Step::Applied("tools".to_owned()))
+    }
+
+    /// The tools of the registry as a step runs them: each result held to the model's
+    /// bounds, and each call to the time a tool call is given, where the host set one.
+    fn plugin_tools(&self) -> PluginTools {
+        PluginTools::new(Arc::clone(&self.tools))
+            .bounded(Bounds::for_model(&self.model_info()))
+            .within(self.budget.tool)
     }
 
     /// How a run stands once the step `name` has stopped it to wait: waiting, unless what

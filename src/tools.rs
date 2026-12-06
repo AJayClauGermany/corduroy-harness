@@ -12,7 +12,7 @@ use core::time::Duration;
 
 use anyhow::Result;
 use corduroy_core::call::Serve;
-use corduroy_core::{Message, ToolCall, ToolError, ToolOutput, ToolResult, Tools};
+use corduroy_core::{Message, ResultBudget, ToolCall, ToolError, ToolOutput, ToolResult, Tools};
 
 use crate::bound::Bounds;
 use crate::session::Journal;
@@ -76,70 +76,121 @@ impl PluginTools {
         calls: Vec<ToolCall>,
         stop: &Stop,
     ) -> Result<Message> {
+        let mut called = Vec::with_capacity(calls.len());
+        for call in calls {
+            called.push(self.call(journal, call, stop).await?);
+        }
+        Ok(self.results(called))
+    }
+
+    /// Run one `call` of `journal`'s session, leaving its whole trail in the log, and
+    /// return what it came to, which no message carries yet. A call asked once `stop` is
+    /// asked is answered as not run, and leaves no trail.
+    pub(crate) async fn call(
+        &self,
+        journal: &Arc<Journal>,
+        call: ToolCall,
+        stop: &Stop,
+    ) -> Result<Called> {
+        if stop.asked() {
+            return Ok(Called::new(ToolResult::failed(call.id, NOT_RUN), None));
+        }
+        // Intent first: if this cannot be stored, the tool must not run.
+        journal.start_call(&call.id)?;
+        let tools = Arc::clone(&self.tools);
+        // What tells the tool to stop: the run's own flag, or, for a call that is held
+        // to a time, one of its own, set by a stop of the run and by the time being up.
+        let ended = match self.limit {
+            Some(_) => Arc::new(AtomicBool::new(false)),
+            None => stop.flag(),
+        };
+        let mut serve = Serve::session(journal.id().clone())
+            .call(call.id.clone())
+            .stopped_by(Arc::clone(&ended));
+        // What the call may return: its tool's own budget, held to the model's share.
+        let declared = tools.get(&call.name).and_then(|tool| tool.spec().result);
+        let budget = self.bounds.and_then(|bounds| bounds.call(declared));
+        if let Some(budget) = budget {
+            serve = serve.budget(budget.tokens);
+        }
+        let (name, input) = (call.name.clone(), call.input.clone());
+        // Tools are synchronous and may run for a while (a shell command, say). The call
+        // is the thread's current call, so what it calls knows its session, can make it wait,
+        // and can tell when the run is asked to stop.
+        let tool = call.name.clone();
+        let work = blocking(move || serve.run(|| tools.call(&name, &input)));
+        let done = match self.limit {
+            Some(limit) => stop.call_within(limit, &ended, work).await,
+            None => Some(work.await),
+        };
+        let (outcome, waits) = match done {
+            Some(Ok(done)) => done,
+            Some(Err(panic)) => {
+                let panicked = ToolError::Failed(format!("the tool panicked: {panic}"));
+                (Err(panicked), Vec::new())
+            }
+            // The tool goes on where it runs until it looks; what it returns then is
+            // nobody's, and the model is told the call was given up on.
+            None => (Err(late(&tool, self.limit.unwrap_or_default())), Vec::new()),
+        };
+        // A call that waits gets its result from a signal; until then a placeholder stands
+        // in, which the model never sees, since the run stops before asking it again.
+        if let Some(signal) = waits.first() {
+            let placeholder = journal.wait_call(&call.id, signal)?;
+            return Ok(Called::new(
+                ToolResult::new(call.id, true, placeholder),
+                budget,
+            ));
+        }
+        // A failed tool is data for the model, not an error for the run.
+        let (ok, output) = match outcome {
+            Ok(output) => (true, output),
+            Err(error) => (false, ToolOutput::text(error.to_string())),
+        };
+        journal.finish_call(&call.id, ok, &output, budget)?;
+        Ok(Called::new(ToolResult::new(call.id, ok, output), budget))
+    }
+
+    /// The message that carries `called` to the model, in the order given: each result
+    /// held to its call's bound, and all of them together to the step's.
+    pub(crate) fn results(&self, called: Vec<Called>) -> Message {
         let mut results = Message::user();
         let mut budgets = BTreeMap::new();
-        for call in calls {
-            if stop.asked() {
-                results = results.result(ToolResult::failed(call.id, NOT_RUN));
-                continue;
+        for Called { result, budget } in called {
+            if let Some(budget) = budget {
+                budgets.insert(result.id.clone(), budget);
             }
-            // Intent first: if this cannot be stored, the tool must not run.
-            journal.start_call(&call.id)?;
-            let tools = Arc::clone(&self.tools);
-            // What tells the tool to stop: the run's own flag, or, for a call that is held
-            // to a time, one of its own, set by a stop of the run and by the time being up.
-            let ended = match self.limit {
-                Some(_) => Arc::new(AtomicBool::new(false)),
-                None => stop.flag(),
-            };
-            let mut serve = Serve::session(journal.id().clone())
-                .call(call.id.clone())
-                .stopped_by(Arc::clone(&ended));
-            // What the call may return: its tool's own budget, held to the model's share.
-            let declared = tools.get(&call.name).and_then(|tool| tool.spec().result);
-            if let Some(budget) = self.bounds.and_then(|bounds| bounds.call(declared)) {
-                serve = serve.budget(budget.tokens);
-                budgets.insert(call.id.clone(), budget);
-            }
-            let (name, input) = (call.name.clone(), call.input.clone());
-            // Tools are synchronous and may run for a while (a shell command, say). The call
-            // is the thread's current call, so what it calls knows its session, can make it wait,
-            // and can tell when the run is asked to stop.
-            let tool = call.name.clone();
-            let work = blocking(move || serve.run(|| tools.call(&name, &input)));
-            let done = match self.limit {
-                Some(limit) => stop.call_within(limit, &ended, work).await,
-                None => Some(work.await),
-            };
-            let (outcome, waits) = match done {
-                Some(Ok(done)) => done,
-                Some(Err(panic)) => {
-                    let panicked = ToolError::Failed(format!("the tool panicked: {panic}"));
-                    (Err(panicked), Vec::new())
-                }
-                // The tool goes on where it runs until it looks; what it returns then is
-                // nobody's, and the model is told the call was given up on.
-                None => (Err(late(&tool, self.limit.unwrap_or_default())), Vec::new()),
-            };
-            // A call that waits gets its result from a signal; until then a placeholder stands
-            // in, which the model never sees, since the run stops before asking it again.
-            if let Some(signal) = waits.first() {
-                let placeholder = journal.wait_call(&call.id, signal)?;
-                results = results.result(ToolResult::new(call.id, true, placeholder));
-                continue;
-            }
-            // A failed tool is data for the model, not an error for the run.
-            let (ok, output) = match outcome {
-                Ok(output) => (true, output),
-                Err(error) => (false, ToolOutput::text(error.to_string())),
-            };
-            journal.finish_call(&call.id, ok, &output, budgets.get(&call.id).copied())?;
-            results = results.result(ToolResult::new(call.id, ok, output));
+            results = results.result(result);
         }
-        Ok(match self.bounds {
+        match self.bounds {
             Some(bounds) => bounds.hold(results, &budgets),
             None => results,
-        })
+        }
+    }
+}
+
+/// What one tool call came to, before a message carries it to the model: its result, and
+/// what the result is held to.
+///
+/// **A prototype** (G25 in `docs/open-questions.md`; X31 in `docs/prototypes.md`): what
+/// [`Run::call_tool`](crate::Run::call_tool) returns, so that a loop can make the calls of
+/// one step as it chooses and record their results together.
+#[derive(Debug, Clone)]
+pub struct Called {
+    result: ToolResult,
+    budget: Option<ResultBudget>,
+}
+
+impl Called {
+    const fn new(result: ToolResult, budget: Option<ResultBudget>) -> Self {
+        Self { result, budget }
+    }
+
+    /// The call's result, as its trail in the log holds it, before it is held to the
+    /// step's bound.
+    #[must_use]
+    pub const fn result(&self) -> &ToolResult {
+        &self.result
     }
 }
 

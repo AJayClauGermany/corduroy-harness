@@ -17,6 +17,7 @@
 //! | [`scheduler`] | I6, E6, G29 | a tool call, the model's or an add-on's, that waits for a time, and is armed again by a later process |
 //! | [`shaping`] | G19 | an add-on shapes what the model is sent, through the service `shaping` |
 //! | [`packages`] | I6, E16 | add-ons the agent writes as packages, which the person allows and which come back at every start |
+//! | [`together`] | G25 | a loop that makes the read-only calls of a step side by side, and records their results in the model's order |
 //! | [`page_json`] | P14 | the `page` kind, built with what the page reads served as JSON as well, for another front end |
 //!
 //! Each is an extension like any other (a plugin compiled in, registered through its
@@ -33,6 +34,7 @@ pub mod packages;
 pub mod scheduler;
 pub mod shapers;
 pub mod shaping;
+pub mod together;
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -76,6 +78,10 @@ pub const ADD_ON_SHAPING: &str = "x-add-on-shaping";
 
 /// The extension kind of [`scheduler::scheduler`]: a tool call that waits for a time.
 pub const SCHEDULER: &str = "x-scheduler";
+
+/// The extension kind of [`together::together`]: a loop that makes the read-only calls of a
+/// step side by side.
+pub const CALLS_TOGETHER: &str = "x-together";
 
 /// The page, with what it reads served as JSON as well.
 ///
@@ -183,6 +189,7 @@ fn packages_in(asked: &Asked<'_>) -> Built {
 /// | `x-packages` | `dir` (`{data}/packages`), `answers` (`packages.json` in the person's own directory), `script_host` | [`packages::packages`], under the entry's name; needs the host to provide [`packages::RUNTIME`] |
 /// | `x-add-on-shaping` | none | [`shaping::add_on_shaping`], under the entry's name |
 /// | `x-scheduler` | `most_seconds` (3600) | [`scheduler::scheduler`], under the entry's name |
+/// | `x-together` | none | [`together::together`], a loop registered under the entry's name |
 /// | `x-acp-client` | `command`, `args`, `env`, `kernel` (`shell`), `cwd` (`{workspace}`), `permissions` (`gated` or `allowed`), `timeout_seconds` (60), `purpose` | [`corduroy_acp::connected()`], under the entry's name |
 #[must_use]
 pub fn kinds(kinds: Extensions) -> Extensions {
@@ -209,6 +216,10 @@ pub fn kinds(kinds: Extensions) -> Extensions {
             asked.only(&[])?;
             let workspace = asked.places.workspace.clone();
             Ok(Box::new(corduroy_acp::agent(asked.name, workspace)))
+        })
+        .kind(CALLS_TOGETHER, |asked| -> Built {
+            asked.only(&[])?;
+            Ok(Box::new(together::together(asked.name)))
         })
         .kind(ACP_CLIENT, connected_in)
         .kind(PACKAGES, packages_in)

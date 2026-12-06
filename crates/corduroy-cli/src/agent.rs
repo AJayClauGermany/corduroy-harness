@@ -2303,7 +2303,7 @@ mod tests {
              chatgpt-secret, confined-kernel, env-secret, http-client, keyring-secret, mcp, nudges, \
              page, powershell-kernel, shell-kernel, x-acp-agent, x-acp-client, \
              x-add-on-shaping, x-fallback, x-go-on, x-packages, x-scheduler, x-short-tools, \
-             x-tool-input, x-trim-results)"
+             x-together, x-tool-input, x-trim-results)"
         );
 
         let refusing = Extensions::none().kind("picky", |_| Err("`image` is required".into()));

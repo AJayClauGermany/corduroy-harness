@@ -1607,6 +1607,13 @@ children are how a set of calls is made together under the standard loop. Decide
 *Found by review* (1 December 2026). The figures are from a loop written for the review and
 not kept. No test holds this down.
 
+*Prototype.* [X31](prototypes.md#x31-read-only-calls-side-by-side), behind the switch
+`calls`: `Run::call_tool` (one call, its whole trail, no message) and
+`Run::record_results` (a step's results as one message in the model's order, held to the
+step's bound), and a loop built from them that makes runs of read-only calls side by side.
+It found that `read_only` serves as the word for a first form, and that calls to one
+add-on still run one at a time, since an add-on has one instance.
+
 ### G26. Where does the loop get what a runtime gives?
 
 The loop is plain `async` and chooses no executor. Three things an executor would give it
