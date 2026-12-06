@@ -104,39 +104,80 @@ fn nested_waiting(ctx: &mut Context<'_>) -> Result<(), PluginError> {
     Ok(())
 }
 
-/// A tool that calls another through the `Tools` registry runs it inside its own call, so
-/// the current call is the outer one. When the inner tool says it waits, the wait is put
-/// on the outer call: the outer call's own answer is dropped, and the run waits for a
-/// signal the outer tool knows nothing of. Gap 29 of "What is missing"; B30.
+/// A tool that calls another through the `Tools` registry makes a call inside its own: the
+/// inner tool serves the same session and stops with the outer call, but cannot make the
+/// outer call wait. Its `wait_for` returns `false`, so it answers now, and the outer tool's
+/// answer is the call's result. (Before, the wait landed on the outer call, its answer was
+/// dropped, and the run waited for a signal it never asked for: gap 29; B30.)
 #[tokio::test]
-async fn as_it_stands_a_nested_call_that_waits_takes_the_outer_call_with_it() {
+async fn a_nested_call_cannot_make_the_outer_call_wait() {
     let model = scripted([ask_call("c1", "outer", &json!({})), say("Done.")]);
     let harness = Harness::new(model).unwrap();
     harness.plugin(plugin_fn("nested", &[TOOLS], nested_waiting));
 
     let outcome = harness.run("go").await.unwrap();
 
-    // What the composer would expect: the outer call returns what it said.
-    // What happens: the run waits on the inner tool's signal, for the outer call.
-    let Status::Waiting { asks, waits } = outcome.status else {
-        panic!("expected the run to wait, got {:?}", outcome.status);
-    };
-    assert_eq!(asks.len(), 0);
-    assert_eq!(
-        (
-            waits[0].call.as_str(),
-            waits[0].tool.as_str(),
-            waits[0].signal.as_str()
-        ),
-        ("c1", "outer", "inner/done")
+    assert!(
+        matches!(outcome.status, Status::Finished { .. }),
+        "{:?}",
+        outcome.status
     );
-    // And when the signal comes, it is the outer call's result: "outer saw: …" is gone.
-    let done = harness
-        .signal(&main_session(), "inner/done", "inner finished")
-        .await
-        .unwrap();
-    assert!(matches!(done.status, Status::Finished { .. }));
-    assert_eq!(outputs(&harness, &main_session()), ["inner finished"]);
+    assert_eq!(
+        outputs(&harness, &main_session()),
+        ["outer saw: could not wait"]
+    );
+    assert!(!topics(&harness, &main_session()).contains(&"tool/wait".to_owned()));
+}
+
+/// `outer`, which hands a task to a child session through a tool it calls, `delegate`.
+fn nested_delegating(ctx: &mut Context<'_>) -> Result<(), PluginError> {
+    let tools = ctx.injected::<Tools>(TOOLS)?;
+    let services = ctx.injected::<Services>(corduroy_harness::core::SERVICES)?;
+    let delegate = tool_fn(spec("delegate"), move |input| {
+        services
+            .call("nested", corduroy_harness::SESSIONS, "start", input)
+            .map_err(|error| ToolError::Failed(error.to_string()))
+    });
+    tools.register(ctx, "delegate", Arc::new(delegate))?;
+    let registry = Arc::clone(&tools);
+    let outer = tool_fn(spec("outer"), move |_| {
+        let handed = registry.call("delegate", r#"{"task":"look"}"#);
+        Ok(format!("outer: {handed:?}"))
+    });
+    tools.register(ctx, "outer", Arc::new(outer))?;
+    Ok(())
+}
+
+/// A tool called by another cannot start a child session, since nothing would wait for
+/// it: it is refused before anything is started, and no child is left behind.
+#[tokio::test]
+async fn a_nested_call_starts_no_child_session_it_cannot_wait_for() {
+    let model = scripted([ask_call("c1", "outer", &json!({})), say("Done.")]);
+    let harness = Harness::new(model).unwrap();
+    harness.plugin(plugin_fn(
+        "nested",
+        &[TOOLS, corduroy_harness::core::SERVICES],
+        nested_delegating,
+    ));
+
+    let outcome = harness.run("go").await.unwrap();
+
+    assert!(
+        matches!(outcome.status, Status::Finished { .. }),
+        "{:?}",
+        outcome.status
+    );
+    let results = outputs(&harness, &main_session());
+    assert!(
+        results[0].contains("only while serving a tool call"),
+        "{results:?}"
+    );
+    let sessions: Vec<String> = harness
+        .session_list()
+        .into_iter()
+        .map(|info| info.id.as_str().to_owned())
+        .collect();
+    assert_eq!(sessions, [MAIN]);
 }
 
 /// `rm`, which a gate denies, and `tidy`, which calls `rm` through the registry.
@@ -977,7 +1018,8 @@ async fn as_it_stands_an_operation_cannot_make_a_run_wait() {
 
 /// An operation that does something on every step keeps a run going without asking the
 /// model, and `max_turns` counts the model's turns, so it does not end such a run: only
-/// the operation's own count does. A run's steps have no bound of their own. Gap 32; G33.
+/// the operation's own count does, or a time limit where one is set. A run's steps have no
+/// bound of their own. Gap 32; G33.
 #[tokio::test]
 async fn as_it_stands_steps_that_never_ask_the_model_are_not_bounded_by_the_turn_limit() {
     let model = scripted([say("Finally.")]);
@@ -995,6 +1037,37 @@ async fn as_it_stands_steps_that_never_ask_the_model_are_not_bounded_by_the_turn
         "{:?}",
         outcome.status
     );
+}
+
+/// The time limit holds before every step, not only before the model is asked: a run
+/// whose operation keeps it going without ever asking the model ends at its time.
+#[tokio::test]
+async fn the_time_limit_ends_a_run_whose_steps_never_ask_the_model() {
+    struct Slow;
+
+    #[async_trait::async_trait]
+    impl Operation for Slow {
+        fn name(&self) -> &'static str {
+            "slow"
+        }
+
+        async fn run(&self, _session: &Session) -> anyhow::Result<Next> {
+            std::thread::sleep(Duration::from_millis(5));
+            Ok(Next::Continue(Vec::new()))
+        }
+    }
+
+    let model = scripted([say("Never asked.")]);
+    let harness = Harness::new(Arc::<ScriptedProvider>::clone(&model))
+        .unwrap()
+        .with_time_limit(Duration::from_millis(50))
+        .with_operation(Arc::new(Slow));
+
+    let outcome = harness.run("go").await.unwrap();
+
+    assert_eq!(outcome.status, Status::TimeLimitReached);
+    assert_eq!(model.requests().len(), 0);
+    assert!(!harness.journal(&main_session()).unwrap().unfinished());
 }
 
 /// An operation that stops a run whose last answer asked for calls leaves those calls

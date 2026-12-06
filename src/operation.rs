@@ -32,6 +32,11 @@ pub enum Next {
     /// goes on with the next step. It differs from [`Stop`](Self::Stop) in never ending
     /// the run: a step that stops to wait says so, so that an answer which overtakes it is
     /// not taken for a run with nothing left to do.
+    ///
+    /// No [`Effect`] records a wait: an operation says `Wait` only where a call of the run
+    /// already waits. With nothing to wait for, the run goes on as after
+    /// [`Continue`](Self::Continue). Whether a step can make a run wait by itself is open
+    /// (G32 in `docs/open-questions.md`).
     Wait(Vec<Effect>),
 }
 

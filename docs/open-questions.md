@@ -702,35 +702,30 @@ the loop's to ask the host for
 
 A tool may call another: an extension through the `Tools` registry (`core/tool.rs:419`), an
 add-on through `tools.call` (`crates/corduroy-wasm/src/add_on/host.rs:652`). Either runs
-the inner tool on the same thread, inside the outer call, and nothing gives it a frame of
-its own in the current call (`core/call.rs`). So what the inner tool says of its call is
-said of the outer one:
+the inner tool on the same thread, inside the outer call. The first tool a call runs is
+that call; one it runs while that tool is still running is a *call inside a call*
+(`call::nested`, `call::tool`): it serves the same session, stops with the outer call and
+reports progress as the outer call's, and it is no tool call of its own. So it cannot
+wait: `wait_for` returns `false` and the inner tool answers now, and the `sessions` service
+starts no child for it. Before, its wait landed on the outer call, the outer tool's answer
+was dropped and the run waited for a signal the outer tool never asked for; the frame with
+no id is the narrowest form that ends that, and decides nothing more.
 
-- A wait (`call::wait_for`) goes on the outer call. The outer tool's own answer is dropped
-  ([What is missing](prototypes.md#what-is-missing), 28) and the run waits for a signal
-  the outer tool never asked for, whose payload becomes the outer call's result.
-- A child session the inner tool starts (`sessions`, `start`) is waited for by the outer
-  call, as its result.
-- Progress and a result budget are the outer call's. A stop is too, which is what is
-  wanted: a call made for an outer call stops with it (`call::stopping`).
+What is left is whether it should be more than that. The current call's shape freezes with
+the core, and the method on `Tool` that hands a call what it is served for is marked before
+the freeze ([B29](#b29-is-call-and-wait-confirmed-with-what-it-costs)), so what a nested
+call is handed is decided with it.
 
-The current call's shape freezes with the core, and the method on `Tool` that hands a call
-what it is served for is marked before the freeze
-([B29](#b29-is-call-and-wait-confirmed-with-what-it-costs)), so what a nested call is
-handed is decided with it.
+*Direction.* Give a call inside a call an id of its own (the outer's with a suffix), so
+that what it raises and is refused names it, and decide with
+[G31](#g31-can-a-plugin-make-a-tool-call-that-is-gated-and-recorded) whether it leaves a
+trail. Keep the refusal to wait: a tool that wants the inner work's result later starts it
+and returns ([G29](#g29-how-does-a-tool-do-work-that-outlasts-its-call)), and does not wait
+through another tool.
 
-*Direction.* Give a call made inside a call a frame of its own, under the outer one: its own
-id (the outer's with a suffix), its own waits, and the outer's stop. Then decide what a
-wait in the inner frame means, since the inner call returns to a tool and not to the loop.
-A refusal (`wait_for` returns `false`, and the inner tool answers now) is the one that needs
-nothing else. Waiting through a nested call would make the outer call's result hang on the
-inner's signal, which a tool that starts work and returns
-([G29](#g29-how-does-a-tool-do-work-that-outlasts-its-call)) says better. Decide with
-[G31](#g31-can-a-plugin-make-a-tool-call-that-is-gated-and-recorded), which says how such a
-call is made.
-
-*Found by* `tests/composition.rs` (6 December 2026), which holds it down:
-`as_it_stands_a_nested_call_that_waits_takes_the_outer_call_with_it`.
+*Found by* `tests/composition.rs` (6 December 2026):
+`a_nested_call_cannot_make_the_outer_call_wait` and
+`a_nested_call_starts_no_child_session_it_cannot_wait_for` hold what is built.
 
 ## C. Core: the event stream and the log
 
@@ -1793,11 +1788,10 @@ and the call leaves its whole trail. Outside a loop there is no such call:
 - An extension calls through the `Tools` registry, which is a function call. No gate is
   asked and nothing is recorded, so a tool a gate refuses to the model runs when another
   tool calls it.
-- An add-on's `tools.call` asks the gates and records `tool/call` and `tool/result` from the
-  add-on (`crates/corduroy-wasm/src/add_on/host.rs:603`), but with `"session": null` in the
-  gate's request, though the current call names one, and with no `tool/start`. A gate that
-  decides by session cannot, and the trail is not the one
-  [each tool call has](design.md#what-an-extension-can-reach).
+- An add-on's `tools.call` asks the gates, with the session it serves, and records
+  `tool/call` and `tool/result` from the add-on
+  (`crates/corduroy-wasm/src/add_on/host.rs:603`), but no `tool/start`: the trail is not
+  the one [each tool call has](design.md#what-an-extension-can-reach).
 
 So a gate is the choke point for the model's calls and not for what tools are made of. The
 rules that a gate does not make tool calls and that the trail is the harness's to write
@@ -1841,25 +1835,24 @@ cannot, say so on `Next::Wait` and `Step::Wait`, and leave the pause to a tool c
 
 ### G33. What bounds a run's steps?
 
-`max_turns` counts the model's answers, and `max_seconds` and `max_output_tokens` are looked
-at only when the model is about to be asked (`src/loops.rs:240`, `src/harness.rs:1692`). A
-step that never asks the model is bounded by none of them: an operation that does something
-on every step, or a loop that never asks, keeps a run going for as long as it chooses. The
-doc of `with_time_limit` says the run ends "whichever loop takes its steps", which holds
-only for a loop that asks.
+`max_turns` counts the model's answers, and `max_output_tokens` what it wrote, so a step that
+never asks the model is bounded by neither: an operation that does something on every step,
+or a loop that never asks, keeps a run going for as long as it chooses. `max_seconds` is
+looked at before every step, in the harness, so it ends such a run where it is set; it is
+not set by default.
 
 What must hold for every run is the harness's and not a loop's
 ([The loop](design.md#the-loop)), so a bound that holds whatever the loop is belongs
 there.
 
-*Direction.* Look at the time limit before every step, in the harness, and not only before
-a request. Add a bound on steps taken without a model turn, kept by the harness outside any
+*Direction.* A bound on steps taken without a model turn, kept by the harness outside any
 loop, which ends the run as failed with a reason that names what stepped (the operation or
 the loop), with a default large enough that no ordinary step meets it. Decide whether it is
 an agent-file key or only the host's.
 
 *Found by* `tests/composition.rs` (6 December 2026), which holds it down:
 `as_it_stands_steps_that_never_ask_the_model_are_not_bounded_by_the_turn_limit`.
+`the_time_limit_ends_a_run_whose_steps_never_ask_the_model` holds the part that is built.
 
 ## H. The standard set, the command and the agent file
 

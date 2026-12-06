@@ -83,7 +83,11 @@ pub enum Step {
     /// The part of this name did something (an operation, `tools`, `model`), and the run
     /// goes on.
     Applied(String),
-    /// The run waits, in the log, for a person or a signal.
+    /// The run waits, in the log, for a person or a signal. Nothing a step records makes a
+    /// run wait but a call that waits, so a loop says this only where one of the run's calls
+    /// already waits: with nothing to wait for, the harness takes the step as overtaken and
+    /// asks the loop again, a few times at most. Whether a step can make a run wait by
+    /// itself is open (G32 in `docs/open-questions.md`).
     Wait,
     /// The run is over, and this is how it ended.
     End(End),

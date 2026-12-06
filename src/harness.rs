@@ -1407,6 +1407,11 @@ impl Harness {
         if stop.asked() {
             return self.stopped(journal);
         }
+        // The time limit holds whichever loop takes the step, one that never asks the model
+        // included: looked at here, before every step, and not only before a request.
+        if self.budget.time.is_some_and(|limit| stop.driven_for(limit)) {
+            return Ok(Step::End(End::TimeLimit));
+        }
         if self.steered(journal)? {
             return Ok(Step::Applied("queue".to_owned()));
         }
