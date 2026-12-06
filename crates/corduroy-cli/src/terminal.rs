@@ -15,10 +15,11 @@ use std::sync::{Arc, Mutex, PoisonError, Weak, mpsc};
 use std::thread;
 use std::time::Duration;
 
-use corduroy_harness::core::{Event, ListenerId, Pattern, SessionId, Source};
+use corduroy_harness::core::{Event, EventId, ListenerId, Pattern, SessionId, Source};
 use corduroy_harness::message::decode;
 use corduroy_harness::{
-    Answer, Arrivals, Ask, Harness, HarnessError, Outcome, Piece, Seen, Status, Watch as Pieces,
+    Answer, Arrivals, Ask, Harness, HarnessError, Once, Outcome, Piece, Seen, Status,
+    Watch as Pieces,
 };
 use serde_json::Value;
 use tokio::sync::Notify;
@@ -703,11 +704,11 @@ async fn ask_each(
 ///
 /// What `run` returns, [`HarnessError::Log`] if the stop could not be recorded, or
 /// [`HarnessError::Run`] after a second Ctrl-C.
-pub async fn stoppable(
+pub async fn stoppable<T>(
     harness: &Harness,
     session: &SessionId,
-    run: impl Future<Output = Result<Outcome, HarnessError>>,
-) -> Result<Outcome, HarnessError> {
+    run: impl Future<Output = Result<T, HarnessError>>,
+) -> Result<T, HarnessError> {
     let mut run = std::pin::pin!(run);
     let mut asked = false;
     loop {
@@ -762,22 +763,81 @@ pub async fn prompt_with(
     out: &Out,
 ) -> Result<Outcome, HarnessError> {
     let outcome = resume(harness, session, input, out).await?;
-    // The run before it still waits, so the prompt is not run, and says so: a program that
-    // gave it would otherwise take the wait for the prompt's own.
-    if matches!(outcome.status, Status::Waiting { .. }) {
-        say(
-            out,
-            &format!(
-                "! the prompt was not run: `{session}` has a run that still waits. \
-                 `corduroy continue` takes that run on and `corduroy stop` ends it; then give \
-                 the prompt again"
-            ),
-        );
+    if still_waits(&outcome, session, out) {
         return Ok(outcome);
     }
     let run = harness.run_message_in(session, said);
     let outcome = stoppable(harness, session, run).await?;
     settle(harness, outcome, input, out).await
+}
+
+/// As [`prompt_with`], for a prompt given with the message id `id` (`corduroy run --id`).
+///
+/// If the session already holds a prompt given with that id, it is not run again, the
+/// command says which event holds it, and `None` is returned. A prototype, as
+/// [`Harness::run_message_with_id`] is (G30 in `docs/open-questions.md`).
+///
+/// # Errors
+///
+/// As [`Harness::run_message_with_id`].
+#[expect(
+    clippy::too_many_arguments,
+    reason = "prompt_with's arguments and the id; the id is not part of the message"
+)]
+pub async fn prompt_once(
+    harness: &Harness,
+    session: &SessionId,
+    said: corduroy_harness::core::Message,
+    id: &str,
+    input: &mut Lines,
+    out: &Out,
+) -> Result<Option<Outcome>, HarnessError> {
+    // Checked before anything is taken on: a prompt given again is the same prompt, and
+    // the run it began is the one already in the log.
+    if let Some(recorded) = harness.repeated(session, id)? {
+        say(out, &repeat(session, id, recorded));
+        return Ok(None);
+    }
+    let outcome = resume(harness, session, input, out).await?;
+    if still_waits(&outcome, session, out) {
+        return Ok(Some(outcome));
+    }
+    let run = harness.run_message_with_id(session, said, id);
+    let outcome = match stoppable(harness, session, run).await? {
+        Once::Ran(outcome) => outcome,
+        Once::Repeated(recorded) => {
+            say(out, &repeat(session, id, recorded));
+            return Ok(None);
+        }
+        _ => return Ok(None),
+    };
+    settle(harness, outcome, input, out).await.map(Some)
+}
+
+/// What the command says of a prompt given again with the id `id`, first recorded as
+/// `recorded`.
+fn repeat(session: &SessionId, id: &str, recorded: EventId) -> String {
+    format!(
+        "the prompt `{id}` was given to `{session}` before (event {}); it is not run again",
+        recorded.get()
+    )
+}
+
+/// Whether the run before the prompt still waits, saying so: then the prompt is not run, and
+/// a program that gave it would otherwise take the wait for the prompt's own.
+fn still_waits(outcome: &Outcome, session: &SessionId, out: &Out) -> bool {
+    if !matches!(outcome.status, Status::Waiting { .. }) {
+        return false;
+    }
+    say(
+        out,
+        &format!(
+            "! the prompt was not run: `{session}` has a run that still waits. \
+             `corduroy continue` takes that run on and `corduroy stop` ends it; then give \
+             the prompt again"
+        ),
+    );
+    true
 }
 
 /// Something said to a session at a front end.

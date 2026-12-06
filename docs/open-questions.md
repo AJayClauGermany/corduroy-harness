@@ -210,8 +210,9 @@ Read against its three questions about a run (who starts the work, how it ends, 
 in between), 1.0 is an agent a person drives, with the children it starts and a command
 that calls a loaded tool directly; an agent that stays up and wakes itself comes after.
 What the freeze owes that later agent is that nothing closes the way to it:
-[H17](#h17-what-reaches-a-run-that-another-process-drives) and
-[G30](#g30-can-what-a-front-end-records-arrive-twice) are where it could.
+[H17](#h17-what-reaches-a-run-that-another-process-drives) is where it could. (G30, a
+message delivered twice, was decided and built on 6 December 2026: [What an extension can
+reach](design.md#what-an-extension-can-reach).)
 
 ## A. What the freeze is
 
@@ -1737,45 +1738,6 @@ stopped and started again by whatever supervises it as a matter of course. For i
 that ends with its process is the ordinary case and not a failure, and a process that went
 away is to be told apart from a person's stop
 ([H17](#h17-what-reaches-a-run-that-another-process-drives)).
-
-### G30. Can what a front end records arrive twice?
-
-A front end records what a person does through `Outside`, and what reaches a front end can
-come again: a client that sends once more after a timeout, a page sent twice, and later a
-webhook or a scheduler, which deliver at least once. Three of the calls are safe as they
-are: `answer` refuses a second answer to the same ask (`NotAsked`), `signal` records nothing
-once no call waits, and `start` refuses an id that is taken. `say` and `say_message` are
-not (`src/outside.rs`). A message said again to a session after its run ended starts a
-second run with it, and with the queue ([G24](#g24-what-form-does-the-queue-take), X14) one
-said again while the session works is kept twice. Nothing in the log tells either from a
-person who said the same thing twice.
-
-*Found by reading* a comparison of harnesses (4 December 2026), which gives every message
-that comes in an id, so that one delivered again is applied once.
-
-*Direction.* An id a front end may give with a message, as a field added to the `message`
-and `message/waiting` payloads (a new schema version; logs without it stay readable), and
-`Outside::say_message` refusing a message whose id the session already holds, as `answer`
-refuses a second answer. Decide whether the id is the front end's own (a client's, the
-page's) or one the harness hands out; how far back a session is searched for it; whether
-the refusal is an error or a quiet success, since what sent it again wants to hear that it
-worked; and whether `run` at the command takes one. Settle it before anything that delivers
-at least once (a scheduler, a webhook, a gateway for chat) records through `Outside`, since
-then it happens with no person there to notice.
-
-*Decided since (6 December 2026).* The id is the front end's, and optional; the harness
-hands out none, since a message once recorded is already named by its place in the log. A
-message whose id the session holds is not recorded again: the call succeeds, says which
-message was already recorded, and the repeat is recorded as an event of its own, so that
-something can tell the person later; nothing does by default. The whole session is
-searched. `corduroy run` takes one (`--id`).
-
-An id is the front end's within the session (`via` and the id), so that two front ends that
-both count from 1 do not refuse each other's messages. The search does not lean on ids being
-in order, since a client's, a webhook's and the page's are not: a session's ids are gathered
-as its conversation is rebuilt from the stream, so the whole session costs one lookup. The
-repeat is `message/repeated`, with the id, `via`, and the event already recorded. Nothing
-of this entry is left to decide; it stays until it is built.
 
 ## H. The standard set, the command and the agent file
 

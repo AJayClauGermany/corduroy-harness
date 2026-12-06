@@ -1217,7 +1217,8 @@ from inside a tool call, gains three things that work from anywhere:
   for the run to end. A run is still what lies between its first message and its `run/end`.
   `corduroy run` for a session that is working or waiting keeps its prompt the same way,
   where it exits 7 today (decided 6 December 2026, not built).
-- *A message may carry an id, and is recorded once* (decided 6 December 2026, not built).
+- *A message may carry an id, and is recorded once* (decided 6 December 2026, built:
+  `Outside::say_once`, `Harness::run_message_with_id`).
   What reaches a front end can come again: a client sending once more after a timeout, a
   webhook or a scheduler that delivers at least once. So a front end may give a message an
   id of its own (`corduroy run --id`), and the harness hands out none. A message whose id

@@ -427,6 +427,38 @@ fn the_providers_settings_reach_the_model() {
     assert_eq!(request["temperature"], json!(0.25), "{request}");
 }
 
+/// A prompt given with an id is run once: given again, by a program that sent it again
+/// after a timeout, it is not run and the command says so and succeeds. A prototype (G30).
+#[test]
+fn a_prompt_given_again_with_its_id_is_not_run_again() {
+    let workspace = scratch("cli-message-id");
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
+    let (address, seen) = model(vec![answer("Done.")]).unwrap();
+    fs::write(
+        workspace.join("corduroy.toml"),
+        agent_file(address, &add_ons),
+    )
+    .unwrap();
+
+    let first = corduroy(&workspace, &["--id", "job-1", "run", "do it"], "").unwrap();
+    assert!(first.status.success(), "{}", text(&first.stderr));
+    let again = corduroy(&workspace, &["--id", "job-1", "run", "do it"], "").unwrap();
+    assert!(again.status.success(), "{}", text(&again.stderr));
+    assert!(
+        text(&again.stdout).contains("it is not run again"),
+        "{}",
+        text(&again.stdout)
+    );
+    // The model was asked once.
+    assert_eq!(seen.lock().unwrap().len(), 1);
+    let log = corduroy(&workspace, &["log"], "").unwrap();
+    assert!(
+        text(&log.stdout).contains("message/repeated"),
+        "{}",
+        text(&log.stdout)
+    );
+}
+
 /// With nobody at the terminal the run waits in the log; a later process answers it.
 #[test]
 fn a_run_waits_across_processes_for_its_answer() {

@@ -44,6 +44,7 @@ already ends in `--`). Source:
 | `--provider <name>` | the file's `provider` | Ask this provider instead; it must be one of the file's `[providers.*]`, and a name that is not is refused with those it has. Give `--model` with it: each provider has its own names for its models. |
 | `--progress stdout\|stderr` | `stdout` at a terminal, `stderr` when standard output is piped or a file | Where [progress](#what-is-shown-while-a-run-goes) is written while runs are driven (`run`, `continue`, the conversation). The agent's answers always go to standard output. |
 | `--attach <picture>` | none | With `run`: a picture (`.png`, `.jpg`, `.gif` or `.webp`) sent with the prompt. May be given more than once. A model is sent it only if it [takes images](agent-file.md#providersnamemodelsmodel). A [prototype](../prototypes.md#x19-prototypes-switched-on-from-the-agent-file): the option's name and form are not promised. |
+| `--id <id>` | none | With `run`: the prompt's message id. A prompt given again with an id the session already holds is not run again: the command says which event holds it, records `message/repeated`, and exits 0. For a program that may send the same prompt twice, after a timeout say. |
 | `-h`, `--help` | | Print the [help](#commands), or with a command (`run --help`, `--help run`) that command's part of it. |
 | `-V`, `--version` | | Print the version, and the commit a [ready-made build](../how-to/install-a-build.md) was made from. |
 

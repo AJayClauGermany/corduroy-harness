@@ -212,6 +212,20 @@ pub struct Outcome {
     pub session: Session,
 }
 
+/// What became of a message the host was given with a message id. See
+/// [`Harness::run_message_with_id`].
+///
+/// **A prototype** of what is decided (G30 in `docs/open-questions.md`).
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub enum Once {
+    /// It was recorded, and began this run.
+    Ran(Outcome),
+    /// The session held a message given with the same id, recorded as this event. Nothing
+    /// was run, and nothing recorded but a `message/repeated`.
+    Repeated(EventId),
+}
+
 /// What one step of the loop did. See [`Harness::step`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -933,6 +947,61 @@ impl Harness {
         }
         journal.record(&message)?;
         self.drive(&journal, &Stop::default()).await
+    }
+
+    /// As [`run_message_in`](Self::run_message_in), for a message the host was given with
+    /// the message id `id`: if the session already holds a message the host was given with
+    /// that id, nothing is run and nothing recorded but a `message/repeated`, and what is
+    /// returned names the message recorded before. `corduroy run --id` is this.
+    ///
+    /// **A prototype** of what is decided (G30 in `docs/open-questions.md`). An id given
+    /// here is the host's own, apart from any a front end gives ([`Outside::say_once`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`run_message_in`](Self::run_message_in). A repeat is not an error.
+    pub async fn run_message_with_id(
+        &self,
+        session: &SessionId,
+        message: Message,
+        id: &str,
+    ) -> Result<Once, HarnessError> {
+        if let Some(recorded) = self.repeated(session, id)? {
+            return Ok(Once::Repeated(recorded));
+        }
+        if !said_by_a_person(&message) {
+            return Err(HarnessError::Run(
+                "a run begins with what a person says: text and images, and at least one"
+                    .to_owned(),
+            ));
+        }
+        let journal = self.journal(session)?;
+        if !journal.waiting().is_empty() || !journal.awaiting().is_empty() {
+            return Err(HarnessError::Waiting(session.clone()));
+        }
+        if journal.unfinished() {
+            return Err(HarnessError::Unfinished(session.clone()));
+        }
+        journal.record_given(&message, None, Some(id))?;
+        Ok(Once::Ran(self.drive(&journal, &Stop::default()).await?))
+    }
+
+    /// Whether `session` already holds a message the host was given with the message id
+    /// `id`. If it does, the repeat is recorded (`message/repeated`) and the event the message
+    /// was first recorded as is returned. See
+    /// [`run_message_with_id`](Self::run_message_with_id).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`HarnessError::UnknownSession`] if there is no such session, or
+    /// [`HarnessError::Log`] if the repeat could not be recorded.
+    pub fn repeated(&self, session: &SessionId, id: &str) -> Result<Option<EventId>, HarnessError> {
+        let journal = self.journal(session)?;
+        let Some(recorded) = journal.said_as(None, id) else {
+            return Ok(None);
+        };
+        journal.repeated(None, id, recorded)?;
+        Ok(Some(recorded))
     }
 
     /// Ask the run of `session` to stop, and return whether there was one to stop.

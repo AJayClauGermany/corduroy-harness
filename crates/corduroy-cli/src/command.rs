@@ -32,6 +32,7 @@
 //!
 //! options: --agent <file>  --workspace <dir>  --session <name>  --model <name>  --provider <name>
 //!          --progress stdout|stderr  --attach <image> (with run; a prototype)
+//!          --id <id> (with run: a prompt given again is not run again; a prototype)
 //! ```
 //!
 //! While runs are driven (`run`, `continue`, and the conversation), what the agent answers
@@ -73,7 +74,7 @@ use crate::report::{below, report, stamp};
 use crate::terminal::{self, Lines, Out, say};
 
 const USAGE: &str = "usage: corduroy [--agent FILE] [--workspace DIR] [--session NAME] \
-                     [--model NAME] [--provider NAME] [--progress stdout|stderr] [--attach IMAGE] [--version] [run PROMPT | continue | stop | check | sessions | \
+                     [--model NAME] [--provider NAME] [--progress stdout|stderr] [--attach IMAGE] [--id ID] [--version] [run PROMPT | continue | stop | check | sessions | \
                      sessions remove NAME | sessions branch NAME [EVENT] | experiments | acp | log | report [N] | doctor | \
                      init [anthropic|openai|chatgpt|ollama] [--secrets keyring|env] | \
                      init --url URL --model NAME [--kind KIND] [--key-env VAR | --key keyring] | \
@@ -103,6 +104,9 @@ struct Options {
     progress_apart: Option<bool>,
     /// Pictures to send with the prompt of `run`. A prototype (G13).
     attach: Vec<PathBuf>,
+    /// The message id of the prompt of `run`, so that one given again is not run again. A
+    /// prototype (G30).
+    id: Option<String>,
     version: bool,
     /// Whether `-h` or `--help` was given.
     help: bool,
@@ -120,6 +124,7 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options, String> {
             "--model" => options.model = Some(value("--model")?),
             "--provider" => options.provider = Some(value("--provider")?),
             "--attach" => options.attach.push(value("--attach")?.into()),
+            "--id" => options.id = Some(value("--id")?),
             "--progress" => {
                 options.progress_apart = Some(match value("--progress")?.as_str() {
                     "stdout" => false,
@@ -620,8 +625,15 @@ async fn carry_out(
         ["run", words @ ..] if !words.is_empty() => {
             let _shown = terminal::watch(harness, &session, answers, out, shown.live);
             let said = attached(&words.join(" "), &options.attach)?;
-            let outcome = terminal::prompt_with(harness, &session, said, input, out).await?;
-            Ok(finish(&outcome.status, shown))
+            let Some(id) = &options.id else {
+                let outcome = terminal::prompt_with(harness, &session, said, input, out).await?;
+                return Ok(finish(&outcome.status, shown));
+            };
+            match terminal::prompt_once(harness, &session, said, id, input, out).await? {
+                Some(outcome) => Ok(finish(&outcome.status, shown)),
+                // Given before: what it began is in the log, and this is not a failure.
+                None => Ok(ExitCode::SUCCESS),
+            }
         }
         ["continue"] => {
             let _shown = terminal::watch(harness, &session, answers, out, shown.live);
