@@ -2477,7 +2477,10 @@ and on the macOS runner, which is the only place the Seatbelt profile is tried.
    `~/.rustup`, `~/.nvm`) is a `read` line the person adds; `init` writes one for Rust,
    commented out. Programs that write their caches there fail, or fall back.
 6. *`/tmp` is not the shell's.* Programs that honour `TMPDIR` use the shell's own folder;
-   one that names `/tmp` itself is refused.
+   one that names `/tmp` itself is refused. On macOS more are refused than on Linux: the
+   system's own programs ask it for the person's temporary folder (`mktemp` with no
+   template does), not `TMPDIR`, and Seatbelt refuses that folder. Allowing it would let
+   the shell write where every program of the person's keeps its temporary files.
 7. *Every kernel built at start starts the proxy*, a thread and a socket, even for `check`.
 8. *`keep` was already a word of the agent file* (where a sign-in is kept), so the key for
    paths not to be written is `read_only`.

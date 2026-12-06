@@ -206,7 +206,9 @@ fn a_confined_shell_has_a_temporary_folder_of_its_own() {
         .to_owned();
     let cell = run(
         &mut kernel,
-        "f=$(mktemp) && echo kept > \"$f\" && cat \"$f\"",
+        // `mktemp` alone on macOS asks the system for the person's own temporary folder,
+        // not `TMPDIR`, and is refused there; what reads `TMPDIR` writes the shell's own.
+        "f=$(mktemp \"$TMPDIR/x.XXXXXX\") && echo kept > \"$f\" && cat \"$f\"",
     )
     .unwrap();
     assert_eq!((cell.status, cell.output.as_str()), (0, "kept\n"));

@@ -248,7 +248,7 @@ async fn a_removed_session_leaves_the_page_and_the_files_it_filled() {
         let side = harness.start_session("side", None).unwrap();
         for _ in 0..2 {
             harness
-                .run_in(&side, "the launch code is 4471")
+                .run_in(&side, "the launch code is zebra-quartz")
                 .await
                 .unwrap();
         }
@@ -258,7 +258,7 @@ async fn a_removed_session_leaves_the_page_and_the_files_it_filled() {
     }
     let before = index(&dir).unwrap();
     assert!(before["chunks"].as_u64().unwrap() >= 2, "{before}");
-    assert!(holds(&dir, "4471").unwrap());
+    assert!(holds(&dir, "zebra-quartz").unwrap());
 
     remove(&path, "side").unwrap();
     let harness = harness(Some(&path), []).unwrap();
@@ -290,7 +290,7 @@ async fn a_removed_session_leaves_the_page_and_the_files_it_filled() {
         "style.css",
     ];
     assert_eq!(files, expected.map(str::to_owned).into());
-    assert!(!holds(&dir, "4471").unwrap());
+    assert!(!holds(&dir, "zebra-quartz").unwrap());
 }
 
 #[tokio::test]
@@ -305,19 +305,19 @@ async fn a_session_out_of_the_log_or_out_of_the_grant_leaves_the_page() {
         harness.run("the door code is 1234").await.unwrap();
         let side = harness.start_session("side", None).unwrap();
         harness
-            .run_in(&side, "the launch code is 4471")
+            .run_in(&side, "the launch code is zebra-quartz")
             .await
             .unwrap();
         harness.app().dispose(page).unwrap();
     }
-    assert!(holds(&dir, "1234").unwrap() && holds(&dir, "4471").unwrap());
+    assert!(holds(&dir, "1234").unwrap() && holds(&dir, "zebra-quartz").unwrap());
 
     remove(&path, "side").unwrap();
     {
         let harness = harness(Some(&path), []).unwrap();
         let page = harness.plugin(viewer_of(&work, &dir, sessions()).unwrap());
         assert_eq!(index(&dir).unwrap()["generation"], json!(2));
-        assert!(holds(&dir, "1234").unwrap() && !holds(&dir, "4471").unwrap());
+        assert!(holds(&dir, "1234").unwrap() && !holds(&dir, "zebra-quartz").unwrap());
         harness.app().dispose(page).unwrap();
     }
 
