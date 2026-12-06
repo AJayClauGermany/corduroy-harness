@@ -209,7 +209,7 @@ fn fetch(input: &Fetch) -> Result<String, ToolError> {
         let response = http::send(&request).map_err(|error| match error {
             // Said with the address, since after a redirect it is not the one asked for.
             HostError::Denied(reason) => ToolError::Denied(format!("{address}: {reason}")),
-            HostError::Failed(reason) => ToolError::Failed(format!("{address}: {reason}")),
+            other => ToolError::Failed(format!("{address}: {}", other.said())),
         })?;
         let redirect = (300..400)
             .contains(&response.status)

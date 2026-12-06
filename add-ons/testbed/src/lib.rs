@@ -61,8 +61,21 @@ static ECHO_SESSION: OnceLock<bool> = OnceLock::new();
 fn report<T: Into<Value>>(result: Result<T, HostError>) -> Value {
     match result {
         Ok(value) => value.into(),
-        Err(HostError::Denied(reason)) => json!({"denied": reason}),
-        Err(HostError::Failed(reason)) => json!({"failed": reason}),
+        Err(HostError::Asked(ask)) => json!({"asked": {"id": ask.id, "why": ask.why}}),
+        Err(error) => {
+            let case = match &error {
+                HostError::Denied(_) => "denied",
+                HostError::NotFound(_) => "not-found",
+                HostError::Exists(_) => "exists",
+                HostError::Invalid(_) => "invalid",
+                HostError::TimedOut(_) => "timed-out",
+                HostError::Unavailable(_) => "unavailable",
+                HostError::Limit(_) => "limit",
+                HostError::Stopped(_) => "stopped",
+                HostError::Asked(_) | HostError::Failed(_) => "failed",
+            };
+            json!({ case: error.said() })
+        }
     }
 }
 

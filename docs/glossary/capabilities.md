@@ -84,6 +84,16 @@ every host call checks its resource against the grant's scope before it acts.
 
 - *Call* alone may also be a tool call, a service call or a model call.
 
+### host error
+
+What a host call that did not succeed returns (`host-error` in the world): one of ten
+cases, each with its text. `denied`, `asked` (a person was asked and has not answered,
+with the ask's id), `not-found`, `exists`, `invalid`, `timed-out`, `unavailable`,
+`limit`, `stopped`, and `failed` for whatever else. **Built.** The set gains no case within
+1.x. [Capabilities](../reference/capabilities.md) says which call returns which.
+
+- **Not** a `tool-error` or a `call-error`, which an add-on returns from its own exports.
+
 ### host function
 
 One function of a host interface, as the add-on host implements it (`fs-read`'s `read`,

@@ -69,7 +69,7 @@ fn path(category: &str) -> String {
 fn load(category: &str) -> Result<Vec<Entry>, ToolError> {
     match fs_read::read(&path(category)) {
         Ok(text) => Ok(entries::parse(&text)),
-        Err(HostError::Failed(_)) => Ok(Vec::new()),
+        Err(HostError::NotFound(_)) => Ok(Vec::new()),
         Err(denied) => Err(denied.into()),
     }
 }
@@ -77,7 +77,7 @@ fn load(category: &str) -> Result<Vec<Entry>, ToolError> {
 fn store(category: &str, entries: &[Entry]) -> Result<(), ToolError> {
     if entries.is_empty() {
         return match fs_write::remove(&path(category)) {
-            Ok(()) | Err(HostError::Failed(_)) => Ok(()),
+            Ok(()) | Err(HostError::NotFound(_)) => Ok(()),
             Err(denied) => Err(denied.into()),
         };
     }

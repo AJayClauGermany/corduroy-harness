@@ -1978,16 +1978,24 @@ it now allows.
   would stop a built add-on loading. A different input or result is a new function beside
   the old one. The same holds for the types add-ons share with the add-on host: a record
   gains no field and a variant no case within 1.x, so what must grow is marked before 1.0 or
-  is JSON text (E1, E2 and E13 in [Open questions](open-questions.md)). `tool-spec` and
+  is JSON text (E2 and E13 in [Open questions](open-questions.md)). `tool-spec` and
   `add-on-info` are marked: each ends in a list of named values, which a add-on host reads
   the names it knows from and passes over the rest, so a later world says more about a tool
   without a new record. The first names are a tool's `result-tokens` and `result-keep`.
-- *`host-error` gains its cases before 1.0* (decided 6 December 2026, not built). Today it
-  is `denied` or `failed`, and a missing file, bad input and a timeout are all `failed`. As
-  many cases as are known go in, a person having been asked among them, each with its text,
-  and `failed` stays for whatever no other case names. It is done in the same change as the
-  world's other changes before 1.0, so that every guest is built again once. Which cases
-  is E1 in [Open questions](open-questions.md).
+- *`host-error` has its cases* (decided and built, 6 December 2026). They are the least
+  every add-on handles, each found returned by a host call and each with its text, and
+  `failed` is whatever no other case names, so the set is closed and what it covers is not:
+  `denied` (the grant, a gate or a person refused), `asked` (a person was asked and has not
+  answered: the ask's id and why), `not-found`, `exists`, `invalid`, `timed-out`,
+  `unavailable` (what the grant covers is not there now: no kernel or model by the name,
+  nothing the host lends for it), `limit` (a cap reached), `stopped` (the run is stopping)
+  and `failed`. A case goes in only where a call returns it and an add-on would do
+  something different on it than on `failed`: one no call returns is a promise kept for
+  nothing for all of 1.x. The SDKs hand a tool's or a service call's error on as `denied`
+  where the host said `denied`, and as `failed`, in the host's words, otherwise. It was
+  meant to come with the world's other changes before 1.0, so that every guest is built
+  again once; it came first, and a guest built against this world is built again with
+  those.
 - *The cases already known go in before 1.0.* Progress from a running tool and a tool call
   that waits for a signal are interfaces of the 1.0 world, so that the set is as complete
   as it can be made when it is fixed. Their shapes are still open (E14, E6). Reading bytes

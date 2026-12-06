@@ -199,7 +199,7 @@ fn a_model_named_without_its_provider_is_unknown() {
 
     let asked = call(&host, "ask", &json!({"model": "small", "prompt": "hi"})).unwrap();
 
-    let why = asked["failed"].as_str().unwrap();
+    let why = asked["unavailable"].as_str().unwrap();
     assert!(why.contains("unknown model `small`"), "{why}");
     assert!(why.contains("<provider>/<model>"), "{why}");
 }
@@ -372,10 +372,13 @@ fn requests_beyond_the_grant_are_refused_before_they_are_sent() {
         "{ungranted}"
     );
     assert!(
-        disguised["failed"].as_str().unwrap().contains("user name"),
+        disguised["invalid"].as_str().unwrap().contains("user name"),
         "{disguised}"
     );
-    assert_eq!(plain["failed"], "the host has no HTTP client for `http`");
+    assert_eq!(
+        plain["unavailable"],
+        "the host has no HTTP client for `http`"
+    );
     // A parser would read the backslash as `/` and the host name as `evil.org`.
     for tricky in [
         "https://evil.org\\.api.example.com/",
@@ -383,7 +386,7 @@ fn requests_beyond_the_grant_are_refused_before_they_are_sent() {
     ] {
         let refused = call(&host, "fetch", &json!({"method": "GET", "url": tricky})).unwrap();
         assert!(
-            refused["failed"].as_str().unwrap().contains("backslash"),
+            refused["invalid"].as_str().unwrap().contains("backslash"),
             "{refused}"
         );
     }

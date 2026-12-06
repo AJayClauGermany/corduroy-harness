@@ -904,34 +904,6 @@ wait ([E6](#e6-can-an-add-ons-tool-call-wait-for-a-signal)).
 
 ## E. The add-on world
 
-### E1. What can a host call fail with?
-
-`host-error` is `denied` or `failed` (`wit/corduroy.wit:6`), used by fourteen interfaces. A
-missing file, bad input and a timeout are all `failed`. A variant gains no case within 1.x:
-the engine checks types, so an add-on already built would stop loading
-([How the add-on world grows](design.md#how-the-add-on-world-grows)).
-
-*Direction.* Add the cases now, since there is no later: at least `not-found`, `invalid`,
-`timed-out`. A call that is told a person was asked needs a way to say so as well
-([E16](#e16-are-loads-by-an-add-on-durable)).
-
-*Decided since (6 December 2026).* The cases go in before 1.0, as many as are known, the
-person's having been asked among them, and in the same change as the world's other changes
-before 1.0, so that every guest is built again once. `failed` stays, for whatever no other
-case names, so the set is closed and what it covers is not; every case carries its text.
-
-The list is kept small: the cases are the least every add-on handles, and `failed` with its
-text is whatever else, handled as the add-on likes. A case goes in where a host call of the
-1.0 world returns it and an add-on would do something different on it than on `failed`; a
-case no call returns is a promise kept for nothing for all of 1.x. The list: `denied`,
-`asked` (with the ask's id), `not-found`, `exists`, `invalid`, `timed-out`,
-`unavailable` (what the grant covers is not there now: no plugin provides the service, no
-kernel, a stopped add-on), `limit` (a cap reached, [F2](#f2-which-resources-are-capped)),
-`stopped` (the run is stopping or interrupted) and `failed`.
-
-*Direction.* What is left is checking it as it is built: each case is to be found returned
-by a host call, or left out.
-
 ### E2. Can what a guest returns grow?
 
 `tool-spec` and `add-on-info` can: each ends in a list of named values
@@ -1052,9 +1024,8 @@ answer comes.
 
 *Direction.* What is left is the interface, whose meaning freezes: how an add-on asks for a
 package to be loaded (a function of `add-ons`, inside its grant, or the load that exists
-given a folder), and how "a person was asked" is said in the world, where `host-error` has
-no such case and gains none within 1.x ([E1](#e1-what-can-a-host-call-fail-with)).
-That it gains one before 1.0 is decided since (6 December 2026, in E1).
+given a folder). How "a person was asked" is said in the world is built: `host-error`'s
+case `asked`, with the ask's id ([How the add-on world grows](design.md#how-the-add-on-world-grows)).
 
 *Prototype.* [X26](prototypes.md#x26-packages-the-agent-writes): packages loaded again at
 start from the person's answers, by an extension of the host's and with no loader; and a

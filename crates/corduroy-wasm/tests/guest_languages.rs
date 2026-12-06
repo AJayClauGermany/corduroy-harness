@@ -255,6 +255,39 @@ fn the_script_host_runs_automations_each_within_its_own_grants() {
     ));
 }
 
+/// A host call's failure other than a refusal reaches a script as the case the add-on host
+/// gave it (here `not-found`), and a tool that lets it through fails with the host's words.
+#[test]
+fn a_host_error_reaches_a_script_as_its_case() {
+    let dir = scratch("script-host-errors");
+    let mut host = host(Arc::new(EventStream::new())).unwrap();
+    let script = r"
+return {
+  tools: {
+    peek: {
+      description: 'Read a file, saying how a failure came back',
+      run({ path }) {
+        try { return host.fsRead.read(path); } catch (error) { return error.payload.tag; }
+      },
+    },
+    look: { description: 'Read a file', run({ path }) { return host.fsRead.read(path); } },
+  },
+};";
+    let grants = [("fs-read", Scope::subtree(&dir.to_string_lossy()))];
+    let Some(reader) = automation(&dir, "reader", script, &grants).unwrap() else {
+        return;
+    };
+    host.app.plugin(reader);
+    let missing = dir.join("missing.txt").to_string_lossy().into_owned();
+    let input = json!({ "path": missing });
+
+    assert_eq!(call(&host, "peek", &input).unwrap(), "not-found");
+    let Err(ToolError::Failed(said)) = call(&host, "look", &input) else {
+        panic!("a missing file is a failure of the tool");
+    };
+    assert!(said.contains("missing.txt"), "{said}");
+}
+
 /// An automation's trigger is an event subscription and its action a host call: here it
 /// answers every `ping` with a `pong`, with no model involved.
 #[test]

@@ -199,8 +199,8 @@ fn list() -> String {
 fn view(name: &str) -> Result<String, ToolError> {
     skill::check_name(name).map_err(ToolError::InvalidInput)?;
     fs_read::read(&path(name)).map_err(|error| match error {
-        HostError::Failed(_) => ToolError::Failed(format!("no skill named `{name}`")),
-        denied @ HostError::Denied(_) => denied.into(),
+        HostError::NotFound(_) => ToolError::Failed(format!("no skill named `{name}`")),
+        other => other.into(),
     })
 }
 

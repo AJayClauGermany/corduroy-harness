@@ -222,9 +222,14 @@ _CALL_ERRORS = {
 
 
 def _host_error_kind(error: Err):
+    """A host call's error as a tool's or a service call's: `denied` keeps its kind, and
+    every other case of `host-error` is `failed`, in the host's words (for `asked`, why the
+    person was asked, which names the ask)."""
     if isinstance(error.value, types.HostError_Denied):
         return "denied", error.value.value
-    if isinstance(error.value, types.HostError_Failed):
+    if isinstance(error.value, types.HostError_Asked):
+        return "failed", error.value.value.why
+    if type(error.value).__name__.startswith("HostError_"):
         return "failed", error.value.value
     return None
 

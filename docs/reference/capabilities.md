@@ -22,6 +22,26 @@ except through these imports.
    `state.keys`, `log-read.read`) leave out what the scope does not reach rather than
    refuse.
 
+**What a host call fails with.** Every host function that can fail returns a `host-error`,
+whose case says what happened and whose text says it in words. An add-on handles the cases
+it can do something about and treats the rest as `failed`:
+
+| Case | When |
+| --- | --- |
+| `denied` | the grant does not cover the resource, the path is protected, or a gate or a person refused (an `add-ons` load) |
+| `asked` | a person was asked whether an `add-ons` load may go ahead and has not answered; it carries the ask's `id` and `why`. Nothing was loaded: ask again once they have |
+| `not-found` | a file or folder that is not there, a secret not registered, an add-on this one did not load |
+| `exists` | an add-on is loaded under the name already |
+| `invalid` | a URL that is not an absolute `http` or `https` one (or carries a user name), a file that is not UTF-8 text, grants that leave out what the loaded add-on imports, a credential already dropped |
+| `timed-out` | a model, a request or a kernel's cell took longer than the host waits |
+| `unavailable` | no kernel or model by the name, no HTTP client for the scheme, a registry the host does not lend |
+| `limit` | a file over the size the host reads, a `state` key or value over its cap, too many credentials open, too many random bytes asked for, a response body over its cap |
+| `stopped` | the run the call is for is stopping, so the kernel's cell was ended |
+| `failed` | anything else, in words |
+
+A tool written with an SDK that lets a host error through fails as `denied` where the host
+said `denied`, and as `failed` with the host's text otherwise.
+
 A scope is a set of allow patterns and deny patterns; deny wins. `*` matches any run of
 characters, `/` included. A scope with no allow patterns links the interface but lets nothing
 through. See [Grants](agent-file.md#grants) for how to write one in the agent file.

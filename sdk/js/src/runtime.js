@@ -90,13 +90,27 @@ export function install(imports) {
   host = imports;
 }
 
-/** The host error inside an exception thrown by a host call, if it is one. */
+/** The cases of `host-error`: what a host call can fail with. */
+const HOST_ERRORS = [
+  'denied', 'asked', 'not-found', 'exists', 'invalid', 'timed-out', 'unavailable', 'limit',
+  'stopped', 'failed',
+];
+
+/**
+ * The host error inside an exception thrown by a host call, if it is one, as a tool's or a
+ * service call's error: `denied` keeps its kind, and every other case is `failed`, in the
+ * host's words (for `asked`, why the person was asked, which names the ask).
+ */
 function hostError(error) {
   const payload = error?.payload;
-  if (payload && (payload.tag === 'denied' || payload.tag === 'failed')) {
+  if (!payload || !HOST_ERRORS.includes(payload.tag)) {
+    return undefined;
+  }
+  if (payload.tag === 'denied') {
     return payload;
   }
-  return undefined;
+  const said = payload.tag === 'asked' ? payload.val?.why : payload.val;
+  return { tag: 'failed', val: String(said) };
 }
 
 function describe(error) {

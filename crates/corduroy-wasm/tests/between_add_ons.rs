@@ -597,6 +597,18 @@ fn state_is_kept_across_restarts_reloads_and_processes_but_not_from_a_trapped_ca
         state(&host, json!({"op": "set", "key": "secret", "value": "x"})),
         json!({"denied": "capability `state` does not cover `secret`"})
     );
+    // A value over the cap is refused as a limit reached.
+    let large = "x".repeat(65 << 10);
+    let refused = state(
+        &host,
+        json!({"op": "set", "key": "public/large", "value": large}),
+    );
+    assert!(
+        refused["limit"]
+            .as_str()
+            .is_some_and(|said| said.starts_with("keys are at most")),
+        "{refused}"
+    );
     // This write is made and then the call traps, so it is not kept.
     host.tools
         .call(

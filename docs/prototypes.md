@@ -2630,5 +2630,5 @@ So it is to be built, and not tried: the test-driven loop first, as the service'
 user. The pair itself, two agents that differ in loop, tools and view, still waits on a
 session being started with those.
 
-**[E1](open-questions.md#e1-what-can-a-host-call-fail-with)** needs no prototype: it is a
-decision, and its cost is known (every guest rebuilt, in three languages).
+E1 (what a host call can fail with) needed no prototype: it was a decision, and is built
+([How the add-on world grows](design.md#how-the-add-on-world-grows)).

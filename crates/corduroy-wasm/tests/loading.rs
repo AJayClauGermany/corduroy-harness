@@ -9,9 +9,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use corduroy_core::{
-    ADD_ON_LOAD, App, Draft, EventStream, FiberState, GATES, Gate, Gates, HTTP, HttpClients,
-    KERNELS, Kernels, MODELS, Models, PROMPTS, Pattern, Prompts, SECRETS, SERVICES, Scope, Secrets,
-    Source, TOOLS, ToolError, Tools, Verdict,
+    ADD_ON_LOAD, App, Asked, Asks, Decision, Draft, EventStream, FiberState, GATES, Gate, Gates,
+    HTTP, HttpClients, KERNELS, Kernels, MODELS, Models, PROMPTS, Pattern, Prompts, SECRETS,
+    SERVICES, Scope, Secrets, Source, TOOLS, ToolError, Tools, Verdict,
 };
 use corduroy_shell::ShellKernel;
 use corduroy_test_support::{add_on, scratch};
@@ -302,10 +302,53 @@ fn a_load_beyond_the_loaders_own_grants_is_refused() {
         )
     );
     assert_eq!(
-        ungranted["failed"],
+        ungranted["invalid"],
         "`child-bare` imports fs-read, fs-write, kernel, which the request does not grant"
     );
     assert!(!host.app.apply_requests());
+}
+
+/// Where the host puts asks to a person: here, one that nobody has answered yet.
+struct Unanswered;
+
+impl Asks for Unanswered {
+    fn settle(&self, _point: &str, _request: &str, _decision: &Decision) -> Asked {
+        Asked::Waiting("ask-7".to_owned())
+    }
+}
+
+#[test]
+fn a_load_a_person_was_asked_about_says_so_and_a_name_held_is_there_already() {
+    let work = scratch("load-asked");
+    let mut host = host(&work).unwrap();
+    let gate: Arc<dyn Gate> = Arc::new(|point: &str, request: &str| {
+        let asking = point == ADD_ON_LOAD && request.contains("child-asked");
+        asking.then(|| Verdict::Ask("new code".into()))
+    });
+    host.gates.insert("vetting", gate).unwrap();
+    host.gates.answered_through(Arc::new(Unanswered));
+    let runtime = WasmRuntime::new().unwrap().with_root(&work);
+    host.app.plugin(loader(&runtime, &work).unwrap());
+
+    // Put to a person who has not answered: the call says so, with the ask's id.
+    let asked = load(&host, &add_on("pi-tools"), "child-asked", &greedy()).unwrap();
+    assert_eq!(asked["asked"]["id"], "ask-7", "{asked}");
+    assert!(
+        asked["asked"]["why"]
+            .as_str()
+            .unwrap()
+            .contains("gate `vetting` asked a person whether this may be loaded (ask ask-7)"),
+        "{asked}"
+    );
+
+    // A name this add-on already loaded is there already.
+    let first = load(&host, &add_on("pi-tools"), "child-once", &greedy()).unwrap();
+    assert!(first.is_string(), "{first}");
+    let again = load(&host, &add_on("pi-tools"), "child-once", &greedy()).unwrap();
+    assert_eq!(
+        again["exists"], "an add-on called `child-once` is already loaded",
+        "{again}"
+    );
 }
 
 #[test]
