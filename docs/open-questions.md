@@ -437,6 +437,13 @@ declarations are part of that prefix too, so a shaper that changes the tools
 ([G19](#g19-who-decides-what-the-model-sees)) moves it as well
 ([B11](#b11-are-tools-one-flat-global-set)).
 
+*Prototype.* [X30](prototypes.md#x30-prompt-parts-that-vary-sent-last), behind the switch
+`prompt_order`: a native part says it varies (`PromptPart::varies`, a default of no), the
+harness also counts a part it saw change, and the parts that vary are sent after the rest.
+It found that what a part says is not enough, since an add-on cannot say it and the shipped
+parts that vary most (`memory`, `todo`) do not know that they do; and that a part which
+comes and goes moves what follows it just as one that changes does.
+
 ### B11. Are tools one flat, global set?
 
 `Tools` is one registry for the whole agent, with no record of which plugin registered an
@@ -528,6 +535,13 @@ whose call has returned, and which waits to raise a signal, hears of a stop as a
 ([What an extension can reach](design.md#what-an-extension-can-reach)).
 
 *Direction.* Confirm; a notification can be added.
+
+*Prototype.* [X32](prototypes.md#x32-told-of-a-stop-not-only-asking): `call::on_stop`, a
+notification given once, on the thread that asks to stop, to work that registered it
+while serving the call, and `call::stop`, which sets a stop flag and gives them. The
+harness sets its flags through it, and an MCP server's call that is not answered ends at
+a stop instead of at its timeout. It found that the notification can be added without
+changing the flag `Serve` is handed, and that whoever sets a flag has to say so.
 
 ### B22. Does a plugin, or its stored state, have a version?
 
@@ -1005,6 +1019,12 @@ an add-on, and a long command is the case that wants it most.
 being tried against a real provider: what a report holds, how often one may be made, and
 what the grant is scoped by.
 
+*Prototype.* [X33](prototypes.md#x33-a-tool-call-that-reports-how-far-it-has-got): a
+report through the current call (`call::progress`), shown on the live channel and
+checkpointed as `tool/progress`, behind the switch `tool_progress`. The shell kernel
+reports each line a command writes, which reaches the shipped `bash` with no interface of
+its own: the kernel's host call runs inside the call the harness serves.
+
 ### E16. Are loads by an add-on durable?
 
 An add-on loaded by an add-on is gone after a restart unless its loader loads it again.
@@ -1146,6 +1166,12 @@ built, and it lists the types that took: `Step`, `End`, `StandardLoop`, `Reports
 `Piece`, `ProviderError`, `Seen` and `Outside` beside those named here. Nine things it could
 not do, or could do only by a side route, are held down by tests, a tool call nothing
 bounds ([G15](#g15-does-the-harness-bound-a-tool-call)) first among them.
+
+*Prototype.* [X35](prototypes.md#x35-loops-that-take-one-part-of-the-step): the actions a
+loop may answer with, as a type. `Run::due` says what the standard step would do (done by
+an operation, the calls, waiting, an end, or a request to ask), `Run::perform` does it,
+and a loop takes one part (`Loop::take`, defaulted to leaving it) so that loops are
+layered (`Run::take_with`, and the loop `x-layers`).
 
 ### G6. What can a person answer to an ask?
 
@@ -1600,6 +1626,13 @@ children are how a set of calls is made together under the standard loop. Decide
 *Found by review* (1 December 2026). The figures are from a loop written for the review and
 not kept. No test holds this down.
 
+*Prototype.* [X31](prototypes.md#x31-read-only-calls-side-by-side), behind the switch
+`calls`: `Run::call_tool` (one call, its whole trail, no message) and
+`Run::record_results` (a step's results as one message in the model's order, held to the
+step's bound), and a loop built from them that makes runs of read-only calls side by side.
+It found that `read_only` serves as the word for a first form, and that calls to one
+add-on still run one at a time, since an add-on has one instance.
+
 ### G26. Where does the loop get what a runtime gives?
 
 The loop is plain `async` and chooses no executor. Three things an executor would give it
@@ -1667,6 +1700,12 @@ applied is recorded under (`model/partial` holds a like case), how a loop record
 it keeps without writing on the journal, and whether asking twice for one step is a retry,
 to be told as one ([G21](#g21-who-retries-and-who-falls-back)). Add the part before the
 write side is closed, not after.
+
+*Prototype.* [X34](prototypes.md#x34-an-answer-looked-at-before-it-is-recorded):
+`Run::ask_aside`, which asks under the run's limits and stop and returns the reply
+unrecorded, `Run::keep`, and `Run::set_aside`, which records the answer as `model/aside`
+with its cost; and a loop (`x-ask-again`, the switch `ask_again`) that sets aside an answer
+calling a tool the model was not offered and asks again.
 
 ### G29. How does a tool do work that outlasts its call?
 

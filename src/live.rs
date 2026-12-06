@@ -52,6 +52,19 @@ pub enum Seen {
     /// The watcher read too slowly and pieces before this were let go. What follows is not
     /// the whole of the answer; the committed message is.
     Missed,
+    /// A running tool call told how far it has got: more of what it has to show, such as
+    /// lines of a command's output. Reports that follow one another for one call may be
+    /// joined. Never the call's result, which is its `tool/result`.
+    ///
+    /// **A prototype** (E14 in `docs/open-questions.md`; X33 in `docs/prototypes.md`),
+    /// shown only where the host turned it on
+    /// ([`Harness::with_tool_progress`](crate::Harness::with_tool_progress)).
+    Progress {
+        /// The id of the tool call.
+        call: alloc::string::String,
+        /// What it reported.
+        text: alloc::string::String,
+    },
 }
 
 /// One thing shown, and the session whose request it is of.
@@ -97,20 +110,33 @@ impl Queue {
     }
 }
 
-/// How many bytes of text `piece` holds.
-const fn size(piece: &Piece) -> usize {
-    match piece {
-        Piece::Text(text) | Piece::Thinking(text) => text.len(),
-        Piece::Call(call) => call.name.len().saturating_add(call.arguments.len()),
+/// How many bytes of text `seen` holds.
+const fn size(seen: &Seen) -> usize {
+    match seen {
+        Seen::Piece(Piece::Text(text) | Piece::Thinking(text)) | Seen::Progress { text, .. } => {
+            text.len()
+        }
+        Seen::Piece(Piece::Call(call)) => call.name.len().saturating_add(call.arguments.len()),
         _ => 0,
     }
 }
 
-/// Add `piece` to the end of `last` if both are text, or both thinking. Whether it was.
-fn joined(last: &mut Seen, piece: &Piece) -> bool {
-    match (last, piece) {
-        (Seen::Piece(Piece::Text(text)), Piece::Text(more))
-        | (Seen::Piece(Piece::Thinking(text)), Piece::Thinking(more)) => {
+/// Add `seen` to the end of `last` if both are text, both thinking, or both progress of
+/// one call. Whether it was.
+fn joined(last: &mut Seen, seen: &Seen) -> bool {
+    match (last, seen) {
+        (Seen::Piece(Piece::Text(text)), Seen::Piece(Piece::Text(more)))
+        | (Seen::Piece(Piece::Thinking(text)), Seen::Piece(Piece::Thinking(more))) => {
+            text.push_str(more);
+            true
+        }
+        (
+            Seen::Progress { call, text },
+            Seen::Progress {
+                call: same,
+                text: more,
+            },
+        ) if call == same => {
             text.push_str(more);
             true
         }
@@ -122,16 +148,14 @@ impl Unread {
     /// Take in one more thing shown, joining text to text, and let the oldest go where
     /// there is now too much.
     fn take_in(&mut self, session: &SessionId, seen: &Seen) {
-        if let Seen::Piece(piece) = seen {
-            self.bytes = self.bytes.saturating_add(size(piece));
-            let joins = self
-                .shown
-                .back_mut()
-                .is_some_and(|last| last.session == *session && joined(&mut last.seen, piece));
-            if joins {
-                self.trim();
-                return;
-            }
+        self.bytes = self.bytes.saturating_add(size(seen));
+        let joins = self
+            .shown
+            .back_mut()
+            .is_some_and(|last| last.session == *session && joined(&mut last.seen, seen));
+        if joins {
+            self.trim();
+            return;
         }
         self.shown.push_back(Shown {
             session: session.clone(),
@@ -148,9 +172,7 @@ impl Unread {
             let Some(gone) = self.shown.pop_front() else {
                 return;
             };
-            if let Seen::Piece(piece) = &gone.seen {
-                self.bytes = self.bytes.saturating_sub(size(piece));
-            }
+            self.bytes = self.bytes.saturating_sub(size(&gone.seen));
             self.miss(gone.session);
         }
         if self.bytes <= WATCH_BYTES {
@@ -160,7 +182,9 @@ impl Unread {
         let Some(Shown { session, seen }) = self.shown.back_mut() else {
             return;
         };
-        if let Seen::Piece(Piece::Text(text) | Piece::Thinking(text)) = seen {
+        if let Seen::Piece(Piece::Text(text) | Piece::Thinking(text))
+        | Seen::Progress { text, .. } = seen
+        {
             let mut from = text.len().saturating_sub(WATCH_BYTES);
             while !text.is_char_boundary(from) {
                 from = from.saturating_add(1);
@@ -368,13 +392,7 @@ mod tests {
 
         let shown = watch.take();
         assert_eq!(shown.first().map(|shown| &shown.seen), Some(&Seen::Missed));
-        let kept: usize = shown
-            .iter()
-            .map(|shown| match &shown.seen {
-                Seen::Piece(piece) => size(piece),
-                _ => 0,
-            })
-            .sum();
+        let kept: usize = shown.iter().map(|shown| size(&shown.seen)).sum();
         assert!(kept <= WATCH_BYTES, "{kept}");
         let Some(Seen::Piece(Piece::Text(last))) = shown.last().map(|shown| &shown.seen) else {
             panic!("{shown:?}");

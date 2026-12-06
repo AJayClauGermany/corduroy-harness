@@ -98,6 +98,10 @@ cwd = "/other/work"
 packages = true               # X26: the agent writes add-ons of its own, which you allow
 scheduler = true              # X27: a tool call, the model's or an add-on's, waits for a time
 shaping = true                # X28: the add-on that provides `shaping` shapes each request
+prompt_order = "steady-first" # X30: prompt parts that vary are sent after those that do not
+calls = "together"            # X31: a step's read-only tool calls are made side by side
+tool_progress = true          # X33: a running tool's reports are shown and checkpointed
+ask_again = 1                 # X34: an answer calling a tool not offered is set aside, once
 ```
 
 ```bash
@@ -2334,6 +2338,410 @@ and on the macOS runner, which is the only place the Seatbelt profile is tried.
 come next on Linux (and through bubblewrap or the kernel's own code); how a refused host is
 put to the person; whether the system's folders read (`SYSTEM` in `confine.rs`) are the
 right list on each system.
+
+## X30. Prompt parts that vary, sent last
+
+*For:* [B10](open-questions.md#b10-in-what-order-are-prompt-parts-rendered). Decided: name
+order stays, and a part may say where it belongs, by a method with a default. Open: what a
+part may say. Tried because the comparison of harnesses put a prefix that stays the same
+first among the ways to keep a context within budget, and a provider's cache is the
+measure of it.
+
+**The form tried.** A method of the core's `PromptPart`, `varies` (a default of no): its
+text may differ from one request to the next. The loop's `PromptOrder` (`src/prompt_order.rs`),
+`Names` by default, or `SteadyFirst`, set by `Harness::with_prompt_order` and the switch
+`prompt_order = "steady-first"`: after the host's text, the parts that stay the same by
+name, then those that vary by name. A part varies if it says so, or once the harness has
+seen it change between two requests of one session, its text or whether it says anything;
+once seen it is sent last from then on, in every session. What was seen is kept in memory,
+not on the stream.
+
+**Try it.** [T25](trials.md#t25-prompt-parts-that-vary-sent-last). The tests are in
+`tests/prompt_order.rs`: one agent, with a clock that says it varies early in the
+alphabet, a long guide, notes that appear when the model saves one, and skills, run both
+ways. The measure is how many characters of each request's system prompt are what the
+request before began with.
+
+**What building it answered.**
+
+- *The method can be added with a default,* and the core and every part that exists
+  stay as they were; it is one way to settle what B10 leaves.
+- *By name, a part that varies early takes everything after it:* 37 characters of about
+  1,500 were kept from one request to the next, the host's text and the clock's first
+  words. Steady first, 1,461 were, on every request.
+
+**What it found.**
+
+1. *What a part says is not enough.* An add-on cannot say it (the world has no word for
+   it, and a prototype does not change the world), and the shipped parts that vary most
+   do not know it: `memory` changes when the agent saves something, `todo` when it writes
+   its list, `skills` when a skill is saved, `today` once a day. Seeing a part change is
+   what moved them, and it costs the cache once, at the move.
+2. *A part that comes and goes moves what follows it* as much as one that changes: `todo`
+   says nothing until there is a list. The harness counts both as change.
+3. *The system prompt is not the end of the prefix.* A provider caches tools, then the
+   system prompt, then the messages, so any part that changes loses the whole
+   conversation's cache, wherever it is in the system prompt. Steady first keeps the
+   steady parts only. What would keep the conversation is sending what varies after it,
+   as a note at the end of the request, which is a shaper's work
+   ([G19](open-questions.md#g19-who-decides-what-the-model-sees)) and a question of what
+   is recorded. Found by reading the providers' rules; not measured against one.
+4. *What was seen is the harness's memory, kept per session and never let go.* A host
+   that restarts sees each part change again, and a host with many sessions keeps each
+   one's last parts. Neither matters to a prototype; a decided form would keep a part's
+   word, not the harness's guess.
+
+**Still to decide.** Whether `varies` is the word, or a part says where it belongs
+instead (first, last); whether an add-on can say it (a function under its `prompt` grant,
+or a field of what it exports, which the world does not have); whether what varies moves
+out of the system prompt altogether (3).
+
+## X31. Read-only calls side by side
+
+*For:* [G25](open-questions.md#g25-may-a-loop-run-the-calls-of-one-step-side-by-side).
+Decided: whether calls run in order or together is a loop's choice or a tool's, and
+`StandardLoop` stays in order; `Run` is to gain a single tool call that leaves its whole
+trail. Open: the shape of that part, and what says a tool may run beside another.
+
+**The form tried.** Two parts of `Run`, as G25's direction has them:
+
+- `Run::call_tool` makes one call and leaves its whole trail (`tool/start`, then
+  `tool/result`, or `tool/wait`), and returns a `Called`, its result and the bound it is
+  held to, which no message carries yet. A call asked once the run is asked to stop is
+  answered as not run, as today. `PluginTools` makes every call through it, so the
+  standard loop's calls are the same code.
+- `Run::record_results` records a step's `Called` as one message, in the order given, held
+  to each call's bound and to the step's together: what `call_tools` did at its end.
+
+And a loop built from them, `x-together` (`crates/corduroy-std/src/experimental/together.rs`),
+switched on with `calls = "together"`: the standard step, but each run of calls next to
+one another whose tools say they are `read_only` is made together, and any other call
+alone, in the model's order; the results go to the model in the order it asked. A
+write is never beside anything, so the order of what changes is the model's.
+
+**Try it.** [T26](trials.md#t26-read-only-calls-side-by-side). The tests are in
+`crates/corduroy-std/tests/together.rs`.
+
+**What building it answered.**
+
+- *The single call is enough to write the loop G25 found by accident,* without the two
+  faults it had: the results are one message in the model's order, and the step's bound
+  is held over all of them. Three read-only calls of 300, 150 and 150 ms took over 0.6 s
+  in order and under 0.5 s together; the model was sent the same message both ways.
+- *The trails interleave and the log reads them:* a call's `tool/start` can come between
+  another's `tool/start` and `tool/result`, and the session, the bound and the run's end
+  are as they would be.
+- *`read_only` is enough to say a call may go beside another,* for a first form, and it is
+  already in the world: the shipped tools that only look say it (`pi-tools`' `read` and
+  `tree`, `search`, `memory`'s reads), and a gate already trusts it.
+
+**What it found.**
+
+1. *Calls to one add-on do not overlap.* An add-on has one instance, and it takes one call
+   at a time: the second waits, holding a thread of tokio's blocking pool, for as long as
+   the first takes. Two `read`s of `pi-tools` both answer, one after the other. Only calls
+   to different add-ons, or to native tools, run together. A second instance for a session
+   is decided against at 1.0 ([What an extension can reach](design.md#what-an-extension-can-reach)),
+   so a tool's `read_only` says what it does, and not that its add-on can take two calls.
+2. *Grouping by the model's order keeps fewer together than it could.* `read, write, read`
+   is three steps of one call each, though the two reads might not care about the write.
+   Only the model knows whether they do; the order it gave is the only word on it.
+3. *A step's calls are no longer one commit each in turn,* but nothing read that they were:
+   a crash with two calls started reads as two calls that were running, each told so on
+   `continue_run`, which is what a single one gets.
+4. *The step repeats the operations when it has no calls of its own:* it asks them, finds
+   no calls, and hands the step to `StandardLoop`, which asks them again. An operation
+   only reads, so that is waste and not harm; a loop built from parts would want the
+   standard step's tail as a part of its own.
+
+**Still to decide.** Whether `read_only` is the word or a tool says more (that it may run
+beside others, or beside itself); whether each `tool/start` stays a commit of its own;
+what two calls to one kernel do; and whether `Run::call_tool` and `Run::record_results`
+are the shape of the single call the decision asks for.
+
+## X32. Told of a stop, not only asking
+
+*For:* [B19](open-questions.md#b19-is-polling-the-only-way-to-learn-of-a-stop). Open:
+whether looking now and then (`call::stopping`) is the only way work learns of a stop.
+The direction is to confirm it, and that a notification can be added. Tried to show
+that it can, and what it costs.
+
+**The form tried.** Two functions of the core's `call` module, beside `stopping`:
+
+- `call::on_stop(notify)`: while serving a call that can be stopped, have `notify` called
+  once when the run is asked to stop, on the thread that asks; at once if it was asked
+  already. It returns an `OnStop`, which takes the notification back when dropped, so
+  work that finished first is not told. A call made for an outer call is told when
+  either is asked. `None` where nothing that can be stopped is served.
+- `call::stop(flag)`: set a stop flag and give every notification waiting on it.
+
+The notifications are kept in one table of the core's, by the flag's address, so
+`Serve::stopped_by` still takes the flag it took. The loop sets its flags through
+`call::stop`: a person's stop, and a tool call's time running out
+([X13](#x13-a-bound-on-a-tool-call)). No switch: nothing changes for work that does not
+ask, as with [B17's handle](open-questions.md#b17-does-the-current-call-follow-work-to-another-thread).
+
+One user: an MCP server's tool call (`corduroy-mcp`) waited for its answer until the
+plugin's timeout whatever happened to the run. It now ends as soon as the run is stopped,
+answered `stopped: the run was asked to stop before the MCP server answered`.
+
+**Try it.** `tests/on_stop.rs`: a tool blocked on a read with no timeout is told, and the
+run ends at once; the same tool not told waits out its read before the run's end is seen.
+`a_call_the_server_does_not_answer_ends_when_the_run_is_stopped` in
+`crates/corduroy-mcp/tests/stdio.rs`, against the fixture's `hang`, which never answers.
+The core's own tests cover a notification taken back, given once for two stops, given at
+once after a stop, and given for an outer call's stop.
+
+**What building it answered.**
+
+- *A notification can be added without changing anything that exists:* two functions and
+  a type, and the flag `Serve` is handed stays an `AtomicBool`. Work that looks now and
+  then is as it was.
+- *It reaches work polling cannot:* a read with no timeout ended in under a second where
+  the same read not told ran its full two seconds, and an MCP call that would have waited
+  ten seconds ended at once.
+
+**What it found.**
+
+1. *Whoever sets a stop flag has to say so.* A flag set with `store` stops the work that
+   looks and tells nobody. The loop sets its two through `call::stop`; anything else that
+   makes a flag (a host of its own, a test) has to as well. A decided form would hand
+   `Serve` a stop of the core's own type, holding the flag and what waits on it, so that
+   there is no other way to set it; that changes `stopped_by`, so it is to be decided
+   before the freeze.
+2. *The notification runs on the thread that stops the run,* which may be the loop's or a
+   front end's: it must only tell (a channel, a waker), never wait. The MCP client sends
+   on the channel its call already waits on, which is the whole of what it needed.
+3. *Ending the wait is not ending the work.* The MCP server is not told: its answer, if it
+   comes, goes to nobody. MCP has a cancellation notice, and sending it is the client's
+   work, not the core's. The same holds for a shell cell: the shell kernel still looks
+   every 100 ms, and could be told instead, but ending the cell is still its own work.
+4. *A table by address can outlive its flag* only where an `OnStop` is leaked
+   (`mem::forget`): its entry stays, and a later flag at the same address would give it.
+   A stop type of its own (1) has no such table.
+
+**Still to decide.** Whether the notification is in 1.0, and as these functions or as a
+type `Serve` is handed (1); whether the shell kernel and an add-on's host calls (`http`,
+`llm`, which wait up to `Limits::outbound_wait`) are told rather than looking; whether an
+add-on can be told at all, which would be an event or a function on an interface it is
+granted (E14 has the same shape).
+
+## X33. A tool call that reports how far it has got
+
+*For:* [E14](open-questions.md#e14-can-a-running-tool-report-progress). Open: the shape of
+a report (what it holds, how often one may be made, what a grant would scope), which was
+waiting on the live channel and checkpoints. Tried, now that both are built, by giving a
+report the same path a model's pieces take.
+
+**The form tried.** One function of the core's `call` module, beside `stopping` and
+`budget`: `call::progress(text)` tells the current call's taker what the work has got to,
+and goes nowhere where nothing takes it. A taker is a `call::Progress` (one method,
+`report`), handed to `Serve::progress`; a call served inside another reports to the
+innermost that takes it. The loop hands each tool call a taker where the host asked for
+it (`Harness::with_tool_progress`), which:
+
+- shows each report to whoever watches the session, as `Seen::Progress { call, text }` on
+  the live channel, joined with the call's report before it while nobody has read it;
+- keeps what was reported since the last checkpoint and commits it as
+  `tool/progress {"id", "text"}` when due, at the grain of the model's checkpoints (every
+  five seconds by default, the first report starting the clock; without `std`, every
+  8 KiB). The model is shown the call's result and nothing of its reports.
+
+The shell kernel reports each line a cell writes as it reads it. The terminal shows the
+reports under the call, `  │ <line>`, where it shows the model's text live. The switch is
+`tool_progress = true`.
+
+**Try it.** `tests/tool_progress.rs`: a native tool's reports shown and checkpointed, and
+never in what the model is sent; a coarser grain keeping what came since the last
+checkpoint; nothing with the switch off. The same file runs the shipped `bash`
+(`pi-tools`, an add-on) through the shell kernel and finds its lines as `tool/progress`,
+between `tool/start` and `tool/result`. `a_cells_lines_are_reported_while_it_runs` in
+`corduroy-shell`, the terminal's `what_a_running_tool_reports_is_shown_under_its_call`, and
+`a_commands_lines_are_kept_as_it_runs_where_the_switch_says` in `corduroy-cli`'s
+`tests/cli.rs` (the binary, five seconds of `sleep`). [T27](trials.md#t27-a-tool-call-that-reports-how-far-it-has-got).
+
+**What building it answered.**
+
+- *The shipped `bash` reports with no interface of its own.* E14 says an add-on's report
+  needs a new import, outside any grant `session` gives. But `bash`'s long work is not
+  the add-on's: it is the kernel's, reached by a host call that runs on the thread serving
+  the tool call, so the kernel reports to it. The case E14 names as wanting reports most
+  is met without touching the world. What still needs an interface is an add-on whose own
+  code runs long (a loop of `http` calls, a search over many files).
+- *The live channel and checkpoints took a second kind of thing* with one variant and one
+  topic: nothing about them was the model's alone. The channel's bound counts reports as
+  it counts pieces, so a tool that reports too much loses the oldest, and the watcher is
+  told so.
+
+**What it found.**
+
+1. *A report is what the work knows, framing included.* The shell kernel ends a cell with
+   a newline of its own before its marker, and reported it as a blank line until the
+   kernel held a blank line back until another followed. Only the code that knows the
+   framing can report cleanly, which argues for reports where the work is (a kernel, a
+   tool), not read off its output by the harness.
+2. *The same text is kept twice* for `bash`: once in the checkpoints, once in the result.
+   The grain bounds it (one checkpoint each five seconds), but a long build's log is
+   up to twice its output. A report that is not the result (a percentage, "file 3 of
+   40") has no such cost; the shape could say which a report is.
+3. *What came after the last checkpoint is not kept apart.* The result follows at once
+   and, for `bash`, holds it. For a tool whose reports are not in its result, the tail is
+   only shown. The model's checkpoints have `model/partial` for the case where no answer
+   comes; a call that never returns (a crash) has its last checkpoint and nothing after.
+4. *A quick call leaves no checkpoint,* as a quick answer does: the first report starts
+   the clock. Only a call that runs longer than the interval leaves anything in the log,
+   which is what a log read after a crash needs, and no more.
+5. *Calls made side by side ([X31](#x31-read-only-calls-side-by-side)) report apart:*
+   each report names its call, so a front end can put each under its own.
+6. *The page and the Agent Client Protocol do not show them yet.* Both read the live
+   channel; ACP has a place for it (a `tool_call_update` with content) and the page has
+   the call's row. Neither is built.
+
+**Still to decide.** Whether `call::progress` is in 1.0 as text, or as a type that says
+whether a report is part of the result (2); whether the grain is the model's or a
+setting of its own; and whether an add-on's own code gets an interface (E14's decided
+direction), now that the case it was for is met without one.
+
+## X34. An answer looked at before it is recorded
+
+*For:* [G28](open-questions.md#g28-can-a-loop-ask-the-model-and-look-before-the-answer-is-recorded).
+Open: the part of `Run` that asks and returns the reply, the topic an answer not kept is
+recorded under, how a loop records the one it keeps, and whether asking again is a retry.
+Tried by building the part and one loop that needs it.
+
+**The form tried.** `Run::ask_model` split in two, with a third part beside them:
+
+- `Run::ask_aside(shaped)`: asks as `ask_model` does (the request recorded, the run's time,
+  output limit and stop holding, what the model writes shown and checkpointed) and returns
+  the reply unrecorded, or the step that ends the run (a stop, a limit, a model that failed),
+  recorded already. The reply names the model that answered.
+- `Run::keep(reply)`: records it as `ask_model` would, the `message` and its `usage` as one
+  commit. `ask_model` is now these two.
+- `Run::set_aside(reply, why)`: records it as `model/aside` (the message as a `message`
+  event holds it, and `why`), with its `usage`, as one commit (a new `Effect::SetAside`).
+  Outside the conversation; what it wrote counts toward the run's output limit and its
+  totals.
+
+One loop uses them, `x-ask-again` (the switch `ask_again = <times>`): the standard loop,
+but where a step asks the model, an answer that calls a tool the request did not offer, or
+with an input that is not a JSON object, is set aside, and the same request is made again
+with a note after the conversation that says what was wrong (recorded as shaped by
+`ask-again`). The last answer it may ask for is kept whatever it holds.
+
+**Try it.** `crates/corduroy-std/tests/ask_again.rs`: a call to a tool not offered is set
+aside and the conversation holds only the kept answer, with three requests and three costs
+in the log; the last answer is kept when the times are used up; an input that is not an
+object is asked for again; two answers set aside use up an output limit and the model is
+not asked a third time. Every other test of the loop runs through the split `ask_model`.
+[T28](trials.md#t28-an-answer-looked-at-before-it-is-recorded).
+
+**What building it answered.**
+
+- *The part is an addition.* `ask_model` became `ask_aside` then `keep` without a change
+  any test saw, and the limits, the stop, the live channel and the checkpoints hold for an
+  answer asked for aside because they were already the request's, not the record's.
+- *The topic:* `model/aside`, source `agent` (the words are the model's), whole, beside
+  `model/partial` (what a request that never answered had written). Its cost goes in the
+  ordinary `usage` event of the same commit, so totals and the output limit needed nothing.
+- *Asking again is not a retry.* A retry ([G21](open-questions.md#g21-who-retries-and-who-falls-back))
+  makes the same request after it failed; this makes another after an answer, and it is
+  recorded as its own `model/request`, with `shaped` saying who changed it. Telling it as
+  a retry would say the first request failed, which it did not.
+
+**What it found.**
+
+1. *A loop cannot replace only the ask.* To ask its own way, the loop had to say again
+   when the standard loop asks (no call pending, nothing waited for, no answer yet, the
+   turn limit not reached), because `StandardLoop::step` decides and asks in one. A part
+   that says what the standard step would do (`Run::next`: call these, wait, end, or ask
+   this request) would let a loop take one of them and leave the rest. The same is why
+   `ask_again` and `calls = "together"` cannot both be on: loops do not compose, and each
+   prototype of a loop has been a copy of the standard one with one part changed.
+   *Since:* [X35](#x35-loops-that-take-one-part-of-the-step) built that part (`Run::due`),
+   and the two are now layered.
+2. *Why the model stopped is the last answer's, kept or not.* The projection takes it from
+   the last `usage`, so a run that ends at a limit just after an answer was set aside says
+   that answer's reason. A decided form would keep a set-aside answer's cost out of it.
+3. *The turn limit does not count an answer set aside;* the output limit and the time do.
+   A loop asking again without a bound of its own is held only by those two.
+4. *The note is a second message from the person after the conversation,* which can follow
+   another (the prompt, or tool results). The scripted model takes it; a provider that
+   wants turns to alternate is not tried.
+5. *Nothing yet measures what it is for:* whether a small model's runs end better when a
+   bad call never reaches the conversation. The evals can say, with the switch on and off.
+
+**Still to decide.** Whether the three parts are in 1.0 as they are (`ask_aside` returning
+the ending as an `Err` is the shape most open to change); whether a set-aside answer is an
+`Effect` or a part of `Run` alone; and whether a loop should be able to take one part of
+the standard step instead of all of it (1).
+
+## X35. Loops that take one part of the step
+
+*For:* [G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set), whose
+direction asks for "the actions an add-on's loop may answer with, which are `Run`'s
+parts", and for the finding of [X34](#x34-an-answer-looked-at-before-it-is-recorded) that
+a loop cannot replace only one part of the standard step, so that the prototypes of loops
+([X31](#x31-read-only-calls-side-by-side), X34) could not be on together.
+
+**The form tried.** The standard step split in two, and a defaulted method on `Loop`:
+
+- `Run::due()` works out what the standard step would do now and does nothing else but
+  the operations: `Due::Done(step)` (an operation did something, recorded already),
+  `Due::Calls(calls)`, `Due::Wait`, `Due::End(end)`, or `Due::Ask(shaped)`.
+- `Run::perform(due)` does it as the standard step does. `StandardLoop` is now these two.
+- `Loop::take(run, due)` does what is due this loop's own way (`Taken::Step`), or leaves
+  it, as it was or changed (`Taken::Left`). Its default leaves everything, so every loop
+  that exists is unchanged.
+- `Run::take_with(layers)` offers what is due to each layer in turn; the first that takes
+  it makes the step, and what none takes is performed.
+
+`x-together` now takes `Due::Calls` and `x-ask-again` takes `Due::Ask`, each leaving the
+rest. A loop of the `Standard`, `x-layers` (`layers = [names]`), takes each step with the
+loops it names, looked up by name at every step. The command layers `calls = "together"`
+and `ask_again` with it when both are on, where it refused them before; there is no
+switch of its own.
+
+**Try it.** `crates/corduroy-std/tests/layers.rs`: both on, an answer set aside and two
+calls made side by side in one run; no layers is the standard step; a layer not
+registered fails the run and says which; a layer that changes the request and leaves it,
+which the standard step then asks (recorded as shaped by it), and another that takes the
+end. The tests of `x-together`, `x-ask-again` and every loop test run through the split
+step. [T28](trials.md#t28-an-answer-looked-at-before-it-is-recorded) with `calls =
+"together"` added.
+
+**What building it answered.**
+
+- *The actions a loop answers with are five,* and `Due` names them: G5's list. A loop that
+  does something none of them is (asks two models, runs a step of its own) still writes
+  `step`; one that changes how one of them is done writes `take`.
+- *It is an addition.* One defaulted method, two types and three parts of `Run`; the
+  standard step's behaviour, and every test of it, unchanged.
+- *The two loop prototypes needed no change but their entry point:* each had copied the
+  standard step and changed one branch, and each became that branch. `x-ask-again` lost
+  its copy of "when the standard loop asks", the 15 lines X34 found it had to repeat.
+
+**What it found.**
+
+1. *Operations are done before anything is offered.* `due` runs them, since one that does
+   something is the step, so a layer cannot change or skip an operation (the gates among
+   them). That keeps the gates out of a loop's reach, which is what they are for; it also
+   means compaction, a nudge or a step of an extension cannot be layered this way, only
+   ordered in `Operations`.
+2. *The first layer to take a part has it alone.* Two layers that both take `Due::Ask`
+   (one that sets answers aside, one that asks a smaller model first) cannot both act:
+   the second sees nothing. A layer can change what is due and leave it, which composes;
+   one that *takes* closes the part. Wrapping (a layer that asks the next to do the part
+   and looks at what came of it) would need `take` to be handed the rest of the layers.
+3. *Order matters only where two take the same part,* and nothing says which parts a layer
+   takes: `x-layers` cannot warn that a second layer will never be reached.
+4. *A layer is a loop.* Each layer is registered in `Loops` and can be chosen alone by
+   `loop`, so `x-together` and `x-ask-again` keep working as they were. A layer meant only
+   to be layered would still be offered as a whole loop.
+
+**Still to decide.** Whether `Due` and `take` are the shape G5 lists (the names, and
+whether `Done` belongs, since nothing is left to take); whether composing is the
+harness's, as a list of loops given to `with_loop`, or a loop's, as here; and whether
+wrapping (2) is needed before the freeze.
 
 ## What is missing
 

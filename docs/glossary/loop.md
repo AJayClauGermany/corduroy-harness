@@ -25,9 +25,34 @@ asks the model is a `Loop`, not an operation.
 
 What `Run` offers a loop to build a step from: the session, the standard operations and
 `operate`, `call_tools`, the standard `request`, and `ask_model`. Everything those parts do
-is recorded, so a run any loop took reads back, resumes and stops the same way.
+is recorded, so a run any loop took reads back, resumes and stops the same way. Prototypes
+add finer parts: one call with its trail and a step's results apart (`call_tool`,
+`record_results`; X31), and an answer asked for without being recorded, then kept or
+[set aside](#answer-set-aside) (`ask_aside`, `keep`, `set_aside`; X34). And what is
+[due](#due) and doing it (`due`, `perform`, `take_with`; X35).
 
 - `Run` is one step of a run as a loop sees it, not the run as a whole.
+
+### answer set aside
+
+An answer of the model a loop asked for (`Run::ask_aside`), looked at and did not keep: a
+`model/aside` event, with why, outside the conversation. The model is never shown it and
+a tool call in it is never run, but its request and its cost are recorded as any request's
+are, and what it wrote counts toward what the run's model may write. The answer the loop
+keeps (`Run::keep`) is recorded as `ask_model` records one. A prototype (G28; X34).
+
+- **Not** `model/partial`, what a request that ended without an answer had written.
+
+### due
+
+What the standard step would do now, worked out and not yet done (`Due`, from
+`Run::due`): an operation's step, done already; the calls the model asked for; waiting;
+an end; or asking the model with the shaped request. A loop *takes* what is due
+(`Loop::take`) to do it its own way, or *leaves* it, changed or not, to the loop after it
+or to the standard step (`Run::perform`). Loops that each take one part are *layered*
+(`Run::take_with`; the loop `x-layers`). A prototype (G5; X35).
+
+- **Not** an operation's `Next`, which says what the operation did.
 
 ### step result
 

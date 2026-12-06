@@ -19,8 +19,9 @@ use corduroy_core::call::Serve;
 use corduroy_core::sync::Lock;
 use corduroy_core::{
     App, Asks, ContextError, EventId, EventStream, FiberId, GATES, Gates, HTTP, HttpClients,
-    LogError, MODELS, Message, ModelInfo, ModelRequest, Models, PROMPTS, Plugin, Prompts, Registry,
-    Role, SECRETS, SERVICES, Secrets, Services, SessionId, TOOLS, ToolCall, ToolResult, Tools,
+    LogError, MODELS, Message, ModelInfo, ModelReply, ModelRequest, Models, PROMPTS, Plugin,
+    Prompts, Registry, Role, SECRETS, SERVICES, Secrets, Services, SessionId, TOOLS, ToolCall,
+    ToolResult, Tools,
 };
 #[cfg(feature = "std")]
 use corduroy_core::{KERNELS, Kernels};
@@ -35,13 +36,14 @@ use crate::live::Watch;
 use crate::loops::{DEFAULT_LOOP, LOOPS, Loops, Run, StandardLoop, Step};
 use crate::operation::{Next, Operation};
 use crate::outside::{Arrivals, FRONTS, Fronts, OUTSIDE, Outside, Queueing, said_by_a_person};
+use crate::prompt_order::{Arrangement, PromptOrder, SystemPrompt};
 use crate::provider::{DEFAULT_PROVIDER, PROVIDERS, Provider, Providers};
 use crate::session::{
     Answer, Ask, Effect, End, Journal, MAIN, Progress, Session, SessionInfo, Sessions, Wait, ended,
 };
 use crate::shape::{SHAPERS, Shaped, Shapers};
 use crate::stop::Stop;
-use crate::tools::{NOT_RUN, PluginTools};
+use crate::tools::{Called, NOT_RUN, PluginTools};
 
 /// Name under which the harness provides the [`Operations`] registry.
 pub const OPERATIONS: &str = "operations";
@@ -270,11 +272,13 @@ pub struct Harness {
     /// The name of the provider the loop asks, looked up in `providers` on every request.
     provider: String,
     model: String,
-    system: String,
+    /// The host's text, and the order the prompt parts follow it in.
+    system: SystemPrompt,
     /// What a run is held to.
     budget: Budget,
     /// How often what the model is writing is checkpointed in the log.
-    checkpoints: Checkpoints,
+    /// What is kept in the log, and shown, of work while it runs.
+    reporting: Reporting,
     restart_limit: u32,
     /// The name of the loop that takes each step, looked up in `loops` on every step.
     looping: String,
@@ -313,6 +317,16 @@ type Steps = (Arc<Operations>, Arc<Loops>, Arc<Shapers>);
 struct Running<'harness> {
     running: &'harness Lock<BTreeMap<SessionId, Stop>>,
     session: SessionId,
+}
+
+/// What is kept in the log, and shown, of work while it runs.
+#[derive(Debug, Clone, Copy, Default)]
+struct Reporting {
+    /// How often what a model is writing is checkpointed.
+    checkpoints: Checkpoints,
+    /// Whether a tool call's progress is shown and checkpointed. A prototype: see
+    /// [`Harness::with_tool_progress`].
+    tools: bool,
 }
 
 /// What a run is held to: its turns, and its time and what the model may write in it where
@@ -477,9 +491,9 @@ impl Harness {
             sessions,
             provider: DEFAULT_PROVIDER.to_owned(),
             model: "default".to_owned(),
-            system: String::new(),
+            system: SystemPrompt::default(),
             budget: Budget::new(),
-            checkpoints: Checkpoints::default(),
+            reporting: Reporting::default(),
             looping: DEFAULT_LOOP.to_owned(),
             loops,
             restart_limit: 5,
@@ -545,7 +559,15 @@ impl Harness {
     /// Start every system prompt with `text`. Plugins' prompt parts follow it.
     #[must_use]
     pub fn with_system_prompt(mut self, text: impl Into<String>) -> Self {
-        self.system = text.into();
+        self.system.text = text.into();
+        self
+    }
+
+    /// Send the prompt parts in `order`. A prototype (B10 in `docs/open-questions.md`; X30
+    /// in `docs/prototypes.md`): without it they are sent by name.
+    #[must_use]
+    pub fn with_prompt_order(mut self, order: PromptOrder) -> Self {
+        self.system.arrangement = Arrangement::new(order);
         self
     }
 
@@ -590,7 +612,7 @@ impl Harness {
     /// never answered had written is kept whatever this says (`model/partial`).
     #[must_use]
     pub const fn with_checkpoints(mut self, checkpoints: Checkpoints) -> Self {
-        self.checkpoints = checkpoints;
+        self.reporting.checkpoints = checkpoints;
         self
     }
 
@@ -631,6 +653,21 @@ impl Harness {
     #[must_use]
     pub const fn with_tool_limit(mut self, limit: Duration) -> Self {
         self.budget.tool = Some(limit);
+        self
+    }
+
+    /// Show what a running tool call reports of how far it has got
+    /// ([`corduroy_core::call::progress`]) to whoever watches its session
+    /// ([`Seen::Progress`](crate::Seen::Progress)), and checkpoint it in the log as
+    /// `tool/progress` at the grain of the [checkpoints](Self::with_checkpoints). Without it
+    /// a report goes nowhere.
+    ///
+    /// **A prototype** of one answer to E14 in `docs/open-questions.md` (can a running tool
+    /// report progress?): nothing here is promised, and `docs/prototypes.md` (X33) says what
+    /// it found.
+    #[must_use]
+    pub const fn with_tool_progress(mut self, on: bool) -> Self {
+        self.reporting.tools = on;
         self
     }
 
@@ -1442,13 +1479,44 @@ impl Harness {
         calls: Vec<ToolCall>,
         stop: &Stop,
     ) -> Result<Step, HarnessError> {
-        let bounds = Bounds::for_model(&self.model_info());
-        let tools = PluginTools::new(Arc::clone(&self.tools))
-            .bounded(bounds)
-            .within(self.budget.tool);
-        let results = tools.run(journal, calls, stop).await?;
+        let results = self.plugin_tools().run(journal, calls, stop).await?;
         journal.apply(vec![Effect::from(results)])?;
         Ok(Step::Applied("tools".to_owned()))
+    }
+
+    /// Run one `call` from the [`Tools`] registry, with its trail in the log, and return
+    /// what it came to without recording it as a message. A prototype (G25; X31).
+    pub(crate) async fn call_tool(
+        &self,
+        journal: &Arc<Journal>,
+        call: ToolCall,
+        stop: &Stop,
+    ) -> Result<Called, HarnessError> {
+        Ok(self.plugin_tools().call(journal, call, stop).await?)
+    }
+
+    /// Store `called` as the one message that carries a step's results to the model, in
+    /// the order given. A prototype (G25; X31).
+    pub(crate) fn record_called(
+        &self,
+        journal: &Journal,
+        called: Vec<Called>,
+    ) -> Result<Step, HarnessError> {
+        journal.apply(vec![Effect::from(self.plugin_tools().results(called))])?;
+        Ok(Step::Applied("tools".to_owned()))
+    }
+
+    /// The tools of the registry as a step runs them: each result held to the model's
+    /// bounds, and each call to the time a tool call is given, where the host set one.
+    fn plugin_tools(&self) -> PluginTools {
+        let tools = PluginTools::new(Arc::clone(&self.tools))
+            .bounded(Bounds::for_model(&self.model_info()))
+            .within(self.budget.tool);
+        if self.reporting.tools {
+            tools.reporting(Arc::clone(&self.outside), self.reporting.checkpoints)
+        } else {
+            tools
+        }
     }
 
     /// How a run stands once the step `name` has stopped it to wait: waiting, unless what
@@ -1507,13 +1575,29 @@ impl Harness {
         shaped: &Shaped,
         stop: &Stop,
     ) -> Result<Step, HarnessError> {
+        match self.hear_model(journal, shaped, stop).await? {
+            Ok(reply) => Self::keep_reply(journal, reply),
+            Err(ended) => Ok(ended),
+        }
+    }
+
+    /// Ask the model `request` as [`ask_model`](Self::ask_model) does, under the run's
+    /// limits and its stop, and return the reply without recording it: `Err` is the step
+    /// that ends the run instead. The reply names the model that answered. A prototype
+    /// (G28; X34).
+    pub(crate) async fn hear_model(
+        &self,
+        journal: &Arc<Journal>,
+        shaped: &Shaped,
+        stop: &Stop,
+    ) -> Result<Result<ModelReply, Step>, HarnessError> {
         let request = &shaped.request;
         let Some(provider) = self.providers.get(&self.provider) else {
             let reason = format!("no model provider is registered as `{}`", self.provider);
-            return Ok(Step::End(End::Failed(reason)));
+            return Ok(Err(Step::End(End::Failed(reason))));
         };
         if let Some(end) = self.spent(journal, stop) {
-            return Ok(Step::End(end));
+            return Ok(Err(Step::End(end)));
         }
         journal.ask_started(
             &self.provider,
@@ -1526,7 +1610,7 @@ impl Harness {
             &self.outside.live,
             &self.provider,
             &request.model,
-            self.checkpoints,
+            self.reporting.checkpoints,
         );
         let answering = stop.unless_asked(provider.complete_reporting(request, &heard));
         let reply = stop.within(self.budget.time, answering).await;
@@ -1539,31 +1623,56 @@ impl Harness {
             Some(Some(reply)) => reply,
             Some(None) => {
                 heard.unanswered(Unanswered::Stopped)?;
-                return self.stopped(journal);
+                return self.stopped(journal).map(Err);
             }
             None => {
                 heard.unanswered(Unanswered::TimeLimit)?;
-                return Ok(Step::End(End::TimeLimit));
+                return Ok(Err(Step::End(End::TimeLimit)));
             }
         };
-        if let Err(error) = &reply {
-            heard.unanswered(Unanswered::Failed(error.kind()))?;
-        }
         match reply {
-            Ok(reply) => {
-                let mut message = reply.message;
-                message.role = Role::Assistant;
+            Ok(mut reply) => {
+                reply.message.role = Role::Assistant;
                 // The model that answered is the one asked, unless the reply names another.
-                let usage = Effect::Usage {
-                    model: reply.model.unwrap_or_else(|| request.model.clone()),
-                    usage: reply.usage,
-                    stop: reply.stop,
-                };
-                journal.apply(vec![Effect::from(message), usage])?;
-                Ok(Step::Applied("model".to_owned()))
+                reply.model.get_or_insert_with(|| request.model.clone());
+                Ok(Ok(reply))
             }
-            Err(error) => Ok(Step::End(End::ModelFailed(error))),
+            Err(error) => {
+                heard.unanswered(Unanswered::Failed(error.kind()))?;
+                Ok(Err(Step::End(End::ModelFailed(error))))
+            }
         }
+    }
+
+    /// Record `reply` as the model's answer, with what it cost, as one commit.
+    pub(crate) fn keep_reply(journal: &Journal, reply: ModelReply) -> Result<Step, HarnessError> {
+        let usage = Effect::Usage {
+            model: reply.model.unwrap_or_default(),
+            usage: reply.usage,
+            stop: reply.stop,
+        };
+        journal.apply(vec![Effect::from(reply.message), usage])?;
+        Ok(Step::Applied("model".to_owned()))
+    }
+
+    /// Record `reply` as an answer not kept, for `why`, with what it cost, as one commit:
+    /// outside the conversation, where the model is never shown it. A prototype (G28; X34).
+    pub(crate) fn set_aside(
+        journal: &Journal,
+        reply: ModelReply,
+        why: &str,
+    ) -> Result<(), HarnessError> {
+        let usage = Effect::Usage {
+            model: reply.model.unwrap_or_default(),
+            usage: reply.usage,
+            stop: reply.stop,
+        };
+        let aside = Effect::SetAside {
+            message: Box::new(reply.message),
+            why: why.to_owned(),
+        };
+        journal.apply(vec![aside, usage])?;
+        Ok(())
     }
 
     /// The limit a run has used up, if it has: its time, as `stop` has counted it, or what
@@ -1594,14 +1703,9 @@ impl Harness {
     /// The system prompt for a request of `session`: the host's text, then each plugin's
     /// part, rendered for that session.
     fn system_prompt(&self, session: &SessionId) -> String {
-        let (parts, _) = Serve::session(session.clone()).run(|| self.prompts.render());
-        let parts = parts.into_iter().map(|(_, text)| text);
-        let system = (!self.system.is_empty()).then(|| self.system.clone());
-        system
-            .into_iter()
-            .chain(parts)
-            .collect::<Vec<_>>()
-            .join("\n\n")
+        let ((parts, says), _) =
+            Serve::session(session.clone()).run(|| (self.prompts.render(), self.prompts.varying()));
+        self.system.compose(session, parts, &says)
     }
 
     /// Run each child session `awaiting` waits for, and bring the end of those that ended

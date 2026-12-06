@@ -21,6 +21,7 @@
 
 use std::fmt;
 use std::io::{BufRead as _, BufReader, Read, Write};
+use std::mem;
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
@@ -520,6 +521,9 @@ impl Session {
         let deadline = Instant::now() + timeout;
         let mut output = String::new();
         let mut truncated = false;
+        // A blank line is told only once another follows it: the one just before the
+        // marker is the cell's framing, not what it wrote.
+        let mut blank = false;
         loop {
             let remaining = deadline.saturating_duration_since(Instant::now());
             // Woken now and then, to end the cell if the run it is for was asked to stop.
@@ -539,6 +543,8 @@ impl Session {
                 Dialect::Posix => line,
             };
             let Some(ended) = line.strip_prefix(marker) else {
+                // Shown while the cell runs, where whoever runs the call takes progress.
+                report(&line, &mut blank);
                 truncated |= !keep(&mut output, &line);
                 continue;
             };
@@ -557,6 +563,18 @@ fn powershell_line(line: &str) -> String {
     line.replace("\r\n", "\n")
         .replace("\u{1b}[?1h", "")
         .replace("\u{1b}[?1l", "")
+}
+
+/// Tell `line` as the current call's progress, holding a blank line back until another
+/// follows it (`blank` says one is held): the blank line just before the marker is the
+/// cell's framing. A prototype (E14; X33).
+fn report(line: &str, blank: &mut bool) {
+    if mem::replace(blank, line == "\n") {
+        corduroy_core::call::progress("\n");
+    }
+    if !*blank {
+        corduroy_core::call::progress(line);
+    }
 }
 
 /// Append `line` to `output` unless that would exceed [`MAX_OUTPUT`]. Returns whether the
@@ -906,6 +924,41 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(5));
         // As after a timeout, the next cell runs in a fresh shell.
         assert_eq!(run(&mut kernel, "echo \"[$lost]\"").output, "[]\n");
+    }
+
+    #[test]
+    fn a_cells_lines_are_reported_while_it_runs() {
+        use corduroy_core::SessionId;
+        use corduroy_core::call::{Progress, Serve};
+
+        /// When each report came, and what it said.
+        struct Heard(Mutex<Vec<(Instant, String)>>);
+        impl Progress for Heard {
+            fn report(&self, text: &str) {
+                self.0
+                    .lock()
+                    .unwrap()
+                    .push((Instant::now(), text.to_owned()));
+            }
+        }
+
+        let mut kernel = ShellKernel::new();
+        let heard = Arc::new(Heard(Mutex::new(Vec::new())));
+        let to: Arc<dyn Progress> = Arc::<Heard>::clone(&heard);
+        let serve = Serve::session(SessionId::new("main"))
+            .call("1")
+            .progress(to);
+        let (cell, _) = serve.run(|| kernel.exec("echo one; sleep 0.4; echo two", PATIENT));
+        let ended = Instant::now();
+
+        assert_eq!(cell.unwrap().output, "one\ntwo\n");
+        let heard = heard.0.lock().unwrap().clone();
+        let said: Vec<&str> = heard.iter().map(|(_, text)| text.as_str()).collect();
+        assert_eq!(said, ["one\n", "two\n"]);
+        // The first line was told while the cell was still running, not with its end.
+        assert!(ended.duration_since(heard[0].0) >= Duration::from_millis(300));
+        // Outside a call that takes progress, the same cell reports nowhere and still runs.
+        assert_eq!(run(&mut kernel, "echo alone").output, "alone\n");
     }
 
     #[test]

@@ -617,3 +617,119 @@ that shaped a request; whether the answers stay as good with the package as with
 any `plugin/log` line of `add-on-shaping`, which says why a request went unshaped.
 
 > Found:
+
+## T25. Prompt parts that vary, sent last
+
+*Answers:* [B10](open-questions.md#b10-in-what-order-are-prompt-parts-rendered), by
+[X30](prototypes.md#x30-prompt-parts-that-vary-sent-last). Without the key the prompt parts
+are sent by name. With it the parts that stay the same are sent first and those that vary
+after them.
+
+```toml
+[experimental]
+prompt_order = "steady-first"
+```
+
+```bash
+corduroy run "save a memory that the tests run with cargo t, then write a todo list of three steps and work through it"
+```
+
+```bash
+corduroy report
+```
+
+*Look at:* with a hosted model that reports cached tokens, how many of each request's input
+tokens were read from the cache, with the key and without it. Is the difference worth a
+method on every part, or is it only the conversation's cache that counts (finding 3)?
+
+> Found:
+
+## T26. Read-only calls side by side
+
+*Answers:* [G25](open-questions.md#g25-may-a-loop-run-the-calls-of-one-step-side-by-side),
+by [X31](prototypes.md#x31-read-only-calls-side-by-side). Without the key every tool call
+of a step is made after the one before. With it, the read-only calls next to one another
+are made together.
+
+```toml
+[experimental]
+calls = "together"
+```
+
+```bash
+corduroy run "read Cargo.toml, README.md and docs/design.md, then say in one line what this project is"
+```
+
+```bash
+corduroy report
+```
+
+*Look at:* whether the model asks for several reads in one step at all; how long the
+step of calls took each way; and whether any answer differs because the calls were made
+together.
+
+> Found:
+
+## T27. A tool call that reports how far it has got
+
+*Answers:* [E14](open-questions.md#e14-can-a-running-tool-report-progress), by
+[X33](prototypes.md#x33-a-tool-call-that-reports-how-far-it-has-got). Without the key a
+long command shows nothing until it ends. With it, each line it writes is shown under the
+call as it comes, and kept in the log every five seconds.
+
+```toml
+[experimental]
+tool_progress = true
+```
+
+```bash
+corduroy run "run: for i in 1 2 3 4 5; do echo step \$i; sleep 2; done"
+```
+
+```bash
+grep tool/progress .corduroy/log.jsonl
+```
+
+*Look at:* whether the lines are worth seeing as they come, or only noise above the
+answer; how many `tool/progress` a long build leaves, and whether that grain is the one
+to keep; and whether anything else (a download, an MCP server's call) has progress worth
+reporting.
+
+> Found:
+
+## T28. An answer looked at before it is recorded
+
+*Answers:* [G28](open-questions.md#g28-can-a-loop-ask-the-model-and-look-before-the-answer-is-recorded),
+by [X34](prototypes.md#x34-an-answer-looked-at-before-it-is-recorded). Without the key an
+answer that calls a tool the model was not offered is recorded, the call fails, and the
+model is shown the failure at every later request. With it, the answer is set aside and
+the model asked again, once.
+
+```toml
+[experimental]
+ask_again = 1
+```
+
+Try it with a small model, which is the one that calls tools that are not there
+(`examples/small-model/corduroy.toml`, with the line added). With `calls = "together"`
+added too, the two loops are layered
+([X35](prototypes.md#x35-loops-that-take-one-part-of-the-step)): try it both ways.
+
+```bash
+corduroy run "list the files here, then say how many there are"
+```
+
+```bash
+grep -c model/aside .corduroy/log.jsonl
+```
+
+```bash
+corduroy report
+```
+
+*Look at:* how often a small model's answer is set aside at all; whether the answer asked
+for again is right, or the same mistake again; what each request set aside cost; and
+whether the runs that set an answer aside end better than those, with the key left out,
+that carried the failed call in the conversation.
+
+> Found:
