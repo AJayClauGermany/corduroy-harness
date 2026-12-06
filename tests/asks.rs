@@ -13,7 +13,7 @@ use corduroy_harness::core::{
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::wasm::WasmRuntime;
 use corduroy_harness::{Answer, Harness, MAIN, Status};
-use corduroy_test_support::{add_on, scratch};
+use corduroy_test_support::{add_on, bare_names, scratch};
 use serde_json::{Value, json};
 
 /// A harness on `events` whose model gives `replies`, with `delegate` (the `subagents`
@@ -28,6 +28,7 @@ fn harness(
         WasmRuntime::new()
             .unwrap()
             .load(add_on("subagents"))
+            .map(|add_on| add_on.bare(bare_names("subagents")))
             .unwrap()
             .grant("service", Scope::none().allow("sessions:start")),
     );
@@ -203,7 +204,7 @@ async fn a_load_a_gate_asked_about_goes_through_once_a_person_allowed_it() {
         ]);
         call(
             id,
-            "l.load",
+            "loader__l.load",
             &json!({"path": child, "name": "child-tools", "grants": grants}),
         )
     };
@@ -232,7 +233,7 @@ async fn a_load_a_gate_asked_about_goes_through_once_a_person_allowed_it() {
         told[0].contains("asked a person whether this may be loaded"),
         "{told:?}"
     );
-    assert!(harness.tools().get("read").is_none());
+    assert!(harness.tools().get("child-tools__read").is_none());
     let open = harness.open_asks().unwrap();
     assert_eq!(open[0].point, "add-on/load");
     let request: Value = serde_json::from_str(&open[0].request).unwrap();
@@ -245,7 +246,7 @@ async fn a_load_a_gate_asked_about_goes_through_once_a_person_allowed_it() {
     harness.run("try again").await.unwrap();
 
     assert!(
-        harness.tools().get("read").is_some(),
+        harness.tools().get("child-tools__read").is_some(),
         "{:?}",
         results(&harness, MAIN)
     );

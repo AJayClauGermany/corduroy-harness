@@ -21,10 +21,6 @@
 //! command = "corduroy"
 //! args = ["--workspace", "/other/work", "acp"]
 //!
-//! [experimental.tool_names]         # an add-on's tools are `<add-on>__<tool>`, but for these
-//! read = "pi-tools"
-//! bash = "lean-shell"
-//!
 //! [experimental]
 //! packages = true               # add-ons the agent writes, as packages the person allows
 //! scheduler = true              # a tool call, the model's or an add-on's, waits for a time
@@ -51,7 +47,7 @@ use corduroy_std::experimental::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::agent::{AddOnEntry, AgentError, AgentFile, ExtensionEntry};
+use crate::agent::{AgentError, AgentFile, ExtensionEntry};
 
 /// The `[experimental]` table, as written. See the [module](self).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -95,10 +91,6 @@ pub struct Experimental {
     /// each one's tool is prefixed with. None, or left out, connects none.
     #[serde(default)]
     pub harnesses: BTreeMap<String, HarnessEntry>,
-    /// Whether an add-on's tools are named `<add-on>__<tool>`, and which of them hold a
-    /// bare name all the same. Left out, every tool is bare, as its add-on names it.
-    #[serde(default)]
-    pub tool_names: Option<ToolNames>,
     /// Whether the agent can write add-ons of its own as packages in `.corduroy/packages`,
     /// which the person allows and which are loaded again at every start.
     #[serde(default)]
@@ -113,17 +105,6 @@ pub struct Experimental {
     /// the page. Left out, it does not.
     #[serde(default)]
     pub page_json: Option<bool>,
-}
-
-/// What `tool_names` takes: a table of the bare names there are, each with the add-on
-/// whose tool holds it, or `true` for none and `false` for off.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(untagged)]
-pub enum ToolNames {
-    /// `true`: every add-on's tool goes by its full name. `false`: off.
-    Named(bool),
-    /// A bare name to the add-on whose tool of that name holds it.
-    Bare(BTreeMap<String, String>),
 }
 
 /// One `[experimental.harnesses.<name>]` entry: another harness this agent hands tasks to.
@@ -170,7 +151,7 @@ pub struct Switch {
 }
 
 /// Every switch, in the order `corduroy experiments` lists them.
-pub const SWITCHES: [Switch; 15] = [
+pub const SWITCHES: [Switch; 14] = [
     Switch {
         key: "tool_seconds",
         question: "G15",
@@ -214,9 +195,10 @@ pub const SWITCHES: [Switch; 15] = [
     Switch {
         key: "queue",
         question: "the queue",
-        takes: "\"after\", \"steer\" or \"off\"",
-        does: "a message for a session that is working waits in the log: it begins the \
-               next run (after), or is said before the model's next request (steer)",
+        takes: "\"steer\", or \"after\" or \"off\"",
+        does: "a message for a session that is working is said before the model's next \
+               request, in the run under way (steer); without it, or with after or off, it \
+               waits in the log and begins the next run, as decided",
     },
     Switch {
         key: "store",
@@ -241,15 +223,6 @@ pub const SWITCHES: [Switch; 15] = [
                `corduroy acp`) is started through a kernel when the model first hands it \
                a task with the tool NAME__prompt; the run waits for its answer, its \
                progress is in the log, and a stop reaches it",
-    },
-    Switch {
-        key: "tool_names",
-        question: "B26",
-        takes: "a table, [experimental.tool_names]: a bare tool name = the add-on that \
-                holds it; true for no bare names; false is off",
-        does: "each add-on's tools are named ADD-ON__TOOL, as an MCP server's are, and a \
-               tool goes by a bare name only where the table gives it one, so no name is \
-               taken by the order add-ons load in",
     },
     Switch {
         key: "packages",
@@ -353,19 +326,16 @@ impl Experimental {
             word(&self.tool_descriptions, "full"),
             count(self.go_on),
             word(&self.fallback, ""),
-            word(&self.queue, "off"),
+            // `after` is what an agent does without the switch, as decided.
+            self.queue
+                .as_ref()
+                .filter(|word| *word == "steer")
+                .map(|word| format!("{word:?}")),
             word(&self.store, "file"),
             word(&self.looping, ""),
             (!self.harnesses.is_empty()).then(|| {
                 let names: Vec<&str> = self.harnesses.keys().map(String::as_str).collect();
                 format!("[{}]", names.join(", "))
-            }),
-            self.bare_names().map(|bare| {
-                let given: Vec<String> = bare
-                    .iter()
-                    .map(|(tool, add_on)| format!("{tool} = {add_on}"))
-                    .collect();
-                format!("{{{}}}", given.join(", "))
             }),
             self.packages.filter(|on| *on).map(|on| on.to_string()),
             self.scheduler.filter(|on| *on).map(|on| on.to_string()),
@@ -391,77 +361,13 @@ impl Experimental {
         self.store.as_deref() == Some("folder")
     }
 
-    /// What becomes of a message for a session that is working.
+    /// What becomes of a message for a session that is working: it waits for the run to end,
+    /// as decided (G24), unless the switch steers it in before the model's next request.
     fn queueing(&self) -> Queueing {
         match self.queue.as_deref() {
-            Some("after") => Queueing::AfterRun,
             Some("steer") => Queueing::NextRequest,
-            _ => Queueing::Refused,
+            _ => Queueing::AfterRun,
         }
-    }
-
-    /// The bare tool names there are, each with the add-on that holds it, where add-ons'
-    /// tools are named by add-on; `None` where they are not.
-    pub(crate) fn bare_names(&self) -> Option<BTreeMap<&str, &str>> {
-        match self.tool_names.as_ref()? {
-            ToolNames::Named(false) => None,
-            ToolNames::Named(true) => Some(BTreeMap::new()),
-            ToolNames::Bare(bare) => Some(
-                bare.iter()
-                    .map(|(tool, add_on)| (tool.as_str(), add_on.as_str()))
-                    .collect(),
-            ),
-        }
-    }
-
-    /// The tools of the add-on `name` that hold a bare name, where add-ons' tools are
-    /// named by add-on; `None` where they are not.
-    pub(crate) fn bare_of(&self, name: &str) -> Option<Vec<String>> {
-        let bare = self.bare_names()?;
-        Some(
-            bare.into_iter()
-                .filter(|(_, add_on)| *add_on == name)
-                .map(|(tool, _)| tool.to_owned())
-                .collect(),
-        )
-    }
-
-    /// What is wrong with `tool_names` as written in `file`, if anything is: a bare name
-    /// a model could not be sent, one given to an add-on the file does not load, or an
-    /// add-on that still says which tools it replaces.
-    fn check_names(&self, file: &AgentFile) -> Result<(), AgentError> {
-        let Some(bare) = self.bare_names() else {
-            return Ok(());
-        };
-        for (tool, add_on) in bare {
-            let plain = tool
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
-            if tool.is_empty() || !plain || tool.contains("__") {
-                return Err(AgentError::new(format!(
-                    "`[experimental.tool_names] {tool}`: a bare name holds letters, digits, \
-                     `-` and single `_` only"
-                )));
-            }
-            let loaded = |entry: &AddOnEntry| entry.enabled && entry.name == add_on;
-            if !file.add_ons.iter().any(loaded) {
-                return Err(AgentError::new(format!(
-                    "`[experimental.tool_names] {tool} = \"{add_on}\"` names the add-on \
-                     `{add_on}`, and this agent loads no add-on of that name"
-                )));
-            }
-        }
-        let replacing = |entry: &&AddOnEntry| entry.enabled && !entry.replaces.is_empty();
-        file.add_ons.iter().find(replacing).map_or(Ok(()), |entry| {
-            Err(AgentError::new(format!(
-                "add-on `{}` says `replaces`, and with `[experimental.tool_names]` no tool \
-                 takes another's name: give it the bare name in that table instead \
-                 (`{} = \"{}\"`)",
-                entry.name,
-                entry.replaces.first().map_or("", String::as_str),
-                entry.name
-            )))
-        })
     }
 
     /// The provider and the model `fallback` names, if it names one.
@@ -495,7 +401,6 @@ impl Experimental {
         )?;
         word("queue", &self.queue, &["after", "steer", "off"])?;
         word("store", &self.store, &["folder", "file"])?;
-        self.check_names(file)?;
         let Some(fallback) = self.fallback.as_deref().filter(|name| !name.is_empty()) else {
             return Ok(());
         };
@@ -681,7 +586,7 @@ mod tests {
         let file = agent(
             "[experimental]\ntool_seconds = 120\ntool_input = true\ntrim_results = 4\n\
              tool_descriptions = \"short\"\ngo_on = 2\nfallback = \"other/small\"\n\
-             queue = \"steer\"\nstore = \"folder\"\nloop = \"default\"\ntool_names = true\n\
+             queue = \"steer\"\nstore = \"folder\"\nloop = \"default\"\n\
              packages = true\nscheduler = true\nshaping = true\npage_json = true\n\
              [experimental.harnesses.other]\ncommand = \"corduroy\"\nargs = [\"acp\"]\n",
         )
@@ -731,7 +636,7 @@ mod tests {
         let file = agent(
             "[experimental]\ntool_seconds = 0\ntool_input = false\ntrim_results = 0\n\
              tool_descriptions = \"full\"\ngo_on = 0\nfallback = \"\"\nqueue = \"off\"\n\
-             store = \"file\"\nloop = \"\"\nharnesses = {}\ntool_names = false\n\
+             store = \"file\"\nloop = \"\"\nharnesses = {}\n\
              packages = false\nscheduler = false\nshaping = false\n",
         )
         .unwrap();
@@ -739,7 +644,8 @@ mod tests {
         assert_eq!(file.experimental.on(), Vec::new());
         assert!(file.experimental.parts(&file).is_empty());
         assert!(file.experimental.packages().is_none());
-        assert_eq!(file.experimental.queueing(), Queueing::Refused);
+        // What waits for the run to end is decided, and no switch.
+        assert_eq!(file.experimental.queueing(), Queueing::AfterRun);
     }
 
     #[test]
@@ -759,49 +665,6 @@ mod tests {
         assert!(error.contains("unknown field `program`"), "{error}");
         let error = wrong("[experimental]\ntool_second = 5\n");
         assert!(error.contains("unknown field `tool_second`"), "{error}");
-    }
-
-    #[test]
-    fn tool_names_gives_each_bare_name_to_an_add_on_the_file_loads() {
-        let add_ons = "[[add-ons]]\nname = \"pi-tools\"\npath = \"pi_tools.wasm\"\n\
-                       [[add-ons]]\nname = \"lean-shell\"\npath = \"lean_shell.wasm\"\n";
-        let names = "[experimental.tool_names]\nread = \"pi-tools\"\nedit = \"pi-tools\"\n\
-                     bash = \"lean-shell\"\n";
-        let file = agent(&format!("{names}{add_ons}")).unwrap();
-
-        let table = &file.experimental;
-        assert_eq!(table.bare_of("pi-tools").unwrap(), ["edit", "read"]);
-        assert_eq!(table.bare_of("lean-shell").unwrap(), ["bash"]);
-        // An add-on the table does not name is named by add-on all the same.
-        assert_eq!(table.bare_of("search").unwrap(), Vec::<String>::new());
-        assert_eq!(
-            table.said("tool_names").unwrap(),
-            "{bash = lean-shell, edit = pi-tools, read = pi-tools}"
-        );
-        // With no table every tool is bare, and no add-on is told anything.
-        assert_eq!(
-            agent(add_ons).unwrap().experimental.bare_of("pi-tools"),
-            None
-        );
-    }
-
-    #[test]
-    fn a_bare_name_nothing_can_hold_is_found_when_the_file_is_read() {
-        let add_ons = "[[add-ons]]\nname = \"pi-tools\"\npath = \"pi_tools.wasm\"\n";
-        let wrong = |table: &str| agent(&format!("{table}{add_ons}")).unwrap_err().to_string();
-
-        let error = wrong("[experimental.tool_names]\nread = \"files\"\n");
-        assert!(error.contains("loads no add-on of that name"), "{error}");
-        let error = wrong("[experimental.tool_names]\n\"pi-tools__read\" = \"pi-tools\"\n");
-        assert!(error.contains("a bare name holds"), "{error}");
-        // A name written twice is one the file itself refuses, before anything is loaded.
-        let error = wrong("[experimental.tool_names]\nread = \"pi-tools\"\nread = \"pi-tools\"\n");
-        assert!(error.contains("duplicate key"), "{error}");
-        let error = wrong(
-            "[experimental]\ntool_names = true\n[[add-ons]]\nname = \"lean-shell\"\n\
-             path = \"lean_shell.wasm\"\nreplaces = [\"bash\"]\n",
-        );
-        assert!(error.contains("bash = \"lean-shell\""), "{error}");
     }
 
     #[test]

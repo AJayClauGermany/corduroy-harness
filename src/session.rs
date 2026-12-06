@@ -114,6 +114,16 @@ pub const MESSAGE: &str = "message";
 /// the run that message begins. A prototype: see [`Journal::queue`].
 pub const MESSAGE_WAITING: &str = "message/waiting";
 
+/// Topic of the event that records a message delivered again, and not recorded twice.
+///
+/// Such a message was given with a message id the session already holds, under the same
+/// `via`. Its payload names the id, `via` (where it was given through a plugin) and `recorded`, the
+/// event the message was recorded as the first time, which is also its cause. Nothing acts
+/// on it by default; it is there so that something can tell the person later.
+///
+/// **A prototype** of what is decided (G30 in `docs/open-questions.md`).
+pub const MESSAGE_REPEATED: &str = "message/repeated";
+
 /// Topic of the event that ends a run.
 pub const RUN_END: &str = "run/end";
 
@@ -816,6 +826,9 @@ pub struct Session {
     stopped: Option<StopReason>,
     /// The output tokens of the current turn's model requests.
     written: u64,
+    /// The index of the message the current turn began with, where the projection knows
+    /// it: the last person's message that began a run.
+    turn_from: Option<usize>,
 }
 
 impl Session {
@@ -856,14 +869,22 @@ impl Session {
         view
     }
 
-    /// The messages of the current turn: from the last one a person wrote on.
+    /// The messages of the current turn: from the last one a person wrote that began a
+    /// run, on.
+    ///
+    /// A message said while the run was under way (one that waited and was steered in
+    /// before the model's next request, or one a step records as the person's) is the same
+    /// run going on, so it does not begin the turn again, and what the model has done in the
+    /// run is still counted against its limits (decided 6 December 2026, G24 in
+    /// `docs/open-questions.md`).
     #[must_use]
     pub fn turn(&self) -> &[Message] {
-        let start = self
-            .messages
-            .iter()
-            .rposition(|message| message.role == Role::User && !message.is_tool_results())
-            .unwrap_or(0);
+        let start = self.turn_from.unwrap_or_else(|| {
+            self.messages
+                .iter()
+                .rposition(|message| message.role == Role::User && !message.is_tool_results())
+                .unwrap_or(0)
+        });
         self.messages.get(start..).unwrap_or_default()
     }
 
@@ -1254,6 +1275,9 @@ struct State {
     written: u64,
     /// What the model requests since a person last wrote used in all.
     used: Used,
+    /// The index of the message the current turn began with: the last person's message
+    /// that began a run. See [`Session::turn`].
+    turn_from: Option<usize>,
     /// Tool calls that waited for a signal, by tool-call id, with the payload once it came.
     waits: BTreeMap<String, Waited>,
     /// The tool calls waiting for a response, by tool-call id.
@@ -1267,6 +1291,10 @@ struct State {
     /// The messages said while a run was under way that have begun no run yet, oldest
     /// first. A prototype: see [`Journal::queue`].
     queued: Vec<Queued>,
+    /// The message ids the session holds, each under the plugin it was given through (empty
+    /// where it was given to the host itself), with the event the message was first
+    /// recorded as. A prototype: see [`Journal::said_as`].
+    said: BTreeMap<(String, String), EventId>,
 }
 
 /// A message that waits for the run under way to end. See [`Journal::queue`].
@@ -1277,6 +1305,8 @@ struct Queued {
     message: Message,
     /// The plugin it was given through, if it was not given to the host itself.
     via: Option<String>,
+    /// The id it was given with, if any. See [`Journal::said_as`].
+    id: Option<String>,
 }
 
 /// A tool call that waited for a signal.
@@ -1382,12 +1412,14 @@ impl State {
             stopped: None,
             written: 0,
             used: Used::NONE,
+            turn_from: None,
             waits: BTreeMap::new(),
             calls: BTreeMap::new(),
             unfinished: false,
             restarts: 0,
             ended: None,
             queued: Vec::new(),
+            said: BTreeMap::new(),
         }
     }
 
@@ -1450,10 +1482,12 @@ impl State {
         for result in message.tool_results() {
             self.calls.remove(&result.id);
         }
-        // A person's message begins a turn, and what the model writes is counted from there.
-        if message.role == Role::User && !message.is_tool_results() {
+        // A person's message that begins a run begins a turn, and what the model writes is
+        // counted from there. One said while the run is under way is the run going on.
+        if message.role == Role::User && !message.is_tool_results() && !self.unfinished {
             self.written = 0;
             self.used = Used::NONE;
+            self.turn_from = Some(self.messages.len());
         }
         let message = self.resolved(message);
         self.added = self.added.saturating_add(size(&message));
@@ -1506,6 +1540,7 @@ impl State {
             summary,
             stopped: self.stopped,
             written: self.written,
+            turn_from: self.turn_from,
         }
     }
 
@@ -1599,6 +1634,12 @@ impl State {
     fn project_message(&mut self, event: &Event) -> Result<()> {
         let message = decode(&event.payload)
             .with_context(|| format!("event {} is not a message", event.id))?;
+        let (via, id) = given(&event.payload);
+        if event.source == Source::User
+            && let Some(id) = &id
+        {
+            self.note_said(via.as_deref(), id, event.id);
+        }
         if event.topic == MESSAGE {
             // A message that waited is in the conversation from here on.
             if let Some(waited) = event.cause {
@@ -1607,16 +1648,22 @@ impl State {
             self.push(event.id, message);
         } else if event.source == Source::User {
             // Only a person's waits: nothing else is said to a session from outside yet.
-            let via = serde_json::from_str::<Value>(&event.payload)
-                .ok()
-                .and_then(|payload| payload.get("via")?.as_str().map(str::to_owned));
             self.queued.push(Queued {
                 event: event.id,
                 message,
                 via,
+                id,
             });
         }
         Ok(())
+    }
+
+    /// Note that the message given through `via` with the id `id` was recorded as `event`,
+    /// unless it was recorded before: the first event is the one that counts.
+    fn note_said(&mut self, via: Option<&str>, id: &str, event: EventId) {
+        self.said
+            .entry((via.unwrap_or_default().to_owned(), id.to_owned()))
+            .or_insert(event);
     }
 
     /// Note what a `tool/call`, `tool/start` or `tool/result` event says about its call.
@@ -1816,15 +1863,77 @@ impl Journal {
     /// As [`record`](Self::record), saying which plugin the message was given through, if
     /// it was not given to the host itself: the event's payload names it under `via`.
     pub(crate) fn record_from(&self, message: &Message, via: Option<&str>) -> Result<EventId> {
+        self.record_given(message, via, None)
+    }
+
+    /// As [`record_from`](Self::record_from), with the message id the message was given
+    /// with, if any: the event's payload holds it under `message_id`. A prototype: see
+    /// [`said_as`](Self::said_as).
+    pub(crate) fn record_given(
+        &self,
+        message: &Message,
+        via: Option<&str>,
+        id: Option<&str>,
+    ) -> Result<EventId> {
         let mut batch = Batch::default();
         let position = self.draft_message(&mut batch, message);
-        if let (Some(_), Some(draft)) = (via, batch.drafts.get_mut(position)) {
-            *draft = Draft::new(Source::User, MESSAGE).payload(said(message, via).to_string());
+        if let (true, Some(draft)) = (
+            via.is_some() || id.is_some(),
+            batch.drafts.get_mut(position),
+        ) {
+            *draft = Draft::new(Source::User, MESSAGE).payload(said(message, via, id).to_string());
         }
         let ids = self.commit(batch)?;
-        ids.get(position)
+        let event = ids
+            .get(position)
             .copied()
-            .context("the commit returned no id for the message")
+            .context("the commit returned no id for the message")?;
+        if let Some(id) = id {
+            self.state(|state| state.note_said(via, id, event));
+        }
+        Ok(event)
+    }
+
+    /// The event a message given through `via` (`None` for the host itself) with the message
+    /// id `id` was recorded as, if the session holds one: as said, or as waiting to be said.
+    ///
+    /// **A prototype** of what is decided (G30 in `docs/open-questions.md`): an id is the
+    /// front end's, optional, and held within the plugin that gave it, so two front ends
+    /// that both count from 1 do not refuse each other's messages. The whole session is
+    /// searched, through an index gathered as the session is read from the stream, so ids
+    /// need no order.
+    #[must_use]
+    pub fn said_as(&self, via: Option<&str>, id: &str) -> Option<EventId> {
+        self.state(|state| {
+            state
+                .said
+                .get(&(via.unwrap_or_default().to_owned(), id.to_owned()))
+                .copied()
+        })
+    }
+
+    /// Record that a message given through `via` with the id `id` came again and was not
+    /// recorded a second time: a [`MESSAGE_REPEATED`] event, caused by `recorded`, the event
+    /// the message was first recorded as.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the event cannot be stored.
+    pub(crate) fn repeated(
+        &self,
+        via: Option<&str>,
+        id: &str,
+        recorded: EventId,
+    ) -> Result<EventId> {
+        let mut payload = json!({"message_id": id, "recorded": recorded.get()});
+        if let (Some(via), Some(fields)) = (via, payload.as_object_mut()) {
+            fields.insert("via".to_owned(), json!(via));
+        }
+        let draft = Draft::new(Source::Harness, MESSAGE_REPEATED)
+            .session(self.id.clone())
+            .payload(payload.to_string())
+            .cause(recorded);
+        Ok(self.events.emit(draft)?)
     }
 
     /// Keep `message` for the run after the one under way: it is recorded at once, as a
@@ -1840,17 +1949,36 @@ impl Journal {
     ///
     /// Fails if the event cannot be stored.
     pub fn queue(&self, message: &Message, via: Option<&str>) -> Result<EventId> {
+        self.queue_given(message, via, None)
+    }
+
+    /// As [`queue`](Self::queue), with the message id the message was given with, if any. A
+    /// prototype: see [`said_as`](Self::said_as).
+    ///
+    /// # Errors
+    ///
+    /// Fails if the event cannot be stored.
+    pub fn queue_given(
+        &self,
+        message: &Message,
+        via: Option<&str>,
+        id: Option<&str>,
+    ) -> Result<EventId> {
         let _settling = self.settling();
         let draft = Draft::new(Source::User, MESSAGE_WAITING)
             .session(self.id.clone())
-            .payload(said(message, via).to_string());
+            .payload(said(message, via, id).to_string());
         let event = self.events.emit(draft)?;
         self.state(|state| {
             state.queued.push(Queued {
                 event,
                 message: message.clone(),
                 via: via.map(str::to_owned),
+                id: id.map(str::to_owned),
             });
+            if let Some(id) = id {
+                state.note_said(via, id, event);
+            }
         });
         Ok(event)
     }
@@ -1876,7 +2004,7 @@ impl Journal {
         let position = self.draft_message(&mut batch, &next.message);
         if let Some(draft) = batch.drafts.get_mut(position) {
             *draft = Draft::new(Source::User, MESSAGE)
-                .payload(said(&next.message, next.via.as_deref()).to_string())
+                .payload(said(&next.message, next.via.as_deref(), next.id.as_deref()).to_string())
                 .cause(next.event);
         }
         self.commit(batch)?;
@@ -2507,12 +2635,25 @@ impl State {
 
 /// The payload of a person's `message`, naming under `via` the plugin it was given
 /// through, if it was not given to the host itself.
-fn said(message: &Message, via: Option<&str>) -> Value {
+fn said(message: &Message, via: Option<&str>, id: Option<&str>) -> Value {
     let mut payload = encode(message);
-    if let (Some(via), Some(fields)) = (via, payload.as_object_mut()) {
-        fields.insert("via".to_owned(), json!(via));
+    if let Some(fields) = payload.as_object_mut() {
+        if let Some(via) = via {
+            fields.insert("via".to_owned(), json!(via));
+        }
+        if let Some(id) = id {
+            fields.insert("message_id".to_owned(), json!(id));
+        }
     }
     payload
+}
+
+/// The plugin a person's message was given through and the message id it was given with,
+/// where its payload names them.
+fn given(payload: &str) -> (Option<String>, Option<String>) {
+    let payload = serde_json::from_str::<Value>(payload).unwrap_or(Value::Null);
+    let text = |name: &str| payload.get(name)?.as_str().map(str::to_owned);
+    (text("via"), text("message_id"))
 }
 
 /// What a compaction could summarise. See [`Journal::compactable`].
@@ -2779,6 +2920,7 @@ mod tests {
             summary: Some(("they talked".into(), 2)),
             stopped: None,
             written: 0,
+            turn_from: None,
         };
 
         let view = session.for_model();

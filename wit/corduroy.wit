@@ -4,11 +4,43 @@ package corduroy:add-on@0.1.0;
 /// add-on host* is whatever implements these interfaces and calls the world's exports
 /// (`corduroy-wasm` here); a *host call* is a call to one of its functions.
 interface types {
-    /// Why a host call did not succeed.
+    /// A person was asked, and has not answered.
+    record ask {
+        /// The ask's id: what the person answers, and what the record holds it under.
+        id: string,
+        /// Why they were asked, as the gate put it.
+        why: string,
+    }
+
+    /// Why a host call did not succeed. The cases are the least every add-on handles; each
+    /// carries what happened in words, and `failed` is whatever no other case names.
     variant host-error {
-        /// The add-on's capability does not cover the resource it asked for.
+        /// The add-on's capability does not cover the resource it asked for, or a gate or a
+        /// person refused it.
         denied(string),
-        /// The capability covers it, but the operation itself failed.
+        /// A person was asked whether it may go ahead and has not answered, so nothing was
+        /// done. Ask for it again once they have: the answer is found then.
+        asked(ask),
+        /// What was named is not there: a file, a folder, a secret, an add-on this one
+        /// loaded.
+        not-found(string),
+        /// What was to be made is there already: an add-on loaded under the name.
+        exists(string),
+        /// What the call was given cannot be used: a URL that is not an absolute `http` or
+        /// `https` one, a file that is not UTF-8 text, grants that leave out what an add-on
+        /// imports.
+        invalid(string),
+        /// It took longer than the host waits: a model, a request, a kernel's cell.
+        timed-out(string),
+        /// What the grant covers is not there now: no kernel or model by the name, no
+        /// client for the scheme, nothing the host lends for it.
+        unavailable(string),
+        /// A cap was reached: a file's size, a key's or a value's, the credentials open, the
+        /// random bytes asked for.
+        limit(string),
+        /// The run the call is for is stopping, so what it started was ended.
+        stopped(string),
+        /// Anything else, said in words.
         failed(string),
     }
 
@@ -426,8 +458,18 @@ interface session {
     result-budget: func() -> option<u32>;
 }
 
-/// An add-on. Every import is a capability the add-on must be granted before it is
-/// instantiated; an add-on that imports nothing can only compute.
+/// What the add-on host says of the add-on itself. Not a capability: it reaches nothing
+/// outside the add-on, so it is linked for every add-on that imports it, with no grant.
+interface names {
+    /// The name the add-on's tool `tool` (its name as `activate` lists it) goes by: the one
+    /// the model calls it by, the `tool` of its `tool/*` events and of a gate's request.
+    /// That is `<add-on>__<tool>`, or the bare name the agent file gives it. It holds for the
+    /// life of the instance: an add-on whose names change is loaded again.
+    tool: func(tool: string) -> string;
+}
+
+/// An add-on. Every import but `names` is a capability the add-on must be granted before it
+/// is instantiated; an add-on that imports nothing else can only compute.
 world add-on {
     use types.{add-on-info, tool-error, content, event, verdict, call-error, service-call};
 
@@ -447,6 +489,7 @@ world add-on {
     import http;
     import log-read;
     import session;
+    import names;
 
     /// Called once per instantiation with the add-on's configuration as JSON text.
     export activate: func(config: string) -> result<add-on-info, string>;

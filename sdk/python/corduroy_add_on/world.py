@@ -28,6 +28,10 @@ CAPABILITIES = [
     "session",
 ]
 
+#: The interfaces of the world that are not capabilities: an add-on may import them, and is
+#: granted nothing for it.
+UNGRANTED = ["names"]
+
 
 def default_wit() -> str:
     """The WIT text of the package as it is in this repository."""
@@ -37,10 +41,11 @@ def default_wit() -> str:
 def world(wit: str, capabilities: list[str], name: str = "generated") -> str:
     """The package's WIT text with a world `name` added: the imports in `capabilities` and
     every export of `add-on`."""
-    unknown = [capability for capability in capabilities if capability not in CAPABILITIES]
+    known = CAPABILITIES + UNGRANTED
+    unknown = [capability for capability in capabilities if capability not in known]
     if unknown:
         raise ValueError(
-            f"unknown capabilities: {', '.join(unknown)} (known: {', '.join(CAPABILITIES)})"
+            f"unknown capabilities: {', '.join(unknown)} (known: {', '.join(known)})"
         )
     body = re.search(r"\nworld add-on \{\n([\s\S]*?)\n\}", wit)
     if body is None:

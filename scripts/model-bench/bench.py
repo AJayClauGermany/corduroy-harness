@@ -269,6 +269,26 @@ AGENTS = {
 REPEATED = "not run: this exact call was made"
 
 
+# The bare names `corduroy init` gives the tools of `EXTRA_ADD_ONS`, for the `[tools]` table
+# of an agent they are added to.
+EXTRA_NAMES = {
+    "search": ['grep = "search__grep"', 'find = "search__find"'],
+    "today": ['now = "today__now"'],
+}
+
+
+def with_extra_names(text: str, extra: str) -> str:
+    """`text`, an agent file, with the bare names of the add-ons in `extra` put in its
+    `[tools]` table, as `corduroy init` writes them."""
+    added = [add_on.get("name") for add_on in tomllib.loads(extra).get("add-ons", [])] if extra else []
+    lines = [line for name in added for line in EXTRA_NAMES.get(name, [])]
+    if not lines:
+        return text
+    if "\n[tools]\n" not in text:
+        return text + "\n[tools]\n" + "\n".join(lines) + "\n"
+    return text.replace("\n[tools]\n", "\n[tools]\n" + "\n".join(lines) + "\n", 1)
+
+
 def extra_add_ons(base: str) -> str:
     """`EXTRA_ADD_ONS` without the add-ons the agent file `base` already has: a name
     belongs to one add-on."""
@@ -428,7 +448,9 @@ class Trial:
         self.private.mkdir(mode=0o700)
         self.agent = self.dir / "corduroy.toml"
         base = (ROOT / config.agent).read_text()
-        self.agent_text = config.hosted(base).replace(DEFAULT_URL, config.url) + extra_add_ons(base)
+        extra = extra_add_ons(base)
+        hosted = config.hosted(base).replace(DEFAULT_URL, config.url)
+        self.agent_text = with_extra_names(hosted, extra) + extra
         if config.keyring_secret:
             self.agent_text += f'\n[secrets.{config.keyring_secret}]\nkind = "keyring"\n'
         if config.srt:

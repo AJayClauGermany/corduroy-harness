@@ -46,26 +46,33 @@ tool returned, whole. Its `"cut": true` says the model was shown less than that.
   summary.
 - **Not** the ending `cut-off`, and not a run *cut short* (interrupted).
 
-### stand-in
-
-A tool that takes the name of another plugin's tool, so that a call of that name is a call
-of the replacement. It is allowed only where whoever loads it says so (`replaces` on an
-add-on's entry, `Tools::stand_in` for an extension), and only for a tool with the same
-input schema and the same word on being [replay-safe](#replay-safe). The replaced
-tool stays registered beneath and is called again when the stand-in is unloaded. *Drop-in
-replacement* means an add-on that does this.
-
 ### bare name
 
-A tool's name with no plugin's name before it: `read`, where the *full name* would be
-`pi-tools__read`. Every add-on's tool has a bare name today, and an MCP server's has a
-full one (`<server>__<tool>`). Said of any name, a bare one is the harness's
-([What an extension can reach](../design.md#what-an-extension-can-reach)). **Decided, not
-built**: a plugin's tool goes by its full name and holds a bare one only where the agent
-file gives it; a tool has one name, never both. A **prototype** does the add-on host's
-part (X24, the switch `tool_names`).
+A tool's name with no plugin's name before it: `read`, where its *full name* is
+`pi-tools__read`. **Built** for add-ons: an add-on's tool goes by its full name,
+`<add-on>__<tool>`, and holds a bare one only where the agent file's `[tools]` table gives
+it, each line a bare name and the tool's full name (`todo_write = "todo__write"`). A tool
+has one name, never both, and one takes another's bare name by its line being changed; the
+one that held it stays, under its full name. An MCP server's tools have full names
+(`<server>__<tool>`), and an extension's are as it registers them. Said of any name, a bare
+one is the harness's
+([What an extension can reach](../design.md#what-an-extension-can-reach)).
 
-- Without it, the second plugin to register a tool's name is refused.
+- **Not** the tool's own name, what the add-on calls it (`write`): the full name is that
+  with the add-on's name before it, and a bare name may be anything (`todo_write`). An
+  add-on asks what its own tools go by (`names.tool`); it does not write a name down.
+- The second plugin to register a name is refused, a bare one included.
+
+### move (of a bare name)
+
+A bare name going to another tool than the one the log last recorded it for
+(`tool/named`, with `was`). **Built**: the person is told; the tool that had it stays under
+its full name; and the name moves only to a tool whose input schema is *the same in shape*
+as the one the model was last shown under it (equal once annotations are left out and
+unordered lists sorted), unless a gate at `tool/name` allows it.
+
+- **Not** a tool's schema changing under a name it keeps (a new version of the same add-on):
+  only a name that changes hands is compared.
 
 ### MCP server
 

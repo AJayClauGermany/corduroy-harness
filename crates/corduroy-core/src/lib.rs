@@ -95,7 +95,8 @@ pub use event::{
     Draft, Event, EventId, EventStream, ListenerId, Log, LogError, Query, SessionId, Source,
 };
 pub use gate::{
-    ADD_ON_LOAD, Asked, Asks, Decision, GATES, Gate, Gates, POINTS, TOOL_CALL, UNDECLARED, Verdict,
+    ADD_ON_LOAD, Asked, Asks, Decision, GATES, Gate, Gates, POINTS, TOOL_CALL, TOOL_NAME,
+    UNDECLARED, Verdict,
 };
 pub use http::{HTTP, HttpClient, HttpClients, HttpRequest, HttpResponse};
 #[cfg(feature = "std")]
@@ -107,7 +108,7 @@ pub use model::{
 };
 pub use pattern::Pattern;
 pub use prompt::{PROMPTS, PromptPart, Prompts};
-pub use registry::{Duplicate, NotReplaced, Registry};
+pub use registry::{Duplicate, Registry};
 pub use secret::{SECRETS, Secret, Secrets};
 pub use service::{CallError, SERVICES, Service, Services};
 pub use tool::{

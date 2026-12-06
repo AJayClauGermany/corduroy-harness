@@ -113,10 +113,12 @@ yet begun are answered as not run, and the run ends as `stopped`.
 
 The messages said to a session while it was working or waiting, kept in the log
 (`message/waiting`) until their time comes. **Decided**: such a message starts the next run
-when the one under way has ended. **Prototype** (X14, the switch `queue`): that form, and
-beside it *steering*, in which the message is said before the model's next request, in the
-run under way. Without the switch such a message is refused. A run that was stopped begins
-nothing: what waits is said when the session is next taken on.
+when the one under way has ended, unless it is steered: said after a step's tool results and
+before the next request, in the same run, its turn counted with the run's. `corduroy run`
+for a busy session keeps its prompt in it. **Built**: the command keeps such messages with
+no switch. Steering is the **prototype** left (X14, `queue = "steer"`). A run that was
+stopped begins nothing: what waits stays waiting until the person speaks to the session
+again, and then follows what they said.
 
 - **Not** the queue of events an add-on is handed after a call
   ([missed event](add-ons.md#missed-event)), nor the requests the plugin tree applies when

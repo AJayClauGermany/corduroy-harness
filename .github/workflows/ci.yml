@@ -58,6 +58,8 @@ jobs:
           CORDUROY_REQUIRE_POWERSHELL: "1"
           # The extension written in C (`crates/corduroy-cabi`): fail without a C compiler.
           CORDUROY_REQUIRE_C: "1"
+          # The confined shell (`crates/corduroy-shell`): fail where Landlock cannot hold it.
+          CORDUROY_REQUIRE_CONFINEMENT: "1"
       # The keyring against a real Secret Service: a D-Bus session and a keyring of its own,
       # unlocked. Fail rather than pass without one.
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gnome-keyring
@@ -93,7 +95,7 @@ jobs:
   macos:
     # The keyring on macOS: the login Keychain, which must be there. And the shell kernel
     # on macOS's `sh`, an older bash than any Linux has (it keeps a here-document in a
-    # temporary file, which the kernel once depended on).
+    # temporary file, which the kernel once depended on), plain and confined by Seatbelt.
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -108,4 +110,8 @@ jobs:
       - run: cargo nextest run -p corduroy-keyring --profile ci
         env:
           CORDUROY_REQUIRE_KEYRING: "1"
+      - run: cargo clippy -p corduroy-shell --all-targets -- -D warnings
+      # The confined shell by Seatbelt: fail where it cannot be held.
       - run: cargo nextest run -p corduroy-shell --profile ci
+        env:
+          CORDUROY_REQUIRE_CONFINEMENT: "1"

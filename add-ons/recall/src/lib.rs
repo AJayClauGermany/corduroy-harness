@@ -6,7 +6,8 @@
 //! Grant it `log-read` on `*:message` and `*:session/start` for every session, or narrow the
 //! session part to keep some out of reach.
 //!
-//! Tools: `recall_sessions` and `recall_search`.
+//! Tools: `sessions` and `search`, which the agent `init` writes names `recall_sessions` and
+//! `recall_search`.
 
 mod text;
 
@@ -113,7 +114,7 @@ impl AddOn for Recall {
         Ok(AddOnInfo::new("recall", env!("CARGO_PKG_VERSION"))
             .tool(
                 ToolSpec::new(
-                    "recall_sessions",
+                    "sessions",
                     "List earlier conversations, each with how it began.",
                     r#"{"type":"object","properties":{}}"#,
                 )
@@ -122,7 +123,7 @@ impl AddOn for Recall {
             )
             .tool(
                 ToolSpec::new(
-                    "recall_search",
+                    "search",
                     "Search earlier conversations for messages holding every word of a query, \
                      newest first.",
                     r#"{"type":"object","properties":{"query":{"type":"string"},"session":{"type":"string","description":"Search only this session"},"limit":{"type":"integer","description":"Most results (default 10)"}},"required":["query"]}"#,
@@ -134,8 +135,8 @@ impl AddOn for Recall {
 
     fn call_tool(name: String, input: String) -> Result<String, ToolError> {
         match name.as_str() {
-            "recall_sessions" => sessions(),
-            "recall_search" => search(&parse(&input)?),
+            "sessions" => sessions(),
+            "search" => search(&parse(&input)?),
             _ => Err(ToolError::UnknownTool(name)),
         }
     }

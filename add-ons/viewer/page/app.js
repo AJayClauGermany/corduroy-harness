@@ -965,8 +965,7 @@
         h('td', { class: 'clip quiet' }, oneLine((tool.description || '').split('\n')[0], 200)),
         h('td', { class: 'nowrap' },
           tool.read_only ? h('span', { class: 'badge good' }, 'read-only') : null,
-          tool.replay_safe ? h('span', { class: 'badge' }, 'replay-safe') : null,
-          tool.stands_in ? h('span', { class: 'badge warn' }, 'stands in') : null),
+          tool.replay_safe ? h('span', { class: 'badge' }, 'replay-safe') : null),
       ],
       () => [
         h('div', { class: 'label' }, 'What the model is told'),

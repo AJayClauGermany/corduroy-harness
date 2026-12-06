@@ -427,9 +427,13 @@ judged by. What it is judged by is what a person gets here and not there, which 
 
 ## Capabilities
 
-The add-on world in `wit/corduroy.wit` imports sixteen host interfaces and nothing else.
-There is no WASI in the linker, so an add-on has no clock, environment, filesystem or
-network of its own beyond what these give it.
+The add-on world in `wit/corduroy.wit` imports sixteen host interfaces that are
+capabilities, one more that is not, and nothing else. There is no WASI in the linker, so an
+add-on has no clock, environment, filesystem or network of its own beyond what these give
+it. The one that is not a capability is `names` (decided on 6 December, B26): what the
+add-on's own tools go by, which reaches nothing outside the add-on and so is linked with no
+grant. An add-on that names its tools to the model asks it, since the agent file, not the
+add-on, gives a tool its bare name.
 
 | Capability | Grants | Scoped by |
 | --- | --- | --- |
@@ -1076,19 +1080,14 @@ which files, which host names, which models, which tools. It is the
 - *The tools offered are the session's `tools` grant.* The model is offered, and may call,
   only the tools that scope reaches. The registry stays one flat set, and a tool is in a
   session by its name.
-- *A tool is replaced only where that is said, and only by one that can be taken for it.*
-  A name belongs to one plugin, and the second to register it is refused. One plugin's
-  tool stands in for another's when whoever loads it says so (`replaces` on an add-on's
-  entry in the agent file; `Tools::stand_in` for an extension): from then on a call of
-  that name is a call of the replacement, which is what an alias is. The core lets it
-  only if the two declare the same input schema (as JSON text, spacing aside) and the same
-  word on whether a call may be made again after a crash, and says which differs when it
-  refuses. What a tool says of itself to the model, whether it only reads and how much of
-  a result it keeps are its own. The tool that was replaced stays registered beneath, and
-  is the one called again when the replacement is unloaded: the replacement is an effect
-  like any registration. What a tool returns is not checked, since no tool declares it
-  ([Open questions](open-questions.md), B26). Built, and tried with `lean-shell` in
-  `pi-tools`' place (`tests/replacement.rs`).
+- *A tool takes another's name only where the agent file says so.* A name belongs to one
+  plugin, and the second to register it is refused. A bare name is given by the agent
+  file's `[tools]` table (below, under the rule for names), and moving a line from one
+  add-on's tool to another's is how one takes the other's place: the one that held it
+  stays, under its full name. Nothing compares the two; what a tool returns could not be
+  compared in any case, since no tool declares it ([Open questions](open-questions.md),
+  B26). Built, and tried with `lean-shell` in `pi-tools`' place
+  (`tests/replacement.rs`).
 - *The record is among what a session sees.* `log-read` is narrowed like the rest, so one
   agent of a pair does not read the other's session.
 - *A tool from an extension or an MCP server is offered or not.* It is code the grants do
@@ -1215,6 +1214,20 @@ from inside a tool call, gains three things that work from anywhere:
 
 - *The same holds for the person.* A message typed while a run is under way waits in the log
   for the run to end. A run is still what lies between its first message and its `run/end`.
+  `corduroy run` for a session whose run waits keeps its prompt the same way, and exits 7
+  saying so (decided 6 December 2026, built).
+- *A message may carry an id, and is recorded once* (decided 6 December 2026, built:
+  `Outside::say_once`, `Harness::run_message_with_id`).
+  What reaches a front end can come again: a client sending once more after a timeout, a
+  webhook or a scheduler that delivers at least once. So a front end may give a message an
+  id of its own (`corduroy run --id`), and the harness hands out none. A message whose id
+  the session already holds, searched over the whole session, is not recorded again: the
+  call succeeds and names the message recorded before, and the repeat is recorded as an
+  event of its own, `message/repeated` (the id, `via`, and the event already recorded),
+  which nothing acts on by default. An id is the front end's within the session (`via` and
+  the id), so that two front ends that both count from 1 do not refuse each other's
+  messages. Ids need no order: a session's are gathered as its conversation is rebuilt from
+  the stream, so the whole session costs one lookup.
 - *Steering is not promised; what it is built from is* (decided 1 December 2026, not
   built). Steering, a message that matters now and not when the run has ended, stays
   something an extension builds, after 1.0 if it likes. A
@@ -1224,7 +1237,13 @@ from inside a tool call, gains three things that work from anywhere:
   messages and says one in the run under way. *A run can be interrupted:* what is being
   done now (the model's answer as it is written, or a tool call) is cut short and the run
   goes on to its next step, where a stop would have ended it. What was cut short is
-  recorded as that. A tool call is cut short at once, whether or not it is safe to repeat:
+  recorded as that. *Where a step takes what waits* (decided 6 December 2026; the place and
+the turn built, the part an extension uses not yet):
+  at one place of the loop, after a step's tool results and before the next request, beside
+  the shapers, since a step handed only the session cannot. A message said there is the
+  same run going on, so the turn's counts carry on and `max_turns` still holds. A message
+  waits for the run to end unless it is steered. The place is built first and the
+  interrupt after it, since the steer most wanted cuts nothing short. A tool call is cut short at once, whether or not it is safe to repeat:
   it is told to stop as a stop tells it, its result is an error that says it was
   interrupted, and nothing calls it again. Picking up what it was doing is a new call,
   which the model or the person makes knowing the first did not finish. A message typed while the agent works is then queued, or said at once
@@ -1292,9 +1311,8 @@ loop.
   prefix is set aside for them: a bare name *is* the harness's, and a plugin that claims
   one the harness has not defined is refused.
 - *A tool is named under its plugin too, and holds a bare name only where the agent file
-  gives it one* (decided 2 December 2026, not built; a
-  [prototype](prototypes.md#x24-tools-named-by-the-add-on-that-offers-them) does the
-  add-on host's part). A plugin's tool is `<plugin>__<tool>`, the form an MCP server's
+  gives it one* (decided 2 December 2026; built for add-ons, see
+  [Built from decisions](prototypes.md#built-from-decisions-and-what-that-left-open)). A plugin's tool is `<plugin>__<tool>`, the form an MCP server's
   tools already have, since the APIs a model is asked through take no `/` in a tool's
   name. The agent file says which tools go by a bare name (`read`, `bash`), each written
   down once, so that a clash is found when the file is checked and no name is taken by
@@ -1305,20 +1323,26 @@ loop.
     whole agent and not on each add-on's entry: it is read in one place, and a name
     written twice is a key the file itself refuses. `corduroy init` writes the table for
     the agent it writes, and the person or the agent changes it from there.
+  - *The table is `[tools]`, and a line names the tool in full* (decided 6 December 2026,
+    built). `todo_write = "todo__write"`: the key is the bare name and the value the
+    tool's full name, so the two may differ, and the default agent keeps every bare name a
+    model and a gate's list already know while the tools beneath are renamed. The table is
+    the one way a tool takes another's name: `Tools::stand_in` went with `replaces`, for an
+    extension as for an add-on.
   - *The shipped tools lose the names they put in by hand.* `memory_save` was named so
-    because there was one set of names; under its add-on's name it is `memory__save`.
-    They are renamed in the change that builds this, since that change touches every
-    file that names a tool in any case.
+    because there was one set of names; under its add-on's name it is `memory__save`,
+    and the table `init` writes keeps `memory_save` as its bare name.
   - *One tool takes another's place by the line being changed.* `bash` goes from one
     add-on's tool to another's, and the tool that held it goes back to its full name: it
     is still there, and still offered, until it is unloaded or turned off, so no tool is
-    lost by a swap and none is hidden. `replaces` goes. Whoever swaps a tool for a
+    lost by a swap and none is hidden. `replaces` went. Whoever swaps a tool for a
     confined one says separately that the other is no longer wanted.
   - *What the agent builds holds no bare name* until the person gives it one, so a tool
     nobody blessed says where it came from wherever it is named.
   - *Still open* (B26 in [Open questions](open-questions.md)): what tells the person that
     a bare name has changed hands, and what is compared then; how an add-on learns what
-    its tools go by; and how an extension's tools are held to the rule.
+    its tools go by; how an extension's tools are held to the rule; and what a list of
+    names that matches nothing says.
 - *A host that drives by hand still can.* `Harness::run_in`, `answer` and `signal` stay for a
   program that embeds the harness and awaits its runs itself.
 
@@ -1806,6 +1830,12 @@ failure has been dealt with.
 | A second store for the log | That the `Log` trait is enough for a store that is not the file: a folder with a file per session, read on request ([What the record promises](#what-the-record-promises)). |
 | The test-driven pair, end to end | The second [measured use](#what-it-is-for): two agents with different loops, tools and views finishing one task. It needs an add-on to define a loop and sessions to differ. |
 
+**The sandboxed kernel is built** ([X29](prototypes.md#x29-the-confined-shell)), as the
+confined shell: Landlock on Linux, Seatbelt on macOS. What it starts is confined through
+`Kernel::spawn` with no change to the core. Saying what a kernel does not hold took one
+change: `Kernel::unheld`, a method added with a default. What the proof found still to do
+on Linux (a mount and a network namespace) is listed there.
+
 **The connected harness speaks the Agent Client Protocol (decided, not built).** The proof
 is an extension that is the protocol's client, to an agent it starts through
 `Kernel::spawn`, so that the other side runs confined, as anything a kernel starts does.
@@ -1946,10 +1976,24 @@ it now allows.
   would stop a built add-on loading. A different input or result is a new function beside
   the old one. The same holds for the types add-ons share with the add-on host: a record
   gains no field and a variant no case within 1.x, so what must grow is marked before 1.0 or
-  is JSON text (E1, E2 and E13 in [Open questions](open-questions.md)). `tool-spec` and
+  is JSON text (E2 and E13 in [Open questions](open-questions.md)). `tool-spec` and
   `add-on-info` are marked: each ends in a list of named values, which a add-on host reads
   the names it knows from and passes over the rest, so a later world says more about a tool
   without a new record. The first names are a tool's `result-tokens` and `result-keep`.
+- *`host-error` has its cases* (decided and built, 6 December 2026). They are the least
+  every add-on handles, each found returned by a host call and each with its text, and
+  `failed` is whatever no other case names, so the set is closed and what it covers is not:
+  `denied` (the grant, a gate or a person refused), `asked` (a person was asked and has not
+  answered: the ask's id and why), `not-found`, `exists`, `invalid`, `timed-out`,
+  `unavailable` (what the grant covers is not there now: no kernel or model by the name,
+  nothing the host lends for it), `limit` (a cap reached), `stopped` (the run is stopping)
+  and `failed`. A case goes in only where a call returns it and an add-on would do
+  something different on it than on `failed`: one no call returns is a promise kept for
+  nothing for all of 1.x. The SDKs hand a tool's or a service call's error on as `denied`
+  where the host said `denied`, and as `failed`, in the host's words, otherwise. It was
+  meant to come with the world's other changes before 1.0, so that every guest is built
+  again once; it came first, and a guest built against this world is built again with
+  those.
 - *The cases already known go in before 1.0.* Progress from a running tool and a tool call
   that waits for a signal are interfaces of the 1.0 world, so that the set is as complete
   as it can be made when it is fixed. Their shapes are still open (E14, E6). Reading bytes
@@ -2738,6 +2782,38 @@ the default agent's shell.
 - *Linux and macOS are promised.* What confines a shell on Windows is still to be found
   (H10 in [Open questions](open-questions.md)); until then the shell there is opt-in. The
   file tools work everywhere, since they are add-ons.
+- *Landlock first, then Seatbelt* (decided 6 December 2026; built as
+  [X29](prototypes.md#x29-the-confined-shell), with Seatbelt tried on CI's macOS runner). The proof is built
+  with Landlock on Linux, which needs no program beside the command, and with Seatbelt
+  (`sandbox-exec`) on macOS beside it where it can be tested, on CI's macOS runner. Reads
+  are listed by folder from the start, as the table below says. On Windows a narrowed
+  session is refused a shell. Three things the proof has to answer, found as this was
+  written down. Landlock grants a folder with all that is under it, and the workspace holds
+  the agent file and `.corduroy/`, the log: a shell that may write the workspace may
+  replace both, by removing a file and writing it again. It filters network connections by
+  port, from kernel 6.7, and knows no host names, nor UDP, so a list of host names needs
+  more than Landlock (a network namespace and a proxy, say). And each kernel offers a
+  version of it, so the proof says which version a shell needs to start, and refuses the
+  rest by *no silent downgrade*.
+
+  Answered for the prototype (6 December 2026). *The workspace's own files:* the gap is
+  accepted at first, and said. `init` writes the shell's entry with the agent file and
+  `.corduroy/` named as not to be written, so the person reads in the file what the shell
+  is meant to be kept from, and the kernel says at start that Landlock cannot hold that
+  line. Closing it takes a mount namespace, which is what bubblewrap does (the files bound
+  read-only over themselves), tried after; whether it is bubblewrap itself or the same done
+  in the kernel's own code is for that trial, since some distributions let only a program
+  they know make a user namespace. *Host names* are in the prototype: the shell's
+  connections go through a proxy of the kernel's on loopback, which holds them to the
+  list, and Landlock lets the shell connect over TCP to that proxy's port alone. What that
+  leaves (any address on that port, and UDP) is for the proof to write down. *The kernel:*
+  files need Linux 6.2 (Landlock's third version, which also holds truncating a file), the
+  network 6.7 (its fourth). Between the two a shell whose network is to be held does not
+  start, unless the agent file says its network goes unconfined there; then the command
+  says so at every start, in words the person cannot take for a confined network, and
+  `corduroy check` and `doctor` say it too. The line `init` writes for the workspace's own
+  files (`read_only`) is the same kind of thing until a mount namespace holds it: shown,
+  and said to be unheld. A kernel says what it does not hold through `Kernel::unheld`.
 
 **A kernel is given things as an add-on is granted them.** Nothing by default, and each
 thing listed, in the patterns every scope uses:

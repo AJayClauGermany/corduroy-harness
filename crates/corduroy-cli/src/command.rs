@@ -32,6 +32,7 @@
 //!
 //! options: --agent <file>  --workspace <dir>  --session <name>  --model <name>  --provider <name>
 //!          --progress stdout|stderr  --attach <image> (with run; a prototype)
+//!          --id <id> (with run: a prompt given again is not run again; a prototype)
 //! ```
 //!
 //! While runs are driven (`run`, `continue`, and the conversation), what the agent answers
@@ -73,7 +74,7 @@ use crate::report::{below, report, stamp};
 use crate::terminal::{self, Lines, Out, say};
 
 const USAGE: &str = "usage: corduroy [--agent FILE] [--workspace DIR] [--session NAME] \
-                     [--model NAME] [--provider NAME] [--progress stdout|stderr] [--attach IMAGE] [--version] [run PROMPT | continue | stop | check | sessions | \
+                     [--model NAME] [--provider NAME] [--progress stdout|stderr] [--attach IMAGE] [--id ID] [--version] [run PROMPT | continue | stop | check | sessions | \
                      sessions remove NAME | sessions branch NAME [EVENT] | experiments | acp | log | report [N] | doctor | \
                      init [anthropic|openai|chatgpt|ollama] [--secrets keyring|env] | \
                      init --url URL --model NAME [--kind KIND] [--key-env VAR | --key keyring] | \
@@ -103,6 +104,9 @@ struct Options {
     progress_apart: Option<bool>,
     /// Pictures to send with the prompt of `run`. A prototype (G13).
     attach: Vec<PathBuf>,
+    /// The message id of the prompt of `run`, so that one given again is not run again. A
+    /// prototype (G30).
+    id: Option<String>,
     version: bool,
     /// Whether `-h` or `--help` was given.
     help: bool,
@@ -120,6 +124,7 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options, String> {
             "--model" => options.model = Some(value("--model")?),
             "--provider" => options.provider = Some(value("--provider")?),
             "--attach" => options.attach.push(value("--attach")?.into()),
+            "--id" => options.id = Some(value("--id")?),
             "--progress" => {
                 options.progress_apart = Some(match value("--progress")?.as_str() {
                     "stdout" => false,
@@ -380,13 +385,192 @@ fn load(
         );
         say(out, &line);
     }
+    // A bare name that went to another tool as the agent was put together.
+    let opened = agent
+        .harness
+        .events()
+        .matching(&Pattern::new("process/start"))
+        .last()
+        .map(|event| event.id);
+    for line in moved(&agent.harness, opened) {
+        say(out, &line);
+    }
+    for line in unmatched(&agent).0 {
+        say(out, &line);
+    }
+    // What a kernel was asked to hold and does not, said every time: the person is not to
+    // take an unconfined network, or a file left writable, for one that is held.
+    for (kernel, note) in unheld(&agent) {
+        say(
+            out,
+            &format!("! kernel {kernel} holds less than it was given: {note}"),
+        );
+    }
     Ok(Loaded { agent, places })
+}
+
+/// A line for each bare name the log says went to another tool after the event `after`:
+/// the person is told, and that the tool that had it is still there under its full name.
+fn moved(harness: &Harness, after: Option<EventId>) -> Vec<String> {
+    harness
+        .events()
+        .matching(&Pattern::new("tool/named"))
+        .into_iter()
+        .filter(|event| after.is_none_or(|after| event.id > after))
+        .filter_map(|event| serde_json::from_str::<serde_json::Value>(&event.payload).ok())
+        .filter_map(|named| {
+            let text = |key: &str| named.get(key)?.as_str().map(str::to_owned);
+            let (name, tool, was) = (text("name")?, text("tool")?, text("was")?);
+            Some(format!(
+                "! `{name}` now goes to `{tool}`, in the place of `{was}`, which keeps its own \
+                 name; [tools] in the agent file says which"
+            ))
+        })
+        .collect()
+}
+
+/// Read the agent file again between runs and put in place what changed of its add-ons and
+/// its `[tools]` table, saying what changed. An error where a part of the agent did not
+/// start: no run is driven without it. The agent with no file, or a file that cannot be read
+/// now, goes on as it is.
+fn read_again(
+    agent: &Agent,
+    options: &Options,
+    places: &Places,
+    standard: &Standard,
+    out: &Out,
+) -> Result<(), Box<dyn Error>> {
+    if agent.source.is_none() {
+        return Ok(());
+    }
+    let file = match agent_file(options, places.workspace.clone()) {
+        Ok(Described { file, .. }) => file,
+        Err(error) => {
+            say(
+                out,
+                &format!("! the agent file could not be read again, so nothing changes: {error}"),
+            );
+            return Ok(());
+        }
+    };
+    let events = agent.harness.events();
+    let last = events
+        .matching(&Pattern::new("tool/named"))
+        .last()
+        .map(|event| event.id);
+    let read = agent.read_again(&file, places, standard)?;
+    for line in changed(&read) {
+        say(out, &line);
+    }
+    for line in moved(&agent.harness, last) {
+        say(out, &line);
+    }
+    // Said as the agent was put together, and again only when something changed or a run
+    // is refused for it.
+    let (lines, refusal) = unmatched(agent);
+    if read.changed() || refusal.is_some() {
+        for line in lines {
+            say(out, &line);
+        }
+    }
+    if let Some(refusal) = refusal {
+        return Err(refusal.into());
+    }
+    let failed = agent.not_started();
+    for unstarted in &failed {
+        say(
+            out,
+            &format!(
+                "! plugin {} did not start: {}",
+                unstarted.plugin, unstarted.reason
+            ),
+        );
+    }
+    if failed.is_empty() {
+        return Ok(());
+    }
+    Err(
+        "no run is driven while part of the agent did not start: fix the agent file, and \
+         it is read again before the next run"
+            .into(),
+    )
+}
+
+/// A line for each name on the approval gate's lists that no tool goes by, and, where one
+/// is on a `deny` list, why no run is driven: a refusal that names nothing refuses nothing.
+fn unmatched(agent: &Agent) -> (Vec<String>, Option<String>) {
+    let unmatched = agent.unmatched();
+    let lines = unmatched
+        .iter()
+        .map(|name| {
+            format!(
+                "! `{}` on {}'s {} list is the name of no tool: [tools] in the agent file says \
+                 what each tool goes by",
+                name.name, name.add_on, name.list
+            )
+        })
+        .collect();
+    let denied: Vec<String> = unmatched
+        .iter()
+        .filter(|name| name.list == "deny")
+        .map(|name| format!("`{}`", name.name))
+        .collect();
+    let refusal = (!denied.is_empty()).then(|| {
+        format!(
+            "no run is driven while a deny list names no tool ({}): what it was to refuse \
+             may go by another name now. Name the tool as [tools] says, or take it off",
+            denied.join(", ")
+        )
+    });
+    (lines, refusal)
+}
+
+/// A line for each thing reading the agent file again changed, or left for a restart.
+fn changed(read: &crate::agent::ReadAgain) -> Vec<String> {
+    let mut lines = Vec::new();
+    if !read.loaded.is_empty() {
+        lines.push(format!(
+            "agent file read again: loaded {}",
+            read.loaded.join(", ")
+        ));
+    }
+    if !read.removed.is_empty() {
+        let removed = read.removed.join(", ");
+        lines.push(format!("agent file read again: took out {removed}"));
+    }
+    if !read.on_restart.is_empty() {
+        lines.push(format!(
+            "! the agent file's {} changed, which corduroy puts in place when it starts again",
+            read.on_restart.join(", ")
+        ));
+    }
+    lines
+}
+
+/// What each kernel does not hold of what it was asked ([`Kernel::unheld`]), a note each.
+///
+/// [`Kernel::unheld`]: corduroy_harness::core::Kernel::unheld
+fn unheld(agent: &Agent) -> Vec<(String, String)> {
+    let kernels = agent.harness.kernels();
+    kernels
+        .names()
+        .into_iter()
+        .flat_map(|kernel| {
+            kernels
+                .unheld(&kernel)
+                .into_iter()
+                .map(move |note| (kernel.clone(), note))
+        })
+        .collect()
 }
 
 /// Refuse to drive runs with `agent` if a part it cannot do without did not start
 /// ([`Agent::missing`]): that part may have been a gate, and nothing would then ask what it
 /// was there to ask.
 fn whole(agent: &Agent) -> Result<(), Box<dyn Error>> {
+    if let Some(refusal) = unmatched(agent).1 {
+        return Err(refusal.into());
+    }
     let missing: Vec<String> = agent
         .missing()
         .map(|unstarted| format!("`{}`", unstarted.plugin))
@@ -402,6 +586,9 @@ fn whole(agent: &Agent) -> Result<(), Box<dyn Error>> {
     )
     .into())
 }
+
+/// Reading the agent file again before a run, as [`read_again`] does.
+type Again<'a> = dyn Fn() -> Result<(), Box<dyn Error>> + Sync + 'a;
 
 /// How a command ended: the process's exit code, or what went wrong.
 type Done = Result<ExitCode, Box<dyn Error>>;
@@ -615,13 +802,22 @@ async fn carry_out(
     shown: &Shown<'_>,
 ) -> Done {
     let (harness, out, answers) = (&agent.harness, shown.out, shown.answers);
+    // Before each run of a command that stays up: the agent file, read again.
+    let again = || read_again(agent, options, places, standard, out);
     match command {
-        [] => chat(harness, session, input, shown).await,
+        [] => chat(harness, session, input, shown, &again).await,
         ["run", words @ ..] if !words.is_empty() => {
             let _shown = terminal::watch(harness, &session, answers, out, shown.live);
             let said = attached(&words.join(" "), &options.attach)?;
-            let outcome = terminal::prompt_with(harness, &session, said, input, out).await?;
-            Ok(finish(&outcome.status, shown))
+            let Some(id) = &options.id else {
+                let outcome = terminal::prompt_with(harness, &session, said, input, out).await?;
+                return Ok(finish(&outcome.status, shown));
+            };
+            match terminal::prompt_once(harness, &session, said, id, input, out).await? {
+                Some(outcome) => Ok(finish(&outcome.status, shown)),
+                // Given before: what it began is in the log, and this is not a failure.
+                None => Ok(ExitCode::SUCCESS),
+            }
         }
         ["continue"] => {
             let _shown = terminal::watch(harness, &session, answers, out, shown.live);
@@ -633,6 +829,7 @@ async fn carry_out(
                 harness,
                 &crate::experimental::acp_front_of(&agent.file),
                 out,
+                &again,
             )
             .await
         }
@@ -924,16 +1121,17 @@ fn described(agent: &Agent) -> Vec<String> {
     for (key, value) in file.experimental.on() {
         lines.push(format!("trying    {key} = {value}"));
     }
+    for (kernel, note) in unheld(agent) {
+        lines.push(format!("unheld    {kernel}: {note}"));
+    }
     for spec in harness.tools().specs() {
         let flags = if spec.read_only { " (read-only)" } else { "" };
-        // A tool one add-on offers in another's place says so: the name is the same, and
-        // what answers to it is not.
-        let stands_in = if harness.tools().replaced(&spec.name) {
-            " (replaces another add-on's)"
-        } else {
-            ""
-        };
-        lines.push(format!("tool      {}{flags}{stands_in}", spec.name));
+        // A bare name the agent file's `[tools]` gives says whose tool it is.
+        let named = file
+            .tools
+            .get(&spec.name)
+            .map_or_else(String::new, |full| format!(" (= {full})"));
+        lines.push(format!("tool      {}{flags}{named}", spec.name));
     }
     for unstarted in &agent.failed {
         lines.push(format!(
@@ -1035,6 +1233,7 @@ async fn chat(
     mut session: SessionId,
     input: &mut Lines,
     ends: &Shown<'_>,
+    again: &Again<'_>,
 ) -> Result<ExitCode, Box<dyn Error>> {
     let out = ends.out;
     say(
@@ -1059,17 +1258,7 @@ async fn chat(
             Ok(Some(line)) => line,
             Ok(None) => break,
             Err(message) => {
-                let within = if message.session == session {
-                    String::new()
-                } else {
-                    format!("[{}] ", message.session)
-                };
-                say(
-                    out,
-                    &format!("{within}{} (typed on {})", message.text, message.via),
-                );
-                let outcome = terminal::taken_on(harness, &message.session, input, out).await?;
-                ends.end(&outcome.status);
+                elsewhere(harness, (&message, &session), input, ends, again).await?;
                 continue;
             }
         };
@@ -1086,6 +1275,9 @@ async fn chat(
                 shown = terminal::watch(harness, &session, ends.answers, out, ends.live);
             }
             Typed::Prompt(prompt) => {
+                if !ready(again, out) {
+                    continue;
+                }
                 let outcome = terminal::prompt(harness, &session, prompt, input, out).await?;
                 ends.end(&outcome.status);
             }
@@ -1095,12 +1287,46 @@ async fn chat(
     Ok(ExitCode::SUCCESS)
 }
 
+/// Take on the run of `message`, typed at a front end and not here, once the agent file is
+/// read again; `session` is the one typed in here.
+async fn elsewhere(
+    harness: &Harness,
+    (message, session): (&terminal::Message, &SessionId),
+    input: &mut Lines,
+    ends: &Shown<'_>,
+    again: &Again<'_>,
+) -> Result<(), Box<dyn Error>> {
+    let out = ends.out;
+    let within = if message.session == *session {
+        String::new()
+    } else {
+        format!("[{}] ", message.session)
+    };
+    say(
+        out,
+        &format!("{within}{} (typed on {})", message.text, message.via),
+    );
+    if ready(again, out) {
+        let outcome = terminal::taken_on(harness, &message.session, input, out).await?;
+        ends.end(&outcome.status);
+    }
+    Ok(())
+}
+
+/// Whether a run may be driven once the agent file is read again ([`read_again`]), saying
+/// why not where it may not.
+fn ready(again: &Again<'_>, out: &Out) -> bool {
+    again()
+        .map_err(|error| say(out, &format!("! {error}")))
+        .is_ok()
+}
+
 /// Stay up for the front end `front`: take on whatever is recorded for any session from
 /// outside its run, until that front end has closed. A prototype of the mode that stays
 /// up (`docs/design.md`, "What an extension can reach"), for the front end `corduroy acp`
 /// loads. Nothing is read from standard input or written to standard output here: both
 /// are the front end's.
-async fn stay_up(harness: &Harness, front: &str, out: &Out) -> Done {
+async fn stay_up(harness: &Harness, front: &str, out: &Out, again: &Again<'_>) -> Done {
     let front = harness
         .fronts()
         .get(front)
@@ -1114,7 +1340,7 @@ async fn stay_up(harness: &Harness, front: &str, out: &Out) -> Done {
     let listener = harness
         .events()
         .subscribe(Pattern::any(), move |_| told.notify_one());
-    let ended = serve(harness, &*front, &arrivals, &committed, out).await;
+    let ended = serve(harness, &*front, (&arrivals, &committed), out, again).await;
     harness.events().unsubscribe(listener);
     harness.takes_messages(false);
     ended
@@ -1125,15 +1351,18 @@ async fn stay_up(harness: &Harness, front: &str, out: &Out) -> Done {
 async fn serve(
     harness: &Harness,
     front: &dyn Front,
-    arrivals: &Arrivals,
-    committed: &Notify,
+    (arrivals, committed): (&Arrivals, &Notify),
     out: &Out,
+    again: &Again<'_>,
 ) -> Done {
     // Without a way to hear Ctrl-C, there is nothing to wait for it with.
     let mut interruptible = true;
     while !front.closed() {
         tokio::select! {
             session = arrivals.next() => {
+                if !ready(again, out) {
+                    continue;
+                }
                 let run = harness.take_on(&session);
                 match terminal::stoppable(harness, &session, run).await {
                     Ok(_) => {}

@@ -9,9 +9,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use corduroy_core::{
-    ADD_ON_LOAD, App, Draft, EventStream, FiberState, GATES, Gate, Gates, HTTP, HttpClients,
-    KERNELS, Kernels, MODELS, Models, PROMPTS, Pattern, Prompts, SECRETS, SERVICES, Scope, Secrets,
-    Source, TOOLS, ToolError, Tools, Verdict,
+    ADD_ON_LOAD, App, Asked, Asks, Decision, Draft, EventStream, FiberState, GATES, Gate, Gates,
+    HTTP, HttpClients, KERNELS, Kernels, MODELS, Models, PROMPTS, Pattern, Prompts, SECRETS,
+    SERVICES, Scope, Secrets, Source, TOOLS, ToolError, Tools, Verdict,
 };
 use corduroy_shell::ShellKernel;
 use corduroy_test_support::{add_on, scratch};
@@ -76,7 +76,10 @@ fn loader(runtime: &WasmRuntime, work: &Path) -> Result<WasmAddOn, Box<dyn Error
 fn load(host: &Host, path: &Path, name: &str, grants: &Value) -> Result<Value, Box<dyn Error>> {
     let input = json!({"path": path, "name": name, "grants": grants});
     Ok(serde_json::from_str(
-        &host.tools.call("l.load", &input.to_string())?.to_text(),
+        &host
+            .tools
+            .call("loader__l.load", &input.to_string())?
+            .to_text(),
     )?)
 }
 
@@ -155,11 +158,14 @@ fn protected_paths_are_out_of_reach_whatever_the_grant() {
         .grant("kernel", Scope::none());
     host.app.plugin(tools);
 
-    let notes = host.tools.call("read", r#"{"path":"notes.txt"}"#);
-    let key = host.tools.call("read", r#"{"path":"vault/key.txt"}"#);
-    let planted = host
+    let notes = host.tools.call("pi_tools__read", r#"{"path":"notes.txt"}"#);
+    let key = host
         .tools
-        .call("write", r#"{"path":"vault/new.txt","content":"x"}"#);
+        .call("pi_tools__read", r#"{"path":"vault/key.txt"}"#);
+    let planted = host.tools.call(
+        "pi_tools__write",
+        r#"{"path":"vault/new.txt","content":"x"}"#,
+    );
 
     assert_eq!(notes.unwrap().to_text(), "fine");
     assert!(
@@ -180,25 +186,28 @@ fn an_add_on_loads_children_with_no_more_than_it_holds() {
 
     let loaded = load(&host, &add_on("pi-tools"), "child-tools", &greedy()).unwrap();
     // The child exists once the tree settles, not during the loader's call.
-    assert!(host.tools.get("read").is_none());
+    assert!(host.tools.get("child-tools__read").is_none());
     assert!(host.app.apply_requests());
 
     assert_eq!(loaded.as_str().map(str::len), Some(64));
-    let inside = host
+    let inside = host.tools.call(
+        "child-tools__read",
+        &json!({"path": work.join("a.txt")}).to_string(),
+    );
+    let outside = host
         .tools
-        .call("read", &json!({"path": work.join("a.txt")}).to_string());
-    let outside = host.tools.call("read", r#"{"path":"/etc/hostname"}"#);
+        .call("child-tools__read", r#"{"path":"/etc/hostname"}"#);
     assert_eq!(inside.unwrap().to_text(), "in reach");
     // It asked for every path, and got only those its loader can read.
     assert!(matches!(outside, Err(ToolError::Denied(_))), "{outside:?}");
     assert_eq!(
-        host.tools.call("l.loaded", "{}").unwrap().to_text(),
+        host.tools.call("loader__l.loaded", "{}").unwrap().to_text(),
         r#"["child-tools"]"#
     );
 
     // Unloading the loader takes its children with it.
     host.app.dispose(parent).unwrap();
-    assert!(host.tools.get("read").is_none());
+    assert!(host.tools.get("child-tools__read").is_none());
 }
 
 #[test]
@@ -222,7 +231,9 @@ fn a_child_cannot_take_the_name_of_an_add_on_that_is_loaded() {
     }
     host.app.plugin(victim);
     let kept = json!({"op": "set", "key": "token", "value": "private"});
-    host.tools.call("v.state", &kept.to_string()).unwrap();
+    host.tools
+        .call("victim__v.state", &kept.to_string())
+        .unwrap();
     // A loader that may name its children anything and pass on a `state` of its own.
     let loader = loader(&runtime, &work)
         .unwrap()
@@ -255,11 +266,11 @@ fn a_child_cannot_take_the_name_of_an_add_on_that_is_loaded() {
         impostor.state,
         FiberState::Failed("another plugin named `victim` is already loaded".into())
     );
-    assert!(host.tools.get("state").is_none());
+    assert!(host.tools.get("victim__state").is_none());
     let read = json!({"op": "get", "key": "token"});
     assert_eq!(
         host.tools
-            .call("v.state", &read.to_string())
+            .call("victim__v.state", &read.to_string())
             .unwrap()
             .to_text(),
         r#""private""#
@@ -302,10 +313,53 @@ fn a_load_beyond_the_loaders_own_grants_is_refused() {
         )
     );
     assert_eq!(
-        ungranted["failed"],
+        ungranted["invalid"],
         "`child-bare` imports fs-read, fs-write, kernel, which the request does not grant"
     );
     assert!(!host.app.apply_requests());
+}
+
+/// Where the host puts asks to a person: here, one that nobody has answered yet.
+struct Unanswered;
+
+impl Asks for Unanswered {
+    fn settle(&self, _point: &str, _request: &str, _decision: &Decision) -> Asked {
+        Asked::Waiting("ask-7".to_owned())
+    }
+}
+
+#[test]
+fn a_load_a_person_was_asked_about_says_so_and_a_name_held_is_there_already() {
+    let work = scratch("load-asked");
+    let mut host = host(&work).unwrap();
+    let gate: Arc<dyn Gate> = Arc::new(|point: &str, request: &str| {
+        let asking = point == ADD_ON_LOAD && request.contains("child-asked");
+        asking.then(|| Verdict::Ask("new code".into()))
+    });
+    host.gates.insert("vetting", gate).unwrap();
+    host.gates.answered_through(Arc::new(Unanswered));
+    let runtime = WasmRuntime::new().unwrap().with_root(&work);
+    host.app.plugin(loader(&runtime, &work).unwrap());
+
+    // Put to a person who has not answered: the call says so, with the ask's id.
+    let asked = load(&host, &add_on("pi-tools"), "child-asked", &greedy()).unwrap();
+    assert_eq!(asked["asked"]["id"], "ask-7", "{asked}");
+    assert!(
+        asked["asked"]["why"]
+            .as_str()
+            .unwrap()
+            .contains("gate `vetting` asked a person whether this may be loaded (ask ask-7)"),
+        "{asked}"
+    );
+
+    // A name this add-on already loaded is there already.
+    let first = load(&host, &add_on("pi-tools"), "child-once", &greedy()).unwrap();
+    assert!(first.is_string(), "{first}");
+    let again = load(&host, &add_on("pi-tools"), "child-once", &greedy()).unwrap();
+    assert_eq!(
+        again["exists"], "an add-on called `child-once` is already loaded",
+        "{again}"
+    );
 }
 
 #[test]
@@ -461,18 +515,17 @@ fn file_tools(runtime: &WasmRuntime, name: &str, work: &Path) -> Result<WasmAddO
         .grant("kernel", Scope::none()))
 }
 
-// A prototype (B26; `docs/prototypes.md`, X24): tools named by the add-on that offers them.
+// Tools are named by the add-on that offers them (B26), bare only where that is said.
 #[test]
 fn tools_named_by_add_on_hold_a_bare_name_only_where_that_is_said() {
     let work = scratch("named-tools");
     fs::write(work.join("a.txt"), "in reach").unwrap();
     let mut host = host(&work).unwrap();
-    let runtime = WasmRuntime::new()
-        .unwrap()
-        .with_root(&work)
-        .naming_tools_by_add_on();
+    let runtime = WasmRuntime::new().unwrap().with_root(&work);
 
-    let tools = file_tools(&runtime, "files", &work).unwrap().bare(["read"]);
+    let tools = file_tools(&runtime, "files", &work)
+        .unwrap()
+        .bare([("read", "read")]);
     host.app.plugin(tools);
 
     let names = host.tools.names();
@@ -506,10 +559,7 @@ fn tools_named_by_add_on_hold_a_bare_name_only_where_that_is_said() {
 fn two_add_ons_with_the_same_tools_do_not_clash_when_named_by_add_on() {
     let work = scratch("named-twice");
     let mut host = host(&work).unwrap();
-    let runtime = WasmRuntime::new()
-        .unwrap()
-        .with_root(&work)
-        .naming_tools_by_add_on();
+    let runtime = WasmRuntime::new().unwrap().with_root(&work);
 
     let first = host.app.plugin(file_tools(&runtime, "one", &work).unwrap());
     let second = host.app.plugin(file_tools(&runtime, "two", &work).unwrap());
@@ -526,13 +576,14 @@ fn two_add_ons_with_the_same_tools_do_not_clash_when_named_by_add_on() {
 fn a_bare_name_given_twice_is_still_refused_to_the_second() {
     let work = scratch("named-clash");
     let mut host = host(&work).unwrap();
-    let runtime = WasmRuntime::new()
-        .unwrap()
-        .with_root(&work)
-        .naming_tools_by_add_on();
+    let runtime = WasmRuntime::new().unwrap().with_root(&work);
 
-    let first = file_tools(&runtime, "one", &work).unwrap().bare(["read"]);
-    let second = file_tools(&runtime, "two", &work).unwrap().bare(["read"]);
+    let first = file_tools(&runtime, "one", &work)
+        .unwrap()
+        .bare([("read", "read")]);
+    let second = file_tools(&runtime, "two", &work)
+        .unwrap()
+        .bare([("read", "read")]);
     host.app.plugin(first);
     let refused = host.app.plugin(second);
 
@@ -549,10 +600,7 @@ fn a_bare_name_given_twice_is_still_refused_to_the_second() {
 fn a_name_the_model_could_not_be_sent_is_refused_when_the_add_on_starts() {
     let work = scratch("named-badly");
     let mut host = host(&work).unwrap();
-    let runtime = WasmRuntime::new()
-        .unwrap()
-        .with_root(&work)
-        .naming_tools_by_add_on();
+    let runtime = WasmRuntime::new().unwrap().with_root(&work);
 
     let dotted = host
         .app
@@ -564,7 +612,7 @@ fn a_name_the_model_could_not_be_sent_is_refused_when_the_add_on_starts() {
     let long = host.app.plugin(file_tools(&runtime, &long, &work).unwrap());
     let absent = file_tools(&runtime, "files", &work)
         .unwrap()
-        .bare(["fetch"]);
+        .bare([("fetch", "fetch")]);
     let absent = host.app.plugin(absent);
 
     for fiber in [dotted, split, long, absent] {
@@ -578,15 +626,8 @@ fn an_add_on_loaded_by_an_add_on_is_given_no_bare_name() {
     let work = scratch("named-child");
     fs::write(work.join("a.txt"), "in reach").unwrap();
     let mut host = host(&work).unwrap();
-    let runtime = WasmRuntime::new()
-        .unwrap()
-        .with_root(&work)
-        .naming_tools_by_add_on();
-    // The loader's own tools are test names (`l.load`), so it keeps them bare.
-    let parent = loader(&runtime, &work)
-        .unwrap()
-        .bare(["l.load", "l.loaded"]);
-    host.app.plugin(parent);
+    let runtime = WasmRuntime::new().unwrap().with_root(&work);
+    host.app.plugin(loader(&runtime, &work).unwrap());
 
     load(&host, &add_on("pi-tools"), "child-tools", &greedy()).unwrap();
     assert!(host.app.apply_requests());

@@ -137,19 +137,25 @@ kernels   shell
 gates     approval, inspect
 points    add-on/load, session/start, tool/call
 fronts    none (the terminal alone)
-tool      bash
-tool      delegate
-tool      edit
-tool      find (read-only)
-tool      grep (read-only)
+tool      bash (= pi-tools__bash)
+tool      delegate (= subagents__delegate)
+tool      edit (= pi-tools__edit)
+tool      find (read-only) (= search__find)
+tool      grep (read-only) (= search__grep)
 …
-tool      write
+tool      write (= pi-tools__write)
 ```
 
-`check` loads every plugin without asking the model anything. Two of the add-ons are
+`check` loads every plugin without asking the model anything. The kernel `shell` is a
+**confined** shell: the system lets it write the workspace and read what its entry lists,
+and nothing else. On Linux `check` adds a line beginning `unheld    shell:`, and `corduroy`
+says the same each time it starts: Landlock cannot keep the agent file and `.corduroy/`,
+inside the workspace, from being written. Two of the add-ons are
 **gates**: `approval` and `inspect` are asked before every tool call (`tool/call` is the
 decision point). Tools marked `read-only` said they change nothing, and `approval`, in its
-default `smart` mode, lets those through without asking you.
+default `smart` mode, lets those through without asking you. Each tool is named by the
+add-on that offers it (`pi-tools__bash`), and the `[tools]` table near the top of the file
+gives it the short name the model knows it by (`bash`).
 
 ## 6. Give it a task
 

@@ -108,6 +108,16 @@ falls back to another model and what a branch is to the session it began from ar
 [What the record promises](design.md#what-the-record-promises); the order gates are asked
 in is in [Events, gates and hooks](design.md#events-gates-and-hooks).
 
+A round on 6 December 2026 took five answers that held up work already decided. The bare
+names' table and what a line of it holds, the queue in the form the comparison of 4 December
+pointed to, and an id a front end may give a message are in
+[What an extension can reach](design.md#what-an-extension-can-reach). How the first confined
+kernel is built is in [What is safe by default](design.md#what-is-safe-by-default). That
+`host-error` gains its cases now is in
+[How the add-on world grows](design.md#how-the-add-on-world-grows). None of it is built, so
+each entry stays below with a paragraph marked *Decided since*, beside what is still open in
+it.
+
 ## P. Purpose and place
 
 There are many agent harnesses, and this one is assembled from ideas found in six of them.
@@ -200,8 +210,9 @@ Read against its three questions about a run (who starts the work, how it ends, 
 in between), 1.0 is an agent a person drives, with the children it starts and a command
 that calls a loaded tool directly; an agent that stays up and wakes itself comes after.
 What the freeze owes that later agent is that nothing closes the way to it:
-[H17](#h17-what-reaches-a-run-that-another-process-drives) and
-[G30](#g30-can-what-a-front-end-records-arrive-twice) are where it could.
+[H17](#h17-what-reaches-a-run-that-another-process-drives) is where it could. (G30, a
+message delivered twice, was decided and built on 6 December 2026: [What an extension can
+reach](design.md#what-an-extension-can-reach).)
 
 ## A. What the freeze is
 
@@ -550,58 +561,60 @@ than its tool then asks for, and that refusing an input is not the same as mendi
 
 ### B26. How are tool names kept apart?
 
-There is one flat set of names. An MCP server's tools are `<server>__<tool>`; an add-on's
-are bare, and the second to register a name is refused.
+There is one flat set of names, and the second plugin to register a name is refused. The
+rule is decided, for tools as for every other name
+([What an extension can reach](design.md#what-an-extension-can-reach)), and built for
+add-ons ([Built from decisions](prototypes.md#built-from-decisions-and-what-that-left-open)):
+an add-on's tool is `<add-on>__<tool>`, and holds a bare name only where the agent file's
+`[tools]` table gives it one (`todo_write = "todo__write"`), which `init` writes for every
+shipped tool. A tool has one name. One tool takes another's place by its line being
+changed, and the tool that held the name stays, under its full one. `replaces` and
+`Tools::stand_in` are gone, and the shipped tools lost the names they put in by hand
+(`memory_save` is `memory__save`, kept bare as `memory_save` by the table).
 
-How one tool replaces another is decided, and built
-([What an extension can reach](design.md#what-an-extension-can-reach)): where the agent
-file says so, and only by a tool with the same input schema and the same word on being
-repeated. Two things it showed are left. What a tool returns is not compared, because no
-tool declares the shape of its output: `lean-shell` and `pi-tools` agree on the form of
-`bash`'s result only because they share its code. And the loser of a clash that was not
-said to be a replacement does not start at all, its other tools with it, by the order of
-the agent file.
+*Decided since* (6 December), and built ([Built from
+decisions](prototypes.md#built-from-decisions-and-what-that-left-open)):
 
-The rule is decided, for tools as for every other name
-([What an extension can reach](design.md#what-an-extension-can-reach)): a plugin's tool is
-`<plugin>__<tool>`, and it holds a bare name only where the agent file gives it one. A
-tool has one name; every bare name is written down, in one table, by `init` to begin
-with; one tool takes another's place by the line being changed, and the tool that held
-the name is still there under its full one; `replaces` goes; and the shipped tools lose
-the names they put in by hand.
+- *The tool that loses a name stays,* under its full name, so the name can be moved back;
+  taking it away is the person's (leaving it out of its add-on's `tools`).
+- *The person is told when a name moves.* The log records where each bare name goes
+  (`tool/named`, with `was` where it moved), and the command says so. The agent file is
+  the one place names are given, and the running agent is kept to it: the command reads it
+  again before each run it drives while it stays up, and puts in place what changed of its
+  add-ons and `[tools]`; anything else is said, and waits for a restart.
+- *A name goes only to a tool that takes the same input:* the input schema the model was
+  last shown under the name, compared by shape (annotations left out, unordered lists
+  sorted). Where they differ, the name moves only if a gate at `tool/name` allows it;
+  with none, it is refused. Whether the output's shape is compared too is not decided.
+- *An add-on is told what its tools go by,* through `names`, an interface of the world
+  that is not a capability and needs no grant. `todo`, `memory` and `skills` ask it.
+- *A `deny` that names no tool stops the agent,* and an `allow` that names none is warned
+  about.
 
-*Direction.* What is left, before it is built:
+*Direction.* What is left:
 
-- *What tells the person that a bare name has changed hands.* The person asked for a
-  notice that names the tool being replaced, to allow or refuse, and left its form for
-  later. Two places would do it with no new decision point. Where a package asks for a
-  bare name, the request at `add-on/load` names it and what holds it now, so the person's
-  answer covers it. Where the person changed the file, `corduroy check` says which names
-  moved since the log last recorded what the model was shown.
-- *What is compared then.* `replaces` held a newcomer to the same input schema and the
-  same word on being repeated. Comparing every loaded tool of the same own name would be
-  wrong: `todo`'s `write` and `pi-tools`' `write` are different tools. The comparison
-  belongs where a name changes hands, between what held it and what holds it, which the
-  log knows (`model/shown`).
-- *Whether the tool that lost the name should still be offered.* It is, as decided. For a
-  shell swapped for a confined one that is a tool the gates' lists no longer name.
-- *The table's form.* One table for the whole agent is decided, and that the shipped
-  tools drop the names they put in by hand (`memory_save` becomes `memory__save`). Left:
-  the table's key, outside `[experimental]`; and what a line's value is. The add-on's
-  name alone (`read = "pi-tools"`) makes the bare name the tool's own. The tool's full
-  name (`todo_write = "todo__write"`) lets a bare name differ from it, so that the names
-  a model and a gate's list already know stay as they are when the tools are renamed.
-- *How an add-on learns what its tools go by,* since it names them in what it tells the
-  model (`todo`: "keep it current with todo_write"). The world has no way to say.
-- *How an extension's tools are held to it.* An MCP server's follow it because the
-  extension was written so. The core's `Tools::register` does not know which plugin
-  registers ([B11](#b11-are-tools-one-flat-global-set)).
-- *What becomes of a log that names `tree`* when the tool is `pi-tools__tree`.
-
-*Prototype.* [X24](prototypes.md#x24-tools-named-by-the-add-on-that-offers-them): the
-add-on host's part, with the bare names in one table of the agent file, switched on with
-`tool_names`. It is where the items above come from. What is still to build for the
-decision is listed there, step by step, under "What is left to build".
+- *How an extension's tools are held to it,* and whether an extension offers tools at all.
+  An MCP server's follow `<server>__<tool>` because the extension was written so; the
+  core's `Tools::register` does not know which plugin registers
+  ([B11](#b11-are-tools-one-flat-global-set)), and the table cannot give an extension's
+  tool a bare name. The person leans towards one rule for every plugin, and asked whether
+  an extension should offer tools only by way of add-ons (an MCP server and a connected
+  harness offer theirs directly today).
+- *How a gate says which of its configuration names tools.* The check of `allow` and
+  `deny` knows the shipped approval gate by its component (`approval.wasm`); `inspect`'s
+  `deny` holds substrings, so a key's name says nothing. The world has no way for a gate
+  to say it.
+- *Whether a tool that takes more than the one it replaces is a replacement:* one that
+  accepts every input the other did, and more. Not now: the shapes are compared as equal.
+- *The file kept in step from the other side.* An add-on loaded or unloaded at run time,
+  or a name taken away, could be written back into the agent file, so that the running
+  agent and the file do not drift; the person is wary of an agent rewriting its own file,
+  and suggested it only under a policy that allows exactly that change (a line taken out
+  when its add-on is). Reading the file again between steps, and not only between runs,
+  is not done either.
+- *An ask at `tool/name`* is a refusal in the command, as at `add-on/load`, until asks
+  reach a person there.
+- *What becomes of a log that names `tree`* when the table no longer gives it.
 
 Then whether a tool may declare its
 output's shape. The place for it is there already: a named value in the tail of
@@ -886,17 +899,6 @@ wait ([E6](#e6-can-an-add-ons-tool-call-wait-for-a-signal)).
 
 ## E. The add-on world
 
-### E1. What can a host call fail with?
-
-`host-error` is `denied` or `failed` (`wit/corduroy.wit:6`), used by fourteen interfaces. A
-missing file, bad input and a timeout are all `failed`. A variant gains no case within 1.x:
-the engine checks types, so an add-on already built would stop loading
-([How the add-on world grows](design.md#how-the-add-on-world-grows)).
-
-*Direction.* Add the cases now, since there is no later: at least `not-found`, `invalid`,
-`timed-out`. A call that is told a person was asked needs a way to say so as well
-([E16](#e16-are-loads-by-an-add-on-durable)).
-
 ### E2. Can what a guest returns grow?
 
 `tool-spec` and `add-on-info` can: each ends in a list of named values
@@ -1017,8 +1019,8 @@ answer comes.
 
 *Direction.* What is left is the interface, whose meaning freezes: how an add-on asks for a
 package to be loaded (a function of `add-ons`, inside its grant, or the load that exists
-given a folder), and how "a person was asked" is said in the world, where `host-error` has
-no such case and gains none within 1.x ([E1](#e1-what-can-a-host-call-fail-with)).
+given a folder). How "a person was asked" is said in the world is built: `host-error`'s
+case `asked`, with the ask's id ([How the add-on world grows](design.md#how-the-add-on-world-grows)).
 
 *Prototype.* [X26](prototypes.md#x26-packages-the-agent-writes): packages loaded again at
 start from the person's answers, by an extension of the host's and with no loader; and a
@@ -1539,6 +1541,21 @@ results and before the request, beside where shapers run
 what waits, since X14 found an `Operation` cannot. And, against what X14 does, a steered
 message is the same run going on, so the turn's counts carry on.
 
+*Decided since (6 December 2026).* It is built in that form. `corduroy run` for a session
+that is working or waiting keeps the prompt for when the run has ended, in place of
+exiting 7. A message waits for the run to end by default. A step can take what waits at one
+place of the loop, after a step's tool results and before the next request, beside the
+shapers; a message said there is the same run going on, and the turn's counts carry on. The
+interrupt comes after. Still open: who says whether a message is steered or waits (the
+front end, with each message, is the design's word), and the interrupt's own questions
+above.
+
+*Built since (6 December 2026).* The queue is on in the command without a switch, `run`
+keeps its prompt, a steered message carries the turn on, and taking a session on after a
+stop begins nothing ([X14](prototypes.md#x14-a-message-for-a-session-that-is-working)).
+Not built: the part by which an extension takes what waits (steering is still the loop's
+own, behind `queue = "steer"`), and the interrupt.
+
 ### G25. May a loop run the calls of one step side by side?
 
 [What an extension can reach](design.md#what-an-extension-can-reach) says there are no
@@ -1694,31 +1711,6 @@ that ends with its process is the ordinary case and not a failure, and a process
 away is to be told apart from a person's stop
 ([H17](#h17-what-reaches-a-run-that-another-process-drives)).
 
-### G30. Can what a front end records arrive twice?
-
-A front end records what a person does through `Outside`, and what reaches a front end can
-come again: a client that sends once more after a timeout, a page sent twice, and later a
-webhook or a scheduler, which deliver at least once. Three of the calls are safe as they
-are: `answer` refuses a second answer to the same ask (`NotAsked`), `signal` records nothing
-once no call waits, and `start` refuses an id that is taken. `say` and `say_message` are
-not (`src/outside.rs`). A message said again to a session after its run ended starts a
-second run with it, and with the queue ([G24](#g24-what-form-does-the-queue-take), X14) one
-said again while the session works is kept twice. Nothing in the log tells either from a
-person who said the same thing twice.
-
-*Found by reading* a comparison of harnesses (4 December 2026), which gives every message
-that comes in an id, so that one delivered again is applied once.
-
-*Direction.* An id a front end may give with a message, as a field added to the `message`
-and `message/waiting` payloads (a new schema version; logs without it stay readable), and
-`Outside::say_message` refusing a message whose id the session already holds, as `answer`
-refuses a second answer. Decide whether the id is the front end's own (a client's, the
-page's) or one the harness hands out; how far back a session is searched for it; whether
-the refusal is an error or a quiet success, since what sent it again wants to hear that it
-worked; and whether `run` at the command takes one. Settle it before anything that delivers
-at least once (a scheduler, a webhook, a gateway for chat) records through `Outside`, since
-then it happens with no person there to notice.
-
 ## H. The standard set, the command and the agent file
 
 ### H3. What of the harness can the agent file set?
@@ -1848,6 +1840,16 @@ against a small store, and against the real one only there.
 The tiers are decided ([How people meet it](design.md#how-people-meet-it)): macOS and
 Linux define 1.0 and run the whole suite; Windows does not hold 1.0 up, and 1.0 has to say
 what a person gets there.
+
+*Decided since (6 December 2026).* The first confined kernel is Landlock on Linux, with
+Seatbelt (`sandbox-exec`) on macOS beside it where it can be tested, on the macOS runner of
+CI. On Windows a narrowed session is refused a shell, as the design says. Linux 6.2 is the
+least it starts on, and 6.7 where the network is held as well
+([What is safe by default](design.md#what-is-safe-by-default)).
+
+*Built since* ([X29](prototypes.md#x29-the-confined-shell)): the confined shell, `kind =
+"confined"`, the default agent's shell on Linux and macOS; on Windows `init` writes the
+plain PowerShell.
 
 *Direction.* What is left is what is said of Windows. Find out what it offers for confining
 a process, and then either promise a confined shell there or say that 1.0's shell on

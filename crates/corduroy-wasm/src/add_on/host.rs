@@ -16,8 +16,8 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use corduroy_core::{
     ADD_ON_LOAD, Asked, CallError as CoreCallError, Content, Draft, Event, EventId, EventStream,
-    FiberId, Gates, Grants, HttpClients, HttpRequest, Kernels, Message, ModelError, ModelRequest,
-    Models, Query, Requests, Scope, Secrets, Services, SessionId, Source, TOOL_CALL,
+    FiberId, Gates, Grants, HttpClients, HttpRequest, KernelError, Kernels, Message, ModelError,
+    ModelRequest, Models, Query, Requests, Scope, Secrets, Services, SessionId, Source, TOOL_CALL,
     ToolError as CoreToolError, ToolOutput, Tools, Verdict, json,
 };
 use serde_json::{Value, json};
@@ -25,10 +25,10 @@ use wasmtime::StoreLimits;
 use wasmtime::component::Resource;
 
 use super::bindings::Credential;
-use super::bindings::corduroy::add_on::types::{CallError, HostError, ToolError, ToolSpec};
+use super::bindings::corduroy::add_on::types::{Ask, CallError, HostError, ToolError, ToolSpec};
 use super::bindings::corduroy::add_on::{
-    add_ons, clock, events, fs_read, fs_write, http, kernel, llm, log, log_read, random, secret,
-    service, session, state, tools, types,
+    add_ons, clock, events, fs_read, fs_write, http, kernel, llm, log, log_read, names, random,
+    secret, service, session, state, tools, types,
 };
 use super::paths;
 use crate::runtime::WasmRuntime;
@@ -132,6 +132,35 @@ pub(super) struct HostState {
     pub(super) wait: Duration,
     /// The names of the credentials `secret` handed out, by handle; `None` once dropped.
     pub(super) credentials: Vec<Option<String>>,
+    /// What `names` answers.
+    pub(super) tools: ToolNames,
+}
+
+/// The names an add-on's tools go by: `<add-on>__<tool>`, but for those the agent file
+/// gives a bare name. What the `names` interface answers.
+#[derive(Debug, Clone)]
+pub(super) struct ToolNames {
+    add_on: String,
+    bare: BTreeMap<String, String>,
+}
+
+impl ToolNames {
+    pub(super) const fn new(add_on: String, bare: BTreeMap<String, String>) -> Self {
+        Self { add_on, bare }
+    }
+
+    /// The name the add-on's tool `tool` goes by.
+    pub(super) fn of(&self, tool: &str) -> String {
+        self.bare
+            .get(tool)
+            .cloned()
+            .unwrap_or_else(|| self.full(tool))
+    }
+
+    /// The add-on's tool `tool` by its full name, `<add-on>__<tool>`, whatever it goes by.
+    pub(super) fn full(&self, tool: &str) -> String {
+        format!("{}{}{tool}", self.add_on, super::UNDER)
+    }
 }
 
 impl HostState {
@@ -199,7 +228,7 @@ impl HostState {
                     )
                 })
             }
-            failed @ HostError::Failed(_) => failed,
+            other => other,
         })?;
         Ok(resolved)
     }
@@ -242,10 +271,16 @@ impl HostState {
         let meant = (error.kind() == std::io::ErrorKind::NotFound)
             .then(|| self.meant(capability, path))
             .flatten();
-        HostError::Failed(meant.map_or_else(
+        let said = meant.map_or_else(
             || format!("{path}: {error}"),
             |meant| format!("{path}: {error}; `{meant}` exists, if that is the path meant"),
-        ))
+        );
+        match error.kind() {
+            std::io::ErrorKind::NotFound => HostError::NotFound(said),
+            std::io::ErrorKind::AlreadyExists => HostError::Exists(said),
+            std::io::ErrorKind::InvalidData => HostError::Invalid(said),
+            _ => HostError::Failed(said),
+        }
     }
 }
 
@@ -282,7 +317,7 @@ impl fs_read::Host for HostState {
             .map_err(|error| self.failed("fs-read", &path, &error))?
             .len();
         if size > MAX_FILE {
-            return Err(HostError::Failed(format!(
+            return Err(HostError::Limit(format!(
                 "{path}: {size} bytes is over the {MAX_FILE} byte limit"
             )));
         }
@@ -334,7 +369,7 @@ impl kernel::Host for HostState {
             .lent
             .kernels
             .as_ref()
-            .ok_or_else(|| HostError::Failed("the host provides no kernels".to_owned()))?;
+            .ok_or_else(|| HostError::Unavailable(unlent("kernels")))?;
         let timeout = Duration::from_millis(u64::from(timeout_ms));
         kernels
             .exec(&kernel, &code, timeout)
@@ -343,7 +378,14 @@ impl kernel::Host for HostState {
                 status: cell.status,
                 truncated: cell.truncated,
             })
-            .map_err(|error| HostError::Failed(error.to_string()))
+            .map_err(|error| match error {
+                KernelError::Unknown(_) | KernelError::Unavailable(_) => {
+                    HostError::Unavailable(error.to_string())
+                }
+                KernelError::TimedOut(_) => HostError::TimedOut(error.to_string()),
+                KernelError::Stopped { .. } => HostError::Stopped(error.to_string()),
+                _ => HostError::Failed(error.to_string()),
+            })
     }
 }
 
@@ -406,6 +448,12 @@ impl clock::Host for HostState {
     }
 }
 
+impl names::Host for HostState {
+    fn tool(&mut self, tool: String) -> String {
+        self.tools.of(&tool)
+    }
+}
+
 impl session::Host for HostState {
     fn current(&mut self) -> Result<Option<String>, HostError> {
         let Some(scope) = corduroy_core::call::current() else {
@@ -458,7 +506,7 @@ impl random::Host for HostState {
     fn get_bytes(&mut self, len: u32) -> Result<Vec<u8>, HostError> {
         self.check("random", "secure")?;
         if len > MAX_RANDOM {
-            return Err(HostError::Failed(format!(
+            return Err(HostError::Limit(format!(
                 "{len} bytes is over the {MAX_RANDOM} byte limit"
             )));
         }
@@ -481,6 +529,22 @@ fn bounded<T: Send + 'static>(
     finished
         .recv_timeout(wait.saturating_add(Duration::from_secs(1)))
         .ok()
+}
+
+/// What `error` says, in words: the text every case carries.
+pub(super) fn said(error: &HostError) -> String {
+    match error {
+        HostError::Asked(ask) => ask.why.clone(),
+        HostError::Denied(text)
+        | HostError::NotFound(text)
+        | HostError::Exists(text)
+        | HostError::Invalid(text)
+        | HostError::TimedOut(text)
+        | HostError::Unavailable(text)
+        | HostError::Limit(text)
+        | HostError::Stopped(text)
+        | HostError::Failed(text) => text.clone(),
+    }
 }
 
 /// A registry the host was to lend and did not: a host misconfiguration, not the add-on's.
@@ -639,7 +703,7 @@ impl state::Host for HostState {
     fn set(&mut self, key: String, value: String) -> Result<(), HostError> {
         self.check("state", &key)?;
         if key.len() > MAX_KEY || value.len() > MAX_VALUE {
-            return Err(HostError::Failed(format!(
+            return Err(HostError::Limit(format!(
                 "keys are at most {MAX_KEY} bytes and values at most {MAX_VALUE}"
             )));
         }
@@ -716,8 +780,8 @@ fn narrowed(capability: &str, requested: Scope, held: &Grants) -> Result<Scope, 
 
 impl HostState {
     /// Ask the gates whether `request` may be loaded, recording their decision. Returns why
-    /// not, if not.
-    fn gate_load(&mut self, request: &Value) -> Option<String> {
+    /// not, if not: refused, or put to a person who has not answered.
+    fn gate_load(&mut self, request: &Value) -> Option<HostError> {
         let gates = self.lent.gates.clone()?;
         let asking = request.to_string();
         let decision = gates.decide(ADD_ON_LOAD, &asking)?;
@@ -729,16 +793,19 @@ impl HostState {
         match asked {
             Some(Asked::Allowed) => return None,
             Some(Asked::Refused(reason)) => {
-                return Some(format!("a person declined this: {reason}"));
+                return Some(HostError::Denied(format!(
+                    "a person declined this: {reason}"
+                )));
             }
             Some(Asked::Waiting(id)) => {
-                return Some(format!(
+                let why = format!(
                     "gate `{}` asked a person whether this may be loaded (ask {id}): {}. It \
                      has not been answered, so nothing was loaded. Go on with something \
                      else, and ask for it again once a person has answered",
                     decision.gate,
                     decision.verdict.reason()
-                ));
+                );
+                return Some(HostError::Asked(Ask { id, why }));
             }
             Some(_) | None => {}
         }
@@ -753,12 +820,15 @@ impl HostState {
             .push(Draft::new(Source::Harness, "gate/decision").payload(recorded.to_string()));
         match decision.verdict {
             Verdict::Allow => None,
-            Verdict::Deny(reason) => Some(format!("denied by gate `{}`: {reason}", decision.gate)),
-            Verdict::Ask(reason) => Some(format!(
+            Verdict::Deny(reason) => Some(HostError::Denied(format!(
+                "denied by gate `{}`: {reason}",
+                decision.gate
+            ))),
+            Verdict::Ask(reason) => Some(HostError::Denied(format!(
                 "gate `{}` asked for a person's approval, which an add-on's call cannot wait \
                  for: {reason}",
                 decision.gate
-            )),
+            ))),
         }
     }
 }
@@ -791,9 +861,9 @@ impl add_ons::Host for HostState {
             .lent
             .loader
             .clone()
-            .ok_or_else(|| HostError::Failed(unlent("add-on loader")))?;
+            .ok_or_else(|| HostError::Unavailable(unlent("add-on loader")))?;
         if loader.children().contains_key(&request.name) {
-            return Err(HostError::Failed(format!(
+            return Err(HostError::Exists(format!(
                 "an add-on called `{}` is already loaded",
                 request.name
             )));
@@ -814,7 +884,7 @@ impl add_ons::Host for HostState {
             .filter(|capability| !grants.has(capability))
             .collect();
         if !missing.is_empty() {
-            return Err(HostError::Failed(format!(
+            return Err(HostError::Invalid(format!(
                 "`{}` imports {}, which the request does not grant",
                 request.name,
                 missing.join(", ")
@@ -830,7 +900,7 @@ impl add_ons::Host for HostState {
             "grants": asked,
         });
         if let Some(refusal) = self.gate_load(&described) {
-            return Err(HostError::Denied(refusal));
+            return Err(refusal);
         }
         let id = loader
             .requests
@@ -847,11 +917,11 @@ impl add_ons::Host for HostState {
             .lent
             .loader
             .clone()
-            .ok_or_else(|| HostError::Failed(unlent("add-on loader")))?;
+            .ok_or_else(|| HostError::Unavailable(unlent("add-on loader")))?;
         let id = loader
             .children()
             .remove(&name)
-            .ok_or_else(|| HostError::Failed(format!("this add-on did not load `{name}`")))?;
+            .ok_or_else(|| HostError::NotFound(format!("this add-on did not load `{name}`")))?;
         loader.requests.dispose(id);
         Ok(())
     }
@@ -872,7 +942,7 @@ impl llm::Host for HostState {
             .lent
             .models
             .clone()
-            .ok_or_else(|| HostError::Failed(unlent("models")))?;
+            .ok_or_else(|| HostError::Unavailable(unlent("models")))?;
         let mut recorded = Vec::with_capacity(request.messages.len());
         let mut messages = Vec::with_capacity(request.messages.len());
         for turn in request.messages {
@@ -910,9 +980,11 @@ impl llm::Host for HostState {
         answered.insert("output".to_owned(), json!(output));
         self.outbox
             .push(self.draft("llm/response", &Value::Object(answered)));
-        answer
-            .map(|_| output)
-            .map_err(|error| HostError::Failed(error.to_string()))
+        answer.map(|_| output).map_err(|error| match error {
+            ModelError::Unknown(_) => HostError::Unavailable(error.to_string()),
+            ModelError::TimedOut(_) => HostError::TimedOut(error.to_string()),
+            _ => HostError::Failed(error.to_string()),
+        })
     }
 }
 
@@ -923,9 +995,9 @@ impl secret::Host for HostState {
             .lent
             .secrets
             .as_ref()
-            .ok_or_else(|| HostError::Failed(unlent("secrets")))?;
+            .ok_or_else(|| HostError::Unavailable(unlent("secrets")))?;
         if secrets.get(&name).is_none() {
-            return Err(HostError::Failed(format!(
+            return Err(HostError::NotFound(format!(
                 "no secret is registered as `{name}`"
             )));
         }
@@ -935,12 +1007,12 @@ impl secret::Host for HostState {
             self.credentials.push(None);
             self.credentials.len() - 1
         } else {
-            return Err(HostError::Failed(format!(
+            return Err(HostError::Limit(format!(
                 "{MAX_CREDENTIALS} credentials are open: drop some first"
             )));
         };
         let handle = u32::try_from(slot)
-            .map_err(|_| HostError::Failed("too many credentials are open".to_owned()))?;
+            .map_err(|_| HostError::Limit("too many credentials are open".to_owned()))?;
         if let Some(free) = self.credentials.get_mut(slot) {
             *free = Some(name);
         }
@@ -993,12 +1065,12 @@ impl HostState {
     fn reveal(&self, credential: &Resource<Credential>) -> Result<(String, String), HostError> {
         let name = self
             .credential(credential)
-            .ok_or_else(|| HostError::Failed("the credential was dropped".to_owned()))?;
+            .ok_or_else(|| HostError::Invalid("the credential was dropped".to_owned()))?;
         let value = self
             .lent
             .secrets
             .as_ref()
-            .ok_or_else(|| HostError::Failed(unlent("secrets")))?
+            .ok_or_else(|| HostError::Unavailable(unlent("secrets")))?
             .reveal(name)
             .map_err(HostError::Failed)?;
         Ok((name.to_owned(), value))
@@ -1061,15 +1133,15 @@ impl HostState {
 
 impl http::Host for HostState {
     fn send(&mut self, request: http::Request) -> Result<http::Response, HostError> {
-        let (scheme, host) = authority(&request.url).map_err(HostError::Failed)?;
+        let (scheme, host) = authority(&request.url).map_err(HostError::Invalid)?;
         self.check("http", &host)?;
         let clients = self
             .lent
             .http
             .clone()
-            .ok_or_else(|| HostError::Failed(unlent("HTTP clients")))?;
+            .ok_or_else(|| HostError::Unavailable(unlent("HTTP clients")))?;
         let client = clients.get(&scheme).ok_or_else(|| {
-            HostError::Failed(format!("the host has no HTTP client for `{scheme}`"))
+            HostError::Unavailable(format!("the host has no HTTP client for `{scheme}`"))
         })?;
         let (headers, recorded) = self.headers(request.headers, &host)?;
         let body_bytes = request.body.as_ref().map_or(0, Vec::len);
@@ -1086,25 +1158,32 @@ impl http::Host for HostState {
         };
         let url = sent.url.clone();
         let wait = self.wait;
-        let outcome = bounded(wait, move || client.send(&sent, wait))
-            .unwrap_or_else(|| Err(format!("no response within {}ms", wait.as_millis())))
-            .and_then(|response| {
-                if response.body.len() > MAX_BODY {
-                    Err(format!(
-                        "the response body is over the {MAX_BODY} byte limit"
-                    ))
-                } else {
-                    Ok(response)
-                }
-            });
+        let outcome = bounded(wait, move || {
+            client.send(&sent, wait).map_err(HostError::Failed)
+        })
+        .unwrap_or_else(|| {
+            Err(HostError::TimedOut(format!(
+                "no response within {}ms",
+                wait.as_millis()
+            )))
+        })
+        .and_then(|response| {
+            if response.body.len() > MAX_BODY {
+                Err(HostError::Limit(format!(
+                    "the response body is over the {MAX_BODY} byte limit"
+                )))
+            } else {
+                Ok(response)
+            }
+        });
         let answered = match &outcome {
             Ok(response) => json!({
                 "url": url, "status": response.status, "body": response.body.len(),
             }),
-            Err(error) => json!({"url": url, "error": error}),
+            Err(error) => json!({"url": url, "error": said(error)}),
         };
         self.outbox.push(self.draft("http/response", &answered));
-        let response = outcome.map_err(HostError::Failed)?;
+        let response = outcome?;
         Ok(http::Response {
             status: response.status,
             headers: response.headers,
@@ -1147,7 +1226,7 @@ impl log_read::Host for HostState {
             .lent
             .events
             .clone()
-            .ok_or_else(|| HostError::Failed(unlent("event stream")))?;
+            .ok_or_else(|| HostError::Unavailable(unlent("event stream")))?;
         let limit = usize::try_from(limit.min(MAX_EVENTS)).unwrap_or_default();
         let mut query = Query::first(limit).after(EventId::new(after)).topics(topic);
         if let Some(session) = session {

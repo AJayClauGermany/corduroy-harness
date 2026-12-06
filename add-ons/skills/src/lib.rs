@@ -6,20 +6,24 @@
 //! be wrong, so what it learns on one task is there for the next.
 //!
 //! * **Progressive disclosure.** Only an index (name and description) goes in the system
-//!   prompt. The model loads a body with `skill_view` when a skill looks relevant.
+//!   prompt. The model loads a body with `view` when a skill looks relevant.
 //! * **Learning loop.** The add-on counts tool calls since the model last touched a skill.
 //!   Once that passes `nudge_interval`, at the end of the turn it raises `skills/review-due`
 //!   and adds a reminder to the prompt until a skill is saved.
 //!
-//! The add-on needs `fs-read` and `fs-write` scoped to its skills directory, and `events`
-//! scoped to `skills/*`. It can reach nothing else.
+//! Tools: `list`, `view` and `manage`, which the agent `init` writes names `skills_list`,
+//! `skill_view` and `skill_manage`. Its prompt names them, and it counts calls of tools other
+//! than `manage`, by the names the model knows them by, which the `names` interface says. The
+//! add-on needs `fs-read` and
+//! `fs-write` scoped to its skills directory, and `events` scoped to `skills/*`. It can reach
+//! nothing else.
 
 mod skill;
 
 use std::fmt::Write as _;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use corduroy_guest::host::{events, fs_read, fs_write};
+use corduroy_guest::host::{events, fs_read, fs_write, names};
 use corduroy_guest::{AddOn, AddOnInfo, Event, HostError, ToolError, ToolSpec, parse};
 use serde::Deserialize;
 
@@ -101,9 +105,9 @@ impl AddOn for Skills {
 
     fn call_tool(name: String, input: String) -> Result<String, ToolError> {
         match name.as_str() {
-            "skills_list" => Ok(list()),
-            "skill_view" => view(&parse::<View>(&input)?.name),
-            "skill_manage" => manage(&parse(&input)?),
+            "list" => Ok(list()),
+            "view" => view(&parse::<View>(&input)?.name),
+            "manage" => manage(&parse(&input)?),
             _ => Err(ToolError::UnknownTool(name)),
         }
     }
@@ -116,7 +120,7 @@ impl AddOn for Skills {
         match event.topic.as_str() {
             "tool/result" => {
                 let own = serde_json::from_str::<ToolResult>(&event.payload)
-                    .is_ok_and(|result| result.tool == "skill_manage");
+                    .is_ok_and(|result| result.tool == names::tool("manage"));
                 if !own {
                     state.calls_since_skill += 1;
                 }
@@ -136,12 +140,13 @@ impl AddOn for Skills {
 
     fn prompt_part() -> Option<String> {
         let review_due = state().as_ref().is_some_and(|state| state.review_due);
-        let mut part = String::from(
+        let (view, manage) = (names::tool("view"), names::tool("manage"));
+        let mut part = format!(
             "Skills are procedures you saved earlier. Before starting a task, check the index \
-             below and load any skill that looks relevant with skill_view(name). When you work \
-             out a non-trivial workflow, save it with skill_manage(action=\"create\"); when a \
-             skill turns out to be wrong or incomplete, fix it with \
-             skill_manage(action=\"patch\").\n<available_skills>\n",
+             below and load any skill that looks relevant with {view}(name). When you work out \
+             a non-trivial workflow, save it with {manage}(action=\"create\"); when a skill \
+             turns out to be wrong or incomplete, fix it with {manage}(action=\"patch\").\n\
+             <available_skills>\n",
         );
         let index = index();
         if index.is_empty() {
@@ -199,8 +204,8 @@ fn list() -> String {
 fn view(name: &str) -> Result<String, ToolError> {
     skill::check_name(name).map_err(ToolError::InvalidInput)?;
     fs_read::read(&path(name)).map_err(|error| match error {
-        HostError::Failed(_) => ToolError::Failed(format!("no skill named `{name}`")),
-        denied @ HostError::Denied(_) => denied.into(),
+        HostError::NotFound(_) => ToolError::Failed(format!("no skill named `{name}`")),
+        other => other.into(),
     })
 }
 
@@ -286,19 +291,19 @@ fn specs() -> Vec<ToolSpec> {
     };
     vec![
         spec(
-            "skills_list",
+            "list",
             (true, true),
             "List every saved skill with its description.",
             r#"{"type":"object","properties":{}}"#,
         ),
         spec(
-            "skill_view",
+            "view",
             (true, true),
             "Load a skill's full instructions. Do this before following or patching a skill.",
             r#"{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}"#,
         ),
         spec(
-            "skill_manage",
+            "manage",
             (false, false),
             "Create, patch or delete a skill. A skill is Markdown that starts with front \
              matter:\n---\nname: <the skill's name>\ndescription: <when to use it>\n---\n\

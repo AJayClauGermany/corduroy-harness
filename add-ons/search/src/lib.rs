@@ -382,7 +382,7 @@ fn grep(input: &Grep) -> Result<String, ToolError> {
         // A place the grant does not reach is refused once: asking for it again as a file
         // would be refused, and recorded, a second time.
         Err(denied @ HostError::Denied(_)) => return Err(denied.into()),
-        Err(HostError::Failed(_)) => {
+        Err(_) => {
             // Not a directory: one file, and what is wrong with it is the model's to hear.
             fs_read::read(root).map_err(|error| misplaced(root).unwrap_or_else(|| error.into()))?;
             let _stopped = search.file(root);

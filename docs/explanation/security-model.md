@@ -12,7 +12,7 @@ an agent knowing which of the three you are relying on.
 | Extensions | yes | native code compiled in by whoever built the command. Nothing checks what it does |
 | Add-ons | no | they can do only what their grants allow, whoever wrote them |
 | The model | no | everything it does goes through tools, which are plugins under the same rules, and through the gates |
-| Kernels | as much as the account running `corduroy` | a shell kernel runs whatever it is given with your permissions |
+| Kernels | as much as the account running `corduroy`, or what a confined shell is held to | a plain shell kernel runs whatever it is given with your permissions; a confined one only within what its entry lists |
 
 Native code is never loaded at run time. Only WebAssembly can be loaded while an agent runs,
 so code a third party or the agent wrote is always an add-on.
@@ -22,13 +22,15 @@ so code a third party or the agent wrote is always an add-on.
 | Layer | Question | Where in corduroy |
 | --- | --- | --- |
 | Add-on isolation | What can an add-on's code do? | the **core**: WebAssembly with no WASI, granted interfaces only, scope checks, fuel and memory limits |
-| Execution sandbox | What can a command the model runs do? | a **kernel**. The shipped shell kernel is *not* a sandbox; a container or bubblewrap kernel would be, and registers under a name like any other |
+| Execution sandbox | What can a command the model runs do? | a **kernel**. The confined shell (`kind = "confined"`, the default agent's on Linux and macOS) is held by the system; the plain shell is *not* a sandbox; a container kernel would be, and registers under a name like any other |
 | Policy | Should this call happen at all? | **gates**: `approval`, `inspect`, or your own |
 
 The default agent relies on all three in different ways. `pi-tools` can only touch the
-workspace through `fs-read` and `fs-write`, which the core enforces. But `bash` runs in the
-shell kernel, which can reach anything you can; what keeps `bash` in check is the `approval`
-gate asking you first. If you switch `approval` to `auto`, `bash` is unconfined.
+workspace through `fs-read` and `fs-write`, which the core enforces. `bash` runs in the
+shell kernel: on Linux and macOS a confined one, which writes the workspace, reads what is
+listed and reaches the host names listed, and nothing else; with the plain shell it can
+reach anything you can, and what keeps it in check is the `approval` gate asking you first.
+If you switch `approval` to `auto` with a plain shell, `bash` is unconfined.
 
 ## What the core guarantees
 
@@ -68,8 +70,12 @@ gate asking you first. If you switch `approval` to `auto`, `bash` is unconfined.
 
 ## What it does not guarantee
 
-- **A kernel is not a sandbox.** Granting an add-on `kernel = "shell"` gives it your shell.
-  Which kernel an add-on may use *is* the security decision.
+- **A kernel is not a sandbox, unless it is a confined one.** Granting an add-on `kernel =
+  "shell"` gives it that shell: yours, if it is the plain one. Which kernel an add-on may
+  use *is* the security decision. On Linux a confined shell can still write the agent file
+  and `.corduroy/` inside the workspace (Landlock cannot keep a path inside a folder it
+  allows), and reach any address on its proxy's port, and send UDP; `corduroy` says the
+  first at every start.
 - **The shell reads what you can read.** It starts from an empty environment, so a
   provider's API key in the environment `corduroy` runs in is not there for `bash` to print
   (a kernel gets a few plain variables such as `PATH` and `HOME`, and what its `env` and
@@ -119,9 +125,9 @@ is not built yet:
 
 The differences from today that matter most to someone configuring an agent:
 
-- **The default agent's shell is confined**, on Linux and macOS, to the files, host names
-  and environment variables listed for it. Where a shell cannot be confined it does not
-  start unless you chose the plain one.
+- **The default agent's shell is confined** (built), on Linux and macOS, to the files, host
+  names and environment variables listed for it. Where a shell cannot be confined it does
+  not start unless you chose the plain one.
 - **A credential reaches a shell only if you say so**, and by default as a placeholder
   whose value is written in only on its way to the host names it is for.
 - **A workspace's agent file is a request** until you accept it, and what you allow is kept

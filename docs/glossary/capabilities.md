@@ -46,7 +46,9 @@ builds on.
 ### import
 
 An interface of the world that an add-on's component uses. Each is one capability, so what
-an add-on needs is what it imports, and there is no separate manifest to fall out of step.
+an add-on needs is what it imports, and there is no separate manifest to fall out of step;
+the one exception is `names`, which says nothing of anything but the add-on itself (what its
+tools go by) and is linked with no grant.
 A Rust add-on imports only what it calls. A JavaScript or Python one imports every interface
 of the world it was built against, so its author declares by choosing a world.
 
@@ -83,6 +85,16 @@ A call from an add-on into a function of an interface it imports, which the
 every host call checks its resource against the grant's scope before it acts.
 
 - *Call* alone may also be a tool call, a service call or a model call.
+
+### host error
+
+What a host call that did not succeed returns (`host-error` in the world): one of ten
+cases, each with its text. `denied`, `asked` (a person was asked and has not answered,
+with the ask's id), `not-found`, `exists`, `invalid`, `timed-out`, `unavailable`,
+`limit`, `stopped`, and `failed` for whatever else. **Built.** The set gains no case within
+1.x. [Capabilities](../reference/capabilities.md) says which call returns which.
+
+- **Not** a `tool-error` or a `call-error`, which an add-on returns from its own exports.
 
 ### host function
 

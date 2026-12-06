@@ -1,8 +1,9 @@
 # Capabilities and the add-on world
 
 An add-on is a WebAssembly component built against the world `corduroy:add-on/add-on` in
-[`wit/corduroy.wit`](../../wit/corduroy.wit). The world has sixteen **imports**, each a
-capability an add-on may be granted, and six **exports**, the functions the add-on provides.
+[`wit/corduroy.wit`](../../wit/corduroy.wit). The world has sixteen **imports** that are
+each a capability an add-on may be granted, one that is not (`names`, below), and six
+**exports**, the functions the add-on provides.
 There is no WASI: an add-on has no clock, filesystem, network, environment or randomness
 except through these imports.
 
@@ -21,6 +22,26 @@ except through these imports.
    `/workspace/src/new.py` where `src` is there). Calls that list (`tools.list`,
    `state.keys`, `log-read.read`) leave out what the scope does not reach rather than
    refuse.
+
+**What a host call fails with.** Every host function that can fail returns a `host-error`,
+whose case says what happened and whose text says it in words. An add-on handles the cases
+it can do something about and treats the rest as `failed`:
+
+| Case | When |
+| --- | --- |
+| `denied` | the grant does not cover the resource, the path is protected, or a gate or a person refused (an `add-ons` load) |
+| `asked` | a person was asked whether an `add-ons` load may go ahead and has not answered; it carries the ask's `id` and `why`. Nothing was loaded: ask again once they have |
+| `not-found` | a file or folder that is not there, a secret not registered, an add-on this one did not load |
+| `exists` | an add-on is loaded under the name already |
+| `invalid` | a URL that is not an absolute `http` or `https` one (or carries a user name), a file that is not UTF-8 text, grants that leave out what the loaded add-on imports, a credential already dropped |
+| `timed-out` | a model, a request or a kernel's cell took longer than the host waits |
+| `unavailable` | no kernel or model by the name, no HTTP client for the scheme, a registry the host does not lend |
+| `limit` | a file over the size the host reads, a `state` key or value over its cap, too many credentials open, too many random bytes asked for, a response body over its cap |
+| `stopped` | the run the call is for is stopping, so the kernel's cell was ended |
+| `failed` | anything else, in words |
+
+A tool written with an SDK that lets a host error through fails as `denied` where the host
+said `denied`, and as `failed` with the host's text otherwise.
 
 A scope is a set of allow patterns and deny patterns; deny wins. `*` matches any run of
 characters, `/` included. A scope with no allow patterns links the interface but lets nothing
@@ -46,6 +67,15 @@ through. See [Grants](agent-file.md#grants) for how to write one in the agent fi
 | `http` | an HTTP request through the host's client, which writes credentials in and follows no redirects | host name | `"api.github.com"` |
 | `log-read` | read events of any session, by topic, in pages of up to 1000 | `<session>:<topic>` (session percent-encodes `%` and `:`; empty for harness events) | `["*:message", "*:session/start"]` |
 | `session` | which session and tool call it is serving, whether the run was asked to stop, and how much the call's result may take | session id | `"*"` |
+
+One more interface is not a capability, and is linked for every add-on that imports it with
+no grant: **`names`**, what the add-on host says of the add-on itself. Its `tool(name)` is
+the name the add-on's tool `name` (as `activate` lists it) goes by: the one the model calls
+it by and its `tool/*` events and a gate's request say, `<add-on>__<tool>` or the bare name
+the agent file's [`[tools]`](agent-file.md#tools) gives it. An add-on that names its own
+tools to the model, or looks for its own calls among events, asks it rather than writing a
+name down. It holds for the life of the instance: an add-on whose names change is loaded
+again.
 
 Whatever a grant says:
 
@@ -86,16 +116,17 @@ Each tool an add-on lists in `add-on-info` has:
 
 ## Decision points
 
-A gate is asked only at a declared point. The core declares two, the loop one, and an
+A gate is asked only at a declared point. The core declares three, the loop one, and an
 extension may declare more (`corduroy check` lists them under `points`).
 
 | Point | Asked | Request |
 | --- | --- | --- |
 | `tool/call` | before each tool call, the model's or an add-on's | `{"session", "id", "tool", "input", "read-only", "caller"}`; `caller` is `agent` or `plugin:<name>` |
 | `add-on/load` | before an add-on loads another | the loader, the child's name, the SHA-256 of its component, the capabilities it imports and the grants requested |
+| `tool/name` | before a bare name goes to a tool other than the one that last held it, where the new tool's input schema is not the same in shape as the one the model was last shown under the name | `{"name", "tool", "was", "input_schema", "shown_schema"}`: the bare name, the tool it would go to and the one that held it, by full names, and the two schemas. Unlike every other point, the name moves only if a gate allows it: with no gate's answer it does not, and the add-on that would take it does not start. Schemas are the same in shape where they are equal once `description`, `title` and `$comment` are left out and `required`, `enum` and `type` lists are sorted |
 | `session/start` | before the `sessions` service starts a child session | `{"session", "parent", "starter", "task"}`: the id the session would have, the session whose tool call starts it, who asks (`plugin:<name>`) and what it is for. A [prototype](../prototypes.md#x5-the-decision-point-before-a-session-starts): the request gains what a session is started with as that is built |
 
-An ask from an add-on's own tool call, at `add-on/load` or at `session/start` is a denial:
+An ask from an add-on's own tool call, at `add-on/load`, at `tool/name` or at `session/start` is a denial:
 nobody is there to answer it. A host other than the command, a program that embeds the
 harness, can take a person's answers at the last two ([a
 prototype](../prototypes.md#x9-an-ask-that-reaches-a-person-anywhere)); the `corduroy`

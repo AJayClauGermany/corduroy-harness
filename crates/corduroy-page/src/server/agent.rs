@@ -72,8 +72,6 @@ impl Registries {
                     "input_schema": schema,
                     "read_only": spec.read_only,
                     "replay_safe": spec.replay_safe,
-                    // One add-on's tool in another's place (`replaces`).
-                    "stands_in": self.tools.replaced(&spec.name),
                 })
             })
             .collect();

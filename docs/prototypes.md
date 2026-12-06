@@ -60,12 +60,11 @@ The rules a prototype is held to:
 | [X21](#x21-another-harness-connected-as-a-plugin) | The second proof [the freeze waits on](design.md#what-the-freeze-waits-on), [B16](open-questions.md#b16-how-does-an-extension-emit-an-event-for-a-session) | Another harness connected as a plugin, over the same protocol: a tool that hands it a task and waits for a signal | `crates/corduroy-acp` (`connected`), `corduroy-core` (`context`), `src/outside.rs` |
 | [X22](#x22-an-agent-written-for-a-model-init-is-told-of) | [H18](open-questions.md#h18-how-does-another-agent-set-corduroy-up-for-a-person) | `corduroy init` told where a model is served, what it is called and where its key comes from | `corduroy-cli` (`agent`, `command/init`) |
 | [X23](#x23-the-process-that-holds-the-log-is-named) | [H17](open-questions.md#h17-what-reaches-a-run-that-another-process-drives) | Each process records its id as it opens the log, and one refused the log is told which process holds it | `src/session.rs`, `corduroy-cli` (`agent`) |
-| [X24](#x24-tools-named-by-the-add-on-that-offers-them) | [B26](open-questions.md#b26-how-are-tool-names-kept-apart) | An add-on's tools registered as `<add-on>__<tool>`, and a bare name only where the agent file gives one | `corduroy-wasm` (`runtime`, `add_on`), `corduroy-cli` (`experimental`, `agent`) |
 | [X25](#x25-the-pages-reads-as-json-for-another-front-end) | [P14](open-questions.md#p14-how-does-it-reach-people) | The page's reads as JSON (what the agent has, the log in pages, the questions that wait, what a model is writing), and the page showing what the terminal alone did | `crates/corduroy-page` (`server/agent`, `server/live`, `server/served`), `add-ons/viewer/page/`, `corduroy-std` (`experimental::page_json`), `corduroy-cli` (`experimental`) |
-
 | [X26](#x26-packages-the-agent-writes) | [I6](open-questions.md#i6-what-does-the-agent-extends-itself-need-at-10), [E16](open-questions.md#e16-are-loads-by-an-add-on-durable), [P10](open-questions.md#p10-who-writes-add-ons-people-or-the-agent), [H7](open-questions.md#h7-which-names-are-still-to-choose) | Add-ons the agent writes as packages: what each asks for put to the person, their yes kept, an allowed package loaded again at every start | `corduroy-std` (`experimental::packages`), `corduroy-cli` (`experimental`, `agent`) |
 | [X27](#x27-a-tool-call-that-waits-for-a-time) | [I6](open-questions.md#i6-what-does-the-agent-extends-itself-need-at-10), [E6](open-questions.md#e6-can-an-add-ons-tool-call-wait-for-a-signal), [G29](open-questions.md#g29-how-does-a-tool-do-work-that-outlasts-its-call) | A tool call, the model's or an add-on's through a service, that waits for a time, armed again by a later process from the log | `corduroy-std` (`experimental::scheduler`) |
 | [X28](#x28-an-add-on-that-shapes-what-the-model-is-sent) | [G19](open-questions.md#g19-who-decides-what-the-model-sees) | A shaper that asks the plugin providing the service `shaping`, so that an add-on, one the agent wrote among them, shapes each request | `corduroy-std` (`experimental::shaping`) |
+| [X29](#x29-the-confined-shell) | The proof [the freeze waits on](design.md#what-the-freeze-waits-on), [H10](open-questions.md#h10-which-platforms-does-10-promise) | The confined shell: Landlock on Linux, Seatbelt on macOS, host names through a proxy of its own, and what it does not hold said at every start | `corduroy-shell` (`confine`), `corduroy-core` (`Kernel::unheld`), `corduroy-std` (`confined-kernel`), `corduroy-cli` (`agent`, `command`) |
 
 [What is missing](#what-is-missing) gathers, in one list to work from, what X10 to X12,
 X20, X21 and X25 to X27 found the core and the loop do not give yet.
@@ -86,7 +85,7 @@ trim_results = 4              # X16: tool results older than the last steps are 
 tool_descriptions = "short"   # X16: each tool is described to the model in a sentence
 go_on = 2                     # X17: a cut-off answer is asked to go on, twice at most
 fallback = "other/model"      # X18: another provider's model answers when the loop's cannot
-queue = "after"               # X14: a message for a working session waits ("after" or "steer")
+queue = "steer"               # X14: a message for a working session is said before the next request
 store = "folder"              # X11: the log as a folder, a file for each session
 loop = "default"              # X19: the loop that takes each step, by name
 
@@ -94,10 +93,6 @@ loop = "default"              # X19: the loop that takes each step, by name
 command = "corduroy"
 args = ["--workspace", "/other/work", "acp"]
 cwd = "/other/work"
-
-[experimental.tool_names]         # X24: add-ons' tools are `<add-on>__<tool>`, but for these
-read = "pi-tools"
-bash = "pi-tools"
 
 [experimental]
 packages = true               # X26: the agent writes add-ons of its own, which you allow
@@ -121,7 +116,7 @@ Five more are commands and not switches: `corduroy sessions branch` (X8),
 `corduroy run --attach` (X19), `corduroy secrets set --hosts` (X1), `corduroy acp` (X20)
 and `corduroy init --url … --model …` (X22).
 
-[Built from decisions](#built-from-decisions-and-what-that-left-open) lists three things
+[Built from decisions](#built-from-decisions-and-what-that-left-open) lists the things
 that were decided and are now built, each of which made a choice an open question still has
 to confirm. [What waits on a decision](#what-waits-on-a-decision) says what has to be
 chosen before the next question can be tried.
@@ -1150,6 +1145,23 @@ waited, in a run of its own; with `steer` it answered both in one reply.
 7. *A session that waits for an answer takes the message too,* and it is said when that run
    has ended. Somebody who meant the message as the answer to the question gets neither.
 
+*Built since (6 December 2026).* What the decision below asked of the queue itself: the
+command keeps such a message with no switch (`queue = "steer"` is what is left of it), and
+`run` keeps its prompt for a session whose run waits; a steered message carries the run's
+turn on, as does any message a step records as the person's (`Session::turn`); taking a
+session on after a stop begins nothing. Building it found a race this prototype had: a
+message kept while the run was ending, after the driver last looked and before it let the
+session go, was taken on by nobody. The driver now looks again once nothing is being
+recorded. Still to build: the part an extension steers with, and the interrupt.
+
+*Decided since (6 December 2026).* The form the comparison of 4 December pointed to
+([G24](open-questions.md#g24-what-form-does-the-queue-take)): a message waits for the run to
+end by default; a step takes what waits at a place of the loop after a step's tool results
+and before the next request, beside the shapers, which answers (1); a steered message is the
+same run going on and the turn's counts carry on, against (2); `corduroy run` for a busy
+session keeps its prompt; and the interrupt comes after. What a stop does to what waits (3)
+was decided on 1 December: it stays waiting and begins nothing.
+
 **Still to decide.** Whether steering is in, and if so as what an extension builds (1).
 What a stop does to what waits (3). The topic's name and the `message`'s `cause`. Whether
 `Harness::run_in` on a busy session queues as well, in place of failing.
@@ -1895,162 +1907,6 @@ process to signal, from the refusal or from the log, which it reads alongside.
 **Still to decide.** Everything H17 asks; whether the id belongs in the log at all, or
 beside it.
 
-## X24. Tools named by the add-on that offers them
-
-*For:* [B26](open-questions.md#b26-how-are-tool-names-kept-apart). Decided for every other
-name: what a plugin makes is under the plugin's name, and a bare name is the harness's
-([What an extension can reach](design.md#what-an-extension-can-reach)). For tools the
-person gave a direction to look into (2 December 2026): a tool is known under its plugin's
-name and holds a bare one only where the agent file says so, so that a clash is found when
-the file is checked and never by the order of loading. This is that direction, built to
-see what it costs.
-
-*Decided since (2 December 2026).* Tools follow the rule, in the form tried here: one
-name for a tool, and every bare name written in the agent file, which `init` writes to
-begin with ([What an extension can reach](design.md#what-an-extension-can-reach)). A swap
-is the line changed, and the tool that held the name stays under its full one. The code
-is not yet made to match: the key is still a switch, `init` writes nothing, and
-`replaces` is still there for an agent without the switch. One table for the whole agent
-is decided, as here, and so is finding 4: the shipped tools are renamed when this is
-built. Findings 2, 3, 6, 8 and 9 are what is left of B26.
-
-**The form tried.** Two additions to the add-on host and one switch.
-
-- `WasmRuntime::naming_tools_by_add_on`: every add-on the runtime loads registers its
-  tools as `<add-on>__<tool>`, the form an MCP server's tools and a connected harness's
-  already have. The add-on is still called with its own name for the tool.
-- `WasmAddOn::bare`: the tools of that add-on which keep their own bare names.
-- `[experimental.tool_names]` in the agent file, a table from a bare name to the add-on
-  that holds it (`true` for no bare names at all, `false` for off):
-
-  ```toml
-  [experimental.tool_names]
-  read = "pi-tools"
-  edit = "pi-tools"
-  bash = "lean-shell"
-  ```
-
-A tool has one name, the bare one where the table gives it and its full one otherwise.
-The model is offered that name, and the gates, the grants and the log see the same one.
-
-**Try it.** [T20](trials.md#t20-tools-under-their-add-ons-name-or-bare). The tests are
-`tools_named_by_add_on_hold_a_bare_name_only_where_that_is_said` and the four after it in
-`crates/corduroy-wasm/tests/loading.rs`, and
-`tools_are_named_by_add_on_but_for_the_bare_names_the_table_gives` in
-`crates/corduroy-cli/tests/experimental.rs`.
-
-**What building it answered.**
-
-- *The form holds.* The default agent starts and runs with it. Two add-ons that offer the
-  same tools load side by side, in either order, and neither is refused
-  (`one__read`, `two__read`). An add-on that an add-on loads is given no bare name, since
-  nobody wrote one down for it, so what the agent builds for itself never takes `read`.
-- *A clash is found when the file is read.* The bare names are the keys of one table, and
-  a key written twice is a file TOML itself refuses. A name given to an add-on the file
-  does not load is refused by `corduroy check`, before anything starts.
-- *`replaces` is not needed with it.* `bash = "lean-shell"` says what
-  `replaces = ["bash"]` on the entry said. The switch refuses an entry that still says
-  `replaces`, and names the line to write.
-- *What it costs the model is small.* The default agent's seventeen tools, four of them
-  kept bare, come to about a hundred characters more in the names a request carries.
-
-**What it found.**
-
-1. *A tool can have only one name.* The person asked that the full name always work
-   beside a bare one. Whatever decides by name would then decide twice: `approval`'s
-   `deny` list names `bash`, and a call to `pi-tools__bash` would pass it. So either a
-   tool has one name, as here, or every name is turned into one before the gates are
-   asked, which is the core's to do and not an add-on host's.
-2. *A list of tool names that matches nothing says nothing.* With the switch on, the
-   default agent's `approval` still has `allow = ["todo_write", "memory_save", …]`, which
-   now name no tool, and nothing reports it. An `allow` list fails towards asking. A
-   `deny` list fails the other way: a tool that is renamed is no longer denied. This is
-   read from `add-ons/approval/src/policy.rs`; no test holds it. It is the strongest
-   reason to keep a bare name for a tool once it has one, and to have `check` say when a
-   gate's list names a tool that does not exist, which it cannot today: a gate's
-   configuration is its own.
-3. *An add-on does not know what its tools are called.* `todo` tells the model to "keep
-   it current with todo_write", and `memory` ends a long result with "use
-   memory_recall". Named by add-on those tools are `todo__todo_write` and
-   `memory__memory_recall`, and the text names tools the model was not offered. An add-on
-   would have to be told the names its tools go by, which the world has no way to say.
-4. *Add-ons already put their name in by hand.* `memory_save`, `todo_write`,
-   `skill_view` and `recall_search` are that, done because the one set of names made
-   them. Under the rule they stutter (`memory__memory_save`), and the tools would be
-   renamed `save`, `write` and `view`: a change to every shipped add-on's tools, which
-   their reference page and every log name.
-5. *The bare names are still first come, first served beneath the table.* Two add-ons
-   each told to hold `read` are a refusal for the second, by order, as before. The table
-   is what keeps it from happening, so only the command is safe from it, and a host that
-   builds its own agent has to keep its own table.
-6. *It reaches add-ons only.* An extension names its tools in its own code, so the rule
-   cannot be held to there from outside: an MCP server's and a connected harness's follow
-   it because they were written so. Holding every plugin to it is the core's
-   `Tools::register` knowing which plugin registers, which it does not record
-   ([B11](open-questions.md#b11-are-tools-one-flat-global-set)). And the table cannot give
-   an MCP server's tool a bare name.
-7. *Two limits come from the model's side.* A name the model is sent holds letters,
-   digits, `_` and `-`, and 64 characters. So an add-on named `my.files` cannot be a
-   prefix, and a long add-on name with a long tool name does not fit. Both are refused
-   when the add-on starts, with what to change. `__` in an add-on's own name is refused
-   too, so that a name divides one way.
-8. *A log written before does not match.* A session whose calls say `tree` would be
-   continued by an agent where that tool is `pi-tools__tree`: the conversation names a
-   tool the agent no longer has. Not tried. The names in a log are the ones of the day.
-9. *Nothing compares the tool that takes a bare name over with the one that had it.*
-   `replaces` held the newcomer to the same input schema. A line of the table moved from
-   one add-on to another is checked against nothing.
-
-**What is left to build.** Written down on 2 December 2026 so that the work can be picked
-up from here. The decision is in
-[What an extension can reach](design.md#what-an-extension-can-reach); the switch and this
-entry go when the code matches it.
-
-One thing to ask the person first, proposed and not yet answered: what a line of the
-table holds. The add-on's name alone (`read = "pi-tools"`) makes the bare name the tool's
-own. The tool's full name (`todo_write = "todo__write"`) lets the two differ, so that the
-default agent keeps every bare name a model and a gate's list already know while the
-tools beneath are renamed. The second is what was proposed. The table's key (`[tools]`
-was proposed) is to confirm with it.
-
-1. *The agent file.* The table outside `[experimental]`, read and checked as
-   `Experimental::check_names` checks the switch's: a line names a tool of an add-on the
-   file loads, and a bare name holds what a model can be sent. `replaces` on an entry is
-   refused with the line to write in its place, as the word the keyring had is refused.
-   The switch `tool_names`, its row in the reference and trial T20 go.
-2. *The add-on host.* Tools are named by add-on always:
-   `WasmRuntime::naming_tools_by_add_on` goes, `WasmAddOn::bare` takes each tool's own
-   name with the bare one it goes by, and `WasmAddOn::replacing` goes. Whether the core's
-   `Tools::stand_in` stays, for an extension, is the person's to say.
-3. *`init` and the agents that ship.* The templates in `crates/corduroy-cli/src/agent.rs`
-   (the vendors' and `Served`), the agent used when there is no file, and the agent files
-   under `examples/` each write the table.
-4. *The shipped tools.* `memory`: `save`, `recall`, `forget`. `todo`: `read`, `write`.
-   `skills`: `list`, `view`, `manage`. `recall`: `search`, `sessions`. The table of the
-   default agent gives each the bare name it has today (`todo_write`), so what the model
-   is offered does not change. What those add-ons tell the model names the bare ones
-   (`todo`: "keep it current with todo_write"), which is right only while they hold them
-   (finding 3).
-5. *Everything that names a tool.* About 127 places load an add-on, in 23 files of tests
-   and examples, and the names above are written about 100 times in code, examples and
-   pages. `tests/replacement.rs` becomes one tool taking another's place by the table.
-   The guest SDKs' tests, `scripts/model-bench` and the evals name tools too.
-6. *The pages.* The agent file's reference, the shipped add-ons' reference, the tutorials
-   and how-to pages that show an agent file, the glossary (`stand-in` goes), and the two
-   rules of `CLAUDE.md` that speak of `replaces`.
-
-Not part of it, and still open in B26: what tells the person that a bare name has changed
-hands, how an extension's tools are held to the rule, and how an add-on learns what its
-tools go by.
-
-**Still to decide.** Written before the decision above, and kept for what it weighed.
-Whether tools follow the rule at all, given 2 to 4: it buys no clash
-and nothing taken by the order of loading, and it costs every list that names a tool, the
-text add-ons write for the model and the shipped tools' names. If they do: whether the
-shipped tools are renamed first; how an add-on learns its tools' names; whether the bare
-names are a table of their own, as here, or a key on each entry; and whether the core
-holds extensions to it.
-
 ## X25. The page's reads as JSON, for another front end
 
 *For:* [P14](open-questions.md#p14-how-does-it-reach-people). [How people meet
@@ -2383,6 +2239,102 @@ and its next request carries the package's system prompt and leaves `bash` out, 
 **Still to decide.** Everything G19 leaves; whether the harness names the service, and
 under what (E18); what of the session an add-on is handed beyond the request.
 
+## X29. The confined shell
+
+*For:* the proof [the freeze waits on](design.md#what-the-freeze-waits-on) that a kernel can
+be held as an add-on is, and [H10](open-questions.md#h10-which-platforms-does-10-promise).
+Decided, 6 December 2026: Landlock first, with Seatbelt beside it; reads listed by folder;
+Linux 6.2 for files and 6.7 for the network; Windows refused; the workspace's own files
+accepted as a gap and said; host names in the prototype
+([What is safe by default](design.md#what-is-safe-by-default)). Not a switch: the
+decided form, built, and the default agent's shell on Linux and macOS.
+
+**The form built.** A kernel kind of the standard set, `confined` (`[kernels.<name>]` with
+`kind = "confined"`), over `corduroy_shell::Confinement`:
+
+- *Files.* `read` and `write` list folders, read beneath and read and written beneath
+  (`write` is the workspace by default); the system's program and library folders are read
+  as well. `read_only` lists paths read and not written even inside a folder that is
+  written: the agent file and `{data}` by default.
+- *Host names.* `hosts` lists them, none by default. The shell may connect to one port of
+  loopback, where a proxy of the kernel's takes `CONNECT` and plain HTTP and connects on
+  only for a host name the list allows, and is told of it by `HTTPS_PROXY` and the rest.
+  What it refuses is kept (`Confined::refused_hosts`).
+- *A temporary folder of its own*, named by `TMPDIR`, since the system's is not given;
+  removed with the kernel.
+- *On Linux*, Landlock: the shell is started from a thread of its own that restricts itself
+  first (Landlock holds a thread and what it starts), so no code runs between `fork` and
+  `exec` and nothing is `unsafe`. Version 3 (6.2) holds files, version 4 (6.7)
+  connections. *On macOS*, Seatbelt: `sandbox-exec` with a profile that denies everything
+  and then allows what is listed, put before the shell as the kernel's launcher.
+- *No silent downgrade.* Where the system cannot hold what is listed, the kernel does not
+  start, and the error says why and names the change. Where Landlock holds files and not
+  connections, `network = "unconfined"` starts it all the same.
+- *What it does not hold is said.* The core's `Kernel` gained `unheld` (a default of
+  nothing): what a kernel was asked to hold and does not, a sentence each. The command says
+  each one at every start (`! kernel shell holds less than it was given: …`), and `check`
+  lists them (`unheld    …`).
+
+`init` writes it as the agent's shell on Linux and macOS, with `read_only` naming the agent
+file and `{data}`, and `read`, `hosts` and `network` as lines to take the `#` off. On Windows
+it writes the plain PowerShell, as before.
+
+**Try it.** `crates/corduroy-shell/tests/confined.rs` (writes, reads, connections around the
+proxy and through it, a process the kernel spawns, the temporary folder) and
+`the_confined_shell_writes_the_workspace_and_says_what_it_does_not_hold` in
+`crates/corduroy-cli/tests/cli.rs`, the agent's own `bash` refused a write outside the
+workspace. CI runs them where they must not skip (`CORDUROY_REQUIRE_CONFINEMENT`): on Linux,
+and on the macOS runner, which is the only place the Seatbelt profile is tried.
+
+**What building it answered.**
+
+- *A kernel can be held without `unsafe`*, on Linux, by restricting a thread that does
+  nothing but start the process.
+- *Host names can be held where the system holds only ports*, for whatever honours a proxy
+  variable, and what does not reaches nothing.
+- *The kernel can say what it does not hold* through the core, by adding a method with a
+  default, and the command says it without knowing which kernel it is.
+
+**What it found.**
+
+1. *Landlock grants a folder with all beneath it, and nothing of a folder alone.* `/`
+   cannot be listed without granting everything, so `ls /` fails; so does whatever walks
+   up from the workspace to look for a file above it (a `.git` in a parent folder, a
+   toolchain's configuration). The agent file and `{data}` inside the workspace stay
+   writable on Linux, as decided, and said at every start. A mount namespace closes it.
+2. *The port is held, not the address.* Landlock lets the shell connect to the proxy's port
+   on any address, not only loopback's; and UDP is not held at all, so a name can be looked
+   up and a datagram sent anywhere. Seatbelt holds both. A network namespace closes it on
+   Linux.
+3. *Not every program honours a proxy variable.* Those that do not reach nothing, which is
+   safe and is a confusing failure: the error is the program's own (a refused connection),
+   not one that says the shell is confined.
+4. *A host refused is kept and not yet asked about.* The design has the list grow by the
+   person's answers; that wants a decision point (a gate asked when the proxy refuses) and
+   a way to add to the running proxy's list. Neither is built.
+5. *The home folder is not read*, so a toolchain installed there (`~/.cargo`,
+   `~/.rustup`, `~/.nvm`) is a `read` line the person adds; `init` writes one for Rust,
+   commented out. Programs that write their caches there fail, or fall back.
+6. *`/tmp` is not the shell's.* Programs that honour `TMPDIR` use the shell's own folder;
+   one that names `/tmp` itself is refused. On macOS more are refused than on Linux: the
+   system's own programs ask it for the person's temporary folder (`mktemp` with no
+   template does), not `TMPDIR`, and Seatbelt refuses that folder. Allowing it would let
+   the shell write where every program of the person's keeps its temporary files.
+7. *Every kernel built at start starts the proxy*, a thread and a socket, even for `check`.
+8. *`keep` was already a word of the agent file* (where a sign-in is kept), so the key for
+   paths not to be written is `read_only`.
+9. *The `landlock` crate brings a second version of `syn`*, so `corduroy-shell` carries the
+   standing `multiple_crate_versions` exception.
+10. *The kernel trait alone could not say what is not held*, which the command has to say
+    at every start. The core gained `Kernel::unheld`, a method with a default: the one
+    change to the core this proof made. Confining what a kernel starts needed none:
+    `Kernel::spawn` goes through the same launcher and the same thread as the shell.
+
+**Still to decide.** What H10 leaves for Windows; whether a mount and a network namespace
+come next on Linux (and through bubblewrap or the kernel's own code); how a refused host is
+put to the person; whether the system's folders read (`SYSTEM` in `confine.rs`) are the
+right list on each system.
+
 ## What is missing
 
 What [X10](#x10-an-agent-built-from-the-core-and-the-loop-alone),
@@ -2442,7 +2394,7 @@ and two of the proofs the freeze waits on: a confined kernel, and the test-drive
 
 ## Built from decisions, and what that left open
 
-Four things were decided and are now built. Building each meant choosing something an
+Five things were decided and are now built. Building each meant choosing something an
 open question has not settled; the choices are listed so that they are confirmed or changed
 on purpose and not inherited.
 
@@ -2508,6 +2460,71 @@ possible.
   asked for ever. And an operation that stops a run to wait answers `Next::Wait`, which
   never ends the run, where `Next::Stop` ends one that nothing waits in.
 
+**Tools are named by the add-on that offers them** (decided in
+[What an extension can reach](design.md#what-an-extension-can-reach); the rest of
+[B26](open-questions.md#b26-how-are-tool-names-kept-apart) is open). It was tried first as
+the switch `tool_names` (X24, now gone). Built in the add-on host and the command: every
+add-on's tool is registered as `<add-on>__<tool>`, and holds a bare name only where the
+agent file's `[tools]` table gives it one (`todo_write = "todo__write"`), which `init`
+writes for every shipped tool. A tool has one name, the bare one where it is given and its
+full one otherwise, and the model, the gates, the grants and the log all see that one.
+`replaces`, `WasmAddOn::replacing`, `Tools::stand_in` and the core's `Registry::replace`
+went: the table is the one way a tool takes another's name, and the tool that held the
+name stays, under its full one. The shipped tools lost the names they put in by hand
+(`memory__save`, `todo__write`, `skills__view`, `recall__search`, `add-on-manager__load`),
+and the table gives each the bare name it had (`memory_save`), so what a model is offered
+and what a gate's list names did not change.
+
+- *A swap offers both tools,* as decided: `bash = "lean-shell__bash"` leaves
+  `pi-tools__bash` on offer, so the name can be moved back, unless `pi-tools`' own `tools`
+  list leaves `bash` out. `init`'s comment on `lean-shell` says to; nothing checks it.
+
+What was left of it was decided on 6 December and is built:
+
+- *A moved name is recorded and said.* The add-on host records `tool/named` where the log
+  has no record of a bare name or names another tool for it, with `was` where it moved,
+  as the add-on taking it starts; the command says each move. Found: the record is the
+  add-on host's, since it is what gives bare names, so it is written as the add-on applies
+  and not by the command; an add-on that a reload takes out and loads again finds its own
+  record and writes nothing.
+- *The file is read again.* `Agent::read_again` puts in place what changed of `[[add-ons]]`
+  and `[tools]`: every add-on whose entry or bare names changed is taken out first, so a
+  name can pass from one to another, then loaded in the file's order. The command calls it
+  before each run it drives while it stays up (`chat`, and `corduroy acp`'s runs), never
+  inside one, and says what else changed and waits for a restart. Found: comparing an
+  entry needs the file's types to compare (`PartialEq` on each entry); an add-on that did
+  not start is tried again on every reading, which is what brings back one refused at
+  `tool/name` once its gate allows.
+- *The input is compared.* Where a name moves, the input schema the model was last shown
+  under it (the `model/shown` of the latest `model/request` that carried it; else the
+  schema of the tool that held it, if it is loaded) is compared by shape with the new
+  tool's. Where they differ, the core's new point `tool/name` is asked; unlike every other
+  point, no answer is a refusal, so the add-on does not start. Found: a point whose default
+  is to refuse does not fit "the strictest verdict wins", which lets gates only take away;
+  it is the first, and how a gate's ask there reaches a person in the command is not done.
+- *An add-on is told its names* by `names.tool`, a new interface of the world that is not a
+  capability: it says nothing of anything but the add-on itself, so it is linked with no
+  grant, and agent files that exist need no new grant for the shipped add-ons that use it
+  (`todo`, `memory`, `skills`). The JavaScript and Python SDKs accept it in their lists.
+  Found: an add-on that an add-on loads gets no bare names, so it now names its tools by
+  their full names, which are the ones offered.
+- *A list that names nothing is said.* The command checks the shipped approval gate's
+  `allow` and `deny` against the tools registered, as the agent is put together and as its
+  file is read again; a `deny` entry that names no tool keeps it from driving a run, an
+  `allow` one is a warning. Found: the gate is known by its component, `approval.wasm`,
+  since nothing in the world says which configuration of a gate names tools.
+- *It reaches add-ons only.* An MCP server's and a connected harness's tools follow the
+  rule because they were written so; an extension's are bare unless it names them, and the
+  table cannot give one a bare name. The core's `Tools::register` does not know which plugin
+  registers.
+- *A log written before names the tools of its day.* A session whose calls say `tree` is
+  continued by an agent where that tool is `tree` only if the table still says so. Not
+  tried.
+- *Limits the model sets.* A bare name holds letters, digits, `-` and single `_`, 64 at
+  most, and so does `<add-on>__<tool>`: an add-on named `my.files`, or one with `__` in its
+  name, is refused when it starts, and a line of `[tools]` that breaks it when the file is
+  read.
+
 ## What waits on a decision
 
 **A loop from an add-on** waited on three decisions, and all three are made. It is a
@@ -2520,5 +2537,5 @@ So it is to be built, and not tried: the test-driven loop first, as the service'
 user. The pair itself, two agents that differ in loop, tools and view, still waits on a
 session being started with those.
 
-**[E1](open-questions.md#e1-what-can-a-host-call-fail-with)** needs no prototype: it is a
-decision, and its cost is known (every guest rebuilt, in three languages).
+E1 (what a host call can fail with) needed no prototype: it was a decision, and is built
+([How the add-on world grows](design.md#how-the-add-on-world-grows)).

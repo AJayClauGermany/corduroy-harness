@@ -19,12 +19,13 @@ use crate::runtime::{Limits, WasmError, WasmRuntime};
 mod bindings;
 mod host;
 mod instance;
+mod naming;
 mod paths;
 mod world;
 
 use bindings::corduroy::add_on::{
-    add_ons, clock, events, fs_read, fs_write, http, kernel, llm, log, log_read, random, secret,
-    service, session, state, tools, types,
+    add_ons, clock, events, fs_read, fs_write, http, kernel, llm, log, log_read, names, random,
+    secret, service, session, state, tools, types,
 };
 use host::{HostState, Lent, Loader};
 use instance::{Blueprint, Heard, Instance};
@@ -43,6 +44,10 @@ pub const CAPABILITIES: [&str; 16] = [
     "fs-read", "fs-write", "kernel", "events", "log", "clock", "random", "tools", "state",
     "service", "add-ons", "llm", "secret", "http", "log-read", "session",
 ];
+
+/// The host interfaces that are not capabilities: linked for every add-on that imports them,
+/// with no grant, since they reach nothing outside the add-on itself.
+const UNGRANTED: [&str; 2] = ["types", "names"];
 
 /// The capabilities whose host functions reach a registry the host provides, and its name.
 const LENT: [(&str, &str); 4] = [
@@ -72,11 +77,9 @@ pub struct WasmAddOn {
     requires: Vec<String>,
     grants: Grants,
     config: String,
-    /// The names of the tools it offers in the place of tools already registered.
-    replaces: Vec<String>,
-    /// The tools it registers under their own names where the runtime names tools by
-    /// add-on. A prototype: see [`bare`](Self::bare).
-    bare: Vec<String>,
+    /// The bare names some of its tools go by, by the tool's own name: see
+    /// [`bare`](Self::bare).
+    bare: BTreeMap<String, String>,
     /// How long its `llm` and `http` calls wait, where that is not the runtime's own time.
     wait: Option<Duration>,
     /// The SHA-256 of the component's bytes, in hex.
@@ -114,7 +117,7 @@ impl WasmAddOn {
             built = built.max(version);
             if CAPABILITIES.contains(&interface) {
                 requires.push(interface.to_owned());
-            } else if interface != "types" {
+            } else if !UNGRANTED.contains(&interface) {
                 unknown.push(interface.to_owned());
             }
         }
@@ -132,8 +135,7 @@ impl WasmAddOn {
             requires,
             grants: Grants::none(),
             config: "{}".to_owned(),
-            replaces: Vec::new(),
-            bare: Vec::new(),
+            bare: BTreeMap::new(),
             wait: None,
             hash,
         };
@@ -175,30 +177,21 @@ impl WasmAddOn {
         self
     }
 
-    /// Offer the tools named in `tools` in the place of the tools already registered under
-    /// those names, where the add-on would otherwise be refused the names as taken.
-    ///
-    /// A tool takes another's place only if it can be taken for it
-    /// ([`Tools::stand_in`](corduroy_core::Registry::stand_in)): the add-on does not start
-    /// if one of them differs from the tool it would replace, if no tool of that name is
-    /// registered, or if the add-on offers no tool of that name.
+    /// Register some of the add-on's tools under a bare name of their own, each pair the
+    /// tool's own name and the name it goes by; every other tool is registered as
+    /// `<add-on>__<tool>`. The add-on does not start if it offers no tool of one of those
+    /// names, or if a bare name is one a model cannot be sent. A bare name is the agent
+    /// file's to give (its `[tools]` table), so that no bare name is taken by the order
+    /// add-ons load in; an add-on that an add-on loads is given none.
     #[must_use]
-    pub fn replacing(mut self, tools: impl IntoIterator<Item = impl Into<String>>) -> Self {
-        self.replaces = tools.into_iter().map(Into::into).collect();
-        self
-    }
-
-    /// Register the tools named in `tools` under their own bare names, where the runtime
-    /// registers every other as `<add-on>__<tool>`
-    /// ([`WasmRuntime::naming_tools_by_add_on`]). The add-on does not start if it offers no
-    /// tool of one of those names. Under a runtime that does not name tools by add-on,
-    /// every tool is bare already and this says nothing.
-    ///
-    /// **A prototype** of one answer to B26 in `docs/open-questions.md`, promised to
-    /// nobody (`docs/prototypes.md`, X24).
-    #[must_use]
-    pub fn bare(mut self, tools: impl IntoIterator<Item = impl Into<String>>) -> Self {
-        self.bare = tools.into_iter().map(Into::into).collect();
+    pub fn bare(
+        mut self,
+        tools: impl IntoIterator<Item = (impl Into<String>, impl Into<String>)>,
+    ) -> Self {
+        self.bare = tools
+            .into_iter()
+            .map(|(own, bare)| (own.into(), bare.into()))
+            .collect();
         self
     }
 
@@ -248,6 +241,8 @@ impl WasmAddOn {
     fn linker(&self) -> Result<Linker<HostState>, PluginError> {
         let mut linker: Linker<HostState> = Linker::new(self.runtime.engine());
         types::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state)
+            .map_err(|error| link_error(&error))?;
+        names::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state)
             .map_err(|error| link_error(&error))?;
         for capability in &self.requires {
             match capability.as_str() {
@@ -344,6 +339,7 @@ impl WasmAddOn {
             lent,
             limits: self.limits(),
             config: self.config.clone(),
+            tools: self.tool_names(),
         };
         let inner = blueprint.instantiate().map_err(PluginError::new)?;
         Ok(Instance::new(blueprint, inner, ctx.events()))
@@ -382,7 +378,8 @@ impl Plugin for WasmAddOn {
                 PluginError::new(format!("add-on `{}` refused to start: {reason}", self.name))
             })?;
 
-        self.register_tools(ctx, &instance, info.tools)?;
+        // Where a bare name moved, recorded once the add-on is in place.
+        let named = self.register_tools(ctx, &instance, info.tools)?;
 
         for topics in info.subscriptions {
             let listener = Arc::clone(&instance);
@@ -405,6 +402,14 @@ impl Plugin for WasmAddOn {
             });
             services.register(ctx, name, provider)?;
         }
+        if !named.is_empty() {
+            ctx.events().commit(named).map_err(|error| {
+                PluginError::new(format!(
+                    "add-on `{}`: where its tools' names went could not be recorded: {error}",
+                    self.name
+                ))
+            })?;
+        }
         Ok(())
     }
 }
@@ -426,12 +431,24 @@ fn plain(name: &str) -> bool {
 }
 
 impl WasmAddOn {
-    /// The name the tool this add-on calls `tool` is registered under: `tool` itself, or
-    /// `<add-on>__<tool>` where the runtime names tools by add-on and this one was not
-    /// given the bare name. A prototype (B26; `docs/prototypes.md`, X24).
+    /// What `names` answers: the names the add-on's tools go by, as far as they are known
+    /// before its tools are listed.
+    fn tool_names(&self) -> host::ToolNames {
+        host::ToolNames::new(self.name.clone(), self.bare.clone())
+    }
+
+    /// The name the tool this add-on calls `tool` is registered under: the bare name it
+    /// was given, or `<add-on>__<tool>`.
     fn registered(&self, tool: &str) -> Result<String, PluginError> {
-        if !self.runtime.names_tools_by_add_on() || self.bare.iter().any(|bare| bare == tool) {
-            return Ok(tool.to_owned());
+        if let Some(bare) = self.bare.get(tool) {
+            if !plain(bare) || bare.len() > LONGEST {
+                return Err(PluginError::new(format!(
+                    "add-on `{}`: its tool `{tool}` is to go by `{bare}`, and a model is sent \
+                     a name of letters, digits, `-` and `_`, {LONGEST} at most",
+                    self.name
+                )));
+            }
+            return Ok(bare.clone());
         }
         // A name the model could not be sent, or one that could be read two ways, is
         // refused here and not left for a provider to refuse at the first request.
@@ -453,21 +470,30 @@ impl WasmAddOn {
         Ok(name)
     }
 
-    /// Register the tools the add-on said it offers, each under the name it goes by here.
+    /// Register the tools the add-on said it offers, each under the name it goes by here,
+    /// and return what records where a bare name went, for the log.
     fn register_tools(
         &self,
         ctx: &mut Context<'_>,
         instance: &Arc<Instance>,
         specs: Vec<types::ToolSpec>,
-    ) -> Result<(), PluginError> {
+    ) -> Result<Vec<Draft>, PluginError> {
         let tools = ctx.injected::<Tools>(TOOLS)?;
-        let mut offered = Vec::new();
+        let gates = ctx.injected::<Gates>(GATES)?;
         let mut own = Vec::new();
+        let mut named = Vec::new();
         for spec in specs {
             let name = spec.name.clone();
-            // The name the tool goes by here, which is the add-on's own for it unless
-            // tools are named by add-on (a prototype: see `registered`).
+            // The name the tool goes by here: its bare one, or under the add-on's name.
             let registered = self.registered(&name)?;
+            if self.bare.contains_key(&name) {
+                let naming = naming::Naming {
+                    name: &registered,
+                    tool: &self.tool_names().full(&name),
+                    input_schema: &spec.input_schema,
+                };
+                named.extend(self.hand_over(&ctx.events(), &gates, &tools, &naming)?);
+            }
             let tool = WasmTool {
                 instance: Arc::clone(instance),
                 spec: said(
@@ -478,29 +504,41 @@ impl WasmAddOn {
                 ),
                 own: spec.name,
             };
-            own.push(name.clone());
-            if self.replaces.contains(&name) {
-                offered.push(name);
-                tools.stand_in(ctx, Arc::new(tool))?;
-            } else {
-                tools.register(ctx, registered, Arc::new(tool))?;
-            }
+            own.push(name);
+            tools.register(ctx, registered, Arc::new(tool))?;
         }
-        if let Some(missing) = self.replaces.iter().find(|name| !offered.contains(name)) {
+        if let Some(missing) = self.bare.keys().find(|name| !own.contains(name)) {
             return Err(PluginError::new(format!(
-                "add-on `{}` is to replace the tool `{missing}`, and offers no tool of that \
-                 name",
+                "add-on `{}` is to give its tool `{missing}` a bare name, and offers no tool of \
+                 that name",
                 self.name
             )));
         }
-        if let Some(missing) = self.bare.iter().find(|name| !own.contains(name)) {
-            return Err(PluginError::new(format!(
-                "add-on `{}` is to hold the tool name `{missing}`, and offers no tool of that \
-                 name",
+        Ok(named)
+    }
+
+    /// Whether the bare name of `naming` may go to its tool, and what records it, if it
+    /// moved.
+    fn hand_over(
+        &self,
+        events: &EventStream,
+        gates: &Gates,
+        tools: &Tools,
+        naming: &naming::Naming<'_>,
+    ) -> Result<Option<Draft>, PluginError> {
+        let handed = naming::hand_over(events, gates, tools, naming).map_err(|error| {
+            PluginError::new(format!(
+                "add-on `{}`: the log could not be read: {error}",
                 self.name
-            )));
+            ))
+        })?;
+        match handed {
+            naming::Handed::To(record) => Ok(record),
+            naming::Handed::Refused(why) => Err(PluginError::new(format!(
+                "add-on `{}` does not start: {why}",
+                self.name
+            ))),
         }
-        Ok(())
     }
 
     /// Register the add-on as a gate at `points`, if it named any.

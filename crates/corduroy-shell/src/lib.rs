@@ -13,6 +13,12 @@
 //! and beyond those only what it was told to: [`ShellKernel::with_env`] sets a variable, and
 //! [`ShellKernel::passing`] hands one of the program's own through by name.
 
+#![expect(
+    clippy::multiple_crate_versions,
+    reason = "landlock's own tree (on Linux, though Cargo resolves it everywhere): enumflags2 \
+              builds on one version of syn, thiserror on another"
+)]
+
 use std::fmt;
 use std::io::{BufRead as _, BufReader, Read, Write};
 use std::path::PathBuf;
@@ -31,6 +37,10 @@ const STOP_POLL: Duration = Duration::from_millis(100);
 use corduroy_core::{
     Cell, KERNELS, Kernel, KernelError, Kernels, MAX_OUTPUT, Plugin, Process, Spawn, plugin_fn,
 };
+
+mod confine;
+
+pub use confine::{Confined, Confinement};
 
 /// The environment variables every process a kernel starts is given.
 ///
@@ -95,6 +105,7 @@ pub fn shell_kernel_of(name: impl Into<String>, shell: ShellKernel) -> impl Plug
     let name = name.into();
     let (program, dir, dialect) = (shell.program, shell.dir, shell.dialect);
     let (env, passed, prefix) = (shell.env, shell.passed, shell.prefix);
+    let confined = shell.confined;
     plugin_fn(format!("kernel-{name}"), &[KERNELS], move |ctx| {
         let kernels = ctx.injected::<Kernels>(KERNELS)?;
         let mut fresh = ShellKernel::program(program.clone());
@@ -103,6 +114,7 @@ pub fn shell_kernel_of(name: impl Into<String>, shell: ShellKernel) -> impl Plug
         fresh.env.clone_from(&env);
         fresh.passed.clone_from(&passed);
         fresh.prefix.clone_from(&prefix);
+        fresh.confined.clone_from(&confined);
         let kernel: Arc<Mutex<dyn Kernel>> = Arc::new(Mutex::new(fresh));
         kernels.register(ctx, name.clone(), kernel)?;
         Ok(())
@@ -123,6 +135,8 @@ pub struct ShellKernel {
     env: Vec<(String, String)>,
     /// Variables of the program's own environment handed through, by name.
     passed: Vec<String>,
+    /// What the operating system holds the shell and what it starts to, if anything.
+    confined: Option<Arc<Confined>>,
     session: Option<Session>,
     cells: u64,
 }
@@ -157,6 +171,7 @@ impl ShellKernel {
             prefix: Vec::new(),
             env: Vec::new(),
             passed: Vec::new(),
+            confined: None,
             session: None,
             cells: 0,
         }
@@ -199,6 +214,33 @@ impl ShellKernel {
     pub fn with_prefix(mut self, prefix: Vec<String>) -> Self {
         self.prefix = prefix;
         self
+    }
+
+    /// Hold the shell, and every process the kernel starts, to `confined`: the confined
+    /// shell (see [`Confinement`]). Its proxy is named to them in the variables programs
+    /// read for one.
+    #[must_use]
+    pub fn confined(mut self, confined: Confined) -> Self {
+        let mut prefix = confined.prefix();
+        prefix.append(&mut self.prefix);
+        self.prefix = prefix;
+        self.env.extend(confined.variables());
+        self.confined = Some(Arc::new(confined));
+        self
+    }
+
+    /// What the shell is held to, if it is confined.
+    #[must_use]
+    pub fn confinement(&self) -> Option<&Confined> {
+        self.confined.as_deref()
+    }
+
+    /// Start `command`, held to the kernel's confinement if it has one.
+    fn launch(&self, mut command: Command) -> std::io::Result<Child> {
+        match &self.confined {
+            Some(confined) => confined.spawn(command),
+            None => command.spawn(),
+        }
     }
 
     fn command(&self, program: &str) -> Command {
@@ -266,7 +308,7 @@ impl ShellKernel {
             command.current_dir(dir);
         }
         own_process_group(&mut command);
-        let mut child = command.spawn().map_err(unavailable)?;
+        let mut child = self.launch(command).map_err(unavailable)?;
         let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
             return Err(KernelError::Unavailable("shell has no pipes".to_owned()));
         };
@@ -319,6 +361,12 @@ impl Kernel for ShellKernel {
         self.session = None;
     }
 
+    fn unheld(&self) -> Vec<String> {
+        self.confined
+            .as_deref()
+            .map_or_else(Vec::new, |confined| confined.unheld().to_vec())
+    }
+
     /// Start `spawn` in the kernel's directory, as its own process group, with its standard
     /// error discarded. It is found on the `PATH`, as the shell would find it, and its
     /// environment is the kernel's with the variables `spawn` names: nothing of the
@@ -335,7 +383,7 @@ impl Kernel for ShellKernel {
             command.current_dir(dir);
         }
         own_process_group(&mut command);
-        let child = command.spawn().map_err(|error| {
+        let child = self.launch(command).map_err(|error| {
             KernelError::Unavailable(format!("cannot start `{}`: {error}", spawn.program))
         })?;
         Ok(Box::new(ShellProcess { child }))

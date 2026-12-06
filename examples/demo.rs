@@ -65,14 +65,18 @@ fn harness(work: &Path) -> Result<Harness, Box<dyn Error>> {
         Harness::new(Arc::new(script()))?.with_system_prompt("You are a careful coding agent.");
     harness.plugin(shell_kernel("shell", work));
     harness.plugin(
+        // Each add-on's tool is `<add-on>__<tool>` unless given a bare name, as an agent
+        // file's `[tools]` table gives them.
         load("pi_tools.wasm")?
             .named("pi-tools")
+            .bare([("read", "read"), ("write", "write"), ("bash", "bash")])
             .grant("fs-read", workspace.clone())
             .grant("fs-write", workspace)
             .grant("kernel", Scope::none().allow("shell")),
     );
     harness.plugin(
         load("skills.wasm")?
+            .bare([("manage", "skill_manage")])
             .grant("fs-read", Scope::subtree(&skills.to_string_lossy()))
             .grant("fs-write", Scope::subtree(&skills.to_string_lossy()))
             .grant("events", Scope::none().allow("skills/*"))

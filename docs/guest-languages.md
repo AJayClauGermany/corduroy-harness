@@ -171,7 +171,7 @@ forward, consecutive calls drew different bytes (unlike the build-time seed of t
 | `now()` | `{seconds: bigint, nanoseconds: number}` | `clock.Datetime(seconds, nanoseconds)` |
 | `monotonic()` | `bigint` | `int` |
 | `get-bytes` | `Uint8Array` | `bytes` |
-| A host error | throws `ComponentError` with `payload` `{tag, val}`; not `instanceof Error` | raises `Err` with `value` a `HostError_Denied` / `HostError_Failed` |
+| A host error | throws `ComponentError` with `payload` `{tag, val}` (`tag` one of `host-error`'s cases); not `instanceof Error` | raises `Err` with `value` a `HostError_<Case>` (`HostError_Denied`, `HostError_NotFound`, …) |
 
 The random function was first called `bytes`, which in Python hid the built-in of that name
 inside the generated module; it is `get-bytes`. The interface is still `random`, so a Python

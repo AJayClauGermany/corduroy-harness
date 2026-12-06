@@ -329,8 +329,8 @@ you notice that another model answered?
 
 *Answers:* [G24](open-questions.md#g24-what-form-does-the-queue-take), by
 [X14](prototypes.md#x14-a-message-for-a-session-that-is-working). Without the key it is
-refused. `after` keeps it until the run has ended and begins the next run with it; `steer`
-says it before the model's next request, in the run under way.
+kept until the run has ended and begins the next run with it, as decided; `steer` says it
+before the model's next request, in the run under way. Only `steer` is still a trial.
 
 ```toml
 [extensions.page]
@@ -492,47 +492,6 @@ from, and `--kind` which API the server speaks, where it is not OpenAI's.
 
 *Look at:* whether what it wrote is the agent you wanted, or one with too much in it for
 the model you named; and what you still had to open the file for.
-
-> Found:
-
-## T20. Tools under their add-on's name, or bare?
-
-*Answers:* [B26](open-questions.md#b26-how-are-tool-names-kept-apart), by
-[X24](prototypes.md#x24-tools-named-by-the-add-on-that-offers-them). Without the key every
-tool goes by the name its add-on gave it, and the second add-on to offer a name is
-refused. With it an add-on's tools are `<add-on>__<tool>`, and a tool is bare only where
-the table says so.
-
-Which it is to be has since been answered (2 December 2026): named by plugin, with every
-bare name written down. The trial stays until the code is made to match, and for what is
-left: how a model takes to the full names.
-
-```toml
-[experimental.tool_names]
-read = "pi-tools"
-write = "pi-tools"
-edit = "pi-tools"
-bash = "pi-tools"
-```
-
-```toml
-[experimental]
-tool_names = true
-```
-
-```bash
-corduroy check
-```
-
-```bash
-corduroy run 'Save a note to memory that the build takes four minutes, then list the files here.'
-```
-
-*Look at:* the `tool` lines of `check`, each way. Does the model call
-`memory__memory_save` as readily as `memory_save`, and `pi-tools__tree` as `tree`? With
-the second table, where nothing is bare, does it still find `pi-tools__read`? With
-`approval` in `smart` mode: are you now asked about `todo__todo_write`, which the `allow`
-list no longer names?
 
 > Found:
 

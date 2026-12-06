@@ -175,7 +175,7 @@ fn a_package_the_person_allowed_is_back_at_the_next_start() {
     // and the tool's call, which the approval gate asks about.
     let (address, seen) = model(vec![
         tool_call("packages__load", &json!({"name": "bench"})),
-        call("call_2", "bench_probe", &json!({})),
+        call("call_2", "bench__bench_probe", &json!({})),
         answer("Built and tried."),
     ])
     .unwrap();
@@ -190,8 +190,8 @@ fn a_package_the_person_allowed_is_back_at_the_next_start() {
     );
     assert!(run.contains("Built and tried."), "{run}");
     let seen = seen.lock().unwrap().clone();
-    assert!(!tools(&seen[0]).contains(&"bench_probe".to_owned()));
-    assert!(tools(&seen[1]).contains(&"bench_probe".to_owned()));
+    assert!(!tools(&seen[0]).contains(&"bench__bench_probe".to_owned()));
+    assert!(tools(&seen[1]).contains(&"bench__bench_probe".to_owned()));
     // What it was not allowed is refused in words the model can act on.
     let probed = last_result(&seen[2]);
     assert!(probed.contains("\"logged\":true"), "{probed}");
@@ -205,7 +205,7 @@ fn a_package_the_person_allowed_is_back_at_the_next_start() {
 
     // At the next start it is there, and nobody is asked.
     let check = said(&corduroy(&workspace, &person, &["check"], "").unwrap());
-    assert!(check.contains("tool      bench_probe\n"), "{check}");
+    assert!(check.contains("tool      bench__bench_probe\n"), "{check}");
     assert!(check.contains("trying    packages = true"), "{check}");
 }
 
@@ -225,7 +225,7 @@ fn a_package_that_asks_for_more_waits_for_the_person_and_is_asked_about_only_tha
     )
     .unwrap();
     let check = said(&corduroy(&workspace, &person, &["check"], "").unwrap());
-    assert!(!check.contains("bench_probe"), "{check}");
+    assert!(!check.contains("bench__bench_probe"), "{check}");
     let (address, seen) = model(vec![
         tool_call("packages__load", &json!({"name": "bench"})),
         answer("Asked."),
@@ -271,7 +271,7 @@ fn a_script_the_agent_wrote_runs_and_one_that_does_not_start_says_why() {
 
     let (address, seen) = model(vec![
         tool_call("packages__load", &json!({"name": "shout"})),
-        call("call_2", "shout", &json!({"text": "hello"})),
+        call("call_2", "shout__shout", &json!({"text": "hello"})),
         answer("Said."),
     ])
     .unwrap();
@@ -322,7 +322,7 @@ fn an_add_on_reloads_a_package_through_the_service_but_cannot_ask_the_person() {
     );
     let ask = |payload: &str| json!({"service": "packages", "method": "load", "payload": payload});
     let (address, seen) = model(vec![
-        call("call_1", "bed_relay", &ask(r#"{"name":"bench"}"#)),
+        call("call_1", "bed__bed_relay", &ask(r#"{"name":"bench"}"#)),
         answer("Refused."),
     ])
     .unwrap();
@@ -341,7 +341,7 @@ fn an_add_on_reloads_a_package_through_the_service_but_cannot_ask_the_person() {
     // Once the person allowed it, an add-on may load it again, as the model may.
     load(&workspace, &person, "bench", "y\n").unwrap();
     let (address, seen) = model(vec![
-        call("call_1", "bed_relay", &ask(r#"{"name":"bench"}"#)),
+        call("call_1", "bed__bed_relay", &ask(r#"{"name":"bench"}"#)),
         answer("Reloaded."),
     ])
     .unwrap();
