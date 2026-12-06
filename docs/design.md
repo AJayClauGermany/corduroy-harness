@@ -1215,8 +1215,8 @@ from inside a tool call, gains three things that work from anywhere:
 
 - *The same holds for the person.* A message typed while a run is under way waits in the log
   for the run to end. A run is still what lies between its first message and its `run/end`.
-  `corduroy run` for a session that is working or waiting keeps its prompt the same way,
-  where it exits 7 today (decided 6 December 2026, not built).
+  `corduroy run` for a session whose run waits keeps its prompt the same way, and exits 7
+  saying so (decided 6 December 2026, built).
 - *A message may carry an id, and is recorded once* (decided 6 December 2026, built:
   `Outside::say_once`, `Harness::run_message_with_id`).
   What reaches a front end can come again: a client sending once more after a timeout, a
@@ -1238,7 +1238,8 @@ from inside a tool call, gains three things that work from anywhere:
   messages and says one in the run under way. *A run can be interrupted:* what is being
   done now (the model's answer as it is written, or a tool call) is cut short and the run
   goes on to its next step, where a stop would have ended it. What was cut short is
-  recorded as that. *Where a step takes what waits* (decided 6 December 2026, not built):
+  recorded as that. *Where a step takes what waits* (decided 6 December 2026; the place and
+the turn built, the part an extension uses not yet):
   at one place of the loop, after a step's tool results and before the next request, beside
   the shapers, since a step handed only the session cannot. A message said there is the
   same run going on, so the turn's counts carry on and `max_turns` still holds. A message

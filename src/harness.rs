@@ -1190,8 +1190,11 @@ impl Harness {
         if !journal.waiting().is_empty() {
             return Ok(self.outcome_of(&journal));
         }
-        // A session with no run under way takes on a message that waited for one to end.
-        if !journal.unfinished() && !journal.begin_queued()? {
+        // A session with no run under way takes on a message that waited for one to end,
+        // unless its last run was stopped: a stop begins nothing, and what waits stays
+        // waiting until the person speaks to the session again.
+        let idle = !journal.unfinished();
+        if idle && (matches!(journal.ended(), Some(End::Stopped)) || !journal.begin_queued()?) {
             return Ok(self.outcome_of(&journal));
         }
         let stop = Stop::default();
@@ -1275,7 +1278,29 @@ impl Harness {
 
     /// Run the loop over `journal`'s session until it ends or waits, run the child sessions
     /// it then waits for, and go on once they end.
+    ///
+    /// A message kept for the session while its run ended, after the last step looked for one
+    /// and before this driver let the session go, begins the next run here: whoever kept it
+    /// saw a driver, and so woke nobody else.
     async fn drive(&self, journal: &Arc<Journal>, stop: &Stop) -> Result<Outcome, HarnessError> {
+        loop {
+            let outcome = self.drive_once(journal, stop).await?;
+            // Whoever records a message decides, and stores it, under one lock: once nothing
+            // is midway through that, a message is either kept and found here, or was
+            // recorded after this driver let go and begins a run for whoever is woken.
+            self.outside.recorded();
+            if stop.asked() || journal.unfinished() || !journal.begin_queued()? {
+                return Ok(outcome);
+            }
+        }
+    }
+
+    /// One pass of [`drive`](Self::drive), as the session's driver.
+    async fn drive_once(
+        &self,
+        journal: &Arc<Journal>,
+        stop: &Stop,
+    ) -> Result<Outcome, HarnessError> {
         let running = self.running_as(journal.id(), stop);
         // How many times in a row a step found the run waiting and, here, nothing waited.
         let mut overtaken = 0_u8;

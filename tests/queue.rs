@@ -51,8 +51,18 @@ fn front(
 }
 
 fn desk(events: Arc<EventStream>, model: ScriptedProvider) -> Result<Desk, Failure> {
+    desk_turns(events, model, 50)
+}
+
+/// As [`desk`], with the run held to `max_turns`.
+fn desk_turns(
+    events: Arc<EventStream>,
+    model: ScriptedProvider,
+    max_turns: u32,
+) -> Result<Desk, Failure> {
     let model = Arc::new(model);
-    let harness = Harness::resume(Arc::<ScriptedProvider>::clone(&model), events)?;
+    let harness =
+        Harness::resume(Arc::<ScriptedProvider>::clone(&model), events)?.with_max_turns(max_turns);
     harness.takes_messages(true);
     let release = Arc::new(AtomicBool::new(false));
     let handed = Arc::default();
@@ -197,6 +207,39 @@ async fn a_message_can_be_said_before_the_models_next_request() {
     assert!(heard[1].ends_with("never mind, cancel that"), "{heard:?}");
 }
 
+/// A message steered in is the same run going on: what the model did before it still
+/// counts against the run's limits (decided 6 December 2026, G24).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_steered_message_carries_the_runs_turn_on() {
+    let script = [
+        call("c1", "hold", &json!({})),
+        call("c2", "hold", &json!({})),
+        say("never asked"),
+    ];
+    let desk = desk_turns(
+        Arc::new(EventStream::new()),
+        ScriptedProvider::new(script),
+        2,
+    )
+    .unwrap();
+    desk.harness.queues_messages(Queueing::NextRequest);
+
+    let running = Arc::clone(&desk.harness);
+    let run = tokio::spawn(async move { running.run("hold the line").await });
+    until_a_tool_runs(&desk.harness).await.unwrap();
+    desk.outside
+        .say("front", &main_session(), "and once more")
+        .unwrap();
+    desk.release.store(true, Ordering::SeqCst);
+    let outcome = run.await.unwrap().unwrap();
+
+    // Two model turns in the run, the steered message between them: the limit is reached,
+    // where a turn begun again would have asked the model a third time.
+    assert_eq!(outcome.status, Status::TurnLimitReached);
+    assert_eq!(desk.model.requests().len(), 2);
+    assert!(heard(&desk.model)[1].ends_with("and once more"));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_message_that_waits_outlives_the_process_and_a_stop() {
     let script = [call("c1", "hold", &json!({}))];
@@ -216,19 +259,31 @@ async fn a_message_that_waits_outlives_the_process_and_a_stop() {
     assert_eq!(outcome.status, Status::Stopped);
     assert_eq!(desk.harness.journal(&main_session()).unwrap().queued(), 1);
 
-    // Another process finds the message in the log, and taking the session on says it.
+    // Another process finds the message in the log. Taking the session on begins nothing
+    // after a stop (decided 1 December 2026): it waits until the person speaks again, and
+    // then follows what they said.
     let events = Arc::new(EventStream::load(desk.harness.events().events()));
-    let later = self::desk(events, ScriptedProvider::new([say("Done next.")])).unwrap();
+    let script = [say("Going on."), say("Done next.")];
+    let later = self::desk(events, ScriptedProvider::new(script)).unwrap();
     assert_eq!(later.harness.journal(&main_session()).unwrap().queued(), 1);
     let outcome = later.harness.take_on(&main_session()).await.unwrap();
+    assert_eq!(outcome.status, Status::Stopped);
+    assert_eq!(later.model.requests().len(), 0);
 
+    let outcome = later
+        .harness
+        .run_in(&main_session(), "go on")
+        .await
+        .unwrap();
     assert_eq!(
         outcome.status,
         Status::Finished {
             answer: "Done next.".to_owned()
         }
     );
-    assert!(heard(&later.model)[0].ends_with("do this next"));
+    let heard = heard(&later.model);
+    assert!(heard[0].ends_with("go on"), "{heard:?}");
+    assert!(heard[1].ends_with("do this next"), "{heard:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -70,9 +70,11 @@ then reads prompts until end of input or `/exit`. Typed commands:
 
 **`run <prompt>`** Run one prompt to its end. The words after `run` are the prompt. If the
 session has an unfinished run, that is finished first. If that run still waits for an
-answer once standard input has given what it has, the prompt is not run: the command says
-`! the prompt was not run: …` and exits 7, and the prompt is not in the log. `continue` or
-`stop` the run that waits, then give the prompt again.
+answer once standard input has given what it has, the prompt is kept: it is recorded as a
+`message/waiting`, the command says `! the prompt is kept: …` and exits 7, and the prompt
+begins the next run when that one ends (`continue` takes it on). A run that is
+[stopped](#commands) begins nothing: the kept prompt then waits until the session is
+spoken to again.
 
 A run that waits for a signal a plugin of the agent will bring (a task handed to a
 [connected harness](agent-file.md#experimental), a prototype) is stayed with: `run`,
@@ -341,7 +343,7 @@ whole, once it is finished.
 | `  ! plugin <name> failed: reason` | a plugin could not start |
 | `  ! add-on <name> stopped: it trapped too often` | an add-on trapped more often than it is restarted, and is stopped until reloaded |
 | `  ↻ picking up a run that was cut short` | a restart |
-| `! the prompt was not run: …` | `run` was given a prompt for a session whose run still waits for an answer: the prompt was not run, and is not in the log |
+| `! the prompt is kept: …` | `run` was given a prompt for a session whose run still waits for an answer: the prompt is in the log as a `message/waiting`, and begins the next run when that one ends |
 | `  [<session>] …` | a line from a sub-agent's session |
 | `no corduroy.toml here: this is the default agent, …` | before a run, when there is no agent file: the model is one Ollama serves on this machine, no key is read, and `corduroy init` writes an agent for another |
 | `Using ChatGPT plan. Manage usage: <address>` | before a run, when the model's provider is paid by a [ChatGPT sign-in](agent-file.md#secretsname): whose account the run is on, and where to see and limit what it uses |

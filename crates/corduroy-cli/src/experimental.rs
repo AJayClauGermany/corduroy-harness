@@ -214,9 +214,10 @@ pub const SWITCHES: [Switch; 15] = [
     Switch {
         key: "queue",
         question: "the queue",
-        takes: "\"after\", \"steer\" or \"off\"",
-        does: "a message for a session that is working waits in the log: it begins the \
-               next run (after), or is said before the model's next request (steer)",
+        takes: "\"steer\", or \"after\" or \"off\"",
+        does: "a message for a session that is working is said before the model's next \
+               request, in the run under way (steer); without it, or with after or off, it \
+               waits in the log and begins the next run, as decided",
     },
     Switch {
         key: "store",
@@ -353,7 +354,11 @@ impl Experimental {
             word(&self.tool_descriptions, "full"),
             count(self.go_on),
             word(&self.fallback, ""),
-            word(&self.queue, "off"),
+            // `after` is what an agent does without the switch, as decided.
+            self.queue
+                .as_ref()
+                .filter(|word| *word == "steer")
+                .map(|word| format!("{word:?}")),
             word(&self.store, "file"),
             word(&self.looping, ""),
             (!self.harnesses.is_empty()).then(|| {
@@ -391,12 +396,12 @@ impl Experimental {
         self.store.as_deref() == Some("folder")
     }
 
-    /// What becomes of a message for a session that is working.
+    /// What becomes of a message for a session that is working: it waits for the run to end,
+    /// as decided (G24), unless the switch steers it in before the model's next request.
     fn queueing(&self) -> Queueing {
         match self.queue.as_deref() {
-            Some("after") => Queueing::AfterRun,
             Some("steer") => Queueing::NextRequest,
-            _ => Queueing::Refused,
+            _ => Queueing::AfterRun,
         }
     }
 
@@ -739,7 +744,8 @@ mod tests {
         assert_eq!(file.experimental.on(), Vec::new());
         assert!(file.experimental.parts(&file).is_empty());
         assert!(file.experimental.packages().is_none());
-        assert_eq!(file.experimental.queueing(), Queueing::Refused);
+        // What waits for the run to end is decided, and no switch.
+        assert_eq!(file.experimental.queueing(), Queueing::AfterRun);
     }
 
     #[test]

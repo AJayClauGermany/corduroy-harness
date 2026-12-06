@@ -127,10 +127,12 @@ fn said_nothing(session: &Session) -> bool {
     let empty = session
         .answer()
         .is_some_and(|answer| answer.trim().is_empty());
+    // A message a step records as the person's carries the run's turn on, so the nudge
+    // may be anywhere in it.
     let asked = session
         .turn()
-        .first()
-        .is_some_and(|first| first.role == Role::User && first.text_content() == EMPTY_ANSWER);
+        .iter()
+        .any(|said| said.role == Role::User && said.text_content() == EMPTY_ANSWER);
     empty && !asked && session.stopped() != Some(StopReason::Limit)
 }
 

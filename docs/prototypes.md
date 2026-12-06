@@ -86,7 +86,7 @@ trim_results = 4              # X16: tool results older than the last steps are 
 tool_descriptions = "short"   # X16: each tool is described to the model in a sentence
 go_on = 2                     # X17: a cut-off answer is asked to go on, twice at most
 fallback = "other/model"      # X18: another provider's model answers when the loop's cannot
-queue = "after"               # X14: a message for a working session waits ("after" or "steer")
+queue = "steer"               # X14: a message for a working session is said before the next request
 store = "folder"              # X11: the log as a folder, a file for each session
 loop = "default"              # X19: the loop that takes each step, by name
 
@@ -1149,6 +1149,15 @@ waited, in a run of its own; with `steer` it answered both in one reply.
    source, are decided and not built, so `message/waiting` has one source.
 7. *A session that waits for an answer takes the message too,* and it is said when that run
    has ended. Somebody who meant the message as the answer to the question gets neither.
+
+*Built since (6 December 2026).* What the decision below asked of the queue itself: the
+command keeps such a message with no switch (`queue = "steer"` is what is left of it), and
+`run` keeps its prompt for a session whose run waits; a steered message carries the run's
+turn on, as does any message a step records as the person's (`Session::turn`); taking a
+session on after a stop begins nothing. Building it found a race this prototype had: a
+message kept while the run was ending, after the driver last looked and before it let the
+session go, was taken on by nobody. The driver now looks again once nothing is being
+recorded. Still to build: the part an extension steers with, and the interrupt.
 
 *Decided since (6 December 2026).* The form the comparison of 4 December pointed to
 ([G24](open-questions.md#g24-what-form-does-the-queue-take)): a message waits for the run to

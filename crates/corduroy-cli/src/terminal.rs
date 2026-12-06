@@ -764,6 +764,7 @@ pub async fn prompt_with(
 ) -> Result<Outcome, HarnessError> {
     let outcome = resume(harness, session, input, out).await?;
     if still_waits(&outcome, session, out) {
+        harness.journal(session)?.queue(&said, None)?;
         return Ok(outcome);
     }
     let run = harness.run_message_in(session, said);
@@ -800,6 +801,9 @@ pub async fn prompt_once(
     }
     let outcome = resume(harness, session, input, out).await?;
     if still_waits(&outcome, session, out) {
+        harness
+            .journal(session)?
+            .queue_given(&said, None, Some(id))?;
         return Ok(Some(outcome));
     }
     let run = harness.run_message_with_id(session, said, id);
@@ -823,8 +827,9 @@ fn repeat(session: &SessionId, id: &str, recorded: EventId) -> String {
     )
 }
 
-/// Whether the run before the prompt still waits, saying so: then the prompt is not run, and
-/// a program that gave it would otherwise take the wait for the prompt's own.
+/// Whether the run before the prompt still waits, saying so: then the prompt is kept in the
+/// log, to begin the next run when that one ends (decided 6 December 2026, G24), and a
+/// program that gave it is told the wait is not the prompt's own.
 fn still_waits(outcome: &Outcome, session: &SessionId, out: &Out) -> bool {
     if !matches!(outcome.status, Status::Waiting { .. }) {
         return false;
@@ -832,9 +837,10 @@ fn still_waits(outcome: &Outcome, session: &SessionId, out: &Out) -> bool {
     say(
         out,
         &format!(
-            "! the prompt was not run: `{session}` has a run that still waits. \
-             `corduroy continue` takes that run on and `corduroy stop` ends it; then give \
-             the prompt again"
+            "! the prompt is kept: `{session}` has a run that still waits, and the prompt \
+             begins the next run when that one ends. `corduroy continue` takes that run on; \
+             `corduroy stop` ends it, and then the prompt waits for the session to be spoken \
+             to again"
         ),
     );
     true

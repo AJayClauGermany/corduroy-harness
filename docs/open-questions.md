@@ -1584,6 +1584,12 @@ interrupt comes after. Still open: who says whether a message is steered or wait
 front end, with each message, is the design's word), and the interrupt's own questions
 above.
 
+*Built since (6 December 2026).* The queue is on in the command without a switch, `run`
+keeps its prompt, a steered message carries the turn on, and taking a session on after a
+stop begins nothing ([X14](prototypes.md#x14-a-message-for-a-session-that-is-working)).
+Not built: the part by which an extension takes what waits (steering is still the loop's
+own, behind `queue = "steer"`), and the interrupt.
+
 ### G25. May a loop run the calls of one step side by side?
 
 [What an extension can reach](design.md#what-an-extension-can-reach) says there are no

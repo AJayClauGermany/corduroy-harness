@@ -329,8 +329,8 @@ you notice that another model answered?
 
 *Answers:* [G24](open-questions.md#g24-what-form-does-the-queue-take), by
 [X14](prototypes.md#x14-a-message-for-a-session-that-is-working). Without the key it is
-refused. `after` keeps it until the run has ended and begins the next run with it; `steer`
-says it before the model's next request, in the run under way.
+kept until the run has ended and begins the next run with it, as decided; `steer` says it
+before the model's next request, in the run under way. Only `steer` is still a trial.
 
 ```toml
 [extensions.page]

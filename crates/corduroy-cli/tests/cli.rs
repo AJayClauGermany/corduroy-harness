@@ -232,10 +232,11 @@ fn a_prompt_typed_on_the_page_runs_in_the_conversation_and_a_stop_ends_what_wait
     let sent = say_on_page(&host, &token, "write a file").unwrap();
     assert!(sent.contains("200"), "{sent}");
     said.extend(said_until(&mut lines, |line| line.contains("allow?")));
-    // While the question waits the session takes no prompt, and the run can be stopped.
+    // While the question waits a prompt is kept for the next run (decided, G24), and the
+    // run can be stopped, which begins nothing: the kept prompt waits on.
     let hello = json!({"session": "main", "text": "hello?"});
-    let busy = post_to_page(&host, &token, "say", &hello).unwrap();
-    assert!(busy.contains("409"), "{busy}");
+    let kept = post_to_page(&host, &token, "say", &hello).unwrap();
+    assert!(kept.contains("200"), "{kept}");
     let stop = json!({"session": "main"});
     let stopped = post_to_page(&host, &token, "stop", &stop).unwrap();
     assert!(stopped.contains("200"), "{stopped}");
@@ -248,19 +249,22 @@ fn a_prompt_typed_on_the_page_runs_in_the_conversation_and_a_stop_ends_what_wait
     said.extend(lines.map_while(Result::ok));
     assert!(child.wait().unwrap().success(), "{said:?}");
     let said = said.join("\n");
-    for line in [
-        "say hello (typed on page)",
-        "write a file (typed on page)",
-        "■ stopping, as asked on page",
-    ] {
+    for line in ["say hello (typed on page)", "■ stopping, as asked on page"] {
         assert!(said.contains(line), "{line} missing from\n{said}");
     }
+    // Typed while the first run was ending, it may have been kept for a moment first.
+    assert!(
+        said.contains("write a file (typed on page)")
+            || said.contains("kept until its time comes: write a file"),
+        "{said}"
+    );
     assert!(!target.exists(), "the call that was asked about ran");
     let log = text(&corduroy(&workspace, &["log"], "").unwrap().stdout);
     assert!(
         log.contains(r#""status":"stopped""#) && !log.contains(&token),
         "{log}"
     );
+    assert!(log.contains("message/waiting"), "{log}");
 }
 
 #[test]
@@ -960,16 +964,18 @@ fn a_part_that_did_not_start_keeps_every_run_from_starting() {
     assert_eq!(check.status.code(), Some(1));
 }
 
-/// A prompt given to a session whose run still waits is not run, and the command says so
-/// rather than leaving the wait to be taken for the prompt's own.
+/// A prompt given to a session whose run still waits is kept, to begin the next run when
+/// that one ends, and the command says so rather than leaving the wait to be taken for the
+/// prompt's own (decided 6 December 2026, G24).
 #[test]
-fn a_prompt_for_a_session_that_waits_is_not_run_and_says_so() {
-    let workspace = scratch("cli-not-run");
+fn a_prompt_for_a_session_that_waits_is_kept_for_the_next_run() {
+    let workspace = scratch("cli-kept");
     let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
     let target = workspace.join("later.txt");
     let (address, seen) = model(vec![
         tool_call("write", &json!({"path": target, "content": "later"})),
         answer("Done."),
+        answer("Something else, done."),
     ])
     .unwrap();
     fs::write(
@@ -984,15 +990,28 @@ fn a_prompt_for_a_session_that_waits_is_not_run_and_says_so() {
     let said = text(&second.stdout);
     assert_eq!(second.status.code(), Some(7), "{said}");
     assert!(
-        said.contains("! the prompt was not run: `main` has a run that still waits"),
+        said.contains("! the prompt is kept: `main` has a run that still waits"),
         "{said}"
     );
     let log = text(&corduroy(&workspace, &["log"], "").unwrap().stdout);
-    assert!(!log.contains("something else"), "{log}");
+    assert!(log.contains("message/waiting"), "{log}");
     assert_eq!(
         seen.lock().unwrap().len(),
         1,
         "only the first prompt was sent"
+    );
+
+    // The answer lets the first run end, and the kept prompt then begins its own.
+    let continued = corduroy(&workspace, &["continue"], "y\n").unwrap();
+    let said = text(&continued.stdout);
+    assert!(continued.status.success(), "{said}");
+    assert!(said.contains("Something else, done."), "{said}");
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 3);
+    assert!(
+        seen[2].to_string().contains("something else"),
+        "{}",
+        seen[2]
     );
 }
 

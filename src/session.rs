@@ -826,6 +826,9 @@ pub struct Session {
     stopped: Option<StopReason>,
     /// The output tokens of the current turn's model requests.
     written: u64,
+    /// The index of the message the current turn began with, where the projection knows
+    /// it: the last person's message that began a run.
+    turn_from: Option<usize>,
 }
 
 impl Session {
@@ -866,14 +869,22 @@ impl Session {
         view
     }
 
-    /// The messages of the current turn: from the last one a person wrote on.
+    /// The messages of the current turn: from the last one a person wrote that began a
+    /// run, on.
+    ///
+    /// A message said while the run was under way (one that waited and was steered in
+    /// before the model's next request, or one a step records as the person's) is the same
+    /// run going on, so it does not begin the turn again, and what the model has done in the
+    /// run is still counted against its limits (decided 6 December 2026, G24 in
+    /// `docs/open-questions.md`).
     #[must_use]
     pub fn turn(&self) -> &[Message] {
-        let start = self
-            .messages
-            .iter()
-            .rposition(|message| message.role == Role::User && !message.is_tool_results())
-            .unwrap_or(0);
+        let start = self.turn_from.unwrap_or_else(|| {
+            self.messages
+                .iter()
+                .rposition(|message| message.role == Role::User && !message.is_tool_results())
+                .unwrap_or(0)
+        });
         self.messages.get(start..).unwrap_or_default()
     }
 
@@ -1264,6 +1275,9 @@ struct State {
     written: u64,
     /// What the model requests since a person last wrote used in all.
     used: Used,
+    /// The index of the message the current turn began with: the last person's message
+    /// that began a run. See [`Session::turn`].
+    turn_from: Option<usize>,
     /// Tool calls that waited for a signal, by tool-call id, with the payload once it came.
     waits: BTreeMap<String, Waited>,
     /// The tool calls waiting for a response, by tool-call id.
@@ -1398,6 +1412,7 @@ impl State {
             stopped: None,
             written: 0,
             used: Used::NONE,
+            turn_from: None,
             waits: BTreeMap::new(),
             calls: BTreeMap::new(),
             unfinished: false,
@@ -1467,10 +1482,12 @@ impl State {
         for result in message.tool_results() {
             self.calls.remove(&result.id);
         }
-        // A person's message begins a turn, and what the model writes is counted from there.
-        if message.role == Role::User && !message.is_tool_results() {
+        // A person's message that begins a run begins a turn, and what the model writes is
+        // counted from there. One said while the run is under way is the run going on.
+        if message.role == Role::User && !message.is_tool_results() && !self.unfinished {
             self.written = 0;
             self.used = Used::NONE;
+            self.turn_from = Some(self.messages.len());
         }
         let message = self.resolved(message);
         self.added = self.added.saturating_add(size(&message));
@@ -1523,6 +1540,7 @@ impl State {
             summary,
             stopped: self.stopped,
             written: self.written,
+            turn_from: self.turn_from,
         }
     }
 
@@ -1936,7 +1954,11 @@ impl Journal {
 
     /// As [`queue`](Self::queue), with the message id the message was given with, if any. A
     /// prototype: see [`said_as`](Self::said_as).
-    pub(crate) fn queue_given(
+    ///
+    /// # Errors
+    ///
+    /// Fails if the event cannot be stored.
+    pub fn queue_given(
         &self,
         message: &Message,
         via: Option<&str>,
@@ -2898,6 +2920,7 @@ mod tests {
             summary: Some(("they talked".into(), 2)),
             stopped: None,
             written: 0,
+            turn_from: None,
         };
 
         let view = session.for_model();

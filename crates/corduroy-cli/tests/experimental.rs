@@ -120,14 +120,14 @@ fn the_switches_are_listed_and_an_agent_says_which_it_has_on() {
         &workspace,
         address,
         "[experimental]\ntool_seconds = 90\ntool_input = true\ntrim_results = 4\n\
-         tool_descriptions = \"short\"\ngo_on = 2\nqueue = \"after\"\n",
+         tool_descriptions = \"short\"\ngo_on = 2\nqueue = \"steer\"\n",
     )
     .unwrap();
 
     let listed = run(&workspace, &["experiments"]);
     assert!(listed.contains("Nothing here is promised"), "{listed}");
     assert!(listed.contains("on   tool_seconds = 90"), "{listed}");
-    assert!(listed.contains("on   queue = \"after\""), "{listed}");
+    assert!(listed.contains("on   queue = \"steer\""), "{listed}");
     assert!(listed.contains("off  fallback"), "{listed}");
     assert!(listed.contains("off  store"), "{listed}");
 
@@ -147,7 +147,7 @@ fn the_switches_are_listed_and_an_agent_says_which_it_has_on() {
         "trying    trim_results = 4",
         "trying    tool_descriptions = \"short\"",
         "trying    go_on = 2",
-        "trying    queue = \"after\"",
+        "trying    queue = \"steer\"",
     ] {
         assert!(check.contains(trying), "{trying}: {check}");
     }
