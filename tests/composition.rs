@@ -107,7 +107,7 @@ fn nested_waiting(ctx: &mut Context<'_>) -> Result<(), PluginError> {
 /// A tool that calls another through the `Tools` registry runs it inside its own call, so
 /// the current call is the outer one. When the inner tool says it waits, the wait is put
 /// on the outer call: the outer call's own answer is dropped, and the run waits for a
-/// signal the outer tool knows nothing of. Gap 29 of "What is missing".
+/// signal the outer tool knows nothing of. Gap 29 of "What is missing"; B30.
 #[tokio::test]
 async fn as_it_stands_a_nested_call_that_waits_takes_the_outer_call_with_it() {
     let model = scripted([ask_call("c1", "outer", &json!({})), say("Done.")]);
@@ -165,7 +165,7 @@ fn nested_gated(ctx: &mut Context<'_>, ran: Arc<AtomicUsize>) -> Result<(), Plug
 /// A gate is asked about the calls the loop makes. A tool an extension calls through the
 /// `Tools` registry is a function call: no gate is asked and no trail is left, so a gate
 /// is not a choke point for what tools are composed of. (The add-on host's `tools.call`
-/// does ask the gates, and records a trail with no session.) Gap 30.
+/// does ask the gates, and records a trail with no session.) Gap 30; G31.
 #[tokio::test]
 async fn as_it_stands_a_nested_call_is_asked_of_no_gate_and_leaves_no_trail() {
     let ran = Arc::new(AtomicUsize::new(0));
@@ -957,7 +957,7 @@ fn repeating(name: &'static str, times: usize, next: fn() -> Next) -> Arc<dyn Op
 
 /// `Next::Wait` makes a run wait only where a call already waits: no [`Effect`] records a
 /// wait, so an operation cannot hold a run between steps (for a person's look at a plan,
-/// a rate limit, a time) by itself. The run goes on as if it had said `Continue`. Gap 31.
+/// a rate limit, a time) by itself. The run goes on as if it had said `Continue`. Gap 31; G32.
 #[tokio::test]
 async fn as_it_stands_an_operation_cannot_make_a_run_wait() {
     let model = scripted([say("Went on.")]);
@@ -977,7 +977,7 @@ async fn as_it_stands_an_operation_cannot_make_a_run_wait() {
 
 /// An operation that does something on every step keeps a run going without asking the
 /// model, and `max_turns` counts the model's turns, so it does not end such a run: only
-/// the operation's own count does. A run's steps have no bound of their own. Gap 32.
+/// the operation's own count does. A run's steps have no bound of their own. Gap 32; G33.
 #[tokio::test]
 async fn as_it_stands_steps_that_never_ask_the_model_are_not_bounded_by_the_turn_limit() {
     let model = scripted([say("Finally.")]);
