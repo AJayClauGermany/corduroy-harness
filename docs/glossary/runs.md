@@ -113,7 +113,9 @@ yet begun are answered as not run, and the run ends as `stopped`.
 
 The messages said to a session while it was working or waiting, kept in the log
 (`message/waiting`) until their time comes. **Decided**: such a message starts the next run
-when the one under way has ended. **Prototype** (X14, the switch `queue`): that form, and
+when the one under way has ended, unless it is steered: said after a step's tool results and
+before the next request, in the same run, its turn counted with the run's. `corduroy run`
+for a busy session keeps its prompt in it. **Prototype** (X14, the switch `queue`): that form, and
 beside it *steering*, in which the message is said before the model's next request, in the
 run under way. Without the switch such a message is refused. A run that was stopped begins
 nothing: what waits is said when the session is next taken on.

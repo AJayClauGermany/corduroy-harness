@@ -1150,6 +1150,14 @@ waited, in a run of its own; with `steer` it answered both in one reply.
 7. *A session that waits for an answer takes the message too,* and it is said when that run
    has ended. Somebody who meant the message as the answer to the question gets neither.
 
+*Decided since (6 December 2026).* The form the comparison of 4 December pointed to
+([G24](open-questions.md#g24-what-form-does-the-queue-take)): a message waits for the run to
+end by default; a step takes what waits at a place of the loop after a step's tool results
+and before the next request, beside the shapers, which answers (1); a steered message is the
+same run going on and the turn's counts carry on, against (2); `corduroy run` for a busy
+session keeps its prompt; and the interrupt comes after. What a stop does to what waits (3)
+was decided on 1 December: it stays waiting and begins nothing.
+
 **Still to decide.** Whether steering is in, and if so as what an extension builds (1).
 What a stop does to what waits (3). The topic's name and the `message`'s `cause`. Whether
 `Harness::run_in` on a busy session queues as well, in place of failing.
@@ -2006,12 +2014,11 @@ up from here. The decision is in
 [What an extension can reach](design.md#what-an-extension-can-reach); the switch and this
 entry go when the code matches it.
 
-One thing to ask the person first, proposed and not yet answered: what a line of the
-table holds. The add-on's name alone (`read = "pi-tools"`) makes the bare name the tool's
-own. The tool's full name (`todo_write = "todo__write"`) lets the two differ, so that the
-default agent keeps every bare name a model and a gate's list already know while the
-tools beneath are renamed. The second is what was proposed. The table's key (`[tools]`
-was proposed) is to confirm with it.
+*Decided since (6 December 2026).* What a line of the table holds, which was the one thing
+to ask first: the tool's full name (`todo_write = "todo__write"`), so the two may differ and
+the default agent keeps every bare name a model and a gate's list already know. The table's
+key is `[tools]`, set aside now. Still the person's to say, under step 2: whether
+`Tools::stand_in` stays for an extension.
 
 1. *The agent file.* The table outside `[experimental]`, read and checked as
    `Experimental::check_names` checks the switch's: a line names a tool of an add-on the

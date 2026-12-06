@@ -87,6 +87,15 @@ One thing said in a conversation (the core's `Message`): said by one of two
 [roles](#role) and made of
 [parts](#part-of-a-message). It is recorded as a `message` event.
 
+### message id
+
+**Decided, not built.** An id a front end may give a message it records, so that one
+delivered again is recorded once: the call succeeds and names the message recorded before,
+and the repeat is recorded as an event of its own. The front end's, never the harness's,
+which names a recorded message by its place in the log. `corduroy run --id` gives one.
+
+- **Not** a [session id](#session-id), nor the id of an ask.
+
 ### projection
 
 Something computed from the events and kept nowhere else. A session's conversation is a

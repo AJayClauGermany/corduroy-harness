@@ -108,6 +108,16 @@ falls back to another model and what a branch is to the session it began from ar
 [What the record promises](design.md#what-the-record-promises); the order gates are asked
 in is in [Events, gates and hooks](design.md#events-gates-and-hooks).
 
+A round on 6 December 2026 took five answers that held up work already decided. The bare
+names' table and what a line of it holds, the queue in the form the comparison of 4 December
+pointed to, and an id a front end may give a message are in
+[What an extension can reach](design.md#what-an-extension-can-reach). How the first confined
+kernel is built is in [What is safe by default](design.md#what-is-safe-by-default). That
+`host-error` gains its cases now is in
+[How the add-on world grows](design.md#how-the-add-on-world-grows). None of it is built, so
+each entry stays below with a paragraph marked *Decided since*, beside what is still open in
+it.
+
 ## P. Purpose and place
 
 There are many agent harnesses, and this one is assembled from ideas found in six of them.
@@ -598,6 +608,13 @@ the names they put in by hand.
   registers ([B11](#b11-are-tools-one-flat-global-set)).
 - *What becomes of a log that names `tree`* when the tool is `pi-tools__tree`.
 
+*Decided since (6 December 2026).* The table's form. Its key is `[tools]`, outside
+`[experimental]`, and it is set aside now, before it is built. A line's value is the tool's
+full name (`todo_write = "todo__write"`), so a bare name may differ from the tool's own and
+the default agent keeps every bare name a model and a gate's list already know. The other
+items above are still open, and one more is the person's to answer before the build: whether
+the core's `Tools::stand_in` stays, for an extension, once `replaces` goes.
+
 *Prototype.* [X24](prototypes.md#x24-tools-named-by-the-add-on-that-offers-them): the
 add-on host's part, with the bare names in one table of the agent file, switched on with
 `tool_names`. It is where the items above come from. What is still to build for the
@@ -897,6 +914,20 @@ the engine checks types, so an add-on already built would stop loading
 `timed-out`. A call that is told a person was asked needs a way to say so as well
 ([E16](#e16-are-loads-by-an-add-on-durable)).
 
+*Decided since (6 December 2026).* The cases go in before 1.0, as many as are known, the
+person's having been asked among them, and in the same change as the world's other changes
+before 1.0, so that every guest is built again once. `failed` stays, for whatever no other
+case names, so the set is closed and what it covers is not; every case carries its text.
+
+*Direction.* What is left is the list. A case goes in where a host call of the 1.0 world
+returns it and an add-on would do something different on it than on `failed`; a case no
+call returns is a promise kept for nothing for all of 1.x. Proposed: `denied`,
+`asked` (with the ask's id), `not-found`, `exists`, `invalid`, `timed-out`,
+`unavailable` (what the grant covers is not there now: no plugin provides the service, no
+kernel, a stopped add-on), `limit` (a cap reached, [F2](#f2-which-resources-are-capped)),
+`stopped` (the run is stopping or interrupted) and `failed`. Each is to be found returned by
+a host call, or left out.
+
 ### E2. Can what a guest returns grow?
 
 `tool-spec` and `add-on-info` can: each ends in a list of named values
@@ -1019,6 +1050,7 @@ answer comes.
 package to be loaded (a function of `add-ons`, inside its grant, or the load that exists
 given a folder), and how "a person was asked" is said in the world, where `host-error` has
 no such case and gains none within 1.x ([E1](#e1-what-can-a-host-call-fail-with)).
+That it gains one before 1.0 is decided since (6 December 2026, in E1).
 
 *Prototype.* [X26](prototypes.md#x26-packages-the-agent-writes): packages loaded again at
 start from the person's answers, by an extension of the host's and with no loader; and a
@@ -1539,6 +1571,15 @@ results and before the request, beside where shapers run
 what waits, since X14 found an `Operation` cannot. And, against what X14 does, a steered
 message is the same run going on, so the turn's counts carry on.
 
+*Decided since (6 December 2026).* It is built in that form. `corduroy run` for a session
+that is working or waiting keeps the prompt for when the run has ended, in place of
+exiting 7. A message waits for the run to end by default. A step can take what waits at one
+place of the loop, after a step's tool results and before the next request, beside the
+shapers; a message said there is the same run going on, and the turn's counts carry on. The
+interrupt comes after. Still open: who says whether a message is steered or waits (the
+front end, with each message, is the design's word), and the interrupt's own questions
+above.
+
 ### G25. May a loop run the calls of one step side by side?
 
 [What an extension can reach](design.md#what-an-extension-can-reach) says there are no
@@ -1719,6 +1760,21 @@ worked; and whether `run` at the command takes one. Settle it before anything th
 at least once (a scheduler, a webhook, a gateway for chat) records through `Outside`, since
 then it happens with no person there to notice.
 
+*Decided since (6 December 2026).* The id is the front end's, and optional; the harness
+hands out none, since a message once recorded is already named by its place in the log. A
+message whose id the session holds is not recorded again: the call succeeds, says which
+message was already recorded, and the repeat is recorded as an event of its own, so that
+something can tell the person later; nothing does by default. The whole session is
+searched. `corduroy run` takes one (`--id`).
+
+*Direction.* What is left. The search does not lean on ids being in order: a client's,
+a webhook's and the page's ids are not, nor are two front ends' with each other. A session's
+ids are gathered as its conversation is rebuilt from the stream, so a whole session costs
+one lookup. Whether an id is the session's alone or the front end's within it (`via` and
+the id), so that two front ends that both count from 1 do not refuse each other's messages;
+the second is proposed. The repeat's topic and payload (proposed: `message/repeated`, with
+the id, `via`, and the event already recorded).
+
 ## H. The standard set, the command and the agent file
 
 ### H3. What of the harness can the agent file set?
@@ -1848,6 +1904,10 @@ against a small store, and against the real one only there.
 The tiers are decided ([How people meet it](design.md#how-people-meet-it)): macOS and
 Linux define 1.0 and run the whole suite; Windows does not hold 1.0 up, and 1.0 has to say
 what a person gets there.
+
+*Decided since (6 December 2026).* The first confined kernel is Landlock on Linux, with
+Seatbelt (`sandbox-exec`) on macOS beside it where it can be tested, on the macOS runner of
+CI. On Windows a narrowed session is refused a shell, as the design says.
 
 *Direction.* What is left is what is said of Windows. Find out what it offers for confining
 a process, and then either promise a confined shell there or say that 1.0's shell on

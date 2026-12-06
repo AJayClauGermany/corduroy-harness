@@ -37,7 +37,8 @@ whatever the account running `corduroy` can. A kernel is not a sandbox.
 
 **Planned.** A shell kernel the operating system holds to the files, host names and
 variables listed for it, as an add-on is held to its grants. It is to be the default agent's
-shell at 1.0, with the plain shell chosen by name. *No silent downgrade*: where a shell
+shell at 1.0, with the plain shell chosen by name. Built first with Landlock on Linux and
+Seatbelt on macOS. *No silent downgrade*: where a shell
 cannot be confined it does not start.
 
 ### sandbox

@@ -1215,6 +1215,17 @@ from inside a tool call, gains three things that work from anywhere:
 
 - *The same holds for the person.* A message typed while a run is under way waits in the log
   for the run to end. A run is still what lies between its first message and its `run/end`.
+  `corduroy run` for a session that is working or waiting keeps its prompt the same way,
+  where it exits 7 today (decided 6 December 2026, not built).
+- *A message may carry an id, and is recorded once* (decided 6 December 2026, not built).
+  What reaches a front end can come again: a client sending once more after a timeout, a
+  webhook or a scheduler that delivers at least once. So a front end may give a message an
+  id of its own (`corduroy run --id`), and the harness hands out none. A message whose id
+  the session already holds, searched over the whole session, is not recorded again: the
+  call succeeds and names the message recorded before, and the repeat is recorded as an
+  event of its own, which nothing acts on by default. Whether an id is the session's or the
+  front end's within it, and the repeat's topic, are G30 in
+  [Open questions](open-questions.md).
 - *Steering is not promised; what it is built from is* (decided 1 December 2026, not
   built). Steering, a message that matters now and not when the run has ended, stays
   something an extension builds, after 1.0 if it likes. A
@@ -1224,7 +1235,12 @@ from inside a tool call, gains three things that work from anywhere:
   messages and says one in the run under way. *A run can be interrupted:* what is being
   done now (the model's answer as it is written, or a tool call) is cut short and the run
   goes on to its next step, where a stop would have ended it. What was cut short is
-  recorded as that. A tool call is cut short at once, whether or not it is safe to repeat:
+  recorded as that. *Where a step takes what waits* (decided 6 December 2026, not built):
+  at one place of the loop, after a step's tool results and before the next request, beside
+  the shapers, since a step handed only the session cannot. A message said there is the
+  same run going on, so the turn's counts carry on and `max_turns` still holds. A message
+  waits for the run to end unless it is steered. The place is built first and the
+  interrupt after it, since the steer most wanted cuts nothing short. A tool call is cut short at once, whether or not it is safe to repeat:
   it is told to stop as a stop tells it, its result is an error that says it was
   interrupted, and nothing calls it again. Picking up what it was doing is a new call,
   which the model or the person makes knowing the first did not finish. A message typed while the agent works is then queued, or said at once
@@ -1305,6 +1321,11 @@ loop.
     whole agent and not on each add-on's entry: it is read in one place, and a name
     written twice is a key the file itself refuses. `corduroy init` writes the table for
     the agent it writes, and the person or the agent changes it from there.
+  - *The table is `[tools]`, and a line names the tool in full* (decided 6 December 2026,
+    not built). `todo_write = "todo__write"`: the key is the bare name and the value the
+    tool's full name, so the two may differ, and the default agent keeps every bare name a
+    model and a gate's list already know while the tools beneath are renamed. The key is
+    set aside now, ahead of the build.
   - *The shipped tools lose the names they put in by hand.* `memory_save` was named so
     because there was one set of names; under its add-on's name it is `memory__save`.
     They are renamed in the change that builds this, since that change touches every
@@ -1318,7 +1339,8 @@ loop.
     nobody blessed says where it came from wherever it is named.
   - *Still open* (B26 in [Open questions](open-questions.md)): what tells the person that
     a bare name has changed hands, and what is compared then; how an add-on learns what
-    its tools go by; and how an extension's tools are held to the rule.
+    its tools go by; how an extension's tools are held to the rule; and whether
+    `Tools::stand_in` stays for an extension.
 - *A host that drives by hand still can.* `Harness::run_in`, `answer` and `signal` stay for a
   program that embeds the harness and awaits its runs itself.
 
@@ -1950,6 +1972,12 @@ it now allows.
   `add-on-info` are marked: each ends in a list of named values, which a add-on host reads
   the names it knows from and passes over the rest, so a later world says more about a tool
   without a new record. The first names are a tool's `result-tokens` and `result-keep`.
+- *`host-error` gains its cases before 1.0* (decided 6 December 2026, not built). Today it
+  is `denied` or `failed`, and a missing file, bad input and a timeout are all `failed`. As
+  many cases as are known go in, a person having been asked among them, each with its text,
+  and `failed` stays for whatever no other case names. It is done in the same change as the
+  world's other changes before 1.0, so that every guest is built again once. Which cases
+  is E1 in [Open questions](open-questions.md).
 - *The cases already known go in before 1.0.* Progress from a running tool and a tool call
   that waits for a signal are interfaces of the 1.0 world, so that the set is as complete
   as it can be made when it is fixed. Their shapes are still open (E14, E6). Reading bytes
@@ -2738,6 +2766,18 @@ the default agent's shell.
 - *Linux and macOS are promised.* What confines a shell on Windows is still to be found
   (H10 in [Open questions](open-questions.md)); until then the shell there is opt-in. The
   file tools work everywhere, since they are add-ons.
+- *Landlock first, then Seatbelt* (decided 6 December 2026, not built). The proof is built
+  with Landlock on Linux, which needs no program beside the command, and with Seatbelt
+  (`sandbox-exec`) on macOS beside it where it can be tested, on CI's macOS runner. Reads
+  are listed by folder from the start, as the table below says. On Windows a narrowed
+  session is refused a shell. Three things the proof has to answer, found as this was
+  written down. Landlock grants a folder with all that is under it, and the workspace holds
+  the agent file and `.corduroy/`, the log: a shell that may write the workspace may
+  replace both, by removing a file and writing it again. It filters network connections by
+  port, from kernel 6.7, and knows no host names, nor UDP, so a list of host names needs
+  more than Landlock (a network namespace and a proxy, say). And each kernel offers a
+  version of it, so the proof says which version a shell needs to start, and refuses the
+  rest by *no silent downgrade*.
 
 **A kernel is given things as an add-on is granted them.** Nothing by default, and each
 thing listed, in the patterns every scope uses:

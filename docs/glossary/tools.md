@@ -62,8 +62,9 @@ A tool's name with no plugin's name before it: `read`, where the *full name* wou
 full one (`<server>__<tool>`). Said of any name, a bare one is the harness's
 ([What an extension can reach](../design.md#what-an-extension-can-reach)). **Decided, not
 built**: a plugin's tool goes by its full name and holds a bare one only where the agent
-file gives it; a tool has one name, never both. A **prototype** does the add-on host's
-part (X24, the switch `tool_names`).
+file gives it; a tool has one name, never both. The agent file gives them in one table,
+`[tools]`, each line a bare name and the tool's full name (`todo_write = "todo__write"`). A
+**prototype** does the add-on host's part (X24, the switch `tool_names`).
 
 - Without it, the second plugin to register a tool's name is refused.
 
