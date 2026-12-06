@@ -25,7 +25,8 @@ python3 docs/diagrams/generate.py --check
 ```
 
 The first writes the pages. The second writes nothing: it fails if a page is out of date, or
-if the script's notes no longer match the code. It needs Python 3.11 or later and nothing else.
+if the script's notes no longer match the code. It needs Python 3.11 or later and nothing else. `scripts/check.sh` and CI
+run the second, so a change that leaves a diagram behind fails there.
 
 Most of what is drawn is read from the sources: registries from `Harness::open`, the plugin
 contract from `corduroy-core`, capabilities from the add-on world and the add-on host,
