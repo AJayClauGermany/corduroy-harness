@@ -98,6 +98,7 @@ cwd = "/other/work"
 packages = true               # X26: the agent writes add-ons of its own, which you allow
 scheduler = true              # X27: a tool call, the model's or an add-on's, waits for a time
 shaping = true                # X28: the add-on that provides `shaping` shapes each request
+prompt_order = "steady-first" # X30: prompt parts that vary are sent after those that do not
 ```
 
 ```bash
@@ -2334,6 +2335,63 @@ and on the macOS runner, which is the only place the Seatbelt profile is tried.
 come next on Linux (and through bubblewrap or the kernel's own code); how a refused host is
 put to the person; whether the system's folders read (`SYSTEM` in `confine.rs`) are the
 right list on each system.
+
+## X30. Prompt parts that vary, sent last
+
+*For:* [B10](open-questions.md#b10-in-what-order-are-prompt-parts-rendered). Decided: name
+order stays, and a part may say where it belongs, by a method with a default. Open: what a
+part may say. Tried because the comparison of harnesses put a prefix that stays the same
+first among the ways to keep a context within budget, and a provider's cache is the
+measure of it.
+
+**The form tried.** A method of the core's `PromptPart`, `varies` (a default of no): its
+text may differ from one request to the next. The loop's `PromptOrder` (`src/prompt_order.rs`),
+`Names` by default, or `SteadyFirst`, set by `Harness::with_prompt_order` and the switch
+`prompt_order = "steady-first"`: after the host's text, the parts that stay the same by
+name, then those that vary by name. A part varies if it says so, or once the harness has
+seen it change between two requests of one session, its text or whether it says anything;
+once seen it is sent last from then on, in every session. What was seen is kept in memory,
+not on the stream.
+
+**Try it.** [T25](trials.md#t25-prompt-parts-that-vary-sent-last). The tests are in
+`tests/prompt_order.rs`: one agent, with a clock that says it varies early in the
+alphabet, a long guide, notes that appear when the model saves one, and skills, run both
+ways. The measure is how many characters of each request's system prompt are what the
+request before began with.
+
+**What building it answered.**
+
+- *The method can be added with a default,* and the core and every part that exists
+  stay as they were; it is one way to settle what B10 leaves.
+- *By name, a part that varies early takes everything after it:* 37 characters of about
+  1,500 were kept from one request to the next, the host's text and the clock's first
+  words. Steady first, 1,461 were, on every request.
+
+**What it found.**
+
+1. *What a part says is not enough.* An add-on cannot say it (the world has no word for
+   it, and a prototype does not change the world), and the shipped parts that vary most
+   do not know it: `memory` changes when the agent saves something, `todo` when it writes
+   its list, `skills` when a skill is saved, `today` once a day. Seeing a part change is
+   what moved them, and it costs the cache once, at the move.
+2. *A part that comes and goes moves what follows it* as much as one that changes: `todo`
+   says nothing until there is a list. The harness counts both as change.
+3. *The system prompt is not the end of the prefix.* A provider caches tools, then the
+   system prompt, then the messages, so any part that changes loses the whole
+   conversation's cache, wherever it is in the system prompt. Steady first keeps the
+   steady parts only. What would keep the conversation is sending what varies after it,
+   as a note at the end of the request, which is a shaper's work
+   ([G19](open-questions.md#g19-who-decides-what-the-model-sees)) and a question of what
+   is recorded. Found by reading the providers' rules; not measured against one.
+4. *What was seen is the harness's memory, kept per session and never let go.* A host
+   that restarts sees each part change again, and a host with many sessions keeps each
+   one's last parts. Neither matters to a prototype; a decided form would keep a part's
+   word, not the harness's guess.
+
+**Still to decide.** Whether `varies` is the word, or a part says where it belongs
+instead (first, last); whether an add-on can say it (a function under its `prompt` grant,
+or a field of what it exports, which the world does not have); whether what varies moves
+out of the system prompt altogether (3).
 
 ## What is missing
 

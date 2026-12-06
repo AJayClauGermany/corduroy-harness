@@ -35,6 +35,7 @@ use crate::live::Watch;
 use crate::loops::{DEFAULT_LOOP, LOOPS, Loops, Run, StandardLoop, Step};
 use crate::operation::{Next, Operation};
 use crate::outside::{Arrivals, FRONTS, Fronts, OUTSIDE, Outside, Queueing, said_by_a_person};
+use crate::prompt_order::{Arrangement, PromptOrder, SystemPrompt};
 use crate::provider::{DEFAULT_PROVIDER, PROVIDERS, Provider, Providers};
 use crate::session::{
     Answer, Ask, Effect, End, Journal, MAIN, Progress, Session, SessionInfo, Sessions, Wait, ended,
@@ -270,7 +271,8 @@ pub struct Harness {
     /// The name of the provider the loop asks, looked up in `providers` on every request.
     provider: String,
     model: String,
-    system: String,
+    /// The host's text, and the order the prompt parts follow it in.
+    system: SystemPrompt,
     /// What a run is held to.
     budget: Budget,
     /// How often what the model is writing is checkpointed in the log.
@@ -477,7 +479,7 @@ impl Harness {
             sessions,
             provider: DEFAULT_PROVIDER.to_owned(),
             model: "default".to_owned(),
-            system: String::new(),
+            system: SystemPrompt::default(),
             budget: Budget::new(),
             checkpoints: Checkpoints::default(),
             looping: DEFAULT_LOOP.to_owned(),
@@ -545,7 +547,15 @@ impl Harness {
     /// Start every system prompt with `text`. Plugins' prompt parts follow it.
     #[must_use]
     pub fn with_system_prompt(mut self, text: impl Into<String>) -> Self {
-        self.system = text.into();
+        self.system.text = text.into();
+        self
+    }
+
+    /// Send the prompt parts in `order`. A prototype (B10 in `docs/open-questions.md`; X30
+    /// in `docs/prototypes.md`): without it they are sent by name.
+    #[must_use]
+    pub fn with_prompt_order(mut self, order: PromptOrder) -> Self {
+        self.system.arrangement = Arrangement::new(order);
         self
     }
 
@@ -1594,14 +1604,9 @@ impl Harness {
     /// The system prompt for a request of `session`: the host's text, then each plugin's
     /// part, rendered for that session.
     fn system_prompt(&self, session: &SessionId) -> String {
-        let (parts, _) = Serve::session(session.clone()).run(|| self.prompts.render());
-        let parts = parts.into_iter().map(|(_, text)| text);
-        let system = (!self.system.is_empty()).then(|| self.system.clone());
-        system
-            .into_iter()
-            .chain(parts)
-            .collect::<Vec<_>>()
-            .join("\n\n")
+        let ((parts, says), _) =
+            Serve::session(session.clone()).run(|| (self.prompts.render(), self.prompts.varying()));
+        self.system.compose(session, parts, &says)
     }
 
     /// Run each child session `awaiting` waits for, and bring the end of those that ended

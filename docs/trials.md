@@ -617,3 +617,29 @@ that shaped a request; whether the answers stay as good with the package as with
 any `plugin/log` line of `add-on-shaping`, which says why a request went unshaped.
 
 > Found:
+
+## T25. Prompt parts that vary, sent last
+
+*Answers:* [B10](open-questions.md#b10-in-what-order-are-prompt-parts-rendered), by
+[X30](prototypes.md#x30-prompt-parts-that-vary-sent-last). Without the key the prompt parts
+are sent by name. With it the parts that stay the same are sent first and those that vary
+after them.
+
+```toml
+[experimental]
+prompt_order = "steady-first"
+```
+
+```bash
+corduroy run "save a memory that the tests run with cargo t, then write a todo list of three steps and work through it"
+```
+
+```bash
+corduroy report
+```
+
+*Look at:* with a hosted model that reports cached tokens, how many of each request's input
+tokens were read from the cache, with the key and without it. Is the difference worth a
+method on every part, or is it only the conversation's cache that counts (finding 3)?
+
+> Found:

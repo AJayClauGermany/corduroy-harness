@@ -437,6 +437,13 @@ declarations are part of that prefix too, so a shaper that changes the tools
 ([G19](#g19-who-decides-what-the-model-sees)) moves it as well
 ([B11](#b11-are-tools-one-flat-global-set)).
 
+*Prototype.* [X30](prototypes.md#x30-prompt-parts-that-vary-sent-last), behind the switch
+`prompt_order`: a native part says it varies (`PromptPart::varies`, a default of no), the
+harness also counts a part it saw change, and the parts that vary are sent after the rest.
+It found that what a part says is not enough, since an add-on cannot say it and the shipped
+parts that vary most (`memory`, `todo`) do not know that they do; and that a part which
+comes and goes moves what follows it just as one that changes does.
+
 ### B11. Are tools one flat, global set?
 
 `Tools` is one registry for the whole agent, with no record of which plugin registered an

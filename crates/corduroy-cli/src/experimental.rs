@@ -16,6 +16,7 @@
 //! store = "folder"              # the log as a folder, a file for each session
 //! loop = "default"              # the loop that takes each step, by name
 //! page_json = true              # the page serves what it reads as JSON, for another front end
+//! prompt_order = "steady-first" # prompt parts that vary are sent after those that do not
 //!
 //! [experimental.harnesses.other]    # another harness, handed tasks over the Agent Client Protocol
 //! command = "corduroy"
@@ -38,7 +39,7 @@ use std::time::Duration;
 
 use corduroy_harness::core::LogError;
 use corduroy_harness::core::model::split_name;
-use corduroy_harness::{Harness, Queueing};
+use corduroy_harness::{Harness, PromptOrder, Queueing};
 use corduroy_std::Standard;
 use corduroy_std::experimental::{
     ACP_AGENT, ACP_CLIENT, ADD_ON_SHAPING, FALLBACK, GO_ON, PACKAGES, SCHEDULER, SHORT_TOOLS,
@@ -105,6 +106,10 @@ pub struct Experimental {
     /// the page. Left out, it does not.
     #[serde(default)]
     pub page_json: Option<bool>,
+    /// `steady-first` to send the prompt parts that vary after those that stay the same,
+    /// `names` (or left out) to send them in name order.
+    #[serde(default)]
+    pub prompt_order: Option<String>,
 }
 
 /// One `[experimental.harnesses.<name>]` entry: another harness this agent hands tasks to.
@@ -151,7 +156,7 @@ pub struct Switch {
 }
 
 /// Every switch, in the order `corduroy experiments` lists them.
-pub const SWITCHES: [Switch; 14] = [
+pub const SWITCHES: [Switch; 15] = [
     Switch {
         key: "tool_seconds",
         question: "G15",
@@ -258,6 +263,14 @@ pub const SWITCHES: [Switch; 14] = [
                asks.json, live.json, index.json), for a front end that is not the page: a \
                desktop shell, a script, a client on another device",
     },
+    Switch {
+        key: "prompt_order",
+        question: "B10",
+        takes: "\"steady-first\" or \"names\" (off)",
+        does: "the prompt parts that stay the same are sent first and those that vary \
+               after them (a part that says so, or one seen to change in a session), so \
+               that a provider's cache holds more of each request",
+    },
 ];
 
 /// The name of the front end `corduroy acp` loads, where the agent file has none of its
@@ -341,6 +354,7 @@ impl Experimental {
             self.scheduler.filter(|on| *on).map(|on| on.to_string()),
             self.shaping.filter(|on| *on).map(|on| on.to_string()),
             self.page_json.filter(|on| *on).map(|on| on.to_string()),
+            word(&self.prompt_order, "names"),
         ];
         SWITCHES
             .iter()
@@ -401,6 +415,11 @@ impl Experimental {
         )?;
         word("queue", &self.queue, &["after", "steer", "off"])?;
         word("store", &self.store, &["folder", "file"])?;
+        word(
+            "prompt_order",
+            &self.prompt_order,
+            &["steady-first", "names"],
+        )?;
         let Some(fallback) = self.fallback.as_deref().filter(|name| !name.is_empty()) else {
             return Ok(());
         };
@@ -450,7 +469,8 @@ impl Experimental {
     }
 
     /// `harness` with what the table sets on it before anything is loaded: the bound on a
-    /// tool call, the loop, and the provider the loop asks where one falls back.
+    /// tool call, the loop, the provider the loop asks where one falls back, and the order
+    /// of the prompt parts.
     pub(crate) fn settings(&self, mut harness: Harness, file: &AgentFile) -> Harness {
         if let Some(seconds) = self.tool_seconds.filter(|seconds| *seconds > 0) {
             harness = harness.with_tool_limit(Duration::from_secs(seconds));
@@ -460,6 +480,9 @@ impl Experimental {
         }
         if self.fallback_to().is_some() {
             harness = harness.with_provider(Self::fallback_name(file));
+        }
+        if self.prompt_order.as_deref() == Some("steady-first") {
+            harness = harness.with_prompt_order(PromptOrder::SteadyFirst);
         }
         harness
     }
@@ -588,6 +611,7 @@ mod tests {
              tool_descriptions = \"short\"\ngo_on = 2\nfallback = \"other/small\"\n\
              queue = \"steer\"\nstore = \"folder\"\nloop = \"default\"\n\
              packages = true\nscheduler = true\nshaping = true\npage_json = true\n\
+             prompt_order = \"steady-first\"\n\
              [experimental.harnesses.other]\ncommand = \"corduroy\"\nargs = [\"acp\"]\n",
         )
         .unwrap();
@@ -637,7 +661,8 @@ mod tests {
             "[experimental]\ntool_seconds = 0\ntool_input = false\ntrim_results = 0\n\
              tool_descriptions = \"full\"\ngo_on = 0\nfallback = \"\"\nqueue = \"off\"\n\
              store = \"file\"\nloop = \"\"\nharnesses = {}\n\
-             packages = false\nscheduler = false\nshaping = false\n",
+             packages = false\nscheduler = false\nshaping = false\n\
+             prompt_order = \"names\"\n",
         )
         .unwrap();
 

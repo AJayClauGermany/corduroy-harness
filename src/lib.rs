@@ -101,6 +101,7 @@ pub mod loops;
 pub mod message;
 pub mod operation;
 pub mod outside;
+pub mod prompt_order;
 pub mod provider;
 pub mod scripted;
 pub mod session;
@@ -122,6 +123,7 @@ pub use live::{Live, Seen, Shown, Watch};
 pub use loops::{DEFAULT_LOOP, LOOPS, Loop, Loops, Run, StandardLoop, Step};
 pub use operation::{Next, Operation};
 pub use outside::{Arrivals, Delivery, FRONTS, Front, Fronts, OUTSIDE, Outside, Queueing};
+pub use prompt_order::PromptOrder;
 pub use provider::{
     Asking, BY_PROVIDER, CallPiece, DEFAULT_PROVIDER, PROVIDERS, Piece, Provider, ProviderError,
     ProviderErrorKind, ProviderPlugin, Providers, Reports, Retry, pieces_of, provider,
