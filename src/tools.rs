@@ -24,6 +24,10 @@ use crate::tool_progress::Reporter;
 /// What a call that was never run because the run was stopped is answered with.
 pub(crate) const NOT_RUN: &str = "not run: the run was stopped before this call";
 
+/// What a call that was never run because the run ended first is answered with: an
+/// operation or a loop ended it, or it was given up.
+pub(crate) const NOT_RUN_ENDED: &str = "not run: the run ended before this call was made";
+
 /// Runs tool calls from the [`Tools`] registry, each with a trail of its own in the log.
 ///
 /// The registry is read when each call is made, so loading or unloading a plugin changes
