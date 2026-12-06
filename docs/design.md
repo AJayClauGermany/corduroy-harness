@@ -756,7 +756,8 @@ are trusted with, not by what they contribute. Underneath both is the core.
 | **Add-on** | a plugin that is a WebAssembly component, built against the add-on world | a `.wasm` file, plugged in at start or while the agent runs; nothing is rebuilt but the add-on | none beyond its grants |
 
 **An add-on host is an extension; what every add-on host keeps is the core's** (decided 6
-December 2026, not built; what is left is F7 in [Open questions](open-questions.md)). The
+December 2026, not built; F7 in [Open questions](open-questions.md) says where the code
+stands). The
 table above is the code as it stands: the one add-on host, `corduroy-wasm`, sits in the core
 tier, and the command builds it by hand. The split being worked to:
 
@@ -789,13 +790,26 @@ tier, and the command builds it by hand. The split being worked to:
   checked the same way for each.
 - *A command may hold several add-on hosts, and an entry picks one.* An `[[add-ons]]` entry
   gains an optional `runtime` key naming the add-on host it is loaded by, a kind of the
-  `Standard`; left out, it is the WebAssembly one, so every agent file keeps working. There
+  `Standard`; left out, it is `"wasm"`, the WebAssembly one, so every agent file keeps
+  working. What loads an add-on is always said or the default: it is never guessed from
+  the file's extension. There
   is no value for "none": a command with no add-on host loads no add-ons, and an
   `[[add-ons]]` entry is then an error, as it is today with `Standard::without_add_ons`. The
   key is `runtime` and not `host` because `host` in a key holds host names.
 - *A load may cross add-on hosts.* An add-on of one may load an add-on of another through
   `add-ons`: what is checked is the grant, never the code, and the load is asked at
   `add-on/load` as any other.
+- *What is every add-on host's, and what is WebAssembly's.* Every add-on host raises the
+  five add-on events (`add-on/trapped`, `add-on/restarted`, `add-on/stopped`,
+  `add-on/missed`, `add-on/cascade`), a trap meaning whatever ends one of its instances.
+  Fuel, memory caps, instances and the compiled-code cache are WebAssembly's ways of
+  keeping the contract and stay `corduroy-wasm`'s; which other `Limits` every add-on host
+  shares, and what an agent file sets per add-on host, is left to the first add-on host
+  that is not WebAssembly to show, and `Limits` stays as it is until then.
+- *An add-on host shows it keeps the contract by the conformance kit.* Checks in
+  `corduroy-conformance` drive an add-on host through a fixed add-on of its own form and
+  catch a call that reaches past its grant. They are written before a second add-on host
+  is, so that it is written against them.
 - *The trusted base is no longer the core tier alone.* An add-on host enforces the sandbox,
   so the trusted base of a command is the core tier and the add-on hosts it loads.
 

@@ -120,7 +120,7 @@ it. The same day, that an add-on host is an extension of the standard set, the c
 every add-on host keeps is written in the core, the capabilities are that contract, an
 `[[add-ons]]` entry picks its add-on host by a `runtime` key and a load may cross add-on
 hosts was decided too, in [Three tiers](design.md#three-tiers-core-extensions-add-ons);
-what is left of it is F7.
+F7 says where the code stands.
 
 ## P. Purpose and place
 
@@ -1136,17 +1136,21 @@ events (`Limits::missed_events`) and drops the oldest with an `add-on/missed`; i
 trap, and the instance started in its place hears what was kept; a stopped add-on's is
 dropped.
 
-### F7. What do add-on hosts other than WebAssembly's still need settled?
+### F7. Is the contract of every add-on host written in the core?
 
-*Decided since* (6 December 2026, not built): an add-on host is an extension of the
-standard set, and `corduroy-wasm` the reference one; the contract every add-on host keeps
-is written in `corduroy-core`, as data and plain functions, and stays `no_std` and
-dependency-free; the capabilities are the contract and `wit/corduroy.wit` is their
-WebAssembly binding; an `[[add-ons]]` entry picks its add-on host by an optional `runtime`
-key, the WebAssembly one when it is left out, with no value for "none"; a command may hold
-several; a load may cross add-on hosts, since the grant is checked and not the code; and
-*add-on host* becomes the word for any of them
-([Three tiers](design.md#three-tiers-core-extensions-add-ons)).
+*Decided since* (6 December 2026, not built; the whole answer is in
+[Three tiers](design.md#three-tiers-core-extensions-add-ons)): an add-on host is an
+extension of the standard set, and `corduroy-wasm` the reference one; the contract every
+add-on host keeps is written in `corduroy-core`, as data and plain functions, and stays
+`no_std` and dependency-free; the capabilities are the contract and `wit/corduroy.wit` is
+their WebAssembly binding; an `[[add-ons]]` entry picks its add-on host by an optional
+`runtime` key, `"wasm"` when it is left out, never guessed from the file's extension and
+with no value for "none"; a command may hold several; a load may cross add-on hosts, since
+the grant is checked and not the code; every add-on host raises the five add-on events;
+`Limits` stays as it is until an add-on host that is not WebAssembly shows which are shared;
+checks in `corduroy-conformance` come before a second add-on host; and *add-on host* becomes
+the word for any of them. Nothing is left to decide; the entry stays until the code
+matches.
 
 Where the code stands. `corduroy-core` and the loop name no add-on host: `corduroy-wasm` is
 built on the core's public API alone, and the loop only re-exports it behind the `wasm`
@@ -1158,39 +1162,19 @@ feature. What ties add-ons to WebAssembly is above them:
   agent file's grants against that list (`crates/corduroy-cli/src/agent.rs`).
 - The command builds `WasmRuntime` and `WasmAddOn` itself (`runtime` and `built` in
   `agent.rs`); the `Standard` has a switch for add-ons, not a part to swap.
-- An `[[add-ons]]` entry names a component by `path` and says nothing of what loads it.
+- An `[[add-ons]]` entry names a component by `path` and has no `runtime` key.
 - The `add-ons` capability loads through the loader's `WasmRuntime` (`add_ons::Host::load`
   in `crates/corduroy-wasm/src/add_on/host.rs`), and so does `x-packages`
   (`x-add-on-runtime`).
 - Every rule of the contract (protected paths, narrowing a grant, bounded waits, secrets
   as handles, `state/*`, no re-entry and `add-on/missed`, restarts, naming) is code in
-  `corduroy-wasm` that a second add-on host would write again, with nothing to check it
-  against.
+  `corduroy-wasm` that a second add-on host would write again; `corduroy-conformance` has
+  no check for an add-on host.
 
-What is left:
-
-1. *What of `Limits` is every add-on host's.* Fuel, memory caps, instances and the
-   compiled-code cache are WebAssembly's ways of keeping the contract, not the contract; a
-   wait, a cascade depth, restarts and missed events may be every add-on host's. Say which,
-   and whether the agent file sets the rest per add-on host.
-2. *How an add-on host shows it keeps the contract.* A check in the conformance kit
-   ([A12](#a12-is-there-a-conformance-kit)), driving an add-on host through a fixed add-on
-   of its own form and catching a call that reaches past its grant.
-3. *Which events are every add-on host's.* `add-on/trapped`, `add-on/restarted`,
-   `add-on/stopped`, `add-on/missed` and `add-on/cascade` are raised by `corduroy-wasm`
-   today; say which any add-on host raises, and with which payload.
-4. *What the `runtime` key's values are.* The name the WebAssembly add-on host goes by as a
-   kind of the `Standard`, and whether a `path` with no `runtime` may be read by its file's
-   extension.
-
-*Direction.* Leave the limits as they are and let the prototype show which an add-on host
-that is not WebAssembly needs (1); the conformance check as tests in `corduroy-conformance`,
-written before a second add-on host is (2); the five events every add-on host's, a trap
-meaning whatever ends one of its instances (3); `runtime = "wasm"`, and no reading by
-extension, so that what loads an add-on is always said or the default (4). A prototype
-would be an add-on host that is not WebAssembly (a small JavaScript one is the cheapest to
-try), built from the contract in the core alone, which is the proof that the contract is all
-of it.
+The order of work that follows: the contract moved into `corduroy-core` with `corduroy-wasm`
+calling it; the `Standard` holding add-on hosts by kind and the `runtime` key; the checks in
+`corduroy-conformance`; then, as the proof, a prototype add-on host that is not WebAssembly
+(a small JavaScript one is the cheapest to try) built from the contract in the core alone.
 
 ## G. The loop and the extension tier
 
