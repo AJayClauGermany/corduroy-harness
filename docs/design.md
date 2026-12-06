@@ -2794,7 +2794,11 @@ the default agent's shell.
   leaves (any address on that port, and UDP) is for the proof to write down. *The kernel:*
   files need Linux 6.2 (Landlock's third version, which also holds truncating a file), the
   network 6.7 (its fourth). Between the two a shell whose network is to be held does not
-  start, unless the agent file says its network goes unconfined there.
+  start, unless the agent file says its network goes unconfined there; then the command
+  says so at every start, in words the person cannot take for a confined network, and
+  `corduroy check` and `doctor` say it too. The line `init` writes for the workspace's own
+  files is the same kind of thing until a mount namespace holds it: shown, and said to be
+  unheld.
 
 **A kernel is given things as an add-on is granted them.** Nothing by default, and each
 thing listed, in the patterns every scope uses:
