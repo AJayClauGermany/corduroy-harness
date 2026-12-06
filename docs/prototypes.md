@@ -2657,6 +2657,8 @@ not asked a third time. Every other test of the loop runs through the split `ask
    this request) would let a loop take one of them and leave the rest. The same is why
    `ask_again` and `calls = "together"` cannot both be on: loops do not compose, and each
    prototype of a loop has been a copy of the standard one with one part changed.
+   *Since:* [X35](#x35-loops-that-take-one-part-of-the-step) built that part (`Run::due`),
+   and the two are now layered.
 2. *Why the model stopped is the last answer's, kept or not.* The projection takes it from
    the last `usage`, so a run that ends at a limit just after an answer was set aside says
    that answer's reason. A decided form would keep a set-aside answer's cost out of it.
@@ -2672,6 +2674,74 @@ not asked a third time. Every other test of the loop runs through the split `ask
 the ending as an `Err` is the shape most open to change); whether a set-aside answer is an
 `Effect` or a part of `Run` alone; and whether a loop should be able to take one part of
 the standard step instead of all of it (1).
+
+## X35. Loops that take one part of the step
+
+*For:* [G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set), whose
+direction asks for "the actions an add-on's loop may answer with, which are `Run`'s
+parts", and for the finding of [X34](#x34-an-answer-looked-at-before-it-is-recorded) that
+a loop cannot replace only one part of the standard step, so that the prototypes of loops
+([X31](#x31-read-only-calls-side-by-side), X34) could not be on together.
+
+**The form tried.** The standard step split in two, and a defaulted method on `Loop`:
+
+- `Run::due()` works out what the standard step would do now and does nothing else but
+  the operations: `Due::Done(step)` (an operation did something, recorded already),
+  `Due::Calls(calls)`, `Due::Wait`, `Due::End(end)`, or `Due::Ask(shaped)`.
+- `Run::perform(due)` does it as the standard step does. `StandardLoop` is now these two.
+- `Loop::take(run, due)` does what is due this loop's own way (`Taken::Step`), or leaves
+  it, as it was or changed (`Taken::Left`). Its default leaves everything, so every loop
+  that exists is unchanged.
+- `Run::take_with(layers)` offers what is due to each layer in turn; the first that takes
+  it makes the step, and what none takes is performed.
+
+`x-together` now takes `Due::Calls` and `x-ask-again` takes `Due::Ask`, each leaving the
+rest. A loop of the `Standard`, `x-layers` (`layers = [names]`), takes each step with the
+loops it names, looked up by name at every step. The command layers `calls = "together"`
+and `ask_again` with it when both are on, where it refused them before; there is no
+switch of its own.
+
+**Try it.** `crates/corduroy-std/tests/layers.rs`: both on, an answer set aside and two
+calls made side by side in one run; no layers is the standard step; a layer not
+registered fails the run and says which; a layer that changes the request and leaves it,
+which the standard step then asks (recorded as shaped by it), and another that takes the
+end. The tests of `x-together`, `x-ask-again` and every loop test run through the split
+step. [T28](trials.md#t28-an-answer-looked-at-before-it-is-recorded) with `calls =
+"together"` added.
+
+**What building it answered.**
+
+- *The actions a loop answers with are five,* and `Due` names them: G5's list. A loop that
+  does something none of them is (asks two models, runs a step of its own) still writes
+  `step`; one that changes how one of them is done writes `take`.
+- *It is an addition.* One defaulted method, two types and three parts of `Run`; the
+  standard step's behaviour, and every test of it, unchanged.
+- *The two loop prototypes needed no change but their entry point:* each had copied the
+  standard step and changed one branch, and each became that branch. `x-ask-again` lost
+  its copy of "when the standard loop asks", the 15 lines X34 found it had to repeat.
+
+**What it found.**
+
+1. *Operations are done before anything is offered.* `due` runs them, since one that does
+   something is the step, so a layer cannot change or skip an operation (the gates among
+   them). That keeps the gates out of a loop's reach, which is what they are for; it also
+   means compaction, a nudge or a step of an extension cannot be layered this way, only
+   ordered in `Operations`.
+2. *The first layer to take a part has it alone.* Two layers that both take `Due::Ask`
+   (one that sets answers aside, one that asks a smaller model first) cannot both act:
+   the second sees nothing. A layer can change what is due and leave it, which composes;
+   one that *takes* closes the part. Wrapping (a layer that asks the next to do the part
+   and looks at what came of it) would need `take` to be handed the rest of the layers.
+3. *Order matters only where two take the same part,* and nothing says which parts a layer
+   takes: `x-layers` cannot warn that a second layer will never be reached.
+4. *A layer is a loop.* Each layer is registered in `Loops` and can be chosen alone by
+   `loop`, so `x-together` and `x-ask-again` keep working as they were. A layer meant only
+   to be layered would still be offered as a whole loop.
+
+**Still to decide.** Whether `Due` and `take` are the shape G5 lists (the names, and
+whether `Done` belongs, since nothing is left to take); whether composing is the
+harness's, as a list of loops given to `with_loop`, or a loop's, as here; and whether
+wrapping (2) is needed before the freeze.
 
 ## What is missing
 

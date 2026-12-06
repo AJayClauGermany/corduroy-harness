@@ -2,7 +2,8 @@
 //!
 //! **A prototype** of one answer to G25 in `docs/open-questions.md` (may a loop run the
 //! calls of one step side by side?); X31 in `docs/prototypes.md` says what it found. It is
-//! the [`StandardLoop`] but where a step makes the calls the model asked for: those are
+//! the standard step but where it makes the calls the model asked for ([`Loop::take`] of
+//! [`Due::Calls`], a prototype of X35): those are
 //! taken in the model's order, and each run of calls next to one another whose tools say
 //! they are [read-only](corduroy_harness::core::ToolSpec::read_only) is made together. A
 //! call to any other tool is made alone, after the calls before it and before those after
@@ -20,7 +21,7 @@ use std::task::Poll;
 
 use async_trait::async_trait;
 use corduroy_harness::core::{Plugin, ToolCall, plugin_fn};
-use corduroy_harness::{Called, HarnessError, LOOPS, Loop, Loops, Run, StandardLoop, Step};
+use corduroy_harness::{Called, Due, HarnessError, LOOPS, Loop, Loops, Run, Step, Taken};
 
 /// The name the loop is registered under, unless the entry is named otherwise.
 pub const TOGETHER: &str = "together";
@@ -44,22 +45,22 @@ pub struct Together;
 #[async_trait]
 impl Loop for Together {
     async fn step(&self, run: &Run<'_>) -> Result<Step, HarnessError> {
-        let session = run.session();
-        // The operations first, as the standard loop takes them: the gates among them are
-        // asked about every call of the message before any of them is made.
-        if let Some(step) = run.operate(&session, run.operations()).await? {
-            return Ok(step);
-        }
-        let pending = session.pending_calls();
-        if pending.is_empty() {
-            // Nothing of this loop's own: the standard step, whose operations pass again.
-            return StandardLoop.step(run).await;
-        }
+        run.take_with(&[self]).await
+    }
+
+    /// The calls the model asked for, made in groups; anything else is left to the
+    /// standard step. The operations, the gates among them, have been tried before this
+    /// ([`Run::due`]): the gates are asked about every call of the message before any of
+    /// them is made.
+    async fn take(&self, run: &Run<'_>, due: Due) -> Result<Taken, HarnessError> {
+        let Due::Calls(pending) = due else {
+            return Ok(Taken::Left(due));
+        };
         let mut called = Vec::with_capacity(pending.len());
         for group in groups(run, pending) {
             called.extend(made_together(run, group).await?);
         }
-        run.record_results(called)
+        run.record_results(called).map(Taken::Step)
     }
 }
 

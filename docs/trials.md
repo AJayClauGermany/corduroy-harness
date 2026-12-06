@@ -711,7 +711,9 @@ ask_again = 1
 ```
 
 Try it with a small model, which is the one that calls tools that are not there
-(`examples/small-model/corduroy.toml`, with the line added):
+(`examples/small-model/corduroy.toml`, with the line added). With `calls = "together"`
+added too, the two loops are layered
+([X35](prototypes.md#x35-loops-that-take-one-part-of-the-step)): try it both ways.
 
 ```bash
 corduroy run "list the files here, then say how many there are"

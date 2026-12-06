@@ -19,6 +19,7 @@
 //! | [`packages`] | I6, E16 | add-ons the agent writes as packages, which the person allows and which come back at every start |
 //! | [`together`] | G25 | a loop that makes the read-only calls of a step side by side, and records their results in the model's order |
 //! | [`ask_again`] | G28 | a loop that looks at the model's answer before it is recorded, and asks again where it calls a tool it was not offered |
+//! | [`layers`] | G5 | a loop made of other loops, each taking the part of the standard step it changes |
 //! | [`page_json`] | P14 | the `page` kind, built with what the page reads served as JSON as well, for another front end |
 //!
 //! Each is an extension like any other (a plugin compiled in, registered through its
@@ -32,6 +33,7 @@ pub mod ask_again;
 pub mod fallback;
 pub mod go_on;
 pub mod input;
+pub mod layers;
 pub mod packages;
 pub mod scheduler;
 pub mod shapers;
@@ -89,6 +91,9 @@ pub const CALLS_TOGETHER: &str = "x-together";
 /// its answer calls a tool it was not offered.
 pub const ASK_AGAIN: &str = "x-ask-again";
 
+/// The extension kind of [`layers::layers`]: a loop made of other loops.
+pub const LAYERS: &str = "x-layers";
+
 /// The page, with what it reads served as JSON as well.
 ///
 /// It is the [`PAGE`](crate::extension::PAGE) kind as the standard set has it, but for
@@ -126,6 +131,22 @@ fn needed<'a>(asked: &'a Asked<'_>, key: &str) -> Result<&'a str, String> {
 /// The harness an entry of the kind [`ACP_CLIENT`] connects: the `command` a kernel starts
 /// (`shell` unless it names another), with the directory its sessions are for, what its
 /// requests for permission are answered with where no gate says, and what it is for.
+/// The `x-layers` kind: a loop made of the loops `layers` names, in order.
+fn layers_in(asked: &Asked<'_>) -> Built {
+    asked.only(&["layers"])?;
+    let names = asked
+        .config
+        .get("layers")
+        .and_then(Value::as_array)
+        .ok_or("`layers` is required: the names of the loops, in order")?;
+    let names = names
+        .iter()
+        .map(|name| name.as_str().map(str::to_owned))
+        .collect::<Option<Vec<_>>>()
+        .ok_or("each of `layers` is the name of a loop")?;
+    Ok(Box::new(layers::layers(asked.name, names)))
+}
+
 fn connected_in(asked: &Asked<'_>) -> Built {
     asked.only(&[
         "command",
@@ -197,6 +218,7 @@ fn packages_in(asked: &Asked<'_>) -> Built {
 /// | `x-scheduler` | `most_seconds` (3600) | [`scheduler::scheduler`], under the entry's name |
 /// | `x-together` | none | [`together::together`], a loop registered under the entry's name |
 /// | `x-ask-again` | `times` (1) | [`ask_again::ask_again`], a loop registered under the entry's name |
+/// | `x-layers` | `layers` (loop names, in order) | [`layers::layers`], a loop registered under the entry's name |
 /// | `x-acp-client` | `command`, `args`, `env`, `kernel` (`shell`), `cwd` (`{workspace}`), `permissions` (`gated` or `allowed`), `timeout_seconds` (60), `purpose` | [`corduroy_acp::connected()`], under the entry's name |
 #[must_use]
 pub fn kinds(kinds: Extensions) -> Extensions {
@@ -233,6 +255,7 @@ pub fn kinds(kinds: Extensions) -> Extensions {
             let times = count(asked, "times", ask_again::TIMES)?;
             Ok(Box::new(ask_again::ask_again(asked.name, times)))
         })
+        .kind(LAYERS, layers_in)
         .kind(ACP_CLIENT, connected_in)
         .kind(PACKAGES, packages_in)
         .kind(ADD_ON_SHAPING, |asked| -> Built {

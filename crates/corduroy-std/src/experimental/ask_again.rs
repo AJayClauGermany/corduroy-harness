@@ -3,7 +3,8 @@
 //!
 //! **A prototype** of one answer to G28 in `docs/open-questions.md` (can a loop ask the
 //! model and look before the answer is recorded?); X34 in `docs/prototypes.md` says what it
-//! found. It is the [`StandardLoop`] but where a step asks the model: the answer comes
+//! found. It is the standard step but where it asks the model ([`Loop::take`] of
+//! [`Due::Ask`], a prototype of X35): the answer comes
 //! back unrecorded ([`Run::ask_aside`]). An answer whose every call is to a tool the
 //! request offered, with an input that is a JSON object, is kept ([`Run::keep`]) as the
 //! standard loop would have recorded it. Any other is set aside ([`Run::set_aside`]): in
@@ -21,7 +22,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use corduroy_harness::core::{Message, ModelReply, Plugin, plugin_fn};
-use corduroy_harness::{HarnessError, LOOPS, Loop, Loops, Run, Shaped, StandardLoop, Step};
+use corduroy_harness::{Due, HarnessError, LOOPS, Loop, Loops, Run, Shaped, Step, Taken};
 use serde_json::Value;
 
 /// The name the loop is registered under, unless the entry is named otherwise.
@@ -58,48 +59,30 @@ pub struct AskAgain {
 #[async_trait]
 impl Loop for AskAgain {
     async fn step(&self, run: &Run<'_>) -> Result<Step, HarnessError> {
-        let session = run.session();
-        // Everything but asking the model is the standard loop's: if a step of it does
-        // something other than ask, that is the step. The standard loop asks only once
-        // nothing else applies, so only then is it this loop's turn.
-        if let Some(step) = run.operate(&session, run.operations()).await? {
-            return Ok(step);
-        }
-        if !asks(run, &session) {
-            return StandardLoop.step(run).await;
-        }
-        let mut shaped = run.shape(&session, run.request(&session));
+        run.take_with(&[self]).await
+    }
+
+    /// Asking the model, its answer looked at first; anything else is left to the
+    /// standard step.
+    async fn take(&self, run: &Run<'_>, due: Due) -> Result<Taken, HarnessError> {
+        let Due::Ask(mut shaped) = due else {
+            return Ok(Taken::Left(due));
+        };
         let mut times = 0;
         loop {
             let reply = match run.ask_aside(&shaped).await? {
                 Ok(reply) => reply,
-                Err(ended) => return Ok(ended),
+                Err(ended) => return Ok(Taken::Step(ended)),
             };
-            let Some(wrong) = wrong(&shaped, &reply) else {
-                return run.keep(reply);
+            let wrong = wrong(&shaped, &reply);
+            let Some(wrong) = wrong.filter(|_| times < self.times) else {
+                return run.keep(reply).map(Taken::Step);
             };
-            if times == self.times {
-                return run.keep(reply);
-            }
             times += 1;
             run.set_aside(reply, &wrong)?;
             shaped = noted(shaped, &self.name, &wrong);
         }
     }
-}
-
-/// Whether the standard loop's step for `session` is to ask the model: no call to make,
-/// nothing waited for, no answer that ends the run and no turn limit reached.
-fn asks(run: &Run<'_>, session: &corduroy_harness::Session) -> bool {
-    let answered = session
-        .conversation()
-        .last()
-        .is_none_or(|last| last.role == corduroy_harness::core::Role::Assistant);
-    let limit = usize::try_from(run.harness().max_turns()).unwrap_or(usize::MAX);
-    session.pending_calls().is_empty()
-        && run.journal().awaiting().is_empty()
-        && !answered
-        && session.model_turns() < limit
 }
 
 /// What is wrong with `reply` to `shaped`, if anything: a call to a tool the request did

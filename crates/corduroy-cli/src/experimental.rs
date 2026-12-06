@@ -45,10 +45,11 @@ use corduroy_harness::core::model::split_name;
 use corduroy_harness::{Harness, PromptOrder, Queueing};
 use corduroy_std::Standard;
 use corduroy_std::experimental::ask_again::ASK_AGAIN as ASK_AGAIN_LOOP;
+use corduroy_std::experimental::layers::LAYERS as LAYERS_LOOP;
 use corduroy_std::experimental::together::TOGETHER;
 use corduroy_std::experimental::{
-    ACP_AGENT, ACP_CLIENT, ADD_ON_SHAPING, ASK_AGAIN, CALLS_TOGETHER, FALLBACK, GO_ON, PACKAGES,
-    SCHEDULER, SHORT_TOOLS, TOOL_INPUT, TRIM_RESULTS, page_json,
+    ACP_AGENT, ACP_CLIENT, ADD_ON_SHAPING, ASK_AGAIN, CALLS_TOGETHER, FALLBACK, GO_ON, LAYERS,
+    PACKAGES, SCHEDULER, SHORT_TOOLS, TOOL_INPUT, TRIM_RESULTS, page_json,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -313,7 +314,7 @@ pub const SWITCHES: [Switch; 18] = [
                is not a JSON object, is set aside (model/aside, outside the conversation) and \
                the model asked again with a note, up to that many times in a step; the last \
                answer is kept whatever it holds. Takes the loop's place, so it cannot be on \
-               with loop or calls",
+               with loop; with calls, the two are layered",
     },
 ];
 
@@ -427,6 +428,18 @@ impl Experimental {
         self.ask_again.is_some_and(|times| times > 0)
     }
 
+    /// The loop the switches that are loops of their own make: one of them, or, where more
+    /// than one is on, a loop made of them as layers (X35), each taking its own part of
+    /// the step.
+    fn layered_loop(&self) -> Option<&'static str> {
+        match (self.together(), self.asks_again()) {
+            (true, true) => Some(LAYERS_LOOP),
+            (true, false) => Some(TOGETHER),
+            (false, true) => Some(ASK_AGAIN_LOOP),
+            (false, false) => None,
+        }
+    }
+
     /// Whether the log is kept as a folder.
     fn folder(&self) -> bool {
         self.store.as_deref() == Some("folder")
@@ -484,12 +497,10 @@ impl Experimental {
                  another: leave one of them out",
             ));
         }
-        if self.asks_again()
-            && (self.together() || self.looping.as_deref().is_some_and(|name| !name.is_empty()))
-        {
+        if self.asks_again() && self.looping.as_deref().is_some_and(|name| !name.is_empty()) {
             return Err(AgentError::new(
-                "`[experimental] ask_again` is a loop of its own, and `calls = \"together\"` \
-                 or `loop` names another: leave one of them out",
+                "`[experimental] ask_again` is a loop of its own, and `loop` names another: \
+                 leave one of them out",
             ));
         }
         let Some(fallback) = self.fallback.as_deref().filter(|name| !name.is_empty()) else {
@@ -553,11 +564,8 @@ impl Experimental {
         if self.fallback_to().is_some() {
             harness = harness.with_provider(Self::fallback_name(file));
         }
-        if self.together() {
-            harness = harness.with_loop(TOGETHER);
-        }
-        if self.asks_again() {
-            harness = harness.with_loop(ASK_AGAIN_LOOP);
+        if let Some(looping) = self.layered_loop() {
+            harness = harness.with_loop(looping);
         }
         if self.tool_progress == Some(true) {
             harness = harness.with_tool_progress(true);
@@ -599,6 +607,13 @@ impl Experimental {
         }
         if let Some(times) = self.ask_again.filter(|times| *times > 0) {
             part(ASK_AGAIN_LOOP, ASK_AGAIN, json!({"times": times}));
+        }
+        if self.together() && self.asks_again() {
+            part(
+                LAYERS_LOOP,
+                LAYERS,
+                json!({"layers": [TOGETHER, ASK_AGAIN_LOOP]}),
+            );
         }
         if self.scheduler == Some(true) {
             part("scheduler", SCHEDULER, json!({}));
@@ -699,6 +714,7 @@ mod tests {
              queue = \"steer\"\nstore = \"folder\"\n\
              packages = true\nscheduler = true\nshaping = true\npage_json = true\n\
              prompt_order = \"steady-first\"\ncalls = \"together\"\ntool_progress = true\n\
+             ask_again = 1\n\
              [experimental.harnesses.other]\ncommand = \"corduroy\"\nargs = [\"acp\"]\n",
         )
         .unwrap();
@@ -709,12 +725,12 @@ mod tests {
             .into_iter()
             .map(|(key, _)| key)
             .collect();
-        // Every switch but `loop` and `ask_again`: `calls = "together"` is a loop of its
-        // own, and so is each of them.
+        // Every switch but `loop`: `calls = "together"` and `ask_again` are loops of their
+        // own, which are layered.
         let keys: Vec<&str> = SWITCHES
             .iter()
             .map(|switch| switch.key)
-            .filter(|key| !["loop", "ask_again"].contains(key))
+            .filter(|key| *key != "loop")
             .collect();
         assert_eq!(on, keys);
         let kinds: Vec<&str> = file
@@ -732,6 +748,8 @@ mod tests {
                 "x-go-on",
                 "x-fallback",
                 "x-together",
+                "x-ask-again",
+                "x-layers",
                 "x-scheduler",
                 "x-add-on-shaping",
                 "x-acp-client"
@@ -790,7 +808,7 @@ mod tests {
 
         let error = wrong("[experimental]\ncalls = \"together\"\nloop = \"mine\"\n");
         assert!(error.contains("leave one of them out"), "{error}");
-        let error = wrong("[experimental]\nask_again = 1\ncalls = \"together\"\n");
+        let error = wrong("[experimental]\nask_again = 1\nloop = \"mine\"\n");
         assert!(error.contains("leave one of them out"), "{error}");
         let error = wrong("[experimental]\nqueue = \"later\"\n");
         assert!(

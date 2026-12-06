@@ -1167,6 +1167,12 @@ built, and it lists the types that took: `Step`, `End`, `StandardLoop`, `Reports
 not do, or could do only by a side route, are held down by tests, a tool call nothing
 bounds ([G15](#g15-does-the-harness-bound-a-tool-call)) first among them.
 
+*Prototype.* [X35](prototypes.md#x35-loops-that-take-one-part-of-the-step): the actions a
+loop may answer with, as a type. `Run::due` says what the standard step would do (done by
+an operation, the calls, waiting, an end, or a request to ask), `Run::perform` does it,
+and a loop takes one part (`Loop::take`, defaulted to leaving it) so that loops are
+layered (`Run::take_with`, and the loop `x-layers`).
+
 ### G6. What can a person answer to an ask?
 
 `Answer` is closed: allow, or deny with a reason. "Always allow this tool" has no form.

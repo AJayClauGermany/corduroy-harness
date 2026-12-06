@@ -121,7 +121,7 @@ pub use gates::GateOperation;
 pub use harness::{Harness, HarnessError, OPERATIONS, Once, Operations, Outcome, Status, Stepped};
 pub use hearing::{CHECKPOINT_TOKENS, Checkpoints};
 pub use live::{Live, Seen, Shown, Watch};
-pub use loops::{DEFAULT_LOOP, LOOPS, Loop, Loops, Run, StandardLoop, Step};
+pub use loops::{DEFAULT_LOOP, Due, LOOPS, Loop, Loops, Run, StandardLoop, Step, Taken};
 pub use operation::{Next, Operation};
 pub use outside::{Arrivals, Delivery, FRONTS, Front, Fronts, OUTSIDE, Outside, Queueing};
 pub use prompt_order::PromptOrder;
