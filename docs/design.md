@@ -1223,9 +1223,11 @@ from inside a tool call, gains three things that work from anywhere:
   id of its own (`corduroy run --id`), and the harness hands out none. A message whose id
   the session already holds, searched over the whole session, is not recorded again: the
   call succeeds and names the message recorded before, and the repeat is recorded as an
-  event of its own, which nothing acts on by default. Whether an id is the session's or the
-  front end's within it, and the repeat's topic, are G30 in
-  [Open questions](open-questions.md).
+  event of its own, `message/repeated` (the id, `via`, and the event already recorded),
+  which nothing acts on by default. An id is the front end's within the session (`via` and
+  the id), so that two front ends that both count from 1 do not refuse each other's
+  messages. Ids need no order: a session's are gathered as its conversation is rebuilt from
+  the stream, so the whole session costs one lookup.
 - *Steering is not promised; what it is built from is* (decided 1 December 2026, not
   built). Steering, a message that matters now and not when the run has ended, stays
   something an extension builds, after 1.0 if it likes. A
@@ -1325,7 +1327,8 @@ loop.
     not built). `todo_write = "todo__write"`: the key is the bare name and the value the
     tool's full name, so the two may differ, and the default agent keeps every bare name a
     model and a gate's list already know while the tools beneath are renamed. The key is
-    set aside now, ahead of the build.
+    set aside now, ahead of the build. The table is the one way a tool takes another's
+    name: `Tools::stand_in` goes with `replaces`, for an extension as for an add-on.
   - *The shipped tools lose the names they put in by hand.* `memory_save` was named so
     because there was one set of names; under its add-on's name it is `memory__save`.
     They are renamed in the change that builds this, since that change touches every
@@ -1339,8 +1342,7 @@ loop.
     nobody blessed says where it came from wherever it is named.
   - *Still open* (B26 in [Open questions](open-questions.md)): what tells the person that
     a bare name has changed hands, and what is compared then; how an add-on learns what
-    its tools go by; how an extension's tools are held to the rule; and whether
-    `Tools::stand_in` stays for an extension.
+    its tools go by; and how an extension's tools are held to the rule.
 - *A host that drives by hand still can.* `Harness::run_in`, `answer` and `signal` stay for a
   program that embeds the harness and awaits its runs itself.
 
@@ -2778,6 +2780,21 @@ the default agent's shell.
   more than Landlock (a network namespace and a proxy, say). And each kernel offers a
   version of it, so the proof says which version a shell needs to start, and refuses the
   rest by *no silent downgrade*.
+
+  Answered for the prototype (6 December 2026). *The workspace's own files:* the gap is
+  accepted at first, and said. `init` writes the shell's entry with the agent file and
+  `.corduroy/` named as not to be written, so the person reads in the file what the shell
+  is meant to be kept from, and the kernel says at start that Landlock cannot hold that
+  line. Closing it takes a mount namespace, which is what bubblewrap does (the files bound
+  read-only over themselves), tried after; whether it is bubblewrap itself or the same done
+  in the kernel's own code is for that trial, since some distributions let only a program
+  they know make a user namespace. *Host names* are in the prototype: the shell's
+  connections go through a proxy of the kernel's on loopback, which holds them to the
+  list, and Landlock lets the shell connect over TCP to that proxy's port alone. What that
+  leaves (any address on that port, and UDP) is for the proof to write down. *The kernel:*
+  files need Linux 6.2 (Landlock's third version, which also holds truncating a file), the
+  network 6.7 (its fourth). Between the two a shell whose network is to be held does not
+  start, unless the agent file says its network goes unconfined there.
 
 **A kernel is given things as an add-on is granted them.** Nothing by default, and each
 thing listed, in the patterns every scope uses:

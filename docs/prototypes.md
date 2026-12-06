@@ -2017,8 +2017,8 @@ entry go when the code matches it.
 *Decided since (6 December 2026).* What a line of the table holds, which was the one thing
 to ask first: the tool's full name (`todo_write = "todo__write"`), so the two may differ and
 the default agent keeps every bare name a model and a gate's list already know. The table's
-key is `[tools]`, set aside now. Still the person's to say, under step 2: whether
-`Tools::stand_in` stays for an extension.
+key is `[tools]`, set aside now. And under step 2: `Tools::stand_in` goes too, so the
+table is the one way a tool takes another's name.
 
 1. *The agent file.* The table outside `[experimental]`, read and checked as
    `Experimental::check_names` checks the switch's: a line names a tool of an add-on the

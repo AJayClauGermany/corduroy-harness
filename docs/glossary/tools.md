@@ -53,7 +53,9 @@ of the replacement. It is allowed only where whoever loads it says so (`replaces
 add-on's entry, `Tools::stand_in` for an extension), and only for a tool with the same
 input schema and the same word on being [replay-safe](#replay-safe). The replaced
 tool stays registered beneath and is called again when the stand-in is unloaded. *Drop-in
-replacement* means an add-on that does this.
+replacement* means an add-on that does this. **Built, and to go** (decided 6 December 2026):
+the agent file's `[tools]` table is to be the one way a tool takes another's name, and
+`replaces` and `Tools::stand_in` go when it is built.
 
 ### bare name
 

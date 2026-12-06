@@ -612,8 +612,8 @@ the names they put in by hand.
 `[experimental]`, and it is set aside now, before it is built. A line's value is the tool's
 full name (`todo_write = "todo__write"`), so a bare name may differ from the tool's own and
 the default agent keeps every bare name a model and a gate's list already know. The other
-items above are still open, and one more is the person's to answer before the build: whether
-the core's `Tools::stand_in` stays, for an extension, once `replaces` goes.
+items above are still open. `Tools::stand_in` goes with `replaces`, for an extension too:
+the table is the one way a tool takes another's name.
 
 *Prototype.* [X24](prototypes.md#x24-tools-named-by-the-add-on-that-offers-them): the
 add-on host's part, with the bare names in one table of the agent file, switched on with
@@ -919,14 +919,17 @@ person's having been asked among them, and in the same change as the world's oth
 before 1.0, so that every guest is built again once. `failed` stays, for whatever no other
 case names, so the set is closed and what it covers is not; every case carries its text.
 
-*Direction.* What is left is the list. A case goes in where a host call of the 1.0 world
-returns it and an add-on would do something different on it than on `failed`; a case no
-call returns is a promise kept for nothing for all of 1.x. Proposed: `denied`,
+The list is kept small: the cases are the least every add-on handles, and `failed` with its
+text is whatever else, handled as the add-on likes. A case goes in where a host call of the
+1.0 world returns it and an add-on would do something different on it than on `failed`; a
+case no call returns is a promise kept for nothing for all of 1.x. The list: `denied`,
 `asked` (with the ask's id), `not-found`, `exists`, `invalid`, `timed-out`,
 `unavailable` (what the grant covers is not there now: no plugin provides the service, no
 kernel, a stopped add-on), `limit` (a cap reached, [F2](#f2-which-resources-are-capped)),
-`stopped` (the run is stopping or interrupted) and `failed`. Each is to be found returned by
-a host call, or left out.
+`stopped` (the run is stopping or interrupted) and `failed`.
+
+*Direction.* What is left is checking it as it is built: each case is to be found returned
+by a host call, or left out.
 
 ### E2. Can what a guest returns grow?
 
@@ -1767,13 +1770,12 @@ message was already recorded, and the repeat is recorded as an event of its own,
 something can tell the person later; nothing does by default. The whole session is
 searched. `corduroy run` takes one (`--id`).
 
-*Direction.* What is left. The search does not lean on ids being in order: a client's,
-a webhook's and the page's ids are not, nor are two front ends' with each other. A session's
-ids are gathered as its conversation is rebuilt from the stream, so a whole session costs
-one lookup. Whether an id is the session's alone or the front end's within it (`via` and
-the id), so that two front ends that both count from 1 do not refuse each other's messages;
-the second is proposed. The repeat's topic and payload (proposed: `message/repeated`, with
-the id, `via`, and the event already recorded).
+An id is the front end's within the session (`via` and the id), so that two front ends that
+both count from 1 do not refuse each other's messages. The search does not lean on ids being
+in order, since a client's, a webhook's and the page's are not: a session's ids are gathered
+as its conversation is rebuilt from the stream, so the whole session costs one lookup. The
+repeat is `message/repeated`, with the id, `via`, and the event already recorded. Nothing
+of this entry is left to decide; it stays until it is built.
 
 ## H. The standard set, the command and the agent file
 
@@ -1907,7 +1909,9 @@ what a person gets there.
 
 *Decided since (6 December 2026).* The first confined kernel is Landlock on Linux, with
 Seatbelt (`sandbox-exec`) on macOS beside it where it can be tested, on the macOS runner of
-CI. On Windows a narrowed session is refused a shell, as the design says.
+CI. On Windows a narrowed session is refused a shell, as the design says. Linux 6.2 is the
+least it starts on, and 6.7 where the network is held as well
+([What is safe by default](design.md#what-is-safe-by-default)).
 
 *Direction.* What is left is what is said of Windows. Find out what it offers for confining
 a process, and then either promise a confined shell there or say that 1.0's shell on
