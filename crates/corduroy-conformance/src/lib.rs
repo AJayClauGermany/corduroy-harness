@@ -1,10 +1,11 @@
 //! Checks for what someone else writes against the core's traits.
 //!
 //! **A prototype** (A12 in `docs/open-questions.md`; `docs/prototypes.md`, X12, says what it
-//! found). A store for the log, an HTTP client and a kernel each have rules to keep, which
-//! the traits' documentation states and nothing checks: a store reads back what was
-//! committed and numbers on from it, a client follows no redirect, a kernel ends its cell
-//! when the run is stopped. This crate is one form of the checks: a function for each
+//! found). A store for the log, an HTTP client, a kernel and an add-on host each have rules
+//! to keep, which the traits' documentation states and nothing checks: a store reads back
+//! what was committed and numbers on from it, a client follows no redirect, a kernel ends
+//! its cell when the run is stopped, an add-on host refuses a call beyond the grant. The
+//! check of an add-on host is F7's, decided: it comes before a second add-on host. This crate is one form of the checks: a function for each
 //! trait, handed the implementation, which returns every rule it found [`Broken`]. Nothing
 //! here is promised: not the names, not the rules' wording, not which traits have a check.
 //!
@@ -13,6 +14,7 @@
 //! | [`Log`](corduroy_core::Log) | [`log::check`] | how to open a store that holds nothing, as a stream |
 //! | [`HttpClient`](corduroy_core::HttpClient) | [`http::check`] | the client |
 //! | [`Kernel`](corduroy_core::Kernel) | [`kernel::check`] | the kernel, and cells in its language |
+//! | [`AddOnHost`](corduroy_core::add_on::AddOnHost) | [`add_on::check`] | the add-on host, a probe in its form, and a directory to write in |
 //!
 //! Each check is ordinary code with no test framework in it, so it runs in a test of the
 //! implementer's own:
@@ -47,6 +49,7 @@
 
 use std::fmt;
 
+pub mod add_on;
 pub mod http;
 pub mod kernel;
 pub mod log;

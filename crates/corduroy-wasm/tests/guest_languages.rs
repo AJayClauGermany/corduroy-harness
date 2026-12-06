@@ -210,7 +210,7 @@ fn automation(
         .load(component)?
         .named(name)
         .config(json!({"name": name, "script": script}).to_string());
-    for capability in CAPABILITIES {
+    for &capability in CAPABILITIES {
         add_on = add_on.grant(capability, Scope::none());
     }
     for (capability, scope) in grants {

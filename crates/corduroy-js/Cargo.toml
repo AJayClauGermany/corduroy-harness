@@ -1,0 +1,26 @@
+[package]
+name = "corduroy-js"
+description = "A prototype: an add-on host that is not WebAssembly, running JavaScript add-ons on QuickJS, built from the core's add-on contract alone."
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+corduroy-core = { workspace = true, features = ["std"] }
+rquickjs = { version = "0.15", default-features = false }
+serde_json = { workspace = true, features = ["std"] }
+sha2 = { workspace = true }
+
+[dev-dependencies]
+corduroy-conformance = { workspace = true }
+serde_json = { workspace = true, features = ["std"] }
+corduroy-test-support = { workspace = true }

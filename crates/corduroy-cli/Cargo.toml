@@ -32,6 +32,8 @@ rpassword = "7.5.5"
 
 # A prototype: the log as a folder, which `[experimental] store = "folder"` turns on.
 corduroy-folder = { workspace = true }
+# A prototype: add-ons in JavaScript, which `[experimental] js_add_ons = true` turns on.
+corduroy-js = { workspace = true }
 
 [dev-dependencies]
 corduroy-test-support = { workspace = true }

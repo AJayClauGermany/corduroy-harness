@@ -8,6 +8,10 @@
 //!   inject comes and goes. A plugin's name is its identity, and is its alone.
 //! * [`capability`]: what an add-on may do. Add-ons start with no authority and are granted
 //!   scoped capabilities.
+//! * [`add_on`]: what every add-on host keeps, whatever it loads add-ons with: the
+//!   capabilities, how a grant is passed on, how tools are named, the add-on events, and
+//!   (with `std`) protected paths, bounded waits and the [`AddOnHost`](add_on::AddOnHost)
+//!   trait an add-on host implements.
 //! * [`event`]: the append-only event stream that records a run and connects plugins. Events
 //!   are committed in batches to a [`Log`] before anyone sees them, carry the time they were
 //!   stored, and name the session they belong to. The core defines what a log is; stores live in other crates.
@@ -34,8 +38,9 @@
 //! time only from a clock it is given ([`EventStream::with_clock`]). The target needs atomic
 //! compare-and-swap, which `Arc` requires.
 //!
-//! Nothing here knows about WebAssembly or about any particular model. `corduroy-wasm` loads
-//! WebAssembly components as [`Plugin`]s, and `corduroy-harness` assembles an agent loop.
+//! Nothing here knows about WebAssembly or about any particular model. `corduroy-wasm`, the
+//! reference add-on host, loads WebAssembly components as [`Plugin`]s, and
+//! `corduroy-harness` assembles an agent loop.
 //!
 //! ```
 //! use std::sync::Arc;
@@ -67,6 +72,7 @@ compile_error!(
     "corduroy-core needs a lock: enable the `std` feature, or `critical-section` without it"
 );
 
+pub mod add_on;
 pub mod call;
 pub mod capability;
 pub mod context;

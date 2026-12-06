@@ -39,6 +39,7 @@ flowchart TB
     corduroy_cabi["corduroy-cabi"]
     corduroy_conformance["corduroy-conformance"]
     corduroy_folder["corduroy-folder"]
+    corduroy_js["corduroy-js"]
   end
   subgraph addons["Add-ons: WebAssembly components, granted capabilities"]
     direction LR
@@ -76,10 +77,11 @@ flowchart TB
 | `corduroy-cabi` | prototype | A prototype: extensions for the corduroy harness written against a C interface. |
 | `corduroy-chatgpt` | extension | Sign in with ChatGPT for the corduroy harness: a ChatGPT plan as a secret a provider sends, signed in to through the browser and renewed as it runs out. |
 | `corduroy-cli` | host | The corduroy command: an agent described by a file, run in a terminal. |
-| `corduroy-conformance` | prototype | A prototype: checks that a log store, an HTTP client and a kernel written by someone else keep the rules of the corduroy core's traits. |
+| `corduroy-conformance` | prototype | A prototype: checks that a log store, an HTTP client, a kernel and an add-on host written by someone else keep the rules of the corduroy core's traits. |
 | `corduroy-core` | core | Dependency-free core of the corduroy harness: plugin contexts, capabilities, the event stream and the registries plugins contribute to. |
 | `corduroy-folder` | prototype | A prototype: a folder with a file for each session as the durable log behind a corduroy event stream. |
 | `corduroy-http` | extension | An HTTP client for the corduroy http capability: one request, no redirects. |
+| `corduroy-js` | prototype | A prototype: an add-on host that is not WebAssembly, running JavaScript add-ons on QuickJS, built from the core's add-on contract alone. |
 | `corduroy-jsonl` | extension | An append-only JSON Lines file as the durable log behind a corduroy event stream. |
 | `corduroy-keyring` | extension | The operating system's keyring for the corduroy harness: a secret kept in the macOS Keychain, the Windows Credential Manager or the Secret Service, and never in a file or the environment. |
 | `corduroy-mcp` | extension | MCP servers as corduroy plugins: each server's tools in the Tools registry, its process started through a kernel. |
@@ -99,6 +101,7 @@ flowchart LR
   subgraph core["corduroy-core (no_std + alloc)"]
     context["<b>context</b><br/>the plugin tree"]
     capability["<b>capability</b><br/>what an add-on may do"]
+    add_on["<b>add_on</b><br/>what every add-on host keeps, whatever it loads add-ons with"]
     event["<b>event</b><br/>the append-only event stream that records a run and connects plugins"]
     registry_tool_prompt_kernel_gate_service_model["<b>registry, tool, prompt, kernel, gate, service, model</b><br/>the registries plugins contribute to"]
     secret_http["<b>secret, http</b><br/>credentials plugins use without seeing, and the clients the http…"]

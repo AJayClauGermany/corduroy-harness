@@ -29,6 +29,7 @@
 //! packages = true               # add-ons the agent writes, as packages the person allows
 //! scheduler = true              # a tool call, the model's or an add-on's, waits for a time
 //! shaping = true                # the add-on that provides `shaping` shapes each request
+//! js_add_ons = true             # add-ons in JavaScript, by `runtime = "x-js"`
 //! ```
 //!
 //! **Nothing in the table is promised.** A key may change or go, and each is listed in
@@ -38,12 +39,14 @@
 //! [`SWITCHES`] is the one list of them; `corduroy experiments` prints it.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 use corduroy_harness::core::LogError;
 use corduroy_harness::core::model::split_name;
 use corduroy_harness::{Harness, PromptOrder, Queueing};
 use corduroy_std::Standard;
+use corduroy_std::add_on_host::{Made, Setup};
 use corduroy_std::experimental::ask_again::ASK_AGAIN as ASK_AGAIN_LOOP;
 use corduroy_std::experimental::layers::LAYERS as LAYERS_LOOP;
 use corduroy_std::experimental::together::TOGETHER;
@@ -128,6 +131,10 @@ pub struct Experimental {
     /// it was not offered, the answer set aside. 0, or left out, keeps every answer.
     #[serde(default)]
     pub ask_again: Option<u64>,
+    /// Whether an `[[add-ons]]` entry can name the add-on host for JavaScript,
+    /// `runtime = "x-js"`.
+    #[serde(default)]
+    pub js_add_ons: Option<bool>,
 }
 
 /// One `[experimental.harnesses.<name>]` entry: another harness this agent hands tasks to.
@@ -174,7 +181,7 @@ pub struct Switch {
 }
 
 /// Every switch, in the order `corduroy experiments` lists them.
-pub const SWITCHES: [Switch; 18] = [
+pub const SWITCHES: [Switch; 19] = [
     Switch {
         key: "tool_seconds",
         question: "G15",
@@ -316,6 +323,14 @@ pub const SWITCHES: [Switch; 18] = [
                answer is kept whatever it holds. Takes the loop's place, so it cannot be on \
                with loop; with calls, the two are layered",
     },
+    Switch {
+        key: "js_add_ons",
+        question: "F7",
+        takes: "true or false",
+        does: "an [[add-ons]] entry with runtime = \"x-js\" is a JavaScript add-on, run on \
+               QuickJS by an add-on host built from the core's contract alone; it may ask for \
+               fs-read and nothing else yet",
+    },
 ];
 
 /// The name of the front end `corduroy acp` loads, where the agent file has none of its
@@ -357,6 +372,26 @@ pub(crate) fn acp_front(file: &mut AgentFile) -> Result<(), AgentError> {
     };
     file.extensions.insert(ACP_FRONT.to_owned(), entry);
     Ok(())
+}
+
+/// The kind of the add-on host for JavaScript, which `js_add_ons` adds: what an
+/// `[[add-ons]]` entry's `runtime` names. A prototype (F7 in `docs/open-questions.md`;
+/// X36 in `docs/prototypes.md`).
+pub const JS: &str = "x-js";
+
+/// The add-on host for JavaScript, made as `setup` says.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "an add-on host is made as a `MakeHost`, which may fail"
+)]
+fn js_host(setup: &Setup) -> Made {
+    let host = setup
+        .protected
+        .iter()
+        .fold(corduroy_js::JsHost::new(&setup.root), |host, path| {
+            host.protect(path)
+        });
+    Ok(Arc::new(host))
 }
 
 /// An extension a switch turns on: the name its plugin goes by, its kind, and its
@@ -403,6 +438,7 @@ impl Experimental {
             word(&self.calls, "in-order"),
             self.tool_progress.filter(|on| *on).map(|on| on.to_string()),
             count(self.ask_again),
+            self.js_add_ons.filter(|on| *on).map(|on| on.to_string()),
         ];
         SWITCHES
             .iter()
@@ -525,15 +561,20 @@ impl Experimental {
     }
 
     /// `standard`, as the table says: keeping the log as it does, or as a folder with a
-    /// file for each session (`corduroy-folder`, a prototype); and building the page as it
-    /// does, or serving what it reads as JSON as well (`page_json`, a prototype).
+    /// file for each session (`corduroy-folder`, a prototype); building the page as it
+    /// does, or serving what it reads as JSON as well (`page_json`, a prototype); and with
+    /// the add-on host for JavaScript as the kind [`JS`] (`js_add_ons`, a prototype), where
+    /// it has add-ons at all.
     #[must_use]
     pub fn standard(&self, standard: &Standard) -> Standard {
-        let standard = if self.page_json == Some(true) {
+        let mut standard = if self.page_json == Some(true) {
             standard.clone().with_kinds(&page_json())
         } else {
             standard.clone()
         };
+        if self.js_add_ons == Some(true) && standard.add_ons() {
+            standard = standard.with_add_on_host(JS, js_host);
+        }
         if !self.folder() {
             return standard;
         }
@@ -714,7 +755,7 @@ mod tests {
              queue = \"steer\"\nstore = \"folder\"\n\
              packages = true\nscheduler = true\nshaping = true\npage_json = true\n\
              prompt_order = \"steady-first\"\ncalls = \"together\"\ntool_progress = true\n\
-             ask_again = 1\n\
+             ask_again = 1\njs_add_ons = true\n\
              [experimental.harnesses.other]\ncommand = \"corduroy\"\nargs = [\"acp\"]\n",
         )
         .unwrap();
@@ -791,11 +832,15 @@ mod tests {
              store = \"file\"\nloop = \"\"\nharnesses = {}\n\
              packages = false\nscheduler = false\nshaping = false\n\
              prompt_order = \"names\"\ncalls = \"in-order\"\ntool_progress = false\n\
-             ask_again = 0\n",
+             ask_again = 0\njs_add_ons = false\n",
         )
         .unwrap();
 
         assert_eq!(file.experimental.on(), Vec::new());
+        assert_eq!(
+            file.experimental.standard(&Standard::new()).add_on_hosts(),
+            ["wasm"]
+        );
         assert!(file.experimental.parts(&file).is_empty());
         assert!(file.experimental.packages().is_none());
         // What waits for the run to end is decided, and no switch.
@@ -823,6 +868,46 @@ mod tests {
         assert!(error.contains("unknown field `program`"), "{error}");
         let error = wrong("[experimental]\ntool_second = 5\n");
         assert!(error.contains("unknown field `tool_second`"), "{error}");
+    }
+
+    #[test]
+    fn javascript_add_ons_are_loaded_where_the_switch_is_on() {
+        let workspace = corduroy_test_support::scratch("cli-js-add-ons");
+        std::fs::write(
+            workspace.join("hello.js"),
+            "var addOn = { requires: [], activate() { return { tools: [{ name: \"hi\", \
+             description: \"Says hi.\", inputSchema: { type: \"object\" } }] }; }, \
+             callTool(name, input) { return \"hi from \" + name; } };",
+        )
+        .unwrap();
+        let places = crate::agent::Places::new(workspace, None);
+        let entry = format!(
+            "[[add-ons]]\nname = \"hello\"\npath = \"{{workspace}}/hello.js\"\n\
+             runtime = \"{JS}\"\n"
+        );
+
+        // Off, the command has no add-on host of that kind.
+        let off = agent(&entry).unwrap();
+        let error = crate::agent::assemble(&off, &places)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("(it has: wasm)"), "{error}");
+
+        // On, the entry is loaded by it, and its tool answers.
+        let on = agent(&format!("{entry}[experimental]\njs_add_ons = true\n")).unwrap();
+        assert_eq!(
+            on.experimental.standard(&Standard::new()).add_on_hosts(),
+            ["wasm", JS]
+        );
+        let assembled = crate::agent::assemble(&on, &places).unwrap();
+        let said = assembled
+            .harness
+            .tools()
+            .get("hello__hi")
+            .unwrap()
+            .call("{}")
+            .unwrap();
+        assert_eq!(said.to_text(), "hi from hi");
     }
 
     #[test]

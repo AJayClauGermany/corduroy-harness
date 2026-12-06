@@ -76,8 +76,8 @@
             ];
           };
 
-          # The add-ons: WebAssembly, the same on every system. `testbed` is for the tests
-          # only and is left out, as scripts/package.sh leaves it out.
+          # The add-ons: WebAssembly, the same on every system. `testbed` and `probe` are for
+          # the tests only and are left out, as scripts/package.sh leaves them out.
           add-ons = rustPlatform.buildRustPackage {
             pname = "corduroy-add-ons";
             inherit version src;
@@ -97,7 +97,10 @@
               runHook preInstall
               mkdir -p $out
               for add_on in add-ons/target/wasm32-unknown-unknown/release/*.wasm; do
-                [ "$(basename "$add_on")" = testbed.wasm ] || cp "$add_on" $out/
+                case "$(basename "$add_on")" in
+                  testbed.wasm | probe.wasm) ;;
+                  *) cp "$add_on" $out/ ;;
+                esac
               done
               runHook postInstall
             '';

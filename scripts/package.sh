@@ -26,10 +26,13 @@ dir="$stage/$name"
 mkdir -p "$dir/add-ons" "$out"
 out="$(cd "$out" && pwd)"
 
-# Every add-on built from add-ons/ except `testbed`, which is for the tests only.
+# Every add-on built from add-ons/ except `testbed` and `probe`, which are for the tests only.
 shopt -s nullglob
 for add_on in "$add_ons"/*.wasm; do
-  [ "$(basename "$add_on")" = testbed.wasm ] || cp "$add_on" "$dir/add-ons/"
+  case "$(basename "$add_on")" in
+    testbed.wasm | probe.wasm) ;;
+    *) cp "$add_on" "$dir/add-ons/" ;;
+  esac
 done
 if [ -z "$(ls "$dir/add-ons")" ]; then
   echo "no add-ons in $add_ons: build them first (cargo add-ons)" >&2

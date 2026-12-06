@@ -756,10 +756,11 @@ are trusted with, not by what they contribute. Underneath both is the core.
 | **Add-on** | a plugin that is a WebAssembly component, built against the add-on world | a `.wasm` file, plugged in at start or while the agent runs; nothing is rebuilt but the add-on | none beyond its grants |
 
 **An add-on host is an extension; what every add-on host keeps is the core's** (decided 6
-December 2026, not built; F7 in [Open questions](open-questions.md) says where the code
-stands). The
-table above is the code as it stands: the one add-on host, `corduroy-wasm`, sits in the core
-tier, and the command builds it by hand. The split being worked to:
+December 2026, and built in large part since: the contract is `corduroy_core::add_on`,
+the `Standard` holds add-on hosts by kind, an entry names one by `runtime`, and
+`corduroy-conformance` checks one; F7 in [Open questions](open-questions.md) lists what does
+not match yet). The table above still counts `corduroy-wasm` in the core tier, as the
+trusted base is measured today. The split:
 
 - *The core tier holds the contract every add-on host keeps*, and no add-on host. The
   contract is the capabilities and what each one reaches and is scoped by; that a grant

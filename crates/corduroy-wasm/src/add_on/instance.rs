@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use corduroy_core::add_on::{MISSED, RESTARTED, STOPPED, TRAPPED};
 use corduroy_core::call::Serve;
 use corduroy_core::{Draft, EventId, EventStream, Grants, SessionId, Source, json};
 use wasmtime::component::{Component, Linker};
@@ -158,9 +159,6 @@ impl Drop for Link {
         CHAIN.with_borrow_mut(Vec::pop);
     }
 }
-
-/// The event recording that an add-on's queue of events was full, so that it missed one.
-const MISSED: &str = "add-on/missed";
 
 /// An event for an add-on's `on-event`: the event as the add-on sees it, and what the add-on host
 /// keeps of it for the call.
@@ -535,7 +533,7 @@ impl Instance {
             }
             Ok(Ok(_info)) => keep_writes(&self.blueprint.lent, ran.pending, ran.writes, raised),
         }
-        raised.push(self.host_event("add-on/restarted", &format!("\"attempt\":{}", claim.traps)));
+        raised.push(self.host_event(RESTARTED, &format!("\"attempt\":{}", claim.traps)));
         Ok(inner)
     }
 
@@ -545,11 +543,11 @@ impl Instance {
         let reason = format!("{error:#}");
         *traps = traps.saturating_add(1);
         raised.push(self.host_event(
-            "add-on/trapped",
+            TRAPPED,
             &format!("\"reason\":{},\"traps\":{traps}", json::string(&reason)),
         ));
         if *traps > self.blueprint.limits.restarts {
-            raised.push(self.host_event("add-on/stopped", &format!("\"traps\":{traps}")));
+            raised.push(self.host_event(STOPPED, &format!("\"traps\":{traps}")));
         }
         format!("add-on `{}` trapped: {reason}", self.name())
     }

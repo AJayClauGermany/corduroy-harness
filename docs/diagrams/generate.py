@@ -14,7 +14,7 @@ or changed there shows up here on the next run:
 * the core's modules: the bullet list in `crates/corduroy-core/src/lib.rs`
 * decision points: `POINTS` in the core, and every `declare` / `declare_point` call
 * the add-on world: `wit/corduroy.wit` (imports, exports, each interface's functions)
-* capabilities: `CAPABILITIES`, `LENT` and `DECIDED_BY` in `crates/corduroy-wasm/src/add_on.rs`,
+* capabilities: `CAPABILITIES`, `LENT` and `DECIDED_BY` in `crates/corduroy-core/src/add_on.rs`,
   and the imports table of `docs/reference/capabilities.md`
 * event topics: the tables of `docs/reference/events.md` (which `crates/corduroy-cli/tests/topics.rs`
   keeps in step with the code)
@@ -67,11 +67,12 @@ CRATE_TIERS: dict[str, str] = {
     "corduroy-folder": "prototype",
     "corduroy-cabi": "prototype",
     "corduroy-conformance": "prototype",
+    "corduroy-js": "prototype",
     "corduroy-test-support": "support",
 }
 
 # What each capability reaches beyond the add-on: (area, what in that area). Capabilities
-# the add-on host lends a registry for (LENT in add_on.rs) are drawn through that registry
+# the add-on host lends a registry for (LENT in the core's add_on.rs) are drawn through that registry
 # whatever is written here; the area says what sits behind it.
 CAPABILITY_AREAS: dict[str, tuple[str, str]] = {
     "fs-read": ("Filesystem", "files and folders"),
@@ -463,23 +464,28 @@ def read_wit() -> tuple[list[tuple[str, str]], list[str], dict[str, list[str]], 
 
 
 def read_capabilities(imports: list[str], functions: dict[str, list[str]], consts: dict[str, str]):
-    add_on = code_of(read("crates/corduroy-wasm/src/add_on.rs"))
-    m = re.search(r"pub const CAPABILITIES: \[&str; \d+\] = \[([^\]]*)\]", add_on)
+    add_on = code_of(read("crates/corduroy-core/src/add_on.rs"))
+    m = re.search(r"pub const CAPABILITIES: &\[&str\] = &\[([^\]]*)\]", add_on)
     if not m:
-        raise Stale("`CAPABILITIES` not found in crates/corduroy-wasm/src/add_on.rs")
+        raise Stale("`CAPABILITIES` not found in crates/corduroy-core/src/add_on.rs")
     names = re.findall(r'"([\w-]+)"', m.group(1))
     lent = {}
-    lent_m = re.search(r"const LENT: [^=]*= \[(.*?)\];", add_on, re.S)
+    lent_m = re.search(r"const LENT: [^=]*= &?\[(.*?)\];", add_on, re.S)
     if lent_m:
-        for cap, const in re.findall(r'\("([\w-]+)",\s*(\w+)\)', lent_m.group(1)):
-            lent[cap] = resolve(const, consts)
+        for cap, const in re.findall(r'\("([\w-]+)",\s*("[\w-]+"|[\w:]+)\)', lent_m.group(1)):
+            lent[cap] = resolve(const.rsplit("::", 1)[-1], consts)
     decided = {}
-    dec_m = re.search(r"const DECIDED_BY: [^=]*= \[(.*?)\];", add_on, re.S)
+    dec_m = re.search(r"const DECIDED_BY: [^=]*= &?\[(.*?)\];", add_on, re.S)
     if dec_m:
         for const, cap in re.findall(r'\((\w+),\s*"([\w-]+)"\)', dec_m.group(1)):
             decided[resolve(const, consts)] = cap
-    ung = re.search(r"const UNGRANTED: \[&str; \d+\] = \[([^\]]*)\]", add_on)
+    ung = re.search(r"const UNGRANTED: &\[&str\] = &\[([^\]]*)\]", add_on)
     ungranted = re.findall(r'"([\w-]+)"', ung.group(1)) if ung else []
+    # The world's shared types are WebAssembly's alone, and linked with no grant too.
+    wasm = code_of(read("crates/corduroy-wasm/src/add_on.rs"))
+    types = re.search(r'const TYPES: &str = "([\w-]+)";', wasm)
+    if types:
+        ungranted = [types.group(1), *ungranted]
     # The reference page's table: what each lets an add-on do, and what its scope matches.
     page = read("docs/reference/capabilities.md")
     rows = {}
@@ -538,7 +544,7 @@ def read_add_ons() -> list[AddOn]:
         if "cdylib" not in manifest:
             continue  # a library, not an add-on (guest, shell-tool)
         name = lib.parent.parent.name
-        if name == "testbed":
+        if name in ("testbed", "probe"):
             continue  # for the tests only
         text = lib.read_text(encoding="utf-8")
         code = code_of(text)
@@ -1160,7 +1166,7 @@ def page_capabilities(s: Sources) -> str:
     out.append(
         "Grouped by the part of the system behind it. A capability the add-on host serves "
         "through a registry the harness provides is drawn through that registry (read from "
-        "`LENT` in `crates/corduroy-wasm/src/add_on.rs`).\n"
+        "`LENT` in `crates/corduroy-core/src/add_on.rs`).\n"
     )
     out.append("```mermaid\nflowchart LR")
     out.append('  A(["add-on"]) --> check{"linked only if granted<br/>scope checked at every call<br/>protected paths refused"}')

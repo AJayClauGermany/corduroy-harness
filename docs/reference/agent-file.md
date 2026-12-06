@@ -229,13 +229,16 @@ them for part of this format, and the table and that command are the way to turn
 
 ## `[[add-ons]]`
 
-An add-on: a WebAssembly component with its grants. Add-ons are loaded in the order listed,
-after every extension above.
+An add-on: code loaded by an add-on host, with its grants. The shipped command has one
+add-on host, `wasm`, which loads a WebAssembly component; a command of one's own may add
+others (`Standard::with_add_on_host`). Add-ons are loaded in the order listed, after every
+extension above.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `name` | string | required | The name it is loaded under. It owns its events, its state and its place as a caller under this name; no two plugins can share one. |
-| `path` | string | required | The `.wasm` file: absolute, or found on the add-on path (below). |
+| `path` | string | required | The add-on's code (for `wasm`, the `.wasm` file): absolute, or found on the add-on path (below). |
+| `runtime` | string | `"wasm"` | The add-on host it is loaded by, by kind. Never guessed from `path`'s extension. One the command does not have is refused, with the kinds it has; a command with none loads no add-ons. |
 | `config` | any TOML value | none | Its configuration, handed to its `activate` as JSON. |
 | `grants` | table | none | Each capability it is granted, with its scope (below). |
 | `replaces` | | | Refused, with the line of [`[tools]`](#tools) to write in its place. |
@@ -361,6 +364,7 @@ line beginning `trying` for each that is.
 | `tool_progress` | boolean | `false`, or left out | `true`: what a running tool call [reports](../glossary/tools.md#progress-report) of how far it has got is shown as it comes, under the call, and checkpointed in the log as `tool/progress` every five seconds. The shell kernel reports each line a command writes, so the shipped `bash` does. The model is shown the call's result, as without it. ([X33](../prototypes.md#x33-a-tool-call-that-reports-how-far-it-has-got)) |
 | `ask_again` | integer | `0`, or left out | How many times in one step the model is asked again when its answer calls a tool it was not offered, or with an input that is not a JSON object. Each such answer is [set aside](../glossary/loop.md#answer-set-aside) (`model/aside`, outside the conversation, its cost counted) and the request made again with a note after the conversation that says what was wrong; the last answer it may ask for is kept whatever it holds, and the tool's error tells the model as it would. It is a loop of its own, so it cannot be on with `loop`; on with `calls = "together"`, the two are layered, each taking its own part of the step ([X35](../prototypes.md#x35-loops-that-take-one-part-of-the-step)). ([X34](../prototypes.md#x34-an-answer-looked-at-before-it-is-recorded)) |
 | `calls` | string | `"in-order"`, or left out | `"together"`: the tool calls of one step whose tools say they are read-only, next to one another in the order the model asked, are made side by side; a call to any other tool is made alone, after those before it. Each call keeps its own trail and the results are sent in the model's order. Calls to one add-on still run one at a time. It is a loop of its own, so it cannot be on with `loop`; with `ask_again`, the two are layered. ([X31](../prototypes.md#x31-read-only-calls-side-by-side)) |
+| `js_add_ons` | boolean | `false`, or left out | An [`[[add-ons]]`](#add-ons) entry with `runtime = "x-js"` is a JavaScript file run on QuickJS, which sets a global `addOn` (`requires`, `activate(config)`, `callTool(name, input)`). It is held to its grants as a component is, and may ask for `fs-read` alone (`host.fsRead.read(path)`); an add-on that asks for another capability is refused when it is loaded. ([X36](../prototypes.md#x36-an-add-on-host-that-is-not-webassembly)) |
 
 An entry of `harnesses` has these keys, and refuses any other:
 
