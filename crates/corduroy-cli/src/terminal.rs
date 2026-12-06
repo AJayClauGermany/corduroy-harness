@@ -353,8 +353,21 @@ impl Streamed {
                 }
                 Seen::Restarted => self.start_over(line),
                 Seen::Missed => line.text = Told::Some,
+                // What a running tool reports, under the call it is of. A prototype (X33).
+                Seen::Progress { text, .. } => {
+                    self.end(line);
+                    self.reported(&text);
+                }
                 _ => {}
             }
+        }
+    }
+
+    /// Show what a running tool reported, a line at a time under the call it is of. A
+    /// prototype (X33).
+    fn reported(&self, text: &str) {
+        for reported in text.lines() {
+            say(&self.out, &format!("  │ {reported}"));
         }
     }
 
@@ -1203,6 +1216,49 @@ mod tests {
         );
         assert_eq!(lines.get(3..), Some(&["one two", "three"][..]), "{text}");
         assert!(text.ends_with("three\n"), "{text:?}");
+    }
+
+    /// A tool that reports two lines and returns.
+    fn counted() -> &'static str {
+        corduroy_harness::core::call::progress("one\n");
+        corduroy_harness::core::call::progress("two\n");
+        "2"
+    }
+
+    #[tokio::test]
+    async fn what_a_running_tool_reports_is_shown_under_its_call() {
+        use corduroy_harness::core::{TOOLS, ToolError, ToolSpec, Tools, plugin_fn, tool_fn};
+        use corduroy_harness::scripted::{ScriptedProvider, call, say as answer};
+        let model = ScriptedProvider::new([
+            call("c1", "count", &serde_json::json!({})),
+            answer("Counted."),
+        ]);
+        let harness = Harness::new(Arc::new(model))
+            .unwrap()
+            .with_tool_progress(true);
+        harness.plugin(plugin_fn("counter", &[TOOLS], |ctx| {
+            let spec = ToolSpec::new("count", "Count.", r#"{"type":"object"}"#);
+            let tool = tool_fn(spec, |_input| Ok::<_, ToolError>(counted()));
+            ctx.injected::<Tools>(TOOLS)?
+                .register(ctx, "count", Arc::new(tool))?;
+            Ok(())
+        }));
+
+        let (status, text) = written_live(&harness, "count").await;
+
+        assert!(matches!(status, Status::Finished { .. }), "{status:?}");
+        let lines: Vec<&str> = text.lines().collect();
+        assert!(
+            lines
+                .first()
+                .is_some_and(|line| line.starts_with("▸ count")),
+            "{text}"
+        );
+        assert_eq!(lines.get(1..3), Some(&["  │ one", "  │ two"][..]), "{text}");
+        assert!(
+            lines.get(3).is_some_and(|line| line.starts_with("  ✓ 2")),
+            "{text}"
+        );
     }
 
     #[tokio::test]

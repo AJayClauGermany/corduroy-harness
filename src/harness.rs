@@ -276,7 +276,8 @@ pub struct Harness {
     /// What a run is held to.
     budget: Budget,
     /// How often what the model is writing is checkpointed in the log.
-    checkpoints: Checkpoints,
+    /// What is kept in the log, and shown, of work while it runs.
+    reporting: Reporting,
     restart_limit: u32,
     /// The name of the loop that takes each step, looked up in `loops` on every step.
     looping: String,
@@ -315,6 +316,16 @@ type Steps = (Arc<Operations>, Arc<Loops>, Arc<Shapers>);
 struct Running<'harness> {
     running: &'harness Lock<BTreeMap<SessionId, Stop>>,
     session: SessionId,
+}
+
+/// What is kept in the log, and shown, of work while it runs.
+#[derive(Debug, Clone, Copy, Default)]
+struct Reporting {
+    /// How often what a model is writing is checkpointed.
+    checkpoints: Checkpoints,
+    /// Whether a tool call's progress is shown and checkpointed. A prototype: see
+    /// [`Harness::with_tool_progress`].
+    tools: bool,
 }
 
 /// What a run is held to: its turns, and its time and what the model may write in it where
@@ -481,7 +492,7 @@ impl Harness {
             model: "default".to_owned(),
             system: SystemPrompt::default(),
             budget: Budget::new(),
-            checkpoints: Checkpoints::default(),
+            reporting: Reporting::default(),
             looping: DEFAULT_LOOP.to_owned(),
             loops,
             restart_limit: 5,
@@ -600,7 +611,7 @@ impl Harness {
     /// never answered had written is kept whatever this says (`model/partial`).
     #[must_use]
     pub const fn with_checkpoints(mut self, checkpoints: Checkpoints) -> Self {
-        self.checkpoints = checkpoints;
+        self.reporting.checkpoints = checkpoints;
         self
     }
 
@@ -641,6 +652,21 @@ impl Harness {
     #[must_use]
     pub const fn with_tool_limit(mut self, limit: Duration) -> Self {
         self.budget.tool = Some(limit);
+        self
+    }
+
+    /// Show what a running tool call reports of how far it has got
+    /// ([`corduroy_core::call::progress`]) to whoever watches its session
+    /// ([`Seen::Progress`](crate::Seen::Progress)), and checkpoint it in the log as
+    /// `tool/progress` at the grain of the [checkpoints](Self::with_checkpoints). Without it
+    /// a report goes nowhere.
+    ///
+    /// **A prototype** of one answer to E14 in `docs/open-questions.md` (can a running tool
+    /// report progress?): nothing here is promised, and `docs/prototypes.md` (X33) says what
+    /// it found.
+    #[must_use]
+    pub const fn with_tool_progress(mut self, on: bool) -> Self {
+        self.reporting.tools = on;
         self
     }
 
@@ -1482,9 +1508,14 @@ impl Harness {
     /// The tools of the registry as a step runs them: each result held to the model's
     /// bounds, and each call to the time a tool call is given, where the host set one.
     fn plugin_tools(&self) -> PluginTools {
-        PluginTools::new(Arc::clone(&self.tools))
+        let tools = PluginTools::new(Arc::clone(&self.tools))
             .bounded(Bounds::for_model(&self.model_info()))
-            .within(self.budget.tool)
+            .within(self.budget.tool);
+        if self.reporting.tools {
+            tools.reporting(Arc::clone(&self.outside), self.reporting.checkpoints)
+        } else {
+            tools
+        }
     }
 
     /// How a run stands once the step `name` has stopped it to wait: waiting, unless what
@@ -1562,7 +1593,7 @@ impl Harness {
             &self.outside.live,
             &self.provider,
             &request.model,
-            self.checkpoints,
+            self.reporting.checkpoints,
         );
         let answering = stop.unless_asked(provider.complete_reporting(request, &heard));
         let reply = stop.within(self.budget.time, answering).await;

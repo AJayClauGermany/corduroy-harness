@@ -1019,6 +1019,12 @@ an add-on, and a long command is the case that wants it most.
 being tried against a real provider: what a report holds, how often one may be made, and
 what the grant is scoped by.
 
+*Prototype.* [X33](prototypes.md#x33-a-tool-call-that-reports-how-far-it-has-got): a
+report through the current call (`call::progress`), shown on the live channel and
+checkpointed as `tool/progress`, behind the switch `tool_progress`. The shell kernel
+reports each line a command writes, which reaches the shipped `bash` with no interface of
+its own: the kernel's host call runs inside the call the harness serves.
+
 ### E16. Are loads by an add-on durable?
 
 An add-on loaded by an add-on is gone after a restart unless its loader loads it again.

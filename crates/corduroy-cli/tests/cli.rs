@@ -1463,3 +1463,51 @@ fn codes_lists_every_exit_code_without_an_agent() {
     assert_eq!(unknown.status.code(), Some(1));
     assert!(text(&unknown.stderr).contains("not a code this command exits with"));
 }
+
+/// A prototype (E14; X33): with the switch `tool_progress` on, each line a command writes
+/// is kept in the log as `tool/progress` while it runs; with it left out there is none.
+/// (They are shown only at a terminal, which a test of the binary is not.)
+#[test]
+fn a_commands_lines_are_kept_as_it_runs_where_the_switch_says() {
+    for on in [true, false] {
+        let workspace = scratch(&format!("cli-tool-progress-{on}"));
+        let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
+        // Checkpoints come every five seconds, counted from the first line, so only a
+        // command that runs longer than that leaves one before its result.
+        let pause = if on { "sleep 5.2" } else { "true" };
+        let command = format!("echo first-line; {pause}; echo second-line");
+        let (address, _seen) = model(vec![
+            tool_call("bash", &json!({"command": command})),
+            answer("Ran."),
+        ])
+        .unwrap();
+        let mut agent = agent_file(address, &add_ons);
+        if on {
+            agent.push_str("\n[experimental]\ntool_progress = true\n");
+        }
+        fs::write(workspace.join("corduroy.toml"), agent).unwrap();
+
+        // `y` answers the approval gate, which asks before a command runs.
+        let output = corduroy(&workspace, &["run", "run it"], "y\n").unwrap();
+        let stdout = text(&output.stdout);
+        assert!(
+            output.status.success(),
+            "{stdout}\n{}",
+            text(&output.stderr)
+        );
+        assert!(stdout.trim_end().ends_with("Ran."), "{stdout}");
+
+        let log = fs::read_to_string(workspace.join(".corduroy/log.jsonl")).unwrap();
+        let kept: Vec<&str> = log
+            .lines()
+            .filter(|line| line.contains("\"tool/progress\""))
+            .collect();
+        if on {
+            // The first line started the clock; the second, past it, is kept with it.
+            assert_eq!(kept.len(), 1, "{log}");
+            assert!(kept[0].contains("first-line\\nsecond-line"), "{log}");
+        } else {
+            assert_eq!(kept, Vec::<&str>::new());
+        }
+    }
+}

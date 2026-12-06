@@ -107,6 +107,7 @@ pub mod scripted;
 pub mod session;
 pub mod shape;
 pub mod stop;
+pub mod tool_progress;
 pub mod tools;
 
 pub use asks::OpenAsk;
@@ -132,7 +133,7 @@ pub use session::{
     Answer, Ask, COMPACTION, DECLINED, Effect, End, Journal, MAIN, MESSAGE_REPEATED,
     MESSAGE_WAITING, MODEL_PARTIAL, MODEL_PROGRESS, MODEL_REQUEST, MODEL_RETRY, MODEL_SHOWN,
     PROCESS_START, ProcessInfo, RUN_END, Removal, SESSION_REMOVED, SIGNAL, Session, SessionInfo,
-    Sessions, TURN_END, Wait, ends_run, removal,
+    Sessions, TOOL_PROGRESS, TURN_END, Wait, ends_run, removal,
 };
 pub use shape::{SHAPERS, Shape, Shaped, Shapers};
 pub use tools::Called;

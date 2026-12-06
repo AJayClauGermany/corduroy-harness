@@ -21,6 +21,7 @@
 //! | `model/shown` | `harness` | `{"hash", "kind"}` with `"text"` (`kind` `system`) or `"tools"` (`kind` `tools`): a system prompt or a set of tool declarations a model was shown, recorded once for a log under the hash the requests that carried it name; of no session |
 //! | `model/retry` | `harness` | `{"provider", "model", "attempt", "kind", "reason", "delay_ms", "by"}`: an attempt at the request failed for `reason` (of `kind`, as a failed `run/end` names them) and it is made again after `delay_ms`; `attempt` counts the retries from 1, and `by` says who retries (`provider`, or `client` for the HTTP client beneath it) |
 //! | `model/progress` | `harness` | `{"provider", "model", "tokens", "elapsed_ms"}` with `"text"`, `"thinking"` and `"calls"` (each `{"id", "tool", "input"}`) where there is some: a checkpoint of an answer the model is still writing, holding what it wrote since the checkpoint before; `tokens` is what the attempt has written so far, with `"estimated": true` where that is reckoned from the length of the text; not part of the conversation |
+//! | `tool/progress` | `harness` | `{"id", "text"}`: a checkpoint of what a running tool call reported of how far it has got, since the checkpoint before; a prototype (X33), written only where the host turned it on; not part of the conversation |
 //! | `model/partial` | `harness` | the same fields, holding the whole of what the model had written when its request ended without an answer, and `"why"`: `stopped`, `time-limit` or `failed` (with the `"kind"` a failed `run/end` names); not part of the conversation, and nothing in it is run |
 //! | `usage` | `agent` | `{"model", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "reasoning_tokens", "stop"}`, each count only if the provider gave it; the cache counts are part of `input_tokens` and the reasoning count of `output_tokens`; `stop` is why the model stopped (`finished`, `limit`, `tool_calls` or `refused`), if the provider said |
 //! | `run/end` | `harness` | `{"status"}`: `finished`, `cut-off` (the answer stopped at the most the model may write), `turn-limit`, `time-limit`, `output-limit`, `failed` (with `"reason"`, and `"kind"` where the model gave no answer: `context-overflow`, `rate-limit`, `auth`, `timeout`, `unreachable` or `other`), `stopped` or `yielded` |
@@ -152,6 +153,10 @@ pub const MODEL_RETRY: &str = "model/retry";
 
 /// Topic of the event that checkpoints what a model has written while it is still writing.
 pub const MODEL_PROGRESS: &str = "model/progress";
+
+/// Topic of the event that checkpoints what a running tool call reported of how far it has
+/// got. A prototype (E14; X33): see [`crate::tool_progress`].
+pub const TOOL_PROGRESS: &str = "tool/progress";
 
 /// Topic of the event that keeps what a model had written when its request ended without
 /// an answer.

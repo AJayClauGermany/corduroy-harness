@@ -15,8 +15,11 @@ use corduroy_core::call::Serve;
 use corduroy_core::{Message, ResultBudget, ToolCall, ToolError, ToolOutput, ToolResult, Tools};
 
 use crate::bound::Bounds;
+use crate::hearing::Checkpoints;
+use crate::outside::Outside;
 use crate::session::Journal;
 use crate::stop::Stop;
+use crate::tool_progress::Reporter;
 
 /// What a call that was never run because the run was stopped is answered with.
 pub(crate) const NOT_RUN: &str = "not run: the run was stopped before this call";
@@ -35,6 +38,9 @@ pub struct PluginTools {
     /// For how long one call is waited for. A prototype: see
     /// [`Harness::with_tool_limit`](crate::Harness::with_tool_limit).
     limit: Option<Duration>,
+    /// Where a call's progress goes, if anywhere. A prototype: see
+    /// [`Harness::with_tool_progress`](crate::Harness::with_tool_progress).
+    progress: Option<(Arc<Outside>, Checkpoints)>,
 }
 
 impl PluginTools {
@@ -45,12 +51,20 @@ impl PluginTools {
             tools,
             bounds: None,
             limit: None,
+            progress: None,
         }
     }
 
     /// Wait for each call for `limit` at most, where there is one.
     pub(crate) const fn within(mut self, limit: Option<Duration>) -> Self {
         self.limit = limit;
+        self
+    }
+
+    /// Show each call's progress on `outside`'s live channel, and checkpoint it as
+    /// `checkpoints` says.
+    pub(crate) fn reporting(mut self, outside: Arc<Outside>, checkpoints: Checkpoints) -> Self {
+        self.progress = Some((outside, checkpoints));
         self
     }
 
@@ -112,6 +126,15 @@ impl PluginTools {
         let budget = self.bounds.and_then(|bounds| bounds.call(declared));
         if let Some(budget) = budget {
             serve = serve.budget(budget.tokens);
+        }
+        if let Some((outside, checkpoints)) = &self.progress {
+            let reporter = Reporter::new(
+                Arc::clone(journal),
+                Arc::clone(outside),
+                &call.id,
+                *checkpoints,
+            );
+            serve = serve.progress(Arc::new(reporter));
         }
         let (name, input) = (call.name.clone(), call.input.clone());
         // Tools are synchronous and may run for a while (a shell command, say). The call

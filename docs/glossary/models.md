@@ -146,7 +146,9 @@ pieces through `Reports::piece`. Pieces are a preview: the reply still comes who
 
 Where pieces go: to whoever *watches* a session (`Harness::watch`, `Outside::watch`). What
 is on it is not an event and is never recorded. Nothing is rebuilt from it and nothing may
-act on it. A watcher that reads too slowly loses the oldest pieces and is told so.
+act on it. A watcher that reads too slowly loses the oldest pieces and is told so. A
+tool call's [progress reports](tools.md#progress-report) go there too, where the host takes
+them (a prototype, X33).
 
 ### checkpoint
 
@@ -154,7 +156,8 @@ A `model/progress` event: what the model has written since the checkpoint before
 committed at a coarse grain (every five seconds by default) while a reply is under way, so
 a log read after a crash shows how far the answer got. A request that ends without an
 answer leaves what it had written once, whole, as `model/partial`. Neither is part of the
-conversation, and nothing in them is run.
+conversation, and nothing in them is run. A tool call's reports are checkpointed the same
+way, as `tool/progress` (a prototype, X33).
 
 - **Not** *progress* at the terminal, which is every line the command writes that is not
   the agent's answer: see [progress](command.md#answer-and-progress).

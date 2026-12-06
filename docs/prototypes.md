@@ -100,6 +100,7 @@ scheduler = true              # X27: a tool call, the model's or an add-on's, wa
 shaping = true                # X28: the add-on that provides `shaping` shapes each request
 prompt_order = "steady-first" # X30: prompt parts that vary are sent after those that do not
 calls = "together"            # X31: a step's read-only tool calls are made side by side
+tool_progress = true          # X33: a running tool's reports are shown and checkpointed
 ```
 
 ```bash
@@ -2523,6 +2524,82 @@ type `Serve` is handed (1); whether the shell kernel and an add-on's host calls 
 `llm`, which wait up to `Limits::outbound_wait`) are told rather than looking; whether an
 add-on can be told at all, which would be an event or a function on an interface it is
 granted (E14 has the same shape).
+
+## X33. A tool call that reports how far it has got
+
+*For:* [E14](open-questions.md#e14-can-a-running-tool-report-progress). Open: the shape of
+a report (what it holds, how often one may be made, what a grant would scope), which was
+waiting on the live channel and checkpoints. Tried, now that both are built, by giving a
+report the same path a model's pieces take.
+
+**The form tried.** One function of the core's `call` module, beside `stopping` and
+`budget`: `call::progress(text)` tells the current call's taker what the work has got to,
+and goes nowhere where nothing takes it. A taker is a `call::Progress` (one method,
+`report`), handed to `Serve::progress`; a call served inside another reports to the
+innermost that takes it. The loop hands each tool call a taker where the host asked for
+it (`Harness::with_tool_progress`), which:
+
+- shows each report to whoever watches the session, as `Seen::Progress { call, text }` on
+  the live channel, joined with the call's report before it while nobody has read it;
+- keeps what was reported since the last checkpoint and commits it as
+  `tool/progress {"id", "text"}` when due, at the grain of the model's checkpoints (every
+  five seconds by default, the first report starting the clock; without `std`, every
+  8 KiB). The model is shown the call's result and nothing of its reports.
+
+The shell kernel reports each line a cell writes as it reads it. The terminal shows the
+reports under the call, `  │ <line>`, where it shows the model's text live. The switch is
+`tool_progress = true`.
+
+**Try it.** `tests/tool_progress.rs`: a native tool's reports shown and checkpointed, and
+never in what the model is sent; a coarser grain keeping what came since the last
+checkpoint; nothing with the switch off. The same file runs the shipped `bash`
+(`pi-tools`, an add-on) through the shell kernel and finds its lines as `tool/progress`,
+between `tool/start` and `tool/result`. `a_cells_lines_are_reported_while_it_runs` in
+`corduroy-shell`, the terminal's `what_a_running_tool_reports_is_shown_under_its_call`, and
+`a_commands_lines_are_kept_as_it_runs_where_the_switch_says` in `corduroy-cli`'s
+`tests/cli.rs` (the binary, five seconds of `sleep`). [T27](trials.md#t27-a-tool-call-that-reports-how-far-it-has-got).
+
+**What building it answered.**
+
+- *The shipped `bash` reports with no interface of its own.* E14 says an add-on's report
+  needs a new import, outside any grant `session` gives. But `bash`'s long work is not
+  the add-on's: it is the kernel's, reached by a host call that runs on the thread serving
+  the tool call, so the kernel reports to it. The case E14 names as wanting reports most
+  is met without touching the world. What still needs an interface is an add-on whose own
+  code runs long (a loop of `http` calls, a search over many files).
+- *The live channel and checkpoints took a second kind of thing* with one variant and one
+  topic: nothing about them was the model's alone. The channel's bound counts reports as
+  it counts pieces, so a tool that reports too much loses the oldest, and the watcher is
+  told so.
+
+**What it found.**
+
+1. *A report is what the work knows, framing included.* The shell kernel ends a cell with
+   a newline of its own before its marker, and reported it as a blank line until the
+   kernel held a blank line back until another followed. Only the code that knows the
+   framing can report cleanly, which argues for reports where the work is (a kernel, a
+   tool), not read off its output by the harness.
+2. *The same text is kept twice* for `bash`: once in the checkpoints, once in the result.
+   The grain bounds it (one checkpoint each five seconds), but a long build's log is
+   up to twice its output. A report that is not the result (a percentage, "file 3 of
+   40") has no such cost; the shape could say which a report is.
+3. *What came after the last checkpoint is not kept apart.* The result follows at once
+   and, for `bash`, holds it. For a tool whose reports are not in its result, the tail is
+   only shown. The model's checkpoints have `model/partial` for the case where no answer
+   comes; a call that never returns (a crash) has its last checkpoint and nothing after.
+4. *A quick call leaves no checkpoint,* as a quick answer does: the first report starts
+   the clock. Only a call that runs longer than the interval leaves anything in the log,
+   which is what a log read after a crash needs, and no more.
+5. *Calls made side by side ([X31](#x31-read-only-calls-side-by-side)) report apart:*
+   each report names its call, so a front end can put each under its own.
+6. *The page and the Agent Client Protocol do not show them yet.* Both read the live
+   channel; ACP has a place for it (a `tool_call_update` with content) and the page has
+   the call's row. Neither is built.
+
+**Still to decide.** Whether `call::progress` is in 1.0 as text, or as a type that says
+whether a report is part of the result (2); whether the grain is the model's or a
+setting of its own; and whether an add-on's own code gets an interface (E14's decided
+direction), now that the case it was for is met without one.
 
 ## What is missing
 

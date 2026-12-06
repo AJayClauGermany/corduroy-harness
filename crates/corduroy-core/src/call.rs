@@ -61,6 +61,7 @@ struct Serving {
     waits: Vec<String>,
     stop: Option<Arc<AtomicBool>>,
     budget: Option<u32>,
+    progress: Option<Reporter>,
 }
 
 #[cfg(feature = "std")]
@@ -101,6 +102,7 @@ pub struct Serve {
     current: Current,
     stop: Option<Arc<AtomicBool>>,
     budget: Option<u32>,
+    progress: Option<Reporter>,
 }
 
 impl Serve {
@@ -114,6 +116,7 @@ impl Serve {
             },
             stop: None,
             budget: None,
+            progress: None,
         }
     }
 
@@ -141,6 +144,14 @@ impl Serve {
         self
     }
 
+    /// Let the work tell how far it has got, through [`progress`]: each report goes to
+    /// `to`. A prototype (E14 in `docs/open-questions.md`; X33 in `docs/prototypes.md`).
+    #[must_use]
+    pub fn progress(mut self, to: Arc<dyn Progress>) -> Self {
+        self.progress = Some(Reporter(to));
+        self
+    }
+
     /// Run `serve` as this call. Returns what it returned, and the signals anything on the
     /// call chain said the call waits for, in order.
     ///
@@ -153,6 +164,7 @@ impl Serve {
                 waits: Vec::new(),
                 stop: self.stop,
                 budget: self.budget,
+                progress: self.progress,
             });
         });
         // Popped even if `serve` panics, so a later call on this thread is not misattributed.
@@ -203,6 +215,7 @@ pub fn carry() -> Option<Carried> {
                 current: served.current.clone(),
                 stop: served.stop.clone(),
                 budget: served.budget,
+                progress: served.progress.clone(),
             })
             .collect::<Vec<_>>()
     });
@@ -225,6 +238,7 @@ impl Carried {
                 waits: Vec::new(),
                 stop: serve.stop,
                 budget: serve.budget,
+                progress: serve.progress,
             }));
         });
         // Popped even if `work` panics, as a call served here is.
@@ -446,6 +460,48 @@ fn tell(notify: &Notify) {
     }
 }
 
+/// Where the progress of a call goes: whoever runs the call gives it one
+/// ([`Serve::progress`]), and the work tells it how far it has got ([`progress`]).
+///
+/// **A prototype** (E14 in `docs/open-questions.md`; X33 in `docs/prototypes.md`): one form
+/// of a running tool reporting progress.
+pub trait Progress: Send + Sync {
+    /// Take `text`, more of what the work has to show: a line of a command's output, say.
+    /// Called on the work's own thread, so it must not wait long.
+    fn report(&self, text: &str);
+}
+
+/// A [`Progress`], held by what a thread serves.
+#[derive(Clone)]
+struct Reporter(Arc<dyn Progress>);
+
+impl core::fmt::Debug for Reporter {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("Reporter")
+    }
+}
+
+/// Tell whoever runs the call this thread works for how far it has got.
+///
+/// `text` is more of what the work has to show, such as a line of a command's output. It
+/// goes to the innermost call that takes progress, so work an add-on does for a tool call
+/// reports to that call; where nothing is served, or nothing served takes progress, it goes
+/// nowhere. What becomes of it is whoever runs the call's: shown to a person while the call
+/// runs, kept now and then in the log. It is never the call's result.
+///
+/// **A prototype** (E14 in `docs/open-questions.md`; X33 in `docs/prototypes.md`).
+pub fn progress(text: &str) {
+    let reporter = serving(|serving| {
+        serving
+            .iter()
+            .rev()
+            .find_map(|served| served.progress.clone())
+    });
+    if let Some(Reporter(to)) = reporter {
+        to.report(text);
+    }
+}
+
 /// The most the result of the tool call this thread is serving should take, in tokens.
 ///
 /// It is a share of the model's context, counted as
@@ -524,6 +580,28 @@ mod tests {
         stop(&inner);
         assert_eq!(told.load(Ordering::SeqCst), 1);
         drop(kept);
+    }
+
+    #[test]
+    fn progress_goes_to_the_innermost_call_that_takes_it() {
+        struct Kept(Lock<Vec<String>>);
+        impl Progress for Kept {
+            fn report(&self, text: &str) {
+                self.0.with(|kept| kept.push(text.to_owned()));
+            }
+        }
+        let kept = Arc::new(Kept(Lock::new(Vec::new())));
+        progress("nobody");
+        let to: Arc<dyn Progress> = Arc::<Kept>::clone(&kept);
+        let serve = Serve::session(SessionId::new("main"))
+            .call("1")
+            .progress(to);
+        let ((), _waits) = serve.run(|| {
+            progress("one");
+            // Work done for the call, served as a call of its own, reports to it.
+            within(SessionId::new("main"), "2".into(), || progress("two"));
+        });
+        assert_eq!(kept.0.with(|kept| kept.clone()), ["one", "two"]);
     }
 
     #[test]

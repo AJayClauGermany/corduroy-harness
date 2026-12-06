@@ -669,3 +669,30 @@ step of calls took each way; and whether any answer differs because the calls we
 together.
 
 > Found:
+
+## T27. A tool call that reports how far it has got
+
+*Answers:* [E14](open-questions.md#e14-can-a-running-tool-report-progress), by
+[X33](prototypes.md#x33-a-tool-call-that-reports-how-far-it-has-got). Without the key a
+long command shows nothing until it ends. With it, each line it writes is shown under the
+call as it comes, and kept in the log every five seconds.
+
+```toml
+[experimental]
+tool_progress = true
+```
+
+```bash
+corduroy run "run: for i in 1 2 3 4 5; do echo step \$i; sleep 2; done"
+```
+
+```bash
+grep tool/progress .corduroy/log.jsonl
+```
+
+*Look at:* whether the lines are worth seeing as they come, or only noise above the
+answer; how many `tool/progress` a long build leaves, and whether that grain is the one
+to keep; and whether anything else (a download, an MCP server's call) has progress worth
+reporting.
+
+> Found:

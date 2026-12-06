@@ -158,6 +158,10 @@ name = "subagents"
 required-features = ["wasm"]
 
 [[test]]
+name = "tool_progress"
+required-features = ["wasm"]
+
+[[test]]
 name = "viewer"
 required-features = ["wasm"]
 

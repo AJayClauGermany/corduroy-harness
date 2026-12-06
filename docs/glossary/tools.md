@@ -115,3 +115,16 @@ signal (`call::wait_for`), and how a long tool learns of a stop (`call::stopping
 
 - **Not** a [scope](../../GLOSSARY.md#capabilities), which is what a grant reaches.
 - A thread a tool starts has no current call unless it is carried there (a prototype, X6).
+
+### progress report
+
+What a running tool call tells of how far it has got, through its current call
+(`call::progress`), such as a line a shell command has written. Where the host takes
+them, each is shown on the [live channel](models.md#live-channel) and they are kept at a
+coarse grain as `tool/progress` [checkpoints](models.md#checkpoint); the model is shown the
+call's result and never a report. Where nothing takes them, a report goes nowhere. A
+prototype (X33), off unless the switch `tool_progress` is on.
+
+- **Not** *progress* at the terminal, every line the command writes that is not the
+  agent's answer ([progress](command.md#answer-and-progress)), though reports are shown
+  among it.

@@ -18,6 +18,7 @@
 //! page_json = true              # the page serves what it reads as JSON, for another front end
 //! prompt_order = "steady-first" # prompt parts that vary are sent after those that do not
 //! calls = "together"            # a step's read-only tool calls are made side by side
+//! tool_progress = true          # a running tool's progress is shown and checkpointed
 //!
 //! [experimental.harnesses.other]    # another harness, handed tasks over the Agent Client Protocol
 //! command = "corduroy"
@@ -116,6 +117,10 @@ pub struct Experimental {
     /// left out) to make every call after the one before.
     #[serde(default)]
     pub calls: Option<String>,
+    /// Whether what a running tool call reports of how far it has got is shown and
+    /// checkpointed. Left out, it goes nowhere.
+    #[serde(default)]
+    pub tool_progress: Option<bool>,
 }
 
 /// One `[experimental.harnesses.<name>]` entry: another harness this agent hands tasks to.
@@ -162,7 +167,7 @@ pub struct Switch {
 }
 
 /// Every switch, in the order `corduroy experiments` lists them.
-pub const SWITCHES: [Switch; 16] = [
+pub const SWITCHES: [Switch; 17] = [
     Switch {
         key: "tool_seconds",
         question: "G15",
@@ -286,6 +291,14 @@ pub const SWITCHES: [Switch; 16] = [
                alone, and the results are recorded in the model's order. Takes the loop's \
                place, so it cannot be on with loop",
     },
+    Switch {
+        key: "tool_progress",
+        question: "E14",
+        takes: "true or false",
+        does: "what a running tool call reports of how far it has got (each line a shell \
+               command writes, say) is shown while it runs and checkpointed in the log as \
+               tool/progress; the model is still shown only the result",
+    },
 ];
 
 /// The name of the front end `corduroy acp` loads, where the agent file has none of its
@@ -371,6 +384,7 @@ impl Experimental {
             self.page_json.filter(|on| *on).map(|on| on.to_string()),
             word(&self.prompt_order, "names"),
             word(&self.calls, "in-order"),
+            self.tool_progress.filter(|on| *on).map(|on| on.to_string()),
         ];
         SWITCHES
             .iter()
@@ -512,6 +526,9 @@ impl Experimental {
         if self.together() {
             harness = harness.with_loop(TOGETHER);
         }
+        if self.tool_progress == Some(true) {
+            harness = harness.with_tool_progress(true);
+        }
         if self.prompt_order.as_deref() == Some("steady-first") {
             harness = harness.with_prompt_order(PromptOrder::SteadyFirst);
         }
@@ -645,7 +662,7 @@ mod tests {
              tool_descriptions = \"short\"\ngo_on = 2\nfallback = \"other/small\"\n\
              queue = \"steer\"\nstore = \"folder\"\n\
              packages = true\nscheduler = true\nshaping = true\npage_json = true\n\
-             prompt_order = \"steady-first\"\ncalls = \"together\"\n\
+             prompt_order = \"steady-first\"\ncalls = \"together\"\ntool_progress = true\n\
              [experimental.harnesses.other]\ncommand = \"corduroy\"\nargs = [\"acp\"]\n",
         )
         .unwrap();
@@ -707,7 +724,7 @@ mod tests {
              tool_descriptions = \"full\"\ngo_on = 0\nfallback = \"\"\nqueue = \"off\"\n\
              store = \"file\"\nloop = \"\"\nharnesses = {}\n\
              packages = false\nscheduler = false\nshaping = false\n\
-             prompt_order = \"names\"\ncalls = \"in-order\"\n",
+             prompt_order = \"names\"\ncalls = \"in-order\"\ntool_progress = false\n",
         )
         .unwrap();
 
