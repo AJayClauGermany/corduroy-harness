@@ -23,7 +23,7 @@
 //!
 //! A secret crosses to an add-on as a handle and is sent only where it says
 //! ([`Secrets::may_go`](crate::Secrets::may_go)); every load is asked of the gates at
-//! [`ADD_ON_LOAD`](crate::ADD_ON_LOAD).
+//! [`ADD_ON_LOAD`].
 
 use alloc::format;
 use alloc::string::String;
