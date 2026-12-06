@@ -755,6 +755,40 @@ are trusted with, not by what they contribute. Underneath both is the core.
 | **Extension** | a plugin compiled into the command, in Rust | rebuilding the command with it; the agent file then turns it on | the host's authority |
 | **Add-on** | a plugin that is a WebAssembly component, built against the add-on world | a `.wasm` file, plugged in at start or while the agent runs; nothing is rebuilt but the add-on | none beyond its grants |
 
+**The add-on runtime is an extension; what every runtime keeps is the core's** (decided 6
+December 2026, not built; what is left is F7 in [Open questions](open-questions.md)). The
+table above is the code as it stands: the add-on host sits in the core tier, and the command
+builds it by hand. The split being worked to:
+
+- *The core tier holds the contract every add-on runtime keeps*, and no runtime. That is
+  the list of capabilities and what each one reaches and is scoped by; that a grant passed
+  on is within its loader's; the protected paths; that a wait on the outside world is
+  bounded; that a secret crosses as a handle and is sent only where it says; that an
+  add-on's state is `state/*` events; that an add-on is never called back into while it
+  runs and the events it misses are said; that a trap ends an instance and not the add-on;
+  that a gate of a point does not hold the capability decided there; that a tool is
+  `<add-on>__<tool>` until `[tools]` gives it a bare name; and that every load is asked at
+  `add-on/load`. Today each of these is written in `corduroy-wasm` and nowhere else.
+- *A runtime is an extension.* It loads code the person did not compile in, holds it to the
+  contract, and sandboxes it however it can. The standard set ships one: `corduroy-wasm`, on
+  wasmtime, as the reference runtime, chosen for being the easiest to sandbox and for taking
+  any language that compiles to a component. Another engine for the same world, or a runtime
+  that is not WebAssembly at all (QuickJS or V8 for JavaScript alone, RustPython for Python
+  alone, with the package manager of that language bundled if its author wants), is a
+  command of one's own swapping that part of the `Standard`, as a kernel is swapped. How
+  well one sandboxes is its own business and its author's claim; that it keeps the contract
+  is checked the same way for each.
+- *No runtime is allowed.* A command built without one has extensions only: nothing is
+  plugged in without a rebuild, and an `[[add-ons]]` entry is an error, as it is today with
+  `Standard::without_add_ons`. It is not a goal, only not ruled out.
+- *The trusted base is no longer the core tier alone.* A runtime enforces the sandbox, so
+  the trusted base of a command is the core tier and the runtimes it loads.
+
+What this changes in words, once built: an *add-on* is a plugin a runtime loads, with no
+authority beyond its grants; a WebAssembly component is the reference form of one. Until it
+is built, every other paragraph of this document that says *WebAssembly* of add-ons
+describes the reference runtime.
+
 The names say what each is usually for. An extension *extends what the core can do*: a new
 kind of ability, such as a kernel, an HTTP client, a model, a decision point or a step of
 the loop. An add-on *adds onto what is already there*, using only the abilities the core
@@ -2705,7 +2739,7 @@ Three different things go by this name, and they land in different places.
 
 | Layer | Question it answers | Where |
 | --- | --- | --- |
-| Add-on isolation | What can an add-on's code do? | **Core** (`corduroy-wasm`): no WASI, granted interfaces only, scope checks, fuel and memory limits. Built. |
+| Add-on isolation | What can an add-on's code do? | **Core** (`corduroy-wasm`): no WASI, granted interfaces only, scope checks, fuel and memory limits. Built. Decided, not built: the rules are the core's and the isolation is the runtime's, an extension ([Three tiers](#three-tiers-core-extensions-add-ons)). |
 | Execution sandbox | What can a command the model runs do? | **Plugin**: a kernel implementation. A container, bubblewrap or Landlock kernel registers under a name like any other. |
 | Policy | Should this call happen at all? | **Plugin**: a gate (approval modes, allow lists, injection scanning). |
 
@@ -2719,7 +2753,9 @@ The core supplies the choke points, not the sandbox. What it must guarantee:
   and the same sandbox apply.
 - **Extensions are trusted.** An extension runs with the host's authority and no check
   applies to it. Anything that comes from a third party, or that the agent writes for
-  itself, must be WebAssembly.
+  itself, must be WebAssembly. (Decided since, not built: it must be an add-on, loaded by
+  a runtime that keeps the core's contract, of which WebAssembly is the reference; see
+  [Three tiers](#three-tiers-core-extensions-add-ons).)
 
 Which of these a person gets without setting anything up is decided in the next section.
 
