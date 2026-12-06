@@ -602,8 +602,11 @@ impl HostState {
     /// why the call may not run, if it may not.
     fn gate(&mut self, id: &str, tool: &str, input: &Value, read_only: bool) -> Option<String> {
         let caller = Source::Plugin(self.add_on.clone()).to_string();
+        // The session the add-on is serving, where it serves one, as the loop's own calls
+        // name theirs, so that a gate that decides by session can.
+        let session = corduroy_core::call::current().map(|scope| scope.session.as_str().to_owned());
         let request = json!({
-            "session": null, "id": id, "tool": tool, "input": input,
+            "session": session, "id": id, "tool": tool, "input": input,
             "read-only": read_only, "caller": caller,
         });
         let decision = self
@@ -675,7 +678,8 @@ impl tools::Host for HostState {
             self.outbox.push(self.draft("tool/result", &result));
             return Err(ToolError::Denied(refusal));
         }
-        let outcome = tool.call(&input);
+        // A call made inside the one the add-on serves: it cannot make that call wait.
+        let outcome = corduroy_core::call::nested(|| tool.call(&input));
         let result = match &outcome {
             Ok(output) => result_payload(&id, &name, true, output),
             Err(error) => result_payload(&id, &name, false, &ToolOutput::text(error.to_string())),

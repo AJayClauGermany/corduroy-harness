@@ -2789,11 +2789,20 @@ what an embedder meets early, then what is only untidy.
 | 26 | **When two gates ask, the person hears one,** the first by name, so a gate that knows what is at stake can be spoken over by one that does not. | nothing | [B1](open-questions.md#b1-which-public-types-are-closed-on-purpose) (`Decision`) ([X26](#x26-packages-the-agent-writes), 1) |
 | 27 | **The call a person allowed is not handed what the gate asked them,** so a yes given in another process is to a question the call cannot see. | nothing | [C15](open-questions.md#c15-can-a-person-answer-an-ask-at-add-onload), [D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract) ([X26](#x26-packages-the-agent-writes), 2) |
 | 28 | **What a call returns once it has said it waits is dropped, an error included,** and a second wait of one call is dropped without a word. | nothing | [E6](open-questions.md#e6-can-an-add-ons-tool-call-wait-for-a-signal) ([X27](#x27-a-tool-call-that-waits-for-a-time), 1) |
+| 30 | **A tool reached through another is asked of no gate and leaves no trail** when an extension makes the call (the add-on host's `tools.call` asks the gates, with the session, and records `tool/call` and `tool/result`). So a gate is a choke point for the model's calls, not for what tools are made of. | `as_it_stands_a_nested_call_is_asked_of_no_gate_and_leaves_no_trail` (`tests/composition.rs`) | [G31](open-questions.md#g31-can-a-plugin-make-a-tool-call-that-is-gated-and-recorded) |
+| 31 | **An operation cannot make a run wait.** `Next::Wait` waits only where a call already waits, and no `Effect` records a wait, so a step cannot hold a run for a person's look at a plan, a rate limit or a time without a tool call to hang it on. | `as_it_stands_an_operation_cannot_make_a_run_wait` (same file) | [G32](open-questions.md#g32-can-a-step-make-a-run-wait) |
+| 32 | **A run's steps have no bound,** only its model turns and its time: an operation that does something on every step keeps a run going under any `max_turns`, and with no `max_seconds` for ever. | `as_it_stands_steps_that_never_ask_the_model_are_not_bounded_by_the_turn_limit` (same file) | [G33](open-questions.md#g33-what-bounds-a-runs-steps) |
+| 33 | **A kernel is one for the whole agent,** so two sessions that use it share its state, as one shell's working directory. | `as_it_stands_sessions_share_one_kernel_and_its_state` (same file) | Decided, not built: [a kernel serves sessions](design.md#what-an-extension-can-reach) |
 
 Two of these have no open question of their own (10 and 17) and are kept here until one
-is written or they are built. A line keeps its number, so a gap is one that was built: 8, a reply that did
+is written or they are built. Lines 29 to 33 were found by `tests/composition.rs`,
+which puts the primitives together two and three at a time with plugins written for the
+test; the seams it found to compose are held there too. A line keeps its number, so a gap is one that was built: 8, a reply that did
 not say which model wrote it, which it now may
-([X18](#x18-a-second-model-when-the-first-cannot-answer)). Where a line says *Tried*, a
+([X18](#x18-a-second-model-when-the-first-cannot-answer)); and 29, a tool called by
+another, whose wait took over the outer call and dropped its answer: a call inside a call
+now cannot wait (`call::nested`), and the question of what more it should be is
+[B30](open-questions.md#b30-is-a-call-made-inside-a-call-a-call-of-its-own). Where a line says *Tried*, a
 prototype of one answer can be [switched on](#switching-them-on); the gap is still there
 for an agent that does not, and the test that holds it down still passes. Not tried by any
 of them, and so not on the list: a budget

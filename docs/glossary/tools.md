@@ -115,6 +115,10 @@ signal (`call::wait_for`), and how a long tool learns of a stop (`call::stopping
 
 - **Not** a [scope](../../GLOSSARY.md#capabilities), which is what a grant reaches.
 - A thread a tool starts has no current call unless it is carried there (a prototype, X6).
+- A tool that calls another through `Tools::call` makes a *call inside a call*
+  (`call::nested`): the inner tool serves the same session and stops with the outer call,
+  but it is no tool call of its own, so it cannot make the outer call wait. Whether it
+  should be a call of its own, with an id and a trail, is open (B30, G31).
 
 ### progress report
 

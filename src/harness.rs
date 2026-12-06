@@ -43,7 +43,7 @@ use crate::session::{
 };
 use crate::shape::{SHAPERS, Shaped, Shapers};
 use crate::stop::Stop;
-use crate::tools::{Called, NOT_RUN, PluginTools};
+use crate::tools::{Called, NOT_RUN, NOT_RUN_ENDED, PluginTools};
 
 /// Name under which the harness provides the [`Operations`] registry.
 pub const OPERATIONS: &str = "operations";
@@ -1085,7 +1085,7 @@ impl Harness {
             Step::Applied(name) => Stepped::Applied(name),
             Step::Wait => Stepped::Stopped,
             Step::End(end) => {
-                journal.end_turn(&end)?;
+                self.end(&journal, &end)?;
                 Stepped::Stopped
             }
         })
@@ -1144,7 +1144,7 @@ impl Harness {
                 "the run was restarted {} times without finishing and was given up",
                 self.restart_limit
             );
-            journal.end_turn(&End::Failed(reason))?;
+            self.end(&journal, &End::Failed(reason))?;
             return Ok(self.outcome_of(&journal));
         }
         if let Some(settled) = self.settled(&journal, "") {
@@ -1348,7 +1348,7 @@ impl Harness {
                     continue;
                 }
                 // A message that waited for this run to end begins the next.
-                Step::End(end) if Self::ended(journal, &end, stop)? => continue,
+                Step::End(end) if self.ended(journal, &end, stop)? => continue,
                 Step::Wait => true,
                 Step::End(_) => false,
             };
@@ -1379,9 +1379,21 @@ impl Harness {
     /// message that waited for that be said. Returns whether one was, and so a run has
     /// begun. A run that was stopped begins nothing: whoever stopped it takes the session
     /// on again.
-    fn ended(journal: &Journal, end: &End, stop: &Stop) -> Result<bool, HarnessError> {
-        journal.end_turn(end)?;
+    fn ended(&self, journal: &Journal, end: &End, stop: &Stop) -> Result<bool, HarnessError> {
+        self.end(journal, end)?;
         Ok(!stop.asked() && journal.begin_queued()?)
+    }
+
+    /// Record that the run of `journal`'s session ended as `end`. A call the model asked for
+    /// and nothing answered is answered first, as not run (or as interrupted, if it had
+    /// begun): whatever ended the run, an operation, a loop or the restart limit, the
+    /// conversation the next run sends holds a result for every call.
+    fn end(&self, journal: &Journal, end: &End) -> Result<(), HarnessError> {
+        if let Some(results) = self.settled(journal, NOT_RUN_ENDED) {
+            journal.record(&results)?;
+        }
+        journal.end_turn(end)?;
+        Ok(())
     }
 
     /// One step of the loop over `journal`'s session.
@@ -1394,6 +1406,11 @@ impl Harness {
         self.with_app(App::apply_requests);
         if stop.asked() {
             return self.stopped(journal);
+        }
+        // The time limit holds whichever loop takes the step, one that never asks the model
+        // included: looked at here, before every step, and not only before a request.
+        if self.budget.time.is_some_and(|limit| stop.driven_for(limit)) {
+            return Ok(Step::End(End::TimeLimit));
         }
         if self.steered(journal)? {
             return Ok(Step::Applied("queue".to_owned()));

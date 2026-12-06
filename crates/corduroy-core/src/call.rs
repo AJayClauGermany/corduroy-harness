@@ -62,6 +62,9 @@ struct Serving {
     stop: Option<Arc<AtomicBool>>,
     budget: Option<u32>,
     progress: Option<Reporter>,
+    /// Whether a tool already runs as this call ([`tool`]): another called now is a call
+    /// inside it.
+    running: bool,
 }
 
 #[cfg(feature = "std")]
@@ -165,6 +168,7 @@ impl Serve {
                 stop: self.stop,
                 budget: self.budget,
                 progress: self.progress,
+                running: false,
             });
         });
         // Popped even if `serve` panics, so a later call on this thread is not misattributed.
@@ -233,12 +237,15 @@ impl Carried {
     pub fn enter<R>(&self, work: impl FnOnce() -> R) -> (R, Vec<String>) {
         let depth = self.serving.len();
         serving(|serving| {
+            // What was carried is the work of a tool already running: another tool called
+            // here is a call inside it.
             serving.extend(self.serving.iter().cloned().map(|serve| Serving {
                 current: serve.current,
                 waits: Vec::new(),
                 stop: serve.stop,
                 budget: serve.budget,
                 progress: serve.progress,
+                running: true,
             }));
         });
         // Popped even if `work` panics, as a call served here is.
@@ -281,6 +288,68 @@ struct Pop;
 impl Drop for Pop {
     fn drop(&mut self) {
         drop(serving(Vec::pop));
+    }
+}
+
+/// Run `work` as a call made inside the one this thread serves: a tool that calls another.
+///
+/// It serves the same session and stops with the outer call, its progress is the outer
+/// call's, and it is no tool call of its own: [`wait_for`] in it returns `false`, so the
+/// inner tool answers now and a wait never lands on the outer call, which did not ask for
+/// it. Where nothing is served, `work` simply runs.
+///
+/// Whether a call made inside a call should be a call of its own, with an id and a trail,
+/// is open (B30 and G31 in `docs/open-questions.md`).
+///
+/// ```
+/// use corduroy_core::SessionId;
+/// use corduroy_core::call::{current, nested, wait_for, within};
+///
+/// let session = SessionId::new("main");
+/// let ((inner_waited, inner_call), outer_waits) = within(session, "c1".into(), || {
+///     nested(|| (wait_for("inner/done"), current().and_then(|now| now.call)))
+/// });
+/// assert_eq!((inner_waited, inner_call), (false, None));
+/// assert!(outer_waits.is_empty());
+/// ```
+pub fn nested<R>(work: impl FnOnce() -> R) -> R {
+    match current() {
+        Some(outer) => Serve::session(outer.session).run(work).0,
+        None => work(),
+    }
+}
+
+/// Run a tool, `work`, for the call this thread serves. The first tool run in a tool call
+/// is that call; one run while it is still running is a call inside it, run as
+/// [`nested`]. What [`Tools::call`](crate::Tools) does.
+pub(crate) fn tool<R>(work: impl FnOnce() -> R) -> R {
+    let depth = serving(|serving| {
+        let depth = serving.len().checked_sub(1)?;
+        let served = serving
+            .last_mut()
+            .filter(|served| served.current.call.is_some() && !served.running)?;
+        served.running = true;
+        Some(depth)
+    });
+    let Some(depth) = depth else {
+        return nested(work);
+    };
+    // Unmarked even if `work` panics, as a call served here is popped.
+    let _running = Running(depth);
+    work()
+}
+
+/// Says a call's tool is no longer running, on drop: when [`tool`] returns, or its work
+/// panics.
+struct Running(usize);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        serving(|serving| {
+            if let Some(served) = serving.get_mut(self.0) {
+                served.running = false;
+            }
+        });
     }
 }
 
@@ -522,6 +591,43 @@ pub fn budget() -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A tool that says it waits, and whether it could.
+    fn waits() -> bool {
+        wait_for("done")
+    }
+
+    #[test]
+    fn the_first_tool_of_a_call_is_the_call_and_one_it_calls_is_inside_it() {
+        let session = SessionId::new("main");
+        let ((first, inner), outer_waits) = within(session.clone(), "c1".into(), || {
+            tool(|| (waits(), tool(waits)))
+        });
+        assert_eq!((first, inner), (true, false));
+        assert_eq!(outer_waits, ["done"]);
+
+        // Once the call's tool has returned, the next one run for it is the call again.
+        let (again, waits_again) = within(session, "c2".into(), || {
+            tool(|| ());
+            tool(waits)
+        });
+        assert!(again);
+        assert_eq!(waits_again, ["done"]);
+    }
+
+    #[test]
+    fn a_call_inside_a_call_keeps_its_session_and_its_stop() {
+        let flag = Arc::new(AtomicBool::new(true));
+        let outer = Serve::session(SessionId::new("main"))
+            .call("c1")
+            .stopped_by(flag);
+        let ((now, stopped), _) = outer.run(|| tool(|| tool(|| (current(), stopping()))));
+        let now = now.expect("a session is served");
+        assert_eq!((now.session.as_str(), now.call), ("main", None));
+        assert!(stopped);
+        // With nothing served, a tool simply runs.
+        assert!(!tool(waits));
+    }
 
     #[test]
     fn a_call_is_told_of_a_stop_once_and_not_after_it_is_done() {

@@ -50,6 +50,11 @@ How a run ended: the `status` of its `run/end` (`End` in the loop, `Status` in a
 | `stopped` | a person stopped it |
 | `yielded` | the loop had nothing left to do and there was no answer |
 
+Whatever ends a run, a call the model asked for that nothing answered is answered first:
+as not run, or as interrupted if it had begun. So the next run's conversation holds a
+result for every call, however the last one ended (by a person, an operation, a loop or
+the restart limit).
+
 The three limits are not failures: what the run did is done, and the next message goes on in
 the same conversation. The command's [exit code](command.md#exit-code) says which ending it
 was.

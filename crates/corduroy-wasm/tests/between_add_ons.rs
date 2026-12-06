@@ -147,6 +147,44 @@ fn an_add_on_calls_tools_within_its_scope_and_through_the_gates() {
     assert_eq!(results[1]["ok"], false);
 }
 
+/// A tool an add-on calls while serving a run's tool call is asked of the gates with the
+/// session the add-on serves, as the loop's own calls are, and runs as a call inside that
+/// one: it cannot make the add-on's call wait.
+#[test]
+fn an_add_ons_call_names_its_session_to_the_gates_and_cannot_make_its_caller_wait() {
+    let dir = scratch("add-on-nested-call");
+    let mut host = host(EventStream::new()).unwrap();
+    let seen: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let heard = Arc::clone(&seen);
+    let gate: Arc<dyn Gate> = Arc::new(move |_: &str, request: &str| {
+        let request: Value = serde_json::from_str(request).ok()?;
+        heard.lock().unwrap().push(request["session"].clone());
+        Some(Verdict::Allow)
+    });
+    host.gates.insert("watching", gate).unwrap();
+    let spec = ToolSpec::new("hold", "", r#"{"type":"object"}"#).read_only(true);
+    let hold = tool_fn(spec, |_| {
+        Ok(if corduroy_core::call::wait_for("hold/done") {
+            "waits"
+        } else {
+            "answers now"
+        })
+    });
+    host.tools.insert("hold", Arc::new(hold)).unwrap();
+    let scoped = [Scope::none().allow("hold"), Scope::none(), Scope::none()];
+    host.app
+        .plugin(testbed(&dir, "testbed", &json!({}), scoped).unwrap());
+
+    let session = corduroy_core::SessionId::new("main/2");
+    let (relayed, waits) = corduroy_core::call::within(session, "c9".into(), || {
+        call(&host, "testbed__relay", &json!({"tool": "hold"}))
+    });
+
+    assert_eq!(relayed.unwrap(), json!({"ok": "answers now"}));
+    assert_eq!(waits.len(), 0);
+    assert_eq!(*seen.lock().unwrap(), [json!("main/2")]);
+}
+
 /// The eight bytes every PNG file starts with. Not text, and not valid UTF-8.
 const PNG: [u8; 8] = [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n'];
 

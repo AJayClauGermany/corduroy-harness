@@ -412,15 +412,22 @@ impl Registry<dyn Tool> {
 
     /// Look up `name` and run it with `input`.
     ///
+    /// The first tool run for a tool call the thread serves is that call: it can
+    /// [wait](crate::call::wait_for). One run while that tool is still running, a tool
+    /// calling another, is a call made inside it ([`call::nested`](crate::call::nested)),
+    /// and cannot make the outer call wait. Nothing asks the gates or records the call:
+    /// that is the harness's, for the calls it makes.
+    ///
     /// # Errors
     ///
     /// Returns [`ToolError::UnknownTool`] if `name` is not registered, or whatever error the
     /// tool itself returns.
     pub fn call(&self, name: &str, input: &str) -> Result<ToolOutput, ToolError> {
         // The registry lock is released before the tool runs, so a slow tool blocks nobody.
-        self.get(name)
-            .ok_or_else(|| ToolError::UnknownTool(name.to_owned()))?
-            .call(input)
+        let tool = self
+            .get(name)
+            .ok_or_else(|| ToolError::UnknownTool(name.to_owned()))?;
+        crate::call::tool(|| tool.call(input))
     }
 }
 

@@ -87,11 +87,16 @@ impl Service for SessionsService {
             }
             _ => task.to_owned(),
         };
-        let scope = corduroy_core::call::current().ok_or_else(|| {
-            CallError::Denied(format!(
-                "`{caller}` may start a session only while serving a tool call"
-            ))
-        })?;
+        // Only a tool call can wait for the child, so nothing is started for anything else
+        // (a gate, a prompt part, a tool called by another tool): a child nobody waits for
+        // would be left behind.
+        let scope = corduroy_core::call::current()
+            .filter(|scope| scope.call.is_some())
+            .ok_or_else(|| {
+                CallError::Denied(format!(
+                    "`{caller}` may start a session only while serving a tool call"
+                ))
+            })?;
         let parent = scope.session;
         let depth = self.depth(&parent);
         if depth >= MAX_DEPTH {
