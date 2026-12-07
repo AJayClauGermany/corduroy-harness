@@ -544,6 +544,17 @@ fn changed(read: &crate::agent::ReadAgain) -> Vec<String> {
             read.on_restart.join(", ")
         ));
     }
+    if !read.replaced.is_empty() {
+        lines.push(format!(
+            "new code in place for {}",
+            read.replaced.join(", ")
+        ));
+    }
+    for (name, reason) in &read.not_replaced {
+        lines.push(format!(
+            "! the new code of `{name}` did not start, so the old goes on: {reason}"
+        ));
+    }
     lines
 }
 

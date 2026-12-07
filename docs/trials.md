@@ -778,3 +778,53 @@ host; what you reach for that is not there (only `fs-read` is built); and whethe
 outside the grant is refused as it is for a component.
 
 > Found:
+
+## T30. What an add-on hears
+
+*Answers:* [D13](open-questions.md#d13-is-what-an-add-on-hears-granted), by
+[X37](prototypes.md#x37-what-an-add-on-hears-held-to-its-grant). Without the key an add-on
+hears whatever it subscribes to; with it, only what its `log-read` grant reaches.
+
+```toml
+[experimental]
+hearing = "granted"
+```
+
+```bash
+corduroy check
+```
+
+Then take `grants = { log-read = [...] }` out of `inspect`'s entry and check again: it is
+refused, and the reason names the topic and the line that grants it.
+
+*Look at:* whether a grant per listening add-on is a line too many to write; whether the
+reason it gives is enough to fix the file; and whether you would rather the add-on started
+and heard nothing.
+
+> Found:
+
+## T31. New code for an add-on without a restart
+
+*Answers:* [F8](open-questions.md#f8-can-an-add-on-be-replaced-while-the-agent-runs), by
+[X38](prototypes.md#x38-an-add-on-replaced-while-the-agent-runs). Without the key a changed
+`.wasm` waits for the command to start again; with it, the next run of a command that stays
+up uses the new code.
+
+```toml
+[experimental]
+replace_add_ons = true
+```
+
+```bash
+corduroy
+```
+
+Say something, rebuild an add-on the agent file loads (`cargo add-ons`, after changing
+one), and say something again: the command says `new code in place for …`. Then build one
+that imports a capability its entry does not grant, and see the old code go on.
+
+*Look at:* whether replacing between runs is soon enough, or a fix is wanted mid-run;
+whether you would want to be asked first; and what you expected of a call that was
+running.
+
+> Found:

@@ -999,6 +999,12 @@ Hearing does the same: an event of a session is delivered only if the session's 
 reaches it too, and one that does not is left out in silence, as `log-read.read` leaves out
 what it does not reach.
 
+*Prototype.* [X37](prototypes.md#x37-what-an-add-on-hears-held-to-its-grant), behind the
+switch `hearing = "granted"`: what a WebAssembly add-on hears held to its `log-read` grant,
+refused at start and filtered at delivery, with the default agent's listeners given the
+grant they need. It found that holding hearing to a capability the add-on does not import
+is a grant the person cannot tell is used, and that gates are still not held.
+
 *As it stands.* `crates/corduroy-wasm/tests/between_add_ons.rs`,
 `as_it_stands_an_add_on_hears_what_its_log_read_grant_does_not_reach`: an add-on that may
 read nothing hears a person's message in a session it has no part in.
@@ -1319,6 +1325,11 @@ unchanged; a version that needs to reshape it does so in `activate`
 the command watches the agent file's add-ons for a changed file or swaps only when asked
 (a command, a front end's action); and whether `add-on-manager` may replace what it did not
 load, which would need a grant naming it.
+
+*Prototype.* [X38](prototypes.md#x38-an-add-on-replaced-while-the-agent-runs), behind the
+switch `replace_add_ons = true`: `App::replace` in the core, and the command replacing an
+add-on whose file changed before the next run, from the same entry. It found that a running
+call is not waited for, children are lost, and `Requests` has no `replace`.
 
 ## G. The loop and the extension tier
 

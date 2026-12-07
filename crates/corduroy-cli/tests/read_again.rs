@@ -123,3 +123,122 @@ fn a_bare_name_does_not_go_to_a_tool_that_takes_other_input() {
     assert!(agent.not_started().is_empty(), "{:?}", agent.not_started());
     assert!(agent.harness.tools().get("read").is_some());
 }
+
+/// An agent with one add-on, `x`, whose code is the file `code`, granted `fs-read`, and with
+/// `[experimental] replace_add_ons` as `replace` says.
+fn replaceable(code: &std::path::Path, replace: bool) -> Result<AgentFile, AgentError> {
+    AgentFile::parse(&format!(
+        "provider = \"p\"\nmodel = \"m\"\n[providers.p]\nkind = \"ollama\"\n\
+         [[add-ons]]\nname = \"x\"\npath = \"{}\"\ngrants = {{ fs-read = \"*\" }}\n\
+         [experimental]\nreplace_add_ons = {replace}\n",
+        code.display()
+    ))
+}
+
+/// The names of the tools of `x` the agent has.
+fn tools_of_x(agent: &Agent) -> Vec<String> {
+    let mut names: Vec<String> = agent
+        .harness
+        .tools()
+        .names()
+        .into_iter()
+        .filter(|name| name.starts_with("x__"))
+        .collect();
+    names.sort();
+    names
+}
+
+/// A prototype (F8; X38): new code behind an entry that did not change is put in its
+/// place, and code that does not start leaves the old in place.
+#[test]
+fn where_replacing_is_on_an_add_on_whose_code_changed_is_replaced_in_place() {
+    let dir = scratch("cli-read-again-replace");
+    let code = dir.join("x.wasm");
+    std::fs::copy(add_on("search"), &code).unwrap();
+    let places = Places::new(dir, None);
+    let file = replaceable(&code, true).unwrap();
+    let agent = assemble(&file, &places).unwrap();
+    assert!(agent.failed.is_empty(), "{:?}", agent.failed);
+    assert_eq!(tools_of_x(&agent), ["x__find", "x__grep"]);
+
+    // The same code, read again: nothing changes.
+    let read = agent
+        .read_again(&file, &places, &corduroy_std::Standard::new())
+        .unwrap();
+    assert!(!read.changed(), "{read:?}");
+
+    // New code, which the same grants allow: it takes the old one's place.
+    std::fs::copy(add_on("probe"), &code).unwrap();
+    let read = agent
+        .read_again(&file, &places, &corduroy_std::Standard::new())
+        .unwrap();
+    assert_eq!(read.replaced, ["x"]);
+    assert_eq!(read.loaded, Vec::<String>::new());
+    assert_eq!(tools_of_x(&agent), ["x__read"]);
+    let replaced = agent
+        .harness
+        .events()
+        .matching(&Pattern::new("plugin/replaced"));
+    assert_eq!(replaced.len(), 1);
+
+    // New code that needs what the entry does not grant: the old code goes on.
+    std::fs::copy(add_on("fetch"), &code).unwrap();
+    let read = agent
+        .read_again(&file, &places, &corduroy_std::Standard::new())
+        .unwrap();
+    let [(name, reason)] = read.not_replaced.as_slice() else {
+        panic!("{read:?}");
+    };
+    assert_eq!(name, "x");
+    assert!(reason.contains("http"), "{reason}");
+    assert_eq!(tools_of_x(&agent), ["x__read"]);
+    assert!(agent.not_started().is_empty(), "{:?}", agent.not_started());
+}
+
+#[test]
+fn without_the_switch_new_code_waits_for_a_restart() {
+    let dir = scratch("cli-read-again-no-replace");
+    let code = dir.join("x.wasm");
+    std::fs::copy(add_on("search"), &code).unwrap();
+    let places = Places::new(dir, None);
+    let file = replaceable(&code, false).unwrap();
+    let agent = assemble(&file, &places).unwrap();
+
+    std::fs::copy(add_on("probe"), &code).unwrap();
+    let read = agent
+        .read_again(&file, &places, &corduroy_std::Standard::new())
+        .unwrap();
+
+    assert!(!read.changed(), "{read:?}");
+    assert_eq!(tools_of_x(&agent), ["x__find", "x__grep"]);
+}
+
+/// A prototype (D13; X37): with hearing held to the grant, every add-on of the default agent
+/// still starts, those that listen holding a `log-read` grant for what they hear.
+#[test]
+fn the_default_agent_starts_whole_where_hearing_is_granted() {
+    let places = Places::new(scratch("cli-hearing-granted"), None);
+    let mut file = AgentFile::parse(&AgentFile::default_text()).unwrap();
+    file.experimental.hearing = Some("granted".to_owned());
+
+    let agent = assemble(&file, &places).unwrap();
+
+    assert!(agent.failed.is_empty(), "{:?}", agent.failed);
+    assert!(agent.not_started().is_empty(), "{:?}", agent.not_started());
+
+    // Without the grant, the add-on that listens does not start.
+    let text = AgentFile::default_text().replace(
+        "grants = { log-read = [\"*:tool/result\", \"*:run/end\"] }\n",
+        "",
+    );
+    let mut ungranted = AgentFile::parse(&text).unwrap();
+    ungranted.experimental.hearing = Some("granted".to_owned());
+    let places = Places::new(scratch("cli-hearing-ungranted"), None);
+    let agent = assemble(&ungranted, &places).unwrap();
+    let refused: Vec<&str> = agent
+        .failed
+        .iter()
+        .map(|unstarted| unstarted.plugin.as_str())
+        .collect();
+    assert_eq!(refused, ["inspect"]);
+}

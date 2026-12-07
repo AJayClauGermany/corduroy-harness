@@ -66,6 +66,8 @@ The rules a prototype is held to:
 | [X28](#x28-an-add-on-that-shapes-what-the-model-is-sent) | [G19](open-questions.md#g19-who-decides-what-the-model-sees) | A shaper that asks the plugin providing the service `shaping`, so that an add-on, one the agent wrote among them, shapes each request | `corduroy-std` (`experimental::shaping`) |
 | [X29](#x29-the-confined-shell) | The proof [the freeze waits on](design.md#what-the-freeze-waits-on), [H10](open-questions.md#h10-which-platforms-does-10-promise) | The confined shell: Landlock on Linux, Seatbelt on macOS, host names through a proxy of its own, and what it does not hold said at every start | `corduroy-shell` (`confine`), `corduroy-core` (`Kernel::unheld`), `corduroy-std` (`confined-kernel`), `corduroy-cli` (`agent`, `command`) |
 | [X36](#x36-an-add-on-host-that-is-not-webassembly) | [F7](open-questions.md#f7-is-the-contract-of-every-add-on-host-written-in-the-core) | A second add-on host, JavaScript on QuickJS, built from the core's contract alone and held to the same checks as the reference one | `crates/corduroy-js`, `corduroy-conformance` (`add_on`), `corduroy-cli` (`experimental`) |
+| [X37](#x37-what-an-add-on-hears-held-to-its-grant) | [D13](open-questions.md#d13-is-what-an-add-on-hears-granted) | What a WebAssembly add-on hears held to its `log-read` grant: refused at start, filtered at delivery | `corduroy-wasm` (`add_on/hearing`, `WasmRuntime::with_granted_hearing`), `corduroy-cli` (`experimental`, the default agent) |
+| [X38](#x38-an-add-on-replaced-while-the-agent-runs) | [F8](open-questions.md#f8-can-an-add-on-be-replaced-while-the-agent-runs) | `App::replace`, a plugin put in another's place in the tree, and the command replacing an add-on whose code changed before the next run | `corduroy-core` (`context`), `corduroy-cli` (`agent`, `command`, `experimental`) |
 
 [What is missing](#what-is-missing) gathers, in one list to work from, what X10 to X12,
 X20, X21 and X25 to X27 found the core and the loop do not give yet.
@@ -104,6 +106,8 @@ calls = "together"            # X31: a step's read-only tool calls are made side
 tool_progress = true          # X33: a running tool's reports are shown and checkpointed
 ask_again = 1                 # X34: an answer calling a tool not offered is set aside, once
 js_add_ons = true             # X36: an add-on in JavaScript, by `runtime = "x-js"`
+hearing = "granted"           # X37: an add-on hears only what its `log-read` grant reaches
+replace_add_ons = true        # X38: an add-on whose code changed is replaced before the next run
 ```
 
 ```bash
@@ -2810,6 +2814,114 @@ reference add-on host keeps with `add-ons/probe`, a component that imports `fs-r
 gives for nothing (1), and how: a probe that tries each capability it was not granted;
 whether `load-request` gains a `runtime` before the freeze (2); and whether the rules in (3)
 move to the core before a second add-on host ships.
+
+## X37. What an add-on hears, held to its grant
+
+*For:* [D13](open-questions.md#d13-is-what-an-add-on-hears-granted), whose direction is that
+what an add-on may hear is what it may read, and which decided that a subscription the grant
+does not reach refuses the add-on as it starts.
+
+**The form tried.** `WasmRuntime::with_granted_hearing` (`crates/corduroy-wasm`, the module
+`add_on/hearing`). When it is on, `WasmAddOn::apply` looks at each topic glob the add-on
+subscribes to before anything is registered: one under its own name (`<add-on>/…`) or under
+`tool/` is let through, and any other is refused unless a pattern of its `log-read` grant
+names a topic that overlaps it (either glob matching the other). Each event is then checked
+as it is delivered, against the same `<session>:<topic>` resource `log-read.read` checks, so
+a grant of `main:message` hears the messages of `main` and of no other session. The add-on's
+own topics, and the `tool/*` events whose `tool` is one of its own tools, are heard without
+a grant. The switch `hearing = "granted"` puts the runtime in the place of the reference
+add-on host in the command's `Standard`, and in the one packages are loaded by
+([X26](#x26-packages-the-agent-writes)); the default agent's `inspect` and `skills` are
+given `log-read = ["*:tool/result", "*:run/end"]`, which changes nothing while the switch is
+off, since neither imports `log-read`.
+
+**Try it.** `cargo nextest run -p corduroy-wasm hear`,
+`cargo nextest run -p corduroy-cli --test read_again default_agent`, and
+[T30](trials.md#t30-what-an-add-on-hears).
+
+**What building it answered.**
+
+- *No interface was needed.* The grant exists, the export is unchanged, and the check is the
+  one `log-read.read` already makes; only the moment differs.
+- *The shipped add-ons fit.* Two of the three that listen needed one line each; `viewer`
+  already held `log-read = "*"`.
+- *Refusing at start is the rule an import already follows*: the add-on is `plugin/failed`
+  with a reason that names the topic and the line to add.
+
+**What it found.**
+
+1. *A grant cannot carry a capability the add-on does not import, and still means
+   something.* `inspect` and `skills` hold `log-read` only to say what they hear. The
+   agent file does not say that a grant of an unimported capability is unused, and the
+   person cannot tell this one is read by the add-on host and not by the add-on.
+2. *"Reaches nothing of it" is a guess at start.* Two globs overlap or not in ways the
+   check only approximates (each matched against the other); delivery is exact. A grant
+   of `a*:message` and a subscription to `message` start; whether anything is ever heard
+   depends on the sessions.
+3. *`tool/` is let through whole at start.* An add-on that hears only its own tools' calls
+   needs no grant, so `tool/*` cannot be refused at start: an add-on that wanted every
+   call's input starts, and hears only its own.
+4. *Gates are not held.* A gate at `tool/call` still sees every call's input with no
+   grant; nothing in the grant table names a decision point.
+5. *`corduroy check` does not list what an add-on hears.* The subscriptions are handed to
+   the stream and kept nowhere a command can read them.
+
+**Still to decide.** Whether hearing takes `log-read` or a capability of its own that
+needs no import (1); the grant a gate needs (4); and where what each add-on hears is kept
+for `check` to list (5).
+
+## X38. An add-on replaced while the agent runs
+
+*For:* [F8](open-questions.md#f8-can-an-add-on-be-replaced-while-the-agent-runs), whose
+direction is one change in the plugin tree that puts new code in the old one's place.
+
+**The form tried.** `App::replace(id, plugin)` in `corduroy-core`: the old plugin is
+suspended (its effects reverted, its children disposed, whoever injects what it provides
+suspended), the new one is put in the same fiber and applied, and `plugin/replaced` is
+recorded. It keeps the name: a plugin of another name is refused before anything changes.
+Where the new one does not start, the old one is put back and applied again, and what is
+returned says why. In the command, `Agent::read_again` (before each run of a command that
+stays up) keeps a fingerprint of each add-on's file; with `replace_add_ons = true`, an
+add-on whose file changed and whose entry did not is built again from the same entry, so
+with the same grants and bare names, and replaced. Its `state` is read back from the log as
+at any start. The command says `new code in place for …`, or why the new code did not
+start and that the old goes on.
+
+**Try it.** `cargo nextest run -p corduroy-core replacement`,
+`cargo nextest run -p corduroy-cli --test read_again replace`, and
+[T31](trials.md#t31-new-code-for-an-add-on-without-a-restart).
+
+**What building it answered.**
+
+- *The tree had nearly all of it.* Suspend, apply and the dependents following were there
+  for `reload`; what was missing was putting another plugin in the fiber, and putting the
+  old one back.
+- *Keeping the grants is keeping the entry.* The command builds the new code from the same
+  `[[add-ons]]` entry, so nothing has to carry grants across, and new code that asks for an
+  import the entry does not grant is refused at start, as the direction says, with the old
+  code still running.
+- *The state carries over unchanged*, since it is rebuilt from `state/*` events at every
+  start.
+
+**What it found.**
+
+1. *A replacement is not between steps unless its caller makes it so.* The command calls it
+   between runs; `App::replace` itself takes the tree when it is called. `Requests` has no
+   `replace`, so an extension or an add-on cannot ask for one to be applied at the next
+   settle.
+2. *A call running on the old instance is not waited for.* It holds the old instance and
+   finishes on the old code; events queued for that instance go with it.
+3. *Its children go.* An add-on that loaded others (`add-on-manager`) loses them, as on
+   any suspend; nothing loads them again.
+4. *The old code briefly is not there.* Between the old one's effects reverted and the new
+   one applied, its tools and services are not registered; a thread outside the tree's lock
+   that looks then finds none.
+5. *Nothing says the new version is newer.* The fingerprint tells changed from unchanged,
+   and a file put back to an older version is replaced as readily.
+
+**Still to decide.** Whether `Requests` gains `replace` (1); whether a replacement waits,
+bounded, for calls on the old instance and hands over what it queued (2); what becomes of
+children (3); and whether the command watches files or replaces only when asked.
 
 ## What is missing
 

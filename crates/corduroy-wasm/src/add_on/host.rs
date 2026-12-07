@@ -1160,7 +1160,7 @@ impl http::Host for HostState {
 
 /// A session id as it appears in a `log-read` resource: `%` and `:` percent-encoded, so that
 /// the `:` before the topic is the first one and `a:*` cannot reach session `a:b`.
-fn escaped(session: &str) -> String {
+pub(super) fn escaped(session: &str) -> String {
     session.replace('%', "%25").replace(':', "%3A")
 }
 

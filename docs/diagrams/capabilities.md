@@ -142,8 +142,8 @@ flowchart LR
   end
   subgraph g_Event_stream["Event stream"]
     c_events[/"events"/]
-    c_state[/"state"/]
     c_log_read[/"log-read"/]
+    c_state[/"state"/]
     c_log[/"log"/]
   end
   subgraph g_The_instance["The instance"]
@@ -171,8 +171,10 @@ flowchart LR
   a_skills --> c_fs_read
   a_skills --> c_fs_write
   a_skills --> c_events
+  a_skills --> c_log_read
   a_approval(["approval"])
   a_inspect(["inspect"])
+  a_inspect --> c_log_read
   a_hints(["hints"])
   a_hints --> c_fs_read
   a_today(["today"])
@@ -213,9 +215,9 @@ flowchart LR
 | `pi-tools` | `fs-read`: `{workspace}`, `{workspace}/*`<br/>`fs-write`: `{workspace}`, `{workspace}/*`; deny `{workspace}/.git/*`<br/>`kernel`: `shell` |  |  |  |  |
 | `search` | `fs-read`: `{workspace}`, `{workspace}/*` |  |  |  |  |
 | `fetch` | `http`: `*` |  |  |  |  |
-| `skills` | `fs-read`: `{data}/skills`, `{data}/skills/*`<br/>`fs-write`: `{data}/skills`, `{data}/skills/*`<br/>`events`: `skills/*` |  | `tool/result`, `run/end` | yes |  |
+| `skills` | `fs-read`: `{data}/skills`, `{data}/skills/*`<br/>`fs-write`: `{data}/skills`, `{data}/skills/*`<br/>`events`: `skills/*`<br/>`log-read`: `*:tool/result`, `*:run/end` |  | `tool/result`, `run/end` | yes |  |
 | `approval` | none | `tool/call` |  |  |  |
-| `inspect` | none | `tool/call` | `tool/result`, `run/end` | yes |  |
+| `inspect` | `log-read`: `*:tool/result`, `*:run/end` | `tool/call` | `tool/result`, `run/end` | yes |  |
 | `hints` | `fs-read`: `{workspace}/AGENTS.md`, `{workspace}/.goosehints`, `{workspace}/CLAUDE.md` |  |  | yes |  |
 | `today` | `clock`: `wall` |  |  | yes |  |
 | `todo` | `state`: `*`<br/>`session`: `*` |  |  | yes |  |
