@@ -2836,7 +2836,7 @@ given `log-read = ["*:tool/result", "*:run/end"]`, which changes nothing while t
 off, since neither imports `log-read`.
 
 **Try it.** `cargo nextest run -p corduroy-wasm hear`,
-`cargo nextest run -p corduroy-cli --test read_again default_agent`, and
+`cargo nextest run -p corduroy-cli --test read_again listeners`, and
 [T30](trials.md#t30-what-an-add-on-hears).
 
 **What building it answered.**

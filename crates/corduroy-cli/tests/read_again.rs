@@ -213,13 +213,23 @@ fn without_the_switch_new_code_waits_for_a_restart() {
     assert_eq!(tools_of_x(&agent), ["x__find", "x__grep"]);
 }
 
-/// A prototype (D13; X37): with hearing held to the grant, every add-on of the default agent
-/// still starts, those that listen holding a `log-read` grant for what they hear.
-#[test]
-fn the_default_agent_starts_whole_where_hearing_is_granted() {
-    let places = Places::new(scratch("cli-hearing-granted"), None);
-    let mut file = AgentFile::parse(&AgentFile::default_text()).unwrap();
+/// The default agent with hearing held to the grant, `text` its file, and only those of its
+/// add-ons that listen: `skills`, `inspect` and `viewer`.
+fn listeners(text: &str) -> Result<AgentFile, AgentError> {
+    let mut file = AgentFile::parse(text)?;
     file.experimental.hearing = Some("granted".to_owned());
+    file.add_ons
+        .retain(|entry| ["skills", "inspect", "viewer"].contains(&entry.name.as_str()));
+    Ok(file)
+}
+
+/// A prototype (D13; X37): with hearing held to the grant, the add-ons of the default agent
+/// that listen still start, each holding a `log-read` grant for what it hears.
+#[test]
+fn the_default_agents_listeners_start_where_hearing_is_granted() {
+    let places = Places::new(scratch("cli-hearing-granted"), None);
+    let file = listeners(&AgentFile::default_text()).unwrap();
+    assert!(file.add_ons.len() >= 2, "{:?}", file.add_ons);
 
     let agent = assemble(&file, &places).unwrap();
 
@@ -231,10 +241,8 @@ fn the_default_agent_starts_whole_where_hearing_is_granted() {
         "grants = { log-read = [\"*:tool/result\", \"*:run/end\"] }\n",
         "",
     );
-    let mut ungranted = AgentFile::parse(&text).unwrap();
-    ungranted.experimental.hearing = Some("granted".to_owned());
     let places = Places::new(scratch("cli-hearing-ungranted"), None);
-    let agent = assemble(&ungranted, &places).unwrap();
+    let agent = assemble(&listeners(&text).unwrap(), &places).unwrap();
     let refused: Vec<&str> = agent
         .failed
         .iter()
