@@ -175,10 +175,11 @@ children through the `add-ons` capability: each is granted
 ### registry
 
 A named collection plugins contribute entries to (`Registry`). A name has one entry in use,
-and an entry is removed when the plugin that registered it is unloaded. The core has eight,
-one for each [kind of contribution](#kinds-of-contribution): `Tools`, `Prompts`, `Kernels`,
-`Gates`, `Services`, `Models`, `Secrets`, `HttpClients`. The loop has its own: `Providers`,
-`Operations`, `Loops` and `Fronts`, and `Shapers`, which is a prototype.
+and an entry is removed when the plugin that registered it is unloaded. The core has
+seven, one for each [kind of contribution](#kinds-of-contribution): `Tools`, `Prompts`,
+`Gates`, `Services`, `Models`, `Kernels`, `Secrets`; and `HttpClients`, under the add-on
+contract. The loop has its own: `Operations`, `Loops` and `Fronts`, and `Shapers`, which is
+a prototype. The loop's model is in `Models`.
 
 - **Not** a package registry. There is none.
 
@@ -187,6 +188,20 @@ one for each [kind of contribution](#kinds-of-contribution): `Tools`, `Prompts`,
 A service acts with the grants of the plugin that provides it, never the caller's. So
 providing a service is a deliberate grant of some of the provider's power to whoever may
 call it, and the `service` scope says who may.
+
+### reach
+
+`Reach`: what an extension calls other plugins through when the call should leave the
+record an add-on's would. Provided to extensions by name (`reach`); an extension takes a
+handle under its own name (`Reach::for_plugin`), and a tool call made through it is asked
+of the gates with the extension as the caller and leaves `tool/call`, `gate/decision` and
+`tool/result`, a model call `llm/request` and `llm/response`, and a service call
+`service/call`, as the add-on host writes for an add-on. Built.
+
+- **Not** the registries themselves, which an extension may still call directly, and which
+  then record nothing.
+- **Not** what a [scope](../../GLOSSARY.md#capabilities) reaches: `Reach` checks gates and
+  records, and grants an extension nothing it did not already have.
 
 ### kinds of contribution
 

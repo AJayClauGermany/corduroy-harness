@@ -11,14 +11,12 @@ use corduroy_harness::core::{
     Context, GATES, Gates, KERNELS, Kernels, MODELS, Models, PluginError, SERVICES, Services,
     TOOLS, Tools,
 };
-use corduroy_harness::{
-    FRONTS, Fronts, LOOPS, Loops, OPERATIONS, Operations, PROVIDERS, Providers, SHAPERS, Shapers,
-};
+use corduroy_harness::{FRONTS, Fronts, LOOPS, Loops, OPERATIONS, Operations, SHAPERS, Shapers};
 use serde_json::{Value, json};
 
 /// The names of the provisions [`Registries::injected`] takes, for the plugin's `inject`.
-pub(super) const INJECTED: [&str; 10] = [
-    TOOLS, GATES, KERNELS, SERVICES, PROVIDERS, MODELS, OPERATIONS, LOOPS, SHAPERS, FRONTS,
+pub(super) const INJECTED: [&str; 9] = [
+    TOOLS, GATES, KERNELS, SERVICES, MODELS, OPERATIONS, LOOPS, SHAPERS, FRONTS,
 ];
 
 /// The registries the page reads.
@@ -27,7 +25,6 @@ pub(super) struct Registries {
     gates: Arc<Gates>,
     kernels: Arc<Kernels>,
     services: Arc<Services>,
-    providers: Arc<Providers>,
     models: Arc<Models>,
     operations: Arc<Operations>,
     loops: Arc<Loops>,
@@ -47,7 +44,6 @@ impl Registries {
             gates: ctx.injected(GATES)?,
             kernels: ctx.injected(KERNELS)?,
             services: ctx.injected(SERVICES)?,
-            providers: ctx.injected(PROVIDERS)?,
             models: ctx.injected(MODELS)?,
             operations: ctx.injected(OPERATIONS)?,
             loops: ctx.injected(LOOPS)?,
@@ -88,7 +84,6 @@ impl Registries {
             "tools": tools,
             "gates": self.gates.names(),
             "points": points,
-            "providers": self.providers.names(),
             "models": self.models.names(),
             "kernels": self.kernels.names(),
             "services": self.services.names(),

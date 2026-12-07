@@ -1418,7 +1418,7 @@ request, so a policy tighter than the limit is a gate's.
 ### G5. Which harness types are in the stable set?
 
 [What is stable](design.md#what-is-stable) names `Operation`, `Operations`, `Loop`, `Loops`,
-`Provider`, `Providers`. An embedder also depends on `Harness`, `Run`, `Journal`, `Session`,
+`Provider`. An embedder also depends on `Harness`, `Run`, `Journal`, `Session`,
 `Status` and `Outcome`.
 
 [What an extension can reach](design.md#what-an-extension-can-reach) changes who uses
@@ -1964,7 +1964,7 @@ that a stop of the starter still reaches every child.
 `Run::ask_model` records the model's answer as a `message` and says the step applied
 (`src/harness.rs:1468`). A loop that checks an answer and asks again, asks two models and
 keeps one, or asks a small model first, has no part for it. It can go around, through
-`Run::harness` and the `Providers` registry, and then nothing records the request, no limit
+`Run::harness` and the `Models` registry, and then nothing records the request, no limit
 of time or output holds, a stop does not end it and whoever watches sees nothing written.
 Two decided changes close the way round as well: a loop is not handed the whole harness,
 and does not write on the journal
@@ -2060,6 +2060,15 @@ person is the same question as B30's wait.
 
 *Found by* `tests/composition.rs` (6 December 2026), which holds it down:
 `as_it_stands_a_nested_call_is_asked_of_no_gate_and_leaves_no_trail`.
+
+*Decided since* (7 December 2026): a plugin's tool call is gated and recorded, and an
+extension makes one through `Reach` (`src/reach.rs`), which asks the gates with the caller
+and records `tool/call`, `gate/decision` and `tool/result` as the add-on host does
+(`a_call_through_reach_is_gated_and_leaves_a_trail`); an ask is a denial, for both.
+`Tools::call` stays public as the raw function, unrecorded, for the host. Still open: that
+neither path writes `tool/start`, that the call is not caused by the outer one, and the
+frame of its own ([B30](#b30-is-a-call-made-inside-a-call-a-call-of-its-own)), so the add-on
+host does not yet go through the same code.
 
 A service hides the caller further. Authority does not travel with a service call, by design,
 so an add-on with no `tools` grant can have one that holds it make a tool call; the gates are

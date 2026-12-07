@@ -23,6 +23,13 @@ use crate::registry::Registry;
 /// Name under which the host provides the [`Services`] registry.
 pub const SERVICES: &str = "services";
 
+/// The topic recording a service call a plugin made through a checked path.
+///
+/// The add-on host's `service` capability and the loop's `Reach` write it:
+/// `{"service", "method", "ok"}`, and `"error"` when it failed. Neither the payload nor the answer is recorded, as an HTTP
+/// request's body is not: either may carry what the log must not.
+pub const SERVICE_CALL: &str = "service/call";
+
 /// The registry of every service plugins provide, by name.
 pub type Services = Registry<dyn Service>;
 

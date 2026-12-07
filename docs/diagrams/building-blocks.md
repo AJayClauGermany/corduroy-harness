@@ -108,11 +108,10 @@ flowchart LR
     capability["<b>capability</b><br/>what an add-on may do"]
     add_on["<b>add_on</b><br/>what every add-on host keeps, whatever it loads add-ons with"]
     event["<b>event</b><br/>the append-only event stream that records a run and connects plugins"]
-    registry_tool_prompt_kernel_gate_service_model["<b>registry, tool, prompt, kernel, gate, service, model</b><br/>the registries plugins contribute to"]
-    secret_http["<b>secret, http</b><br/>credentials plugins use without seeing, and the clients the http…"]
+    registry["<b>registry</b><br/>the one shape of every kind of contribution, a name to an…"]
     message["<b>message</b><br/>what a conversation is made of"]
     call["<b>call</b><br/>the tool call a thread is serving, so that what it calls in turn…"]
-    helpers["<b>json, pattern, sync</b><br/>helpers"]
+    helpers["<b>gate, json, kernel, model, pattern, prompt, secret, service, sync, tool</b><br/>helpers"]
   end
 ```
 
@@ -210,7 +209,6 @@ flowchart LR
       r_http["<b>http</b><br/>HttpClients<br/>holds HttpClient"]
     end
     subgraph loop_regs["loop registries and handles (corduroy-harness)"]
-      r_providers["<b>providers</b><br/>Providers<br/>holds Provider"]
       r_fronts["<b>fronts</b><br/>Fronts<br/>holds Front"]
       r_outside["<b>outside</b><br/>Outside"]
       r_operations["<b>operations</b><br/>Operations<br/>holds Operation"]
@@ -230,7 +228,6 @@ flowchart LR
 | `kernels` | `Kernels` | `Kernel` | core | The registry of every running kernel |
 | `gates` | `Gates` | `Gate` | core | The gates, asked in name order, and the decision points they may be asked at |
 | `services` | `Services` | `Service` | core | The registry of every service plugins provide, by name |
-| `providers` | `Providers` | `Provider` | loop | The registry of every model provider, by name |
 | `models` | `Models` | `Model` | core | The registry of what plugins may ask a model of |
 | `secrets` | `Secrets` | `Secret` | core | The registry of every secret, by name |
 | `http` | `HttpClients` | `HttpClient` | core | The registry of HTTP clients, by the URL scheme each serves |

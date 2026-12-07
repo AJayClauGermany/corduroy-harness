@@ -32,7 +32,7 @@ config = { model = "reviewer/gpt-5", kernel = "shell", dir = "{workspace}" }   #
 grants = { fs-read = ["{workspace}", "{workspace}/*"], kernel = "shell", llm = "reviewer/gpt-5" }
 ```
 
-`corduroy check` lists `providers main, reviewer` and `tool review (read-only)`. Use any
+`corduroy check` lists `models    main, reviewer` and `tool review (read-only)`. Use any
 model your key can reach: change it in `config.model` and the `llm` grant together.
 
 The workspace must be a git repository: `review` sends what `git diff HEAD` shows and the

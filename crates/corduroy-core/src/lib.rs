@@ -97,6 +97,7 @@ pub mod service;
 pub mod sync;
 pub mod tool;
 
+pub use add_on::http::{HTTP, HttpClient, HttpClients, HttpRequest, HttpResponse};
 pub use capability::{Denied, Grants, Scope};
 pub use context::{
     App, Context, ContextError, Emitter, FiberId, FiberInfo, FiberState, FnPlugin, Plugin,
@@ -109,7 +110,6 @@ pub use gate::{
     ADD_ON_LOAD, Asked, Asks, Decision, GATES, Gate, Gates, POINTS, TOOL_CALL, TOOL_NAME,
     UNDECLARED, Verdict,
 };
-pub use add_on::http::{HTTP, HttpClient, HttpClients, HttpRequest, HttpResponse};
 #[cfg(feature = "std")]
 pub use kernel::{Cell, KERNELS, Kernel, KernelError, Kernels, MAX_OUTPUT, Process, Spawn};
 pub use message::{Message, Part, Role, ToolCall, ToolResult};
@@ -121,7 +121,7 @@ pub use pattern::Pattern;
 pub use prompt::{PROMPTS, PromptPart, Prompts};
 pub use registry::{Duplicate, Registry};
 pub use secret::{SECRETS, Secret, Secrets};
-pub use service::{CallError, SERVICES, Service, Services};
+pub use service::{CallError, SERVICE_CALL, SERVICES, Service, Services};
 pub use tool::{
     BYTES_PER_TOKEN, Content, FnTool, Keep, ResultBudget, TOOLS, Tool, ToolError, ToolOutput,
     ToolSpec, Tools, tool_fn,

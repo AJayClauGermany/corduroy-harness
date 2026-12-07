@@ -142,7 +142,8 @@ source `plugin:<name>`.
 | `capability/denied` | harness | `{"add-on", "capability", "resource"}`, and `"call"`, the id of the tool call the add-on was serving, where it was serving one: a call outside a grant. For `service` the resource is `<service>:<method>` |
 | `secret/refused` | harness | `{"add-on", "secret", "host"}`, and `"call"` as above: a secret was not written into an add-on's request, because it lists the host names it may be sent to and the request's (`host`) was not one. A [prototype](../prototypes.md#x1-a-secret-lists-the-host-names-it-may-go-to) |
 | `state/set`, `state/remove` | the add-on | a write to its `state` store; the store is rebuilt from these |
-| `llm/request`, `llm/response` | the add-on | a completion through `llm`: `{"model", "system", "messages"}`, then `{"model", "ok", "output"}` with the counts and `stop` of a `usage` event, as far as the provider gave them. The model is named `<provider>/<model>` |
+| `llm/request`, `llm/response` | the add-on, or an extension | a completion through `llm`, or an extension's through `Reach::complete`: `{"model", "system", "messages"}`, then `{"model", "ok", "output"}` with the counts and `stop` of a `usage` event, as far as the provider gave them. The model is named `<provider>/<model>` |
+| `service/call` | the add-on, or an extension | a call through `service`, or an extension's through `Reach::call_service`: `{"service", "method", "ok"}`, and `"error"` when it failed. Neither the payload nor the answer is recorded |
 | `http/request`, `http/response` | the add-on | a request through `http`; secrets named, never shown; bodies left out |
 
 Add-ons may emit topics of their own through the `events` capability (`skills/changed`,

@@ -538,7 +538,7 @@ async fn what_the_agent_has_is_served_as_its_registries_hold_it() {
         "{agent}"
     );
     assert_eq!(agent["fronts"], json!(["page"]));
-    assert!(agent["providers"].as_array().unwrap().len() == 1, "{agent}");
+    assert!(agent["models"].as_array().unwrap().len() == 1, "{agent}");
 
     // Nothing is being written, and nobody is asked.
     assert_eq!(json("live.json"), json!({"sessions": {}}));

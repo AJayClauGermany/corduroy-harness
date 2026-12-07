@@ -127,7 +127,7 @@ decides G23.
    every step. A kernel holds pipes.
 10. *An extension's own provision is a Rust type.* `Context::provide` and
     `Context::injected` hand out an `Arc<T>` found by type. The prototype reaches `Tools`,
-    `Gates`, `Prompts`, `Secrets`, `Services` and `Providers` because it has a hand-written
+    `Gates`, `Prompts`, `Secrets`, `Services` and `Models` because it has a hand-written
     function for each. A registry some other extension provides (the harness's `Operations`,
     `Loops`, `Fronts`, `Outside`, or a third party's) is invisible to C until someone writes
     its mirror. Only what is in `Services` crosses without new code, because only that is

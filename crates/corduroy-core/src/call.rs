@@ -448,7 +448,10 @@ pub fn served() -> Option<Served> {
         let innermost = serving.last()?;
         Some(Served {
             current: innermost.current.clone(),
-            stops: serving.iter().filter_map(|served| served.stop.clone()).collect(),
+            stops: serving
+                .iter()
+                .filter_map(|served| served.stop.clone())
+                .collect(),
             budget: innermost.budget,
         })
     })
@@ -729,7 +732,12 @@ mod tests {
         assert!(inner.stopping());
 
         let (outer, _) = within(SessionId::new("main"), "c2".into(), served);
-        assert_eq!(outer.and_then(|now| now.call().map(str::to_owned)).as_deref(), Some("c2"));
+        assert_eq!(
+            outer
+                .and_then(|now| now.call().map(str::to_owned))
+                .as_deref(),
+            Some("c2")
+        );
     }
 
     #[test]

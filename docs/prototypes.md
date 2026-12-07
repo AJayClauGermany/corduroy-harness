@@ -820,7 +820,8 @@ marked "as it stands", which fails on the day the surface changes.
 8. *The loop's model is not one an extension can ask.* A provider handed to
    `Harness::resume` is in `Providers` and not in `Models`, so a tool that wants a
    model's judgement has nothing to ask unless the host also loaded the `provider` plugin.
-   Two ways in, and the simpler one gives half.
+   Two ways in, and the simpler one gives half. *Built since:* there is one registry of
+   models, and the loop's is in it.
 9. *A span is from one commit to another.* An event has the time it was stored and no
    duration, so what a tool took and what storing its result took are one figure, and a
    listener's own time is in the next span (G22).
@@ -1413,7 +1414,8 @@ a hosted one behind it, then stop the local server.
    The second may hold a quarter of that, and is then sent a request it cannot read, by a
    fallback that was meant to help.
 3. *An add-on's model call does not fall back.* `llm` asks the `Models` registry by
-   `<provider>/<model>`, and the fallback is in `Providers` under a name of its own.
+   `<provider>/<model>`, and the fallback was in `Providers` under a name of its own.
+   *Since:* there is one registry, so an add-on granted `<fallback>/<model>` asks it.
 4. *The loop's provider is then a name nobody wrote.* The agent file says `main`, and the
    record says `main+fallback` asked. `corduroy check` shows it among the providers.
 5. *Which failures should fall back is a guess.* A bad key falls back as an unreachable
@@ -3019,7 +3021,6 @@ what an embedder meets early, then what is only untidy.
 | 6 | **A loop cannot say something to the model as itself.** What it adds is recorded as the person's. Nor can it run a tool call of its own. | `a_loop_of_ones_own_sends_an_answer_back_before_the_run_ends` | Decided, not built: [Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks); [What waits on a decision](#what-waits-on-a-decision) |
 | 7 | **A tool's input is not held to its schema.** | `as_it_stands_a_tools_input_is_not_held_to_its_schema` | Decided: it is the tool's, and stays so in the loop ([B25](open-questions.md#b25-whose-job-is-a-tools-input)). An extension that holds it for a model that needs it can be turned on ([X15](#x15-a-tools-input-held-to-its-schema)), so the test stands and is no longer a gap to close |
 | 9 | **A person's message is text.** A picture reaches the model only through the journal and `take_on`. | `as_it_stands_a_picture_reaches_the_model_only_by_the_journal` | [G13](open-questions.md#g13-can-a-person-send-more-than-text). *Tried:* `Harness::run_message_in` and `corduroy run --attach` ([X19](#x19-prototypes-switched-on-from-the-agent-file)); the journal's route still works, so the test stands |
-| 10 | **The loop's model is not one an extension can ask.** A provider handed to `Harness::resume` is in `Providers` and not in `Models`. | `as_it_stands_the_loops_model_is_not_one_an_extension_can_ask` | no open question yet |
 | 11 | **A store has nowhere to refuse a session id** but in a commit, which closes the stream. | `a_sessions_file_is_named_so_that_any_id_is_a_safe_name` (`crates/corduroy-folder/tests/folder.rs`) | Decided, not built: an id has a grammar, held to where a session is named ([What the record promises](design.md#what-the-record-promises)); its length is left ([C13](open-questions.md#c13-what-may-a-session-id-contain)) |
 | 12 | **A store has to know two of the loop's topics, and check who wrote an event,** to keep the list of sessions and finish a removal. | `removing_a_session_deletes_its_file_and_keeps_one_started_again` | [C8](open-questions.md#c8-who-may-emit-which-topics); decided: the topics a store may be written against are those marked as contract ([What the record promises](design.md#what-the-record-promises)) |
 | 13 | **An event has no duration,** so a span of a trace is from one commit to another. | `a_trace_is_built_from_the_events_alone` | [G22](open-questions.md#g22-is-the-event-stream-the-only-way-to-observe-a-run) |
@@ -3038,7 +3039,7 @@ what an embedder meets early, then what is only untidy.
 | 26 | **When two gates ask, the person hears one,** the first by name, so a gate that knows what is at stake can be spoken over by one that does not. | nothing | [B1](open-questions.md#b1-which-public-types-are-closed-on-purpose) (`Decision`) ([X26](#x26-packages-the-agent-writes), 1) |
 | 27 | **The call a person allowed is not handed what the gate asked them,** so a yes given in another process is to a question the call cannot see. | nothing | [C15](open-questions.md#c15-can-a-person-answer-an-ask-at-add-onload), [D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract) ([X26](#x26-packages-the-agent-writes), 2) |
 | 28 | **What a call returns once it has said it waits is dropped, an error included,** and a second wait of one call is dropped without a word. | nothing | [E6](open-questions.md#e6-can-an-add-ons-tool-call-wait-for-a-signal) ([X27](#x27-a-tool-call-that-waits-for-a-time), 1) |
-| 30 | **A tool reached through another is asked of no gate and leaves no trail** when an extension makes the call (the add-on host's `tools.call` asks the gates, with the session, and records `tool/call` and `tool/result`). So a gate is a choke point for the model's calls, not for what tools are made of. | `as_it_stands_a_nested_call_is_asked_of_no_gate_and_leaves_no_trail` (`tests/composition.rs`) | [G31](open-questions.md#g31-can-a-plugin-make-a-tool-call-that-is-gated-and-recorded) |
+| 30 | **A tool reached through another is asked of no gate and leaves no trail** when an extension makes the call through the `Tools` registry; through `Reach` it is asked and recorded, as an add-on's is (decided, built: [G31](open-questions.md#g31-can-a-plugin-make-a-tool-call-that-is-gated-and-recorded)) (the add-on host's `tools.call` asks the gates, with the session, and records `tool/call` and `tool/result`). So a gate is a choke point for the model's calls, not for what tools are made of. | `as_it_stands_a_nested_call_is_asked_of_no_gate_and_leaves_no_trail` (`tests/composition.rs`) | [G31](open-questions.md#g31-can-a-plugin-make-a-tool-call-that-is-gated-and-recorded) |
 | 31 | **An operation cannot make a run wait.** `Next::Wait` waits only where a call already waits, and no `Effect` records a wait, so a step cannot hold a run for a person's look at a plan, a rate limit or a time without a tool call to hang it on. | `as_it_stands_an_operation_cannot_make_a_run_wait` (same file) | [G32](open-questions.md#g32-can-a-step-make-a-run-wait) |
 | 32 | **A run's steps have no bound,** only its model turns and its time: an operation that does something on every step keeps a run going under any `max_turns`, and with no `max_seconds` for ever. | `as_it_stands_steps_that_never_ask_the_model_are_not_bounded_by_the_turn_limit` (same file) | [G33](open-questions.md#g33-what-bounds-a-runs-steps) |
 | 33 | **A kernel is one for the whole agent,** so two sessions that use it share its state, as one shell's working directory. | `as_it_stands_sessions_share_one_kernel_and_its_state` (same file) | Decided, not built: [a kernel serves sessions](design.md#what-an-extension-can-reach) |
@@ -3047,15 +3048,17 @@ what an embedder meets early, then what is only untidy.
 | 36 | **A loader is not told when what it loaded goes** another way (the host disposes it, or it fails to start): it still lists it, and refuses to load the name again until it unloads it. | `as_it_stands_a_loader_still_lists_a_child_the_host_unloaded` (same file) | [F4](open-questions.md#f4-does-the-plugin-tree-know-an-add-on-has-stopped) ([24](#what-is-missing)) |
 | 37 | **A running add-on's grants change only by replacing it,** and a replaced or suspended loader loses what it loaded, for good: the add-ons below it are disposed and nothing loads them again, so withdrawing an extension an add-on injects takes its whole subtree. | `as_it_stands_a_loader_replaced_with_narrower_grants_loses_the_add_ons_it_loaded` (same file) | [F8](open-questions.md#f8-can-an-add-on-be-replaced-while-the-agent-runs) ([X38](#x38-an-add-on-replaced-while-the-agent-runs), 3), [E16](open-questions.md#e16-are-loads-by-an-add-on-durable) |
 
-Two of these have no open question of their own (10 and 17) and are kept here until
-one is written or they are built. Lines 29 to 33 were found by `tests/composition.rs`,
+One of these has no open question of its own (17) and is kept here until one is written
+or it is built. Lines 29 to 33 were found by `tests/composition.rs`,
 which puts the primitives together two and three at a time with plugins written for the
 test; the seams it found to compose are held there too. Lines 34 to 37 were found by
 `tests/plugin_depth.rs`, which builds the plugin tree as deep as it goes (extensions on
 extensions, one loading an add-on, add-ons loading add-ons four and twelve deep) and
 changes it while the agent runs. A line keeps its number, so a gap is one that was built: 8, a reply that did
 not say which model wrote it, which it now may
-([X18](#x18-a-second-model-when-the-first-cannot-answer)); and 29, a tool called by
+([X18](#x18-a-second-model-when-the-first-cannot-answer)); 10, the loop's model, which was
+not one an extension could ask, and is now an entry of the one registry of models
+(`the_loops_model_is_one_an_extension_can_ask`); and 29, a tool called by
 another, whose wait took over the outer call and dropped its answer: a call inside a call
 now cannot wait (`call::nested`), and the question of what more it should be is
 [B30](open-questions.md#b30-is-a-call-made-inside-a-call-a-call-of-its-own). Where a line says *Tried*, a

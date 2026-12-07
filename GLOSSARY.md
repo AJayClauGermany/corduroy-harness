@@ -108,7 +108,7 @@ work on a topic reads and changes one file.
 
 | Topic | Its words |
 | --- | --- |
-| [Plugins](docs/glossary/plugins.md) | plugin tree, fiber, context, emitter, apply, inject, provide, provision, pending, active, failed, suspend, dispose, replace, settle, request (to the tree), name, reserved names, no impersonation, child plugin, registry, authority does not travel, kinds of contribution (harness kinds, capability backends), prompt part, HTTP client, implementation, host configuration, extension kind, standard, command of one's own |
+| [Plugins](docs/glossary/plugins.md) | plugin tree, fiber, context, emitter, apply, inject, provide, provision, pending, active, failed, suspend, dispose, replace, settle, request (to the tree), name, reserved names, no impersonation, child plugin, registry, authority does not travel, reach, kinds of contribution (harness kinds, capability backends), prompt part, HTTP client, implementation, host configuration, extension kind, standard, command of one's own |
 | [Capabilities](docs/glossary/capabilities.md) | add-on world, add-on host, component, guest, import, export, activate, host call, host error, host function, host interface, WASI, linked, resource, host name, pattern, empty scope, within, protected path |
 | [Add-ons](docs/glossary/add-ons.md) | instance, blueprint, trap, restart, memory (of an instance), state, fuel, limits, cascade, re-entry, missed event, script host, automation, package, manifest, promote, shipped add-on, add-on path, skill, hint file, memory (saved) |
 | [Kernels](docs/glossary/kernels.md) | cell, spawn, plain variables, plain shell, confined shell, unheld, sandbox |

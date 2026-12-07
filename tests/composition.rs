@@ -16,15 +16,15 @@ use std::time::Duration;
 
 use corduroy_harness::core::call;
 use corduroy_harness::core::{
-    CallError, Context, FiberId, FiberState, GATES, Gates, Message, PROMPTS, PluginError, Prompts,
-    Service, Services, SessionId, TOOL_CALL, TOOLS, ToolError, ToolSpec, Tools, UNDECLARED,
-    Verdict, plugin_fn, tool_fn,
+    CallError, Context, FiberId, FiberState, GATES, Gates, MODELS, Message, Models, PROMPTS,
+    PluginError, Prompts, SERVICE_CALL, Service, Services, SessionId, TOOL_CALL, TOOLS, ToolError,
+    ToolSpec, Tools, UNDECLARED, Verdict, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call as ask_call, say};
 use corduroy_harness::{
     Answer, DEFAULT_PROVIDER, Due, Effect, Harness, HarnessError, LOOPS, Loop, Loops, MAIN, Next,
-    OPERATIONS, OUTSIDE, Operation, Operations, Outside, PROVIDERS, Provider, Providers, Queueing,
-    Run, SHAPERS, Session, Shapers, Status, Step, Taken,
+    OPERATIONS, OUTSIDE, Operation, Operations, Outside, Provider, Queueing, REACH, Reach, Reached,
+    Run, SHAPERS, Session, Shapers, Status, Step, Taken, as_model,
 };
 use serde_json::{Value, json};
 
@@ -232,6 +232,112 @@ async fn as_it_stands_a_nested_call_is_asked_of_no_gate_and_leaves_no_trail() {
     let calls: Vec<Value> = payloads(&harness, &main_session(), "tool/call");
     let tools: Vec<&str> = calls.iter().filter_map(|c| c["tool"].as_str()).collect();
     assert_eq!(tools, ["rm", "tidy"]);
+}
+
+/// The same composition through [`Reach`]: the tool reached through another is asked of the
+/// gates and leaves its trail, as an add-on's `tools.call` does, so the gate that denied the
+/// model's call denies this one too.
+#[tokio::test]
+async fn a_call_through_reach_is_gated_and_leaves_a_trail() {
+    let ran = Arc::new(AtomicUsize::new(0));
+    let model = scripted([ask_call("c1", "tidy", &json!({})), say("Done.")]);
+    let harness = Harness::new(model).unwrap();
+    let counted = Arc::clone(&ran);
+    harness.plugin(plugin_fn("reached", &[TOOLS, GATES, REACH], move |ctx| {
+        reached_gated(ctx, Arc::clone(&counted))
+    }));
+
+    let outcome = harness.run("tidy up").await.unwrap();
+
+    assert!(matches!(outcome.status, Status::Finished { .. }));
+    assert_eq!(ran.load(Ordering::SeqCst), 0);
+    let calls: Vec<Value> = payloads(&harness, &main_session(), "tool/call");
+    let tools: Vec<&str> = calls.iter().filter_map(|c| c["tool"].as_str()).collect();
+    assert_eq!(tools, ["tidy", "rm"]);
+    let decisions = payloads(&harness, &main_session(), "gate/decision");
+    assert!(
+        decisions.iter().any(|d| d["tool"] == "rm"
+            && d["verdict"] == "deny"
+            && d["caller"] == "plugin:reached"),
+        "{decisions:?}"
+    );
+    let results = outputs(&harness, &main_session());
+    assert!(
+        results.iter().any(|r| r.contains("rm is not allowed")),
+        "{results:?}"
+    );
+}
+
+/// `rm`, which a gate denies, and `tidy`, which calls `rm` through [`Reach`].
+fn reached_gated(ctx: &mut Context<'_>, ran: Arc<AtomicUsize>) -> Result<(), PluginError> {
+    let tools = ctx.injected::<Tools>(TOOLS)?;
+    let rm = tool_fn(spec("rm"), move |_| {
+        ran.fetch_add(1, Ordering::SeqCst);
+        Ok("removed")
+    });
+    tools.register(ctx, "rm", Arc::new(rm))?;
+    let reached = ctx.injected::<Reach>(REACH)?.for_plugin(ctx.name());
+    let tidy = tool_fn(spec("tidy"), move |_| {
+        Ok(format!(
+            "tidied: {}",
+            reached.call_tool("rm", "{}")?.to_text()
+        ))
+    });
+    tools.register(ctx, "tidy", Arc::new(tidy))?;
+    let no_rm = |point: &str, request: &str| {
+        let request: Value = serde_json::from_str(request).ok()?;
+        (point == TOOL_CALL && request["tool"] == "rm")
+            .then(|| Verdict::Deny("rm is not allowed".to_owned()))
+    };
+    ctx.injected::<Gates>(GATES)?
+        .register(ctx, "no-rm", Arc::new(no_rm))?;
+    Ok(())
+}
+
+/// A service an extension calls through [`Reach`] is recorded under the caller, without
+/// what it carried; one called on the registry is not.
+#[tokio::test]
+async fn a_service_call_through_reach_is_recorded_without_its_payload() {
+    let harness = Harness::new(scripted([])).unwrap();
+    let echo = |_caller: &str, _method: &str, payload: &str| Ok(format!("echo {payload}"));
+    harness.services().insert("echo", Arc::new(echo)).unwrap();
+    let reach: Arc<Mutex<Option<Reached>>> = Arc::default();
+    let kept = Arc::clone(&reach);
+    harness.plugin(plugin_fn("caller", &[REACH], move |ctx| {
+        let reached = ctx.injected::<Reach>(REACH)?.for_plugin(ctx.name());
+        *kept.lock().unwrap_or_else(PoisonError::into_inner) = Some(reached);
+        Ok(())
+    }));
+    let reached = reach
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take()
+        .unwrap();
+
+    let session = main_session();
+    let (answer, _) = call::Serve::session(session.clone())
+        .run(|| reached.call_service("echo", "say", "secret words"));
+    assert_eq!(answer.unwrap(), "echo secret words");
+    let unknown = call::Serve::session(session.clone())
+        .run(|| reached.call_service("nothing", "say", "{}"))
+        .0;
+    assert!(unknown.is_err());
+
+    let recorded = payloads(&harness, &session, SERVICE_CALL);
+    assert_eq!(recorded.len(), 2, "{recorded:?}");
+    assert_eq!(
+        recorded[0],
+        json!({"service": "echo", "method": "say", "ok": true})
+    );
+    assert_eq!(recorded[1]["ok"], false);
+    assert!(recorded[1]["error"].is_string());
+    assert!(
+        !harness
+            .events()
+            .session(&session)
+            .iter()
+            .any(|event| event.payload.contains("secret words"))
+    );
 }
 
 // ---------------------------------------------------------------------------------------
@@ -674,10 +780,10 @@ async fn a_provider_taken_out_mid_run_fails_the_run_on_record() {
     let harness = Harness::open(Arc::default()).unwrap();
     let target: Arc<Mutex<Option<FiberId>>> = Arc::default();
     harness.plugin(plugin_fn("remover", &[TOOLS], remover(Arc::clone(&target))));
-    let id = harness.plugin(plugin_fn("model", &[PROVIDERS], move |ctx| {
+    let id = harness.plugin(plugin_fn("model", &[MODELS], move |ctx| {
         let provider: Arc<dyn Provider> = Arc::<ScriptedProvider>::clone(&model);
-        ctx.injected::<Providers>(PROVIDERS)?
-            .register(ctx, DEFAULT_PROVIDER, provider)?;
+        ctx.injected::<Models>(MODELS)?
+            .register(ctx, DEFAULT_PROVIDER, as_model(provider))?;
         Ok(())
     }));
     keep(&target, Some(id));

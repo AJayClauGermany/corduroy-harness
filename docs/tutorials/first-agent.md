@@ -132,7 +132,7 @@ corduroy check
 agent     /home/you/corduroy-tutorial/corduroy.toml
 model     claude-sonnet-5-5 from main
 log       /home/you/corduroy-tutorial/.corduroy/log.jsonl
-providers main
+models    main
 kernels   shell
 gates     approval, inspect
 points    add-on/load, session/start, tool/call

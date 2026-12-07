@@ -103,6 +103,7 @@ pub mod operation;
 pub mod outside;
 pub mod prompt_order;
 pub mod provider;
+pub mod reach;
 pub mod scripted;
 pub mod session;
 pub mod shape;
@@ -126,9 +127,10 @@ pub use operation::{Next, Operation};
 pub use outside::{Arrivals, Delivery, FRONTS, Front, Fronts, OUTSIDE, Outside, Queueing};
 pub use prompt_order::PromptOrder;
 pub use provider::{
-    Asking, BY_PROVIDER, CallPiece, DEFAULT_PROVIDER, PROVIDERS, Piece, Provider, ProviderError,
-    ProviderErrorKind, ProviderPlugin, Providers, Reports, Retry, pieces_of, provider,
+    Asking, BY_PROVIDER, CallPiece, DEFAULT_PROVIDER, Piece, Provider, ProviderError,
+    ProviderErrorKind, ProviderPlugin, Reports, Retry, as_model, asked, pieces_of, provider,
 };
+pub use reach::{REACH, Reach, Reached};
 pub use session::{
     Answer, Ask, COMPACTION, DECLINED, Effect, End, Journal, MAIN, MESSAGE_REPEATED,
     MESSAGE_WAITING, MODEL_ASIDE, MODEL_PARTIAL, MODEL_PROGRESS, MODEL_REQUEST, MODEL_RETRY,
