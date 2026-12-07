@@ -51,7 +51,7 @@ fn an_add_on_built_for_this_host_s_world_loads() {
     // The whole world, so every capability: the check reads what the add-on imports.
     let mut required = add_on.requires().to_vec();
     required.sort();
-    let mut all = CAPABILITIES.map(str::to_owned).to_vec();
+    let mut all: Vec<String> = CAPABILITIES.iter().copied().map(str::to_owned).collect();
     all.sort();
     assert_eq!(required, all);
 }
@@ -81,7 +81,7 @@ fn a_patch_version_changes_no_shape_so_it_loads_and_links() {
         .unwrap()
         .load_bytes("patched", &built_for("0.1.7").unwrap())
         .unwrap();
-    for capability in CAPABILITIES {
+    for &capability in CAPABILITIES {
         add_on = add_on.grant(capability, Scope::none());
     }
     let mut app = App::new();

@@ -733,3 +733,48 @@ whether the runs that set an answer aside end better than those, with the key le
 that carried the failed call in the conversation.
 
 > Found:
+
+## T29. An add-on in JavaScript
+
+*Answers:* [F7](open-questions.md#f7-is-the-contract-of-every-add-on-host-written-in-the-core),
+by [X36](prototypes.md#x36-an-add-on-host-that-is-not-webassembly). Without the key an
+`[[add-ons]]` entry is a WebAssembly component, and one with `runtime = "x-js"` is an error
+that names the add-on host the command has. With it, the entry is a script run on QuickJS.
+
+```toml
+[experimental]
+js_add_ons = true
+
+[[add-ons]]
+name = "notes"
+path = "{workspace}/notes.js"
+runtime = "x-js"
+grants = { fs-read = "{workspace}/*" }
+```
+
+with `notes.js` beside it:
+
+```js
+var addOn = {
+  requires: ["fs-read"],
+  activate(config) {
+    return { tools: [{ name: "read", description: "Read a file of the workspace.",
+                       inputSchema: { type: "object", properties: { path: { type: "string" } } } }] };
+  },
+  callTool(name, input) { return host.fsRead.read(input.path); },
+};
+```
+
+```bash
+corduroy check
+```
+
+```bash
+corduroy run "read notes.js with notes__read and say what it requires"
+```
+
+*Look at:* whether writing an add-on as a script, with no build, is worth a second add-on
+host; what you reach for that is not there (only `fs-read` is built); and whether a call
+outside the grant is refused as it is for a component.
+
+> Found:

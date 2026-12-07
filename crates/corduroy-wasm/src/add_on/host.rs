@@ -7,13 +7,15 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use corduroy_core::add_on::{
+    self as contract, AddOnHost, CAPABILITY_DENIED, Load, REQUESTED, STATE_REMOVE, STATE_SET,
+    bounded, narrowed,
+};
 use corduroy_core::{
     ADD_ON_LOAD, Asked, CallError as CoreCallError, Content, Draft, Event, EventId, EventStream,
     FiberId, Gates, Grants, HttpClients, HttpRequest, KernelError, Kernels, Message, ModelError,
@@ -31,7 +33,6 @@ use super::bindings::corduroy::add_on::{
     secret, service, session, state, tools, types,
 };
 use super::paths;
-use crate::runtime::WasmRuntime;
 
 /// Largest file `fs-read` will hand to an add-on, in bytes.
 const MAX_FILE: u64 = 8 << 20;
@@ -87,7 +88,9 @@ pub(super) struct Lent {
 /// What the `add-ons` capability needs from the host.
 #[derive(Clone)]
 pub(super) struct Loader {
-    pub(super) runtime: WasmRuntime,
+    /// The add-on host a load goes to: the one this add-on was loaded by, since a request
+    /// from the add-on world names no other (yet).
+    pub(super) host: Arc<dyn AddOnHost>,
     pub(super) requests: Requests,
     pub(super) fiber: FiberId,
     pub(super) children: Arc<Mutex<BTreeMap<String, FiberId>>>,
@@ -159,7 +162,7 @@ impl ToolNames {
 
     /// The add-on's tool `tool` by its full name, `<add-on>__<tool>`, whatever it goes by.
     pub(super) fn full(&self, tool: &str) -> String {
-        format!("{}{}{tool}", self.add_on, super::UNDER)
+        contract::full_name(&self.add_on, tool)
     }
 }
 
@@ -185,7 +188,7 @@ impl HostState {
             json::string(resource)
         );
         self.outbox
-            .push(Draft::new(Source::Harness, "capability/denied").payload(payload));
+            .push(Draft::new(Source::Harness, CAPABILITY_DENIED).payload(payload));
     }
 
     /// Resolve a path named by the add-on and check it against `capability` and the add-on host's
@@ -193,11 +196,7 @@ impl HostState {
     fn path(&mut self, capability: &str, path: &str) -> Result<PathBuf, HostError> {
         let resolved = paths::resolve(&self.root, path);
         let key = paths::scope_key(&resolved);
-        if self
-            .protected
-            .iter()
-            .any(|protected| resolved.starts_with(protected))
-        {
+        if contract::protects(&self.protected, &resolved) {
             self.refused(capability, &key);
             return Err(HostError::Denied(format!(
                 "`{key}` is protected by the host and out of reach of every add-on"
@@ -392,7 +391,7 @@ impl kernel::Host for HostState {
 impl events::Host for HostState {
     fn emit(&mut self, topic: String, payload: String) -> Result<(), HostError> {
         self.check("events", &topic)?;
-        if topic.starts_with("state/") {
+        if contract::is_state_topic(&topic) {
             // The `state` store is rebuilt from these topics, so only `state` may raise them.
             return Err(HostError::Denied(
                 "`state/*` topics are raised by the `state` capability only".to_owned(),
@@ -515,20 +514,6 @@ impl random::Host for HostState {
             .map_err(|error| HostError::Failed(format!("no random bytes: {error}")))?;
         Ok(bytes)
     }
-}
-
-/// Run `work` on a thread of its own and wait for it a little longer than `wait`, the bound
-/// it was given, so that its own timeout error comes back if it honours it. `None` if it did
-/// not finish by then; the thread is left to end on its own.
-fn bounded<T: Send + 'static>(
-    wait: Duration,
-    work: impl FnOnce() -> T + Send + 'static,
-) -> Option<T> {
-    let (done, finished) = mpsc::channel();
-    thread::spawn(move || drop(done.send(work())));
-    finished
-        .recv_timeout(wait.saturating_add(Duration::from_secs(1)))
-        .ok()
 }
 
 /// What `error` says, in words: the text every case carries.
@@ -711,7 +696,7 @@ impl state::Host for HostState {
                 "keys are at most {MAX_KEY} bytes and values at most {MAX_VALUE}"
             )));
         }
-        let write = self.draft("state/set", &json!({"key": key, "value": value}));
+        let write = self.draft(STATE_SET, &json!({"key": key, "value": value}));
         self.writes.push(write);
         self.pending.insert(key, Some(value));
         Ok(())
@@ -719,7 +704,7 @@ impl state::Host for HostState {
 
     fn remove(&mut self, key: String) -> Result<(), HostError> {
         self.check("state", &key)?;
-        let write = self.draft("state/remove", &json!({"key": key}));
+        let write = self.draft(STATE_REMOVE, &json!({"key": key}));
         self.writes.push(write);
         self.pending.insert(key, None);
         Ok(())
@@ -766,19 +751,6 @@ impl service::Host for HostState {
                 CoreCallError::Failed(reason) => CallError::Failed(reason),
                 CoreCallError::Denied(reason) => CallError::Denied(reason),
             })
-    }
-}
-
-/// The grant a loaded add-on gets for `capability`, asked for as `requested` by a loader
-/// holding `held`: never more than the loader has.
-fn narrowed(capability: &str, requested: Scope, held: &Grants) -> Result<Scope, String> {
-    match held.scope(capability) {
-        Some(outer) => Ok(requested.within(outer)),
-        None if requested.is_empty() => Ok(Scope::none()),
-        None => Err(format!(
-            "cannot grant `{capability}`: the loader does not hold it, so it can grant it only \
-             with an empty scope"
-        )),
     }
 }
 
@@ -873,20 +845,12 @@ impl add_ons::Host for HostState {
             )));
         }
         let path = self.path("fs-read", &request.path)?;
-        let add_on = loader
-            .runtime
-            .load(&path)
-            .map_err(|error| HostError::Failed(error.to_string()))?
-            .named(request.name.clone())
-            .config(request.config);
-
         let (grants, asked) = self.passed_on(request.grants)?;
-        let missing: Vec<&str> = add_on
-            .requires()
-            .iter()
-            .map(String::as_str)
-            .filter(|capability| !grants.has(capability))
-            .collect();
+        let load = Load::new(request.name.clone(), path)
+            .config(request.config)
+            .grants(grants.clone());
+        let add_on = loader.host.load(load).map_err(HostError::Failed)?;
+        let missing = contract::missing(&add_on.requires, &grants);
         if !missing.is_empty() {
             return Err(HostError::Invalid(format!(
                 "`{}` imports {}, which the request does not grant",
@@ -895,23 +859,21 @@ impl add_ons::Host for HostState {
             )));
         }
 
-        let hash = add_on.hash().to_owned();
+        let hash = add_on.hash.clone();
         let described = json!({
             "loader": Source::Plugin(self.add_on.clone()).to_string(),
             "name": request.name,
             "hash": hash,
-            "requires": add_on.requires(),
+            "requires": add_on.requires,
             "grants": asked,
         });
         if let Some(refusal) = self.gate_load(&described) {
             return Err(refusal);
         }
-        let id = loader
-            .requests
-            .load(Some(loader.fiber), add_on.with_grants(grants));
+        let id = loader.requests.load(Some(loader.fiber), add_on.plugin);
         loader.children().insert(request.name, id);
         self.outbox
-            .push(Draft::new(Source::Harness, "add-on/requested").payload(described.to_string()));
+            .push(Draft::new(Source::Harness, REQUESTED).payload(described.to_string()));
         Ok(hash)
     }
 

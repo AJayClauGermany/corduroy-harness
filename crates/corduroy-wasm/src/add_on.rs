@@ -5,11 +5,12 @@ use std::fmt;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use corduroy_core::add_on::{self as contract, CASCADE, LENT, STATE_REMOVE, STATE_SET};
 use corduroy_core::{
-    ADD_ON_LOAD, CallError, Context, ContextError, Draft, Event, EventStream, GATES, Gate, Gates,
-    Grants, HTTP, HttpClients, KERNELS, Keep, Kernels, LogError, MODELS, Models, PROMPTS, Plugin,
-    PluginError, PromptPart, Prompts, Query, SECRETS, SERVICES, Scope, Secrets, Service, Services,
-    Source, TOOL_CALL, TOOLS, Tool, ToolError, ToolOutput, ToolSpec, Tools, Verdict,
+    CallError, Context, ContextError, Draft, Event, EventStream, GATES, Gate, Gates, Grants, HTTP,
+    HttpClients, KERNELS, Keep, Kernels, LogError, MODELS, Models, PROMPTS, Plugin, PluginError,
+    PromptPart, Prompts, Query, SECRETS, SERVICES, Scope, Secrets, Service, Services, Source,
+    TOOLS, Tool, ToolError, ToolOutput, ToolSpec, Tools, Verdict,
 };
 use serde_json::Value;
 use wasmtime::component::{Component, HasSelf, Linker};
@@ -38,32 +39,13 @@ const PACKAGE: &str = "corduroy:add-on/";
 /// guest built against another version is a different world.
 pub const WORLD: &str = "corduroy:add-on@0.1.0";
 
-/// The host interfaces that are capabilities, by the name they are granted under, in the
-/// order the WIT world imports them.
-pub const CAPABILITIES: [&str; 16] = [
-    "fs-read", "fs-write", "kernel", "events", "log", "clock", "random", "tools", "state",
-    "service", "add-ons", "llm", "secret", "http", "log-read", "session",
-];
+/// The capabilities, by the name they are granted under: the core's, which the WIT world
+/// imports one host interface for each of.
+pub use corduroy_core::add_on::CAPABILITIES;
 
-/// The host interfaces that are not capabilities: linked for every add-on that imports them,
-/// with no grant, since they reach nothing outside the add-on itself.
-const UNGRANTED: [&str; 2] = ["types", "names"];
-
-/// The capabilities whose host functions reach a registry the host provides, and its name.
-const LENT: [(&str, &str); 4] = [
-    ("kernel", KERNELS),
-    ("llm", MODELS),
-    ("secret", SECRETS),
-    ("http", HTTP),
-];
-
-/// The event recording that an add-on was not called for an event too far down a chain of
-/// causes.
-const CASCADE: &str = "add-on/cascade";
-
-/// For each decision point, the capability whose use is decided there. An add-on may not gate
-/// a point and hold its capability: it would be asked about its own calls while making them.
-const DECIDED_BY: [(&str, &str); 2] = [(TOOL_CALL, "tools"), (ADD_ON_LOAD, "add-ons")];
+/// The host interface of the WIT world that is no capability and not in the core's list,
+/// since it holds only the types the others share.
+const TYPES: &str = "types";
 
 /// An add-on implemented as a WebAssembly component.
 ///
@@ -117,7 +99,7 @@ impl WasmAddOn {
             built = built.max(version);
             if CAPABILITIES.contains(&interface) {
                 requires.push(interface.to_owned());
-            } else if !UNGRANTED.contains(&interface) {
+            } else if interface != TYPES && !contract::UNGRANTED.contains(&interface) {
                 unknown.push(interface.to_owned());
             }
         }
@@ -289,12 +271,7 @@ impl WasmAddOn {
 
     /// Instantiate the component with exactly the granted interfaces linked.
     fn instantiate(&self, ctx: &Context<'_>) -> Result<Instance, PluginError> {
-        let missing: Vec<&str> = self
-            .requires
-            .iter()
-            .map(String::as_str)
-            .filter(|capability| !self.grants.has(capability))
-            .collect();
+        let missing = contract::missing(&self.requires, &self.grants);
         if !missing.is_empty() {
             return Err(PluginError::new(format!(
                 "add-on `{}` was not granted: {}",
@@ -322,7 +299,7 @@ impl WasmAddOn {
                 })?,
             )),
             loader: self.imports("add-ons").then(|| Loader {
-                runtime: self.runtime.clone(),
+                host: Arc::new(self.runtime.clone()),
                 requests: ctx.requests(),
                 fiber: ctx.fiber(),
                 children: Arc::default(),
@@ -361,7 +338,7 @@ impl Plugin for WasmAddOn {
             SERVICES.to_owned(),
         ];
         // And so is each registry a capability it imports reaches.
-        for (capability, service) in LENT {
+        for (capability, service) in LENT.iter().copied() {
             if self.imports(capability) {
                 services.push(service.to_owned());
             }
@@ -414,22 +391,6 @@ impl Plugin for WasmAddOn {
     }
 }
 
-/// What stands between an add-on's name and a tool's in the name the tool is registered
-/// under, where tools are named by add-on. It is what an MCP server's tools already have,
-/// and is made of characters every model API takes in a tool's name.
-const UNDER: &str = "__";
-
-/// The longest name a tool may have: what the model APIs take.
-const LONGEST: usize = 64;
-
-/// Whether `name` is made of the characters a model API takes in a tool's name.
-fn plain(name: &str) -> bool {
-    !name.is_empty()
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-}
-
 impl WasmAddOn {
     /// What `names` answers: the names the add-on's tools go by, as far as they are known
     /// before its tools are listed.
@@ -440,34 +401,8 @@ impl WasmAddOn {
     /// The name the tool this add-on calls `tool` is registered under: the bare name it
     /// was given, or `<add-on>__<tool>`.
     fn registered(&self, tool: &str) -> Result<String, PluginError> {
-        if let Some(bare) = self.bare.get(tool) {
-            if !plain(bare) || bare.len() > LONGEST {
-                return Err(PluginError::new(format!(
-                    "add-on `{}`: its tool `{tool}` is to go by `{bare}`, and a model is sent \
-                     a name of letters, digits, `-` and `_`, {LONGEST} at most",
-                    self.name
-                )));
-            }
-            return Ok(bare.clone());
-        }
-        // A name the model could not be sent, or one that could be read two ways, is
-        // refused here and not left for a provider to refuse at the first request.
-        if !plain(&self.name) || self.name.contains(UNDER) {
-            return Err(PluginError::new(format!(
-                "add-on `{}`: its tools are named `<add-on>{UNDER}<tool>`, so its own name \
-                 may hold letters, digits, `-` and single `_` only",
-                self.name
-            )));
-        }
-        let name = format!("{}{UNDER}{tool}", self.name);
-        if name.len() > LONGEST {
-            return Err(PluginError::new(format!(
-                "add-on `{}`: its tool `{tool}` would be named `{name}`, which is longer \
-                 than the {LONGEST} characters a model is sent",
-                self.name
-            )));
-        }
-        Ok(name)
+        contract::tool_name(&self.name, tool, self.bare.get(tool).map(String::as_str))
+            .map_err(PluginError::new)
     }
 
     /// Register the tools the add-on said it offers, each under the name it goes by here,
@@ -563,14 +498,14 @@ impl WasmAddOn {
         }
         // An add-on's own tool calls and loads pass the gates, so it would be asked about them
         // while it runs. Gating a kind of call and making it are kept apart.
-        for (point, capability) in DECIDED_BY {
-            if points.iter().any(|gated| gated == point) && self.imports(capability) {
-                return Err(PluginError::new(format!(
-                    "add-on `{}` gates `{point}` and imports `{capability}`: an add-on may \
-                     decide such calls or make them, not both",
-                    self.name
-                )));
-            }
+        if let Some((point, capability)) =
+            contract::gates_its_own(&points, |capability| self.imports(capability))
+        {
+            return Err(PluginError::new(format!(
+                "add-on `{}` gates `{point}` and imports `{capability}`: an add-on may \
+                 decide such calls or make them, not both",
+                self.name
+            )));
         }
         let gate: Arc<dyn Gate> = Arc::new(WasmGate {
             instance: Arc::clone(instance),
@@ -612,8 +547,8 @@ fn stored_state(events: &EventStream, name: &str) -> Result<BTreeMap<String, Str
             event.topic.as_str(),
             payload.get("value").and_then(Value::as_str),
         ) {
-            ("state/set", Some(value)) => store.insert(key.to_owned(), value.to_owned()),
-            ("state/remove", _) => store.remove(key),
+            (STATE_SET, Some(value)) => store.insert(key.to_owned(), value.to_owned()),
+            (STATE_REMOVE, _) => store.remove(key),
             _ => None,
         };
     }

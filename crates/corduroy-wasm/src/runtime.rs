@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use corduroy_core::add_on::{AddOnHost, Load, Loaded};
 use sha2::{Digest as _, Sha256};
 use wasmtime::component::Component;
 use wasmtime::{Cache, CacheConfig, Config, Engine};
@@ -275,6 +276,25 @@ impl WasmRuntime {
 
     pub(crate) fn root(&self) -> &Path {
         &self.root
+    }
+}
+
+/// The reference add-on host: a component at the entry's path, loaded with what the entry
+/// says of it.
+impl AddOnHost for WasmRuntime {
+    fn load(&self, load: Load) -> Result<Loaded, String> {
+        let mut add_on = Self::load(self, &load.path)
+            .map_err(|error| error.to_string())?
+            .named(load.name)
+            .config(load.config)
+            .with_grants(load.grants)
+            .bare(load.bare);
+        if let Some(wait) = load.wait {
+            add_on = add_on.waiting(wait);
+        }
+        let requires = add_on.requires().to_vec();
+        let hash = add_on.hash().to_owned();
+        Ok(Loaded::new(Box::new(add_on), requires, hash))
     }
 }
 

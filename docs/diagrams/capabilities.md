@@ -7,7 +7,7 @@ An add-on has no authority of its own: no WASI, no clock, files or network excep
 
 ## What each capability reaches
 
-Grouped by the part of the system behind it. A capability the add-on host serves through a registry the harness provides is drawn through that registry (read from `LENT` in `crates/corduroy-wasm/src/add_on.rs`).
+Grouped by the part of the system behind it. A capability the add-on host serves through a registry the harness provides is drawn through that registry (read from `LENT` in `crates/corduroy-core/src/add_on.rs`).
 
 ```mermaid
 flowchart LR

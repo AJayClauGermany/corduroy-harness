@@ -16,6 +16,7 @@ members = [
     "lean-shell",
     "memory",
     "pi-tools",
+    "probe",
     "add-on-manager",
     "recall",
     "review",

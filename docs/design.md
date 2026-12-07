@@ -519,7 +519,7 @@ It is final, as said above, and not yet built.
 - **Metered.** Each call into an add-on has a fuel budget and instance memory is capped.
 
 A new capability is a new WIT interface, a `Host` implementation, and an entry in
-`CAPABILITIES`. Whether something new is a capability of its own or a function of one that
+`CAPABILITIES` (`corduroy_core::add_on`, so that every add-on host knows of it). Whether something new is a capability of its own or a function of one that
 exists is decided by what the grant already covers
 ([How the add-on world grows](#how-the-add-on-world-grows)). Sandboxes layer on top of this: a kernel that runs in a container is still
 just a kernel name in a scope.
@@ -751,9 +751,74 @@ are trusted with, not by what they contribute. Underneath both is the core.
 
 | Tier | What it is | Gets in by | Trust |
 | --- | --- | --- | --- |
-| **Core** | `corduroy-core` (the plugin tree, capabilities, the event stream, the registries); the WIT world (`wit/corduroy.wit`) and the add-on host that enforces it (`corduroy-wasm`); and the loop (`corduroy-harness`: `Harness`, `Journal`, the built-in steps, `PluginTools`, the `Providers`, `Operations` and `Loops` registries, the `sessions` service; the loop that takes the steps is itself registered, `StandardLoop` by default) | is always there, and cannot be unloaded; the add-on host only in a build with add-ons | the trusted base; changes rarely, as the contract the other two are written against |
-| **Extension** | a plugin compiled into the command, in Rust | rebuilding the command with it; the agent file then turns it on | the host's authority |
-| **Add-on** | a plugin that is a WebAssembly component, built against the add-on world | a `.wasm` file, plugged in at start or while the agent runs; nothing is rebuilt but the add-on | none beyond its grants |
+| **Core** | `corduroy-core` (the plugin tree, capabilities, the event stream, the registries, and the contract every add-on host keeps, `add_on`); the WIT world (`wit/corduroy.wit`), the WebAssembly binding of the capabilities; and the loop (`corduroy-harness`: `Harness`, `Journal`, the built-in steps, `PluginTools`, the `Providers`, `Operations` and `Loops` registries, the `sessions` service; the loop that takes the steps is itself registered, `StandardLoop` by default) | is always there, and cannot be unloaded | the trusted base, with the add-on hosts a command loads; changes rarely, as the contract the other two are written against |
+| **Extension** | a plugin compiled into the command, in Rust. An **add-on host** is one: it loads add-ons and keeps the core's contract (`corduroy-wasm`, on wasmtime, the reference one the standard set ships) | rebuilding the command with it; the agent file then turns it on (an add-on host, by an `[[add-ons]]` entry's `runtime`) | the host's authority; an add-on host is trusted base too, since it enforces the sandbox |
+| **Add-on** | a plugin an add-on host loads: a WebAssembly component built against the add-on world, with the reference one | a file (a `.wasm` file for the reference one), plugged in at start or while the agent runs; nothing is rebuilt but the add-on | none beyond its grants |
+
+**An add-on host is an extension; what every add-on host keeps is the core's** (decided 6
+December 2026, and built in large part since: the contract is `corduroy_core::add_on`,
+the `Standard` holds add-on hosts by kind, an entry names one by `runtime`, and
+`corduroy-conformance` checks one; F7 in [Open questions](open-questions.md) lists what does
+not match yet). The split, as the table above has it:
+
+- *The core tier holds the contract every add-on host keeps*, and no add-on host. The
+  contract is the capabilities and what each one reaches and is scoped by; that a grant
+  passed on is within its loader's; the protected paths; that a wait on the outside world
+  is bounded; that a secret crosses as a handle and is sent only where it says; that an
+  add-on's state is `state/*` events; that an add-on is never called back into while it
+  runs and the events it misses are said; that a trap ends an instance and not the add-on;
+  that a gate of a point does not hold the capability decided there; that a tool is
+  `<add-on>__<tool>` until `[tools]` gives it a bare name; and that every load is asked at
+  `add-on/load`. Most are now written in `corduroy_core::add_on`; F7 lists those still
+  written in `corduroy-wasm` alone.
+- *The contract is written in `corduroy-core`*, as data (the capabilities and their
+  resources) and as plain functions an add-on host calls (narrowing a grant, the
+  protected-path check, naming). Not a crate of its own: none of it needs the standard
+  library or a dependency, so the core stays `no_std` and dependency-free, and a build with
+  no add-on host carries it as it carries the `add-on/load` point today.
+- *The capabilities are the contract, and the add-on world is how WebAssembly says them.*
+  `wit/corduroy.wit` is the WebAssembly binding of the capabilities; another add-on host
+  binds the same functions in its own language. Each capability is described once, outside
+  WIT, and the world is held to that description.
+- *An add-on host is an extension.* It loads code the person did not compile in, holds it to
+  the contract, and sandboxes it however it can. The standard set ships one: `corduroy-wasm`,
+  on wasmtime, the reference add-on host, chosen for being the easiest to sandbox and for
+  taking any language that compiles to a component. Another engine for the same world, or an
+  add-on host that is not WebAssembly at all (QuickJS or V8 for JavaScript alone, RustPython
+  for Python alone, with that language's package manager bundled if its author wants), is a
+  part of the `Standard` a command of one's own swaps or adds, as a kernel is. How well one
+  sandboxes is its own business and its author's claim; that it keeps the contract is
+  checked the same way for each.
+- *A command may hold several add-on hosts, and an entry picks one.* An `[[add-ons]]` entry
+  gains an optional `runtime` key naming the add-on host it is loaded by, a kind of the
+  `Standard`; left out, it is `"wasm"`, the WebAssembly one, so every agent file keeps
+  working. What loads an add-on is always said or the default: it is never guessed from
+  the file's extension. There
+  is no value for "none": a command with no add-on host loads no add-ons, and an
+  `[[add-ons]]` entry is then an error, as it is today with `Standard::without_add_ons`. The
+  key is `runtime` and not `host` because `host` in a key holds host names.
+- *A load may cross add-on hosts.* An add-on of one may load an add-on of another through
+  `add-ons`: what is checked is the grant, never the code, and the load is asked at
+  `add-on/load` as any other.
+- *What is every add-on host's, and what is WebAssembly's.* Every add-on host raises the
+  five add-on events (`add-on/trapped`, `add-on/restarted`, `add-on/stopped`,
+  `add-on/missed`, `add-on/cascade`), a trap meaning whatever ends one of its instances.
+  Fuel, memory caps, instances and the compiled-code cache are WebAssembly's ways of
+  keeping the contract and stay `corduroy-wasm`'s; which other `Limits` every add-on host
+  shares, and what an agent file sets per add-on host, is left to the first add-on host
+  that is not WebAssembly to show, and `Limits` stays as it is until then.
+- *An add-on host shows it keeps the contract by the conformance kit.* Checks in
+  `corduroy-conformance` drive an add-on host through a fixed add-on of its own form and
+  catch a call that reaches past its grant. They are written before a second add-on host
+  is, so that it is written against them.
+- *The trusted base is no longer the core tier alone.* An add-on host enforces the sandbox,
+  so the trusted base of a command is the core tier and the add-on hosts it loads.
+
+What this changes in words, once built: an *add-on* is a plugin an add-on host loads, with
+no authority beyond its grants, and a WebAssembly component is the reference form of one;
+*the add-on host* is any of them, and `corduroy-wasm` is *the WebAssembly add-on host*. Until
+it is built, every other paragraph of this document that says *WebAssembly* of add-ons, or
+*the add-on host* of one, describes `corduroy-wasm`.
 
 The names say what each is usually for. An extension *extends what the core can do*: a new
 kind of ability, such as a kernel, an HTTP client, a model, a decision point or a step of
@@ -2705,7 +2770,7 @@ Three different things go by this name, and they land in different places.
 
 | Layer | Question it answers | Where |
 | --- | --- | --- |
-| Add-on isolation | What can an add-on's code do? | **Core** (`corduroy-wasm`): no WASI, granted interfaces only, scope checks, fuel and memory limits. Built. |
+| Add-on isolation | What can an add-on's code do? | **Core** (`corduroy-wasm`): no WASI, granted interfaces only, scope checks, fuel and memory limits. Built. Decided, not built: the rules are the core's and the isolation is the add-on host's, an extension ([Three tiers](#three-tiers-core-extensions-add-ons)). |
 | Execution sandbox | What can a command the model runs do? | **Plugin**: a kernel implementation. A container, bubblewrap or Landlock kernel registers under a name like any other. |
 | Policy | Should this call happen at all? | **Plugin**: a gate (approval modes, allow lists, injection scanning). |
 
@@ -2719,7 +2784,9 @@ The core supplies the choke points, not the sandbox. What it must guarantee:
   and the same sandbox apply.
 - **Extensions are trusted.** An extension runs with the host's authority and no check
   applies to it. Anything that comes from a third party, or that the agent writes for
-  itself, must be WebAssembly.
+  itself, must be WebAssembly. (Decided since, not built: it must be an add-on, loaded by
+  an add-on host that keeps the core's contract, of which WebAssembly is the reference; see
+  [Three tiers](#three-tiers-core-extensions-add-ons).)
 
 Which of these a person gets without setting anything up is decided in the next section.
 

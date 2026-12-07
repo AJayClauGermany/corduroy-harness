@@ -1,6 +1,6 @@
 [package]
 name = "corduroy-conformance"
-description = "A prototype: checks that a log store, an HTTP client and a kernel written by someone else keep the rules of the corduroy core's traits."
+description = "A prototype: checks that a log store, an HTTP client, a kernel and an add-on host written by someone else keep the rules of the corduroy core's traits."
 publish = false
 version.workspace = true
 edition.workspace = true
@@ -23,4 +23,5 @@ corduroy-jsonl = { workspace = true }
 corduroy-folder = { workspace = true }
 corduroy-http = { workspace = true }
 corduroy-shell = { workspace = true }
+corduroy-wasm = { workspace = true }
 corduroy-test-support = { workspace = true }

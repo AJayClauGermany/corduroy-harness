@@ -221,7 +221,7 @@ fn a_child_cannot_take_the_name_of_an_add_on_that_is_loaded() {
         .unwrap()
         .named("victim")
         .config(json!({"prefix": "v."}).to_string());
-    for capability in corduroy_wasm::CAPABILITIES {
+    for &capability in corduroy_wasm::CAPABILITIES {
         let scope = if capability == "state" {
             Scope::any()
         } else {

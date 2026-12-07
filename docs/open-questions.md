@@ -116,7 +116,11 @@ kernel is built is in [What is safe by default](design.md#what-is-safe-by-defaul
 `host-error` gains its cases now is in
 [How the add-on world grows](design.md#how-the-add-on-world-grows). None of it is built, so
 each entry stays below with a paragraph marked *Decided since*, beside what is still open in
-it.
+it. The same day, that an add-on host is an extension of the standard set, the contract
+every add-on host keeps is written in the core, the capabilities are that contract, an
+`[[add-ons]]` entry picks its add-on host by a `runtime` key and a load may cross add-on
+hosts was decided too, in [Three tiers](design.md#three-tiers-core-extensions-add-ons),
+and is built in large part since; F7 says what is left.
 
 ## P. Purpose and place
 
@@ -1160,6 +1164,58 @@ answer each of these one way, none of them confirmed
 events (`Limits::missed_events`) and drops the oldest with an `add-on/missed`; it outlives a
 trap, and the instance started in its place hears what was kept; a stopped add-on's is
 dropped.
+
+### F7. Is the contract of every add-on host written in the core?
+
+*Decided since* (6 December 2026, not built; the whole answer is in
+[Three tiers](design.md#three-tiers-core-extensions-add-ons)): an add-on host is an
+extension of the standard set, and `corduroy-wasm` the reference one; the contract every
+add-on host keeps is written in `corduroy-core`, as data and plain functions, and stays
+`no_std` and dependency-free; the capabilities are the contract and `wit/corduroy.wit` is
+their WebAssembly binding; an `[[add-ons]]` entry picks its add-on host by an optional
+`runtime` key, `"wasm"` when it is left out, never guessed from the file's extension and
+with no value for "none"; a command may hold several; a load may cross add-on hosts, since
+the grant is checked and not the code; every add-on host raises the five add-on events;
+`Limits` stays as it is until an add-on host that is not WebAssembly shows which are shared;
+checks in `corduroy-conformance` come before a second add-on host; and *add-on host* becomes
+the word for any of them. Nothing is left to decide; the entry stays until the code
+matches, which is in large part now: see below.
+
+Where the code stands. The order of work is done, as far as building it went:
+
+1. *The contract is in the core*, `corduroy_core::add_on`: the capabilities and which are
+   linked with no grant, lent a registry or decided at a point (`CAPABILITIES`,
+   `UNGRANTED`, `LENT`, `DECIDED_BY`), the add-on events' topics, naming (`tool_name`),
+   narrowing a grant (`narrowed`), a gate that holds what it decides (`gates_its_own`),
+   what is not granted (`missing`), paths (`resolve`, `scope_key`, `protects`), bounded
+   waits (`bounded`), and the `AddOnHost` trait an add-on host is plugged in by
+   (`Load`, `Loaded`). `corduroy-wasm` calls it, and implements `AddOnHost`.
+2. *The `Standard` holds add-on hosts by kind* (`Standard::with_add_on_host`,
+   `corduroy_std::add_on_host`), and an `[[add-ons]]` entry names one by `runtime`; the
+   command builds no add-on host by hand.
+3. *`corduroy-conformance` checks an add-on host* (`add_on::check`, with a probe add-on in
+   the add-on host's own form): what its code asks for, that one not granted it does not
+   start, naming and bare names, a call within the grant, beyond it, and to a protected
+   path.
+4. *An add-on host that is not WebAssembly* passes those checks, built from the core alone:
+   `corduroy-js`, JavaScript on QuickJS, behind the switch `js_add_ons`.
+
+*Prototype.* [X36](prototypes.md#x36-an-add-on-host-that-is-not-webassembly) says what the
+second add-on host found. What does not match the decision yet:
+
+- *A load from an add-on stays with its loader's add-on host.* The add-on world's
+  `load-request` has no `runtime`, so `add-ons.load` is handed to the loader's own
+  `AddOnHost`. Crossing needs the field, which is a change to a record and so a new
+  function or interface ([How the add-on world grows](design.md#how-the-add-on-world-grows)),
+  and the add-on hosts held where an add-on host can find them.
+- *`x-packages` builds a `WasmRuntime` itself* (`x-add-on-runtime`), not an add-on host of
+  the `Standard`'s.
+- *What is still written once, in `corduroy-wasm`*: a tool handed between a bare name and
+  its full one (`tool/named`), the `state` store rebuilt from `state/*` events, secrets as
+  handles, and the queue that says `add-on/missed`. A second add-on host that offered those
+  capabilities would write them again.
+- *Each capability is described once outside WIT* only by name: what each reaches and is
+  scoped by is prose in [Sandboxing](design.md#sandboxing).
 
 ## G. The loop and the extension tier
 

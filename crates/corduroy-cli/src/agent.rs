@@ -65,10 +65,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use corduroy_harness::core::{FiberId, FiberState, ModelInfo, Scope};
-use corduroy_harness::wasm::{CAPABILITIES, WORLD, WasmAddOn, WasmRuntime};
+use corduroy_harness::core::add_on::{AddOnHost, CAPABILITIES, Load};
+use corduroy_harness::core::{FiberId, FiberState, Grants, ModelInfo, Plugin, Scope};
+use corduroy_harness::wasm::WORLD;
 use corduroy_harness::{Harness, ProcessInfo, provider};
 use corduroy_providers::ProviderSpec;
+use corduroy_std::add_on_host::{self, Setup};
 use corduroy_std::experimental::packages;
 pub use corduroy_std::{DATA_DIR, Places};
 use corduroy_std::{KEYRING_SECRET, MCP, OLD_KEYRING, Standard, kernel_kind, secret_kind};
@@ -321,6 +323,10 @@ pub struct AddOnEntry {
     /// Set to `false` to keep the entry without loading the add-on.
     #[serde(default = "yes")]
     pub enabled: bool,
+    /// The add-on host it is loaded by, a kind of the command's `Standard`; `wasm`, the
+    /// reference add-on host, when left out.
+    #[serde(default)]
+    pub runtime: Option<String>,
 }
 
 const fn yes() -> bool {
@@ -1322,9 +1328,7 @@ impl Agent {
             .collect();
         // Taken out first, all of them: a bare name may go from one to another.
         let kept = self.take_out(before, &wanted, &mut read.removed);
-        let runtime = (wanted.len() > kept.len())
-            .then(|| runtime(places, &self.log))
-            .transpose()?;
+        let mut hosts = Hosts::new(standard, setup(places, &self.log));
         let mut now = Vec::new();
         let mut loaded = Vec::new();
         for (entry, bare) in wanted {
@@ -1332,14 +1336,13 @@ impl Agent {
                 now.extend(kept.get(index).map(Placed::again));
                 continue;
             }
-            let Some(runtime) = &runtime else { continue };
             if !standard.add_ons() {
                 return Err(AgentError::new(format!(
                     "this command loads no add-ons, and the agent file lists `{}`",
                     entry.name
                 )));
             }
-            let fiber = self.harness.plugin(built(runtime, file, places, entry)?);
+            let fiber = self.harness.plugin(built(&mut hosts, file, places, entry)?);
             read.removed.retain(|name| *name != entry.name);
             read.loaded.push(entry.name.clone());
             loaded.push((entry.name.clone(), fiber));
@@ -1533,7 +1536,8 @@ pub fn assemble_from(
     let platform = format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS);
     let mut process =
         ProcessInfo::new("corduroy", env!("CARGO_PKG_VERSION"), platform).pid(std::process::id());
-    if standard.add_ons() {
+    // The add-on world is the reference add-on host's: a command without it speaks none.
+    if standard.add_on_hosts().contains(&add_on_host::WASM) {
         process = process.world(WORLD);
     }
     events
@@ -1806,7 +1810,9 @@ fn packages(
              is one",
         ));
     }
-    let runtime = runtime(places, log)?;
+    // A package's code is a component, or a script the script host (one) runs: they are
+    // loaded by the reference add-on host.
+    let runtime = add_on_host::wasm_runtime(&setup(places, log)).map_err(AgentError::new)?;
     harness
         .app()
         .provide(packages::RUNTIME, Arc::new(runtime))
@@ -1841,22 +1847,65 @@ fn unstarted(harness: &Harness, loaded: Vec<(String, FiberId)>) -> Vec<Unstarted
         .collect()
 }
 
-/// The runtime the agent's add-ons are loaded by: compiled code kept in the agent's own
+/// What the agent's add-on hosts are made with: compiled code kept in the agent's own
 /// directory, and the log, the agent file and what is the person's own out of every
 /// add-on's reach.
-fn runtime(places: &Places, log: &Path) -> Result<WasmRuntime, AgentError> {
-    let mut runtime = WasmRuntime::cached(places.data.join("cache"))
-        .map_err(|error| AgentError::new(error.to_string()))?
-        .with_root(&places.workspace)
+fn setup(places: &Places, log: &Path) -> Setup {
+    let mut setup = Setup::new(&places.workspace)
+        .cache(places.data.join("cache"))
         .protect(log);
     if let Some(path) = &places.file {
-        runtime = runtime.protect(path);
+        setup = setup.protect(path);
     }
     // What is the person's own, a sign-in among it, is no add-on's to read.
     if let Ok(own) = Places::person() {
-        runtime = runtime.protect(own);
+        setup = setup.protect(own);
     }
-    Ok(runtime)
+    setup
+}
+
+/// The add-on hosts of one agent, each made the first time an entry names its kind.
+struct Hosts<'a> {
+    standard: &'a Standard,
+    setup: Setup,
+    made: BTreeMap<String, Arc<dyn AddOnHost>>,
+}
+
+impl<'a> Hosts<'a> {
+    const fn new(standard: &'a Standard, setup: Setup) -> Self {
+        Self {
+            standard,
+            setup,
+            made: BTreeMap::new(),
+        }
+    }
+
+    /// The add-on host `entry` is loaded by.
+    fn of(&mut self, entry: &AddOnEntry) -> Result<Arc<dyn AddOnHost>, AgentError> {
+        let kind = entry.runtime.as_deref().unwrap_or(add_on_host::WASM);
+        if let Some(host) = self.made.get(kind) {
+            return Ok(Arc::clone(host));
+        }
+        let host = self
+            .standard
+            .add_on_host(kind, &self.setup)
+            .ok_or_else(|| {
+                AgentError::new(format!(
+                    "add-on `{}`: `runtime = \"{kind}\"` is no add-on host this command has \
+                     (it has: {})",
+                    entry.name,
+                    self.standard.add_on_hosts().join(", ")
+                ))
+            })?
+            .map_err(|error| {
+                AgentError::new(format!(
+                    "add-on `{}`: add-on host `{kind}`: {error}",
+                    entry.name
+                ))
+            })?;
+        self.made.insert(kind.to_owned(), Arc::clone(&host));
+        Ok(host)
+    }
 }
 
 /// The add-ons, each with its grants. Returns those that did not start, and each add-on as
@@ -1880,11 +1929,11 @@ fn add_ons(
             names.join(", ")
         )));
     }
-    let runtime = runtime(places, log)?;
+    let mut hosts = Hosts::new(standard, setup(places, log));
     let mut loaded = Vec::new();
     let mut each = Vec::new();
     for entry in enabled {
-        let fiber = harness.plugin(built(&runtime, file, places, entry)?);
+        let fiber = harness.plugin(built(&mut hosts, file, places, entry)?);
         loaded.push((entry.name.clone(), fiber));
         each.push(Placed {
             entry: entry.clone(),
@@ -1898,29 +1947,34 @@ fn add_ons(
 /// The add-ons that did not start, and each add-on as it is in place.
 type Started = (Vec<Unstarted>, Vec<Placed>);
 
-/// The add-on of `entry`, with its configuration, its grants and the bare names `file`
-/// gives its tools.
+/// The add-on of `entry`, loaded by the add-on host it names, with its configuration, its
+/// grants and the bare names `file` gives its tools.
 fn built(
-    runtime: &WasmRuntime,
+    hosts: &mut Hosts<'_>,
     file: &AgentFile,
     places: &Places,
     entry: &AddOnEntry,
-) -> Result<WasmAddOn, AgentError> {
+) -> Result<Box<dyn Plugin>, AgentError> {
     let failed =
         |error: &dyn fmt::Display| AgentError::new(format!("add-on `{}`: {error}", entry.name));
-    let component = places.find(&entry.path).map_err(AgentError::new)?;
+    let host = hosts.of(entry)?;
+    let code = places.find(&entry.path).map_err(AgentError::new)?;
     let config = match &entry.config {
         Some(config) => {
             places.expand_json(serde_json::to_value(config).map_err(|error| failed(&error))?)
         }
         None => Value::Object(serde_json::Map::new()),
     };
-    let mut add_on = runtime
-        .load(&component)
-        .map_err(|error| failed(&error))?
-        .named(entry.name.clone())
+    let grants = entry
+        .grants
+        .iter()
+        .fold(Grants::none(), |grants, (capability, grant)| {
+            grants.grant(capability.clone(), grant.scope(places))
+        });
+    let mut load = Load::new(entry.name.clone(), code)
         .config(config.to_string())
-        .bare(file.bare_of(&entry.name));
+        .grants(grants)
+        .bare(file.bare_of(&entry.name).into_iter().collect());
     match entry.wait_seconds {
         None => {}
         Some(0) => {
@@ -1929,12 +1983,10 @@ fn built(
                   no time at all; leave it out for the usual two minutes",
             ));
         }
-        Some(seconds) => add_on = add_on.waiting(Duration::from_secs(seconds)),
+        Some(seconds) => load = load.wait(Duration::from_secs(seconds)),
     }
-    for (capability, grant) in &entry.grants {
-        add_on = add_on.grant(capability.clone(), grant.scope(places));
-    }
-    Ok(add_on)
+    let loaded = host.load(load).map_err(|error| failed(&error))?;
+    Ok(loaded.plugin)
 }
 
 #[cfg(test)]
@@ -2383,6 +2435,78 @@ mod tests {
         .unwrap_err()
         .to_string();
         assert!(error.contains("loads no add-ons"), "{error}");
+    }
+
+    /// An add-on host of the tests' own: the add-on it loads offers one tool, `<name>__said`,
+    /// which answers with what the host was asked to load.
+    struct Echoing;
+
+    impl AddOnHost for Echoing {
+        fn load(&self, load: Load) -> Result<corduroy_harness::core::add_on::Loaded, String> {
+            use corduroy_harness::core::add_on::Loaded;
+
+            let said = format!(
+                "{} {} {}",
+                load.path.file_name().unwrap().to_string_lossy(),
+                load.config,
+                load.grants.capabilities().collect::<Vec<_>>().join(",")
+            );
+            let plugin = echo(load.name, said);
+            Ok(Loaded::new(
+                Box::new(plugin),
+                vec!["fs-read".to_owned()],
+                "0",
+            ))
+        }
+    }
+
+    /// The add-on [`Echoing`] loads: one tool, answering `said`.
+    fn echo(name: String, said: String) -> impl Plugin {
+        use corduroy_harness::core::{TOOLS, Tool, ToolSpec, Tools, tool_fn};
+
+        let tool = format!("{name}__said");
+        plugin_fn(name, &[TOOLS], move |ctx| {
+            let said = said.clone();
+            let spec = ToolSpec::new(tool.clone(), "what was loaded", "{}");
+            let entry: Arc<dyn Tool> = Arc::new(tool_fn(spec, move |_| Ok(said.clone())));
+            ctx.injected::<Tools>(TOOLS)?
+                .register(ctx, tool.clone(), entry)?;
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn an_entry_is_loaded_by_the_add_on_host_its_runtime_names() {
+        let workspace = corduroy_test_support::scratch("cli-add-on-hosts");
+        fs::write(workspace.join("echo.js"), "").unwrap();
+        let places = Places::new(workspace, None);
+        let listed = format!(
+            "{BARE}[[add-ons]]\nname = \"echo\"\npath = \"{{workspace}}/echo.js\"\nruntime = \"echoing\"\n\
+             config = {{ loud = true }}\ngrants = {{ fs-read = \"{{workspace}}/*\" }}\n"
+        );
+        let file = AgentFile::parse(&listed).unwrap();
+
+        // The standard set has the reference add-on host alone.
+        let error = assemble(&file, &places).unwrap_err().to_string();
+        assert!(
+            error.contains(
+                "`runtime = \"echoing\"` is no add-on host this command has (it has: wasm)"
+            ),
+            "{error}"
+        );
+
+        // A command of its own adds one; the entry is loaded by it, with what it says.
+        let own = Standard::new().with_add_on_host("echoing", |_| Ok(Arc::new(Echoing)));
+        assert_eq!(own.add_on_hosts(), ["echoing", "wasm"]);
+        let agent = assemble_from(&file, &places, &own).unwrap();
+        let said = agent
+            .harness
+            .tools()
+            .get("echo__said")
+            .unwrap()
+            .call("{}")
+            .unwrap();
+        assert_eq!(said.to_text(), "echo.js {\"loud\":true} fs-read");
     }
 
     #[test]

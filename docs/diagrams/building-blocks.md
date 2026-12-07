@@ -3,7 +3,7 @@ NOTES in the script, and run `python3 docs/diagrams/generate.py`. -->
 
 # Building blocks
 
-What corduroy is made of, and how it is extended. The core holds no tool, prompt or model of its own: it is a plugin tree, an event stream and registries. Everything else is a plugin that contributes to those registries, either an **extension** (native Rust, compiled in, trusted) or an **add-on** (a WebAssembly component, granted capabilities).
+What corduroy is made of, and how it is extended. The core holds no tool, prompt or model of its own: it is a plugin tree, an event stream and registries. Everything else is a plugin that contributes to those registries, either an **extension** (native Rust, compiled in, trusted) or an **add-on** (code an add-on host loads, a WebAssembly component by default, granted capabilities). An add-on host is itself an extension, held to the contract the core writes down.
 
 ## The three tiers
 
@@ -11,11 +11,10 @@ Crates of the root workspace by tier, and the shipped add-ons. Read from each `C
 
 ```mermaid
 flowchart TB
-  subgraph core["Core tier: the trusted base, always there"]
+  subgraph core["Core tier: always there; with the add-on hosts, the trusted base"]
     direction LR
     corduroy_harness["corduroy-harness"]
     corduroy_core["corduroy-core"]
-    corduroy_wasm["corduroy-wasm"]
   end
   subgraph ext["Extensions: native Rust, compiled into the command"]
     direction LR
@@ -29,6 +28,10 @@ flowchart TB
     corduroy_shell["corduroy-shell"]
     corduroy_std["corduroy-std"]
   end
+  subgraph aoh["Add-on hosts: extensions that load add-ons, held to the core's contract"]
+    direction LR
+    corduroy_wasm["corduroy-wasm"]
+  end
   subgraph host["Host: puts an agent together and drives runs"]
     direction LR
     corduroy_cli["corduroy-cli"]
@@ -39,8 +42,9 @@ flowchart TB
     corduroy_cabi["corduroy-cabi"]
     corduroy_conformance["corduroy-conformance"]
     corduroy_folder["corduroy-folder"]
+    corduroy_js["corduroy-js"]
   end
-  subgraph addons["Add-ons: WebAssembly components, granted capabilities"]
+  subgraph addons["Shipped add-ons: WebAssembly components, granted capabilities"]
     direction LR
     ao_add_on_manager["add-on-manager"]
     ao_approval["approval"]
@@ -63,9 +67,11 @@ flowchart TB
   end
   wit[["wit/corduroy.wit<br/>the add-on world"]]
   host --> |assembles| ext
+  host --> |loads add-ons through| aoh
   ext --> |plug into| core
+  aoh --> |keep the contract of| core
   addons --> |import capabilities of| wit
-  wit --> |linked by corduroy-wasm| core
+  wit --> |bound by corduroy-wasm| aoh
   proto -.-> |try answers on| core
 ```
 
@@ -76,10 +82,11 @@ flowchart TB
 | `corduroy-cabi` | prototype | A prototype: extensions for the corduroy harness written against a C interface. |
 | `corduroy-chatgpt` | extension | Sign in with ChatGPT for the corduroy harness: a ChatGPT plan as a secret a provider sends, signed in to through the browser and renewed as it runs out. |
 | `corduroy-cli` | host | The corduroy command: an agent described by a file, run in a terminal. |
-| `corduroy-conformance` | prototype | A prototype: checks that a log store, an HTTP client and a kernel written by someone else keep the rules of the corduroy core's traits. |
+| `corduroy-conformance` | prototype | A prototype: checks that a log store, an HTTP client, a kernel and an add-on host written by someone else keep the rules of the corduroy core's traits. |
 | `corduroy-core` | core | Dependency-free core of the corduroy harness: plugin contexts, capabilities, the event stream and the registries plugins contribute to. |
 | `corduroy-folder` | prototype | A prototype: a folder with a file for each session as the durable log behind a corduroy event stream. |
 | `corduroy-http` | extension | An HTTP client for the corduroy http capability: one request, no redirects. |
+| `corduroy-js` | prototype | A prototype: an add-on host that is not WebAssembly, running JavaScript add-ons on QuickJS, built from the core's add-on contract alone. |
 | `corduroy-jsonl` | extension | An append-only JSON Lines file as the durable log behind a corduroy event stream. |
 | `corduroy-keyring` | extension | The operating system's keyring for the corduroy harness: a secret kept in the macOS Keychain, the Windows Credential Manager or the Secret Service, and never in a file or the environment. |
 | `corduroy-mcp` | extension | MCP servers as corduroy plugins: each server's tools in the Tools registry, its process started through a kernel. |
@@ -88,7 +95,7 @@ flowchart TB
 | `corduroy-shell` | extension | A persistent POSIX shell as a corduroy kernel. |
 | `corduroy-std` | extension | The standard extensions of the corduroy harness: what the shipped command carries over the core and the loop, for an ordinary computer. |
 | `corduroy-test-support` | support | Test helpers for the corduroy workspace: locating built add-ons and making scratch directories. |
-| `corduroy-wasm` | core | Loads WebAssembly components as capability-gated corduroy add-ons. |
+| `corduroy-wasm` | add-on host | Loads WebAssembly components as capability-gated corduroy add-ons. |
 
 ## Inside the core
 
@@ -99,6 +106,7 @@ flowchart LR
   subgraph core["corduroy-core (no_std + alloc)"]
     context["<b>context</b><br/>the plugin tree"]
     capability["<b>capability</b><br/>what an add-on may do"]
+    add_on["<b>add_on</b><br/>what every add-on host keeps, whatever it loads add-ons with"]
     event["<b>event</b><br/>the append-only event stream that records a run and connects plugins"]
     registry_tool_prompt_kernel_gate_service_model["<b>registry, tool, prompt, kernel, gate, service, model</b><br/>the registries plugins contribute to"]
     secret_http["<b>secret, http</b><br/>credentials plugins use without seeing, and the clients the http…"]
