@@ -1005,9 +1005,47 @@ refused at start and filtered at delivery, with the default agent's listeners gi
 grant they need. It found that holding hearing to a capability the add-on does not import
 is a grant the person cannot tell is used, and that gates are still not held.
 
+*Prototype.* [X39](prototypes.md#x39-a-guard-declared-before-it-starts), behind the switch
+`guards = "declared"`: gating held to the points an entry lists in `gates`, and an add-on
+loaded by an add-on to what its loader may. It found that a loader cannot narrow what it
+passes on without a new function of `add-ons`, that a package has no word for its points,
+and that prompt parts and services are still contributions no grant holds.
+
 *As it stands.* `crates/corduroy-wasm/tests/between_add_ons.rs`,
 `as_it_stands_an_add_on_hears_what_its_log_read_grant_does_not_reach`: an add-on that may
-read nothing hears a person's message in a session it has no part in.
+read nothing hears a person's message in a session it has no part in. And
+`tests/plugin_depth.rs`,
+`as_it_stands_an_add_on_holding_no_authority_can_load_a_guard_over_every_tool_call`.
+
+### D14. Are prompt parts and service names granted?
+
+What an add-on *reaches* is granted; what it *contributes* mostly is not. Of the five things
+an add-on says it contributes at `activate` (tools, subscriptions, a prompt part, gates and
+services), tools go by its name, subscriptions are [D13](#d13-is-what-an-add-on-hears-granted)'s,
+and gates are held to its entry by a prototype
+([X39](prototypes.md#x39-a-guard-declared-before-it-starts)). The other two are open to any
+add-on, however it was loaded:
+
+- *A prompt part* is put in the system prompt of every session. An add-on loaded by one that
+  holds nothing but `add-ons` can say whatever it likes to the model, in every session,
+  for as long as it is loaded.
+- *A service name* is taken by whichever plugin registers it first. The names are decided
+  ([E18](#e18-which-service-names-are-the-harnesss): a plugin's own are `<plugin>/…`, a bare
+  one the harness's) and not held to, so an add-on can take a name another plugin was about
+  to provide, and every caller whose grant names it reaches the add-on instead.
+
+Why it cannot wait: both are fields of `add-on-info`, read by every add-on host, and an agent
+file that grants nothing should mean an add-on that changes nothing the model is told.
+Holding them later refuses add-ons written against the open form.
+
+*Direction.* Hold both as X39 holds gates, refused at activation: a service name an add-on
+provides must be under its own name (E18's rule, held at last), with a bare name only where
+its entry says so, as `[tools]` gives a bare tool name; and a prompt part only where the
+entry says `prompt = true`, an add-on loaded by an add-on having one only where its loader
+may. Then an entry shows all an add-on contributes but its tools, and what an add-on passes
+on is never more than it holds.
+
+*Found by* `tests/plugin_depth.rs` (7 December 2026), which built the tree as deep as it goes.
 
 ## E. The add-on world
 
@@ -1171,6 +1209,25 @@ inside built add-ons: how a plugin's own service is written in `provides` and in
 list of the harness's names and their payloads is kept (with the topics,
 [C11](#c11-which-topics-and-payload-fields-are-frozen-and-where-is-the-one-list)).
 
+### E19. Can a loader say what an add-on it loads may guard?
+
+Where guards are held ([X39](prototypes.md#x39-a-guard-declared-before-it-starts)) an add-on
+loaded by an add-on may guard exactly what its loader may: `load-request` has no field for
+points, so a loader cannot pass on part of its list, nor a person read in the request which
+points the child is meant to guard. A loader that may pass a guard on is itself a guard, and
+may not import the capability its point decides (`corduroy_core::add_on::DECIDED_BY`).
+The same holds for anything else [D14](#d14-are-prompt-parts-and-service-names-granted) would
+hold: a prompt part, a service name.
+
+Why it cannot wait: what `load-request` carries is the world's, and a record does not grow
+([How the add-on world grows](design.md#how-the-add-on-world-grows)).
+
+*Direction.* One new function of `add-ons`, taking a request that says what the child
+contributes beyond tools (the points it guards, whether it has a prompt part, the services it
+provides), each narrowed to the loader's own as grants are. Decide it with the manifest's word
+for a package's points ([H7](#h7-which-names-are-still-to-choose)), so that the agent file, a
+manifest and a load say it the same way.
+
 ## F. The add-on host
 
 ### F1. Can the add-on host's limits and errors grow?
@@ -1195,6 +1252,12 @@ Design: "still to do: the same limit in the plugin tree itself". A stopped add-o
 
 *Direction.* Decide whether this needs a new `FiberState` and a way for a plugin to report
 it, both of which are the core's.
+
+The same gap from the other side: a loader is not told when what it loaded goes another way.
+The host disposing it, or its failing to start, leaves it in the loader's list, and the
+loader refuses to load the name again until it unloads what is not there
+(`as_it_stands_a_loader_still_lists_a_child_the_host_unloaded`, `tests/plugin_depth.rs`).
+Whatever tells the tree an add-on stopped should tell its loader too.
 
 ### F5. Does a protected path reach add-ons already loaded?
 
@@ -1330,6 +1393,25 @@ load, which would need a grant naming it.
 switch `replace_add_ons = true`: `App::replace` in the core, and the command replacing an
 add-on whose file changed before the next run, from the same entry. It found that a running
 call is not waited for, children are lost, and `Requests` has no `replace`.
+
+### F9. Is how deep add-ons load add-ons bounded?
+
+Nothing but the names an `add-ons` grant reaches bounds a chain of loads: an add-on granted
+`*` passes on `*`, and `tests/plugin_depth.rs` loads one twelve deep
+(`as_it_stands_nothing_but_the_names_granted_bounds_how_deep_loads_go`). Every add-on in the
+chain is an instance with its own memory, and an add-on can load as many side by side. A
+cascade of events has a bound of the add-on host's (`Limits::cascade`); loads have none.
+
+Every `add-on/load` request names the loads that led to it, as `loaders`
+([X39](prototypes.md#x39-a-guard-declared-before-it-starts)), so a gate can bound depth with
+a line, and does in `a_gate_can_bound_how_deep_loads_go_from_the_loaders_it_is_shown`.
+
+Why it cannot wait: a bound set after add-ons rely on depth breaks them, and `loaders` is in a
+gate request, whose shape is [D2](#d2-are-the-gate-requests-json-shapes-contract)'s.
+
+*Direction.* A limit of the add-on host on depth and on how many add-ons one may have loaded at
+once, as `Limits` has for a cascade, refused as `limit`; and `loaders` kept in the gate
+request, so a policy tighter than the limit is a gate's.
 
 ## G. The loop and the extension tier
 
@@ -1979,6 +2061,13 @@ person is the same question as B30's wait.
 *Found by* `tests/composition.rs` (6 December 2026), which holds it down:
 `as_it_stands_a_nested_call_is_asked_of_no_gate_and_leaves_no_trail`.
 
+A service hides the caller further. Authority does not travel with a service call, by design,
+so an add-on with no `tools` grant can have one that holds it make a tool call; the gates are
+told the provider called, and nothing in the request names who asked it
+(`a_service_acts_with_its_providers_grants_and_the_gates_see_only_the_provider`,
+`tests/plugin_depth.rs`). Whether the request carries the chain of callers, as `add-on/load`
+now carries `loaders`, is to be decided with the trail.
+
 ### G32. Can a step make a run wait?
 
 An operation answers `Next::Wait`, and a loop `Step::Wait`, but no `Effect` records a wait:
@@ -2305,6 +2394,10 @@ add-on host holds an add-on to.
 
 *Direction.* What is left is small: how the question is put at start, at the terminal and
 at a front end, and whether a yes may last ("go on without it from now on").
+
+*Prototype.* [X39](prototypes.md#x39-a-guard-declared-before-it-starts) reads the `gates` key
+and holds an add-on to it, behind `guards = "declared"`; a guard that does not start keeps
+every run from starting, as any part does today.
 
 ## I. Add-ons and the guest SDKs
 

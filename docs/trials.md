@@ -828,3 +828,30 @@ whether you would want to be asked first; and what you expected of a call that w
 running.
 
 > Found:
+
+## T32. A guard declared before it starts
+
+*Answers:* [D13](open-questions.md#d13-is-what-an-add-on-hears-granted) and
+[H19](open-questions.md#h19-may-a-run-go-on-without-a-part-that-did-not-start), by
+[X39](prototypes.md#x39-a-guard-declared-before-it-starts). Without the key an add-on gates
+whatever points it names as it starts; with it, only those its entry lists in `gates`.
+
+```toml
+[experimental]
+guards = "declared"
+```
+
+```bash
+corduroy check
+```
+
+Then take `gates = ["tool/call"]` out of `approval`'s entry and check again: it is refused,
+and the reason names the point and the line to add. With `add-on-manager` on, ask the agent
+to load `approval.wasm`: the load is shown to the gates with `"guards": []`, and the add-on
+does not start.
+
+*Look at:* whether a line per guard is one too many to write; whether a guard that does not
+start should stop every run (it does, as any part that does not start); and whether a
+package the agent writes should ever be able to guard.
+
+> Found:

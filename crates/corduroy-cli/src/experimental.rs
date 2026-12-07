@@ -31,6 +31,7 @@
 //! shaping = true                # the add-on that provides `shaping` shapes each request
 //! js_add_ons = true             # add-ons in JavaScript, by `runtime = "x-js"`
 //! hearing = "granted"           # an add-on hears only what its `log-read` grant reaches
+//! guards = "declared"           # an add-on gates only the points its entry lists in `gates`
 //! replace_add_ons = true        # an add-on whose code changed is replaced before the next run
 //! ```
 //!
@@ -141,6 +142,11 @@ pub struct Experimental {
     /// out) for it to hear whatever it subscribes to.
     #[serde(default)]
     pub hearing: Option<String>,
+    /// `declared` to let an add-on gate only the decision points its entry lists in
+    /// `gates` (one loaded by an add-on, only what its loader may), `open` (or left out) for
+    /// it to gate whatever it names as it starts.
+    #[serde(default)]
+    pub guards: Option<String>,
     /// Whether an add-on whose code changed, its entry the same, is replaced in place when
     /// the agent file is read again before a run, keeping the old code where the new does
     /// not start.
@@ -192,7 +198,7 @@ pub struct Switch {
 }
 
 /// Every switch, in the order `corduroy experiments` lists them.
-pub const SWITCHES: [Switch; 21] = [
+pub const SWITCHES: [Switch; 22] = [
     Switch {
         key: "tool_seconds",
         question: "G15",
@@ -352,6 +358,15 @@ pub const SWITCHES: [Switch; 21] = [
                events",
     },
     Switch {
+        key: "guards",
+        question: "D13",
+        takes: "\"declared\" or \"open\" (off)",
+        does: "a WebAssembly add-on gates only the decision points its [[add-ons]] entry \
+               lists in gates = [...]: one that answers for another point refuses it as it \
+               starts, and an add-on loaded by an add-on may guard only what its loader may. \
+               The default agent's approval and inspect list tool/call",
+    },
+    Switch {
         key: "replace_add_ons",
         question: "F8",
         takes: "true or false",
@@ -424,12 +439,19 @@ fn js_host(setup: &Setup) -> Made {
 }
 
 /// The reference add-on host, made as `setup` says, holding what each add-on hears to its
-/// `log-read` grant. A prototype (D13 in `docs/open-questions.md`; X37 in
-/// `docs/prototypes.md`), which `hearing = "granted"` puts in the place of the usual one.
-fn granted_wasm_host(setup: &Setup) -> Made {
-    Ok(Arc::new(
-        add_on_host::wasm_runtime(setup)?.with_granted_hearing(),
-    ))
+/// `log-read` grant where `hearing`, and what it gates to the points it was declared to
+/// guard where `guards`. Prototypes (D13 and H19 in `docs/open-questions.md`; X37 and X39 in
+/// `docs/prototypes.md`), which `hearing = "granted"` and `guards = "declared"` put in the
+/// place of the usual one.
+fn held_wasm_host(setup: &Setup, hearing: bool, guards: bool) -> Made {
+    let mut runtime = add_on_host::wasm_runtime(setup)?;
+    if hearing {
+        runtime = runtime.with_granted_hearing();
+    }
+    if guards {
+        runtime = runtime.with_declared_guards();
+    }
+    Ok(Arc::new(runtime))
 }
 
 /// An extension a switch turns on: the name its plugin goes by, its kind, and its
@@ -478,6 +500,7 @@ impl Experimental {
             count(self.ask_again),
             self.js_add_ons.filter(|on| *on).map(|on| on.to_string()),
             word(&self.hearing, "open"),
+            word(&self.guards, "open"),
             self.replace_add_ons
                 .filter(|on| *on)
                 .map(|on| on.to_string()),
@@ -499,6 +522,11 @@ impl Experimental {
     /// Whether what an add-on hears is held to its `log-read` grant (D13).
     pub(crate) fn granted_hearing(&self) -> bool {
         self.hearing.as_deref() == Some("granted")
+    }
+
+    /// Whether an add-on gates only the points it was declared to guard (D13, H19).
+    pub(crate) fn declared_guards(&self) -> bool {
+        self.guards.as_deref() == Some("declared")
     }
 
     /// Whether an add-on whose code changed is replaced in place when the agent file is
@@ -581,6 +609,7 @@ impl Experimental {
         )?;
         word("calls", &self.calls, &["together", "in-order"])?;
         word("hearing", &self.hearing, &["granted", "open"])?;
+        word("guards", &self.guards, &["declared", "open"])?;
         if self.together() && self.looping.as_deref().is_some_and(|name| !name.is_empty()) {
             return Err(AgentError::new(
                 "`[experimental] calls = \"together\"` is a loop of its own, and `loop` names \
@@ -629,8 +658,11 @@ impl Experimental {
         if self.js_add_ons == Some(true) && standard.add_ons() {
             standard = standard.with_add_on_host(JS, js_host);
         }
-        if self.granted_hearing() && standard.add_on_hosts().contains(&add_on_host::WASM) {
-            standard = standard.with_add_on_host(add_on_host::WASM, granted_wasm_host);
+        let (hearing, guards) = (self.granted_hearing(), self.declared_guards());
+        if (hearing || guards) && standard.add_on_hosts().contains(&add_on_host::WASM) {
+            standard = standard.with_add_on_host(add_on_host::WASM, move |setup: &Setup| {
+                held_wasm_host(setup, hearing, guards)
+            });
         }
         if !self.folder() {
             return standard;
@@ -813,7 +845,7 @@ mod tests {
              packages = true\nscheduler = true\nshaping = true\npage_json = true\n\
              prompt_order = \"steady-first\"\ncalls = \"together\"\ntool_progress = true\n\
              ask_again = 1\njs_add_ons = true\nhearing = \"granted\"\n\
-             replace_add_ons = true\n\
+             guards = \"declared\"\nreplace_add_ons = true\n\
              [experimental.harnesses.other]\ncommand = \"corduroy\"\nargs = [\"acp\"]\n",
         )
         .unwrap();

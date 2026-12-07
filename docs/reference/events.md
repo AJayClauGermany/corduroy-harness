@@ -135,7 +135,7 @@ source `plugin:<name>`.
 
 | Topic | Source | When |
 | --- | --- | --- |
-| `add-on/requested` | harness | `{"loader", "name", "hash", "requires", "grants"}`: an add-on asked to load another, in the words the gates were asked in before the load ([Decision points](capabilities.md#decision-points)); `hash` is the SHA-256 of the component |
+| `add-on/requested` | harness | `{"loader", "loaders", "name", "hash", "requires", "grants"}`, and `"guards"` where guards are declared: an add-on asked to load another, in the words the gates were asked in before the load ([Decision points](capabilities.md#decision-points)); `hash` is the SHA-256 of the component; `loaders` is every add-on whose load led to this one, top first, ending with `loader`, and `guards` the decision points the new one may guard (prototypes: [X39](../prototypes.md#x39-a-guard-declared-before-it-starts)) |
 | `add-on/trapped`, `add-on/restarted`, `add-on/stopped` | harness | an add-on's instance trapped (`{"add-on", "reason", "traps"}`); it was restarted (`{"add-on", "attempt"}`); it trapped too often and is stopped until reloaded (`{"add-on", "traps"}`) |
 | `add-on/cascade` | harness | `{"add-on", "event"}`, caused by that event: the add-on was not called for the event, because it was too many causes deep |
 | `add-on/missed` | harness | `{"add-on", "event"}`, caused by that event: an add-on did not hear the event, because it was in a call and as many events were already kept for it as the add-on host keeps (1024 unless the host says otherwise). An event that arrives while an add-on is in a call is otherwise kept, and heard when the call returns |

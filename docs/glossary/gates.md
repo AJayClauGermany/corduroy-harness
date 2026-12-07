@@ -135,6 +135,10 @@ gates a point.
 
 - **Planned:** adding a guard is free, since it only narrows. Removing or replacing one is
   asked of the person, by the host, and of no gate.
+- **Decided, not built; a prototype:** a guard is known to be one before it starts, by the
+  `gates` key of its entry, and one that answers for a point its entry does not list is
+  refused. [X39](../prototypes.md#x39-a-guard-declared-before-it-starts) holds an add-on to
+  it behind `guards = "declared"`.
 
 ### permission mode
 

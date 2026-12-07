@@ -328,6 +328,11 @@ pub struct AddOnEntry {
     /// reference add-on host, when left out.
     #[serde(default)]
     pub runtime: Option<String>,
+    /// The decision points it guards, such as `["tool/call"]`. Only
+    /// `[experimental] guards = "declared"` holds it to them: an add-on that gates a point
+    /// not listed is then refused as it starts. A prototype (D13 and H19; X39).
+    #[serde(default)]
+    pub gates: Option<Vec<String>>,
 }
 
 const fn yes() -> bool {
@@ -1079,6 +1084,8 @@ log-read = ["*:tool/result", "*:run/end"]
 name = "approval"
 path = "approval.wasm"
 config = { mode = "smart", allow = ["todo_write", "memory_save", "skill_manage", "delegate"] }
+# What it guards, which only `[experimental] guards = "declared"` holds it to.
+gates = ["tool/call"]
 
 # Asks you about destructive commands and credentials in a call, stops a model repeating
 # itself, and warns it when a tool's output tries to give it instructions.
@@ -1087,6 +1094,8 @@ name = "inspect"
 path = "inspect.wasm"
 # What it hears, which only `[experimental] hearing = "granted"` holds it to.
 grants = { log-read = ["*:tool/result", "*:run/end"] }
+# What it guards, which only `[experimental] guards = "declared"` holds it to.
+gates = ["tool/call"]
 
 # AGENTS.md, .goosehints and CLAUDE.md in the workspace, in the system prompt.
 [[add-ons]]
@@ -1893,6 +1902,10 @@ fn packages(
     if file.experimental.granted_hearing() {
         runtime = runtime.with_granted_hearing();
     }
+    // Nor guards more: a package is declared to guard nothing yet (a prototype: X39).
+    if file.experimental.declared_guards() {
+        runtime = runtime.with_declared_guards();
+    }
     harness
         .app()
         .provide(packages::RUNTIME, Arc::new(runtime))
@@ -2065,6 +2078,9 @@ fn built(
             ));
         }
         Some(seconds) => load = load.wait(Duration::from_secs(seconds)),
+    }
+    if let Some(gates) = &entry.gates {
+        load = load.guards(gates.clone());
     }
     let loaded = host.load(load).map_err(|error| failed(&error))?;
     Ok(loaded.plugin)

@@ -94,6 +94,12 @@ pub(super) struct Loader {
     pub(super) requests: Requests,
     pub(super) fiber: FiberId,
     pub(super) children: Arc<Mutex<BTreeMap<String, FiberId>>>,
+    /// What an add-on it loads may guard, where guards are held: what this one may
+    /// (a prototype: X39).
+    pub(super) guards: Option<Vec<String>>,
+    /// The loads that led to this add-on, and this add-on last, each as `plugin:<name>`
+    /// (a prototype: X39).
+    pub(super) loaders: Vec<String>,
 }
 
 impl Loader {
@@ -846,9 +852,13 @@ impl add_ons::Host for HostState {
         }
         let path = self.path("fs-read", &request.path)?;
         let (grants, asked) = self.passed_on(request.grants)?;
-        let load = Load::new(request.name.clone(), path)
+        let mut load = Load::new(request.name.clone(), path)
             .config(request.config)
-            .grants(grants.clone());
+            .grants(grants.clone())
+            .loaders(loader.loaders.clone());
+        if let Some(guards) = loader.guards.clone() {
+            load = load.guards(guards);
+        }
         let add_on = loader.host.load(load).map_err(HostError::Failed)?;
         let missing = contract::missing(&add_on.requires, &grants);
         if !missing.is_empty() {
@@ -860,13 +870,18 @@ impl add_ons::Host for HostState {
         }
 
         let hash = add_on.hash.clone();
-        let described = json!({
+        let mut described = json!({
             "loader": Source::Plugin(self.add_on.clone()).to_string(),
+            "loaders": loader.loaders,
             "name": request.name,
             "hash": hash,
             "requires": add_on.requires,
             "grants": asked,
         });
+        // What it may guard, where guards are held (a prototype: X39).
+        if let (Some(guards), Some(fields)) = (&loader.guards, described.as_object_mut()) {
+            fields.insert("guards".to_owned(), json!(guards));
+        }
         if let Some(refusal) = self.gate_load(&described) {
             return Err(refusal);
         }

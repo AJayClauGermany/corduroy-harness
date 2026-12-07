@@ -250,3 +250,37 @@ fn the_default_agents_listeners_start_where_hearing_is_granted() {
         .collect();
     assert_eq!(refused, ["inspect"]);
 }
+
+/// The default agent with guards held to what each entry declares, `text` its file, and
+/// only its two guards, `approval` and `inspect`.
+fn guards(text: &str) -> Result<AgentFile, AgentError> {
+    let mut file = AgentFile::parse(text)?;
+    file.experimental.guards = Some("declared".to_owned());
+    file.add_ons
+        .retain(|entry| ["approval", "inspect"].contains(&entry.name.as_str()));
+    Ok(file)
+}
+
+/// A prototype (D13 and H19; X39): with guards held to what is declared, the default agent's
+/// guards start, each declaring `tool/call`; one whose entry does not is refused.
+#[test]
+fn the_default_agents_guards_start_where_guards_are_declared() {
+    let places = Places::new(scratch("cli-guards-declared"), None);
+    let file = guards(&AgentFile::default_text()).unwrap();
+    assert_eq!(file.add_ons.len(), 2, "{:?}", file.add_ons);
+
+    let agent = assemble(&file, &places).unwrap();
+
+    assert!(agent.failed.is_empty(), "{:?}", agent.failed);
+
+    // Without the line, the add-on that guards does not start.
+    let text = AgentFile::default_text().replacen("gates = [\"tool/call\"]\n", "", 1);
+    let places = Places::new(scratch("cli-guards-undeclared"), None);
+    let agent = assemble(&guards(&text).unwrap(), &places).unwrap();
+    let refused: Vec<&str> = agent
+        .failed
+        .iter()
+        .map(|unstarted| unstarted.plugin.as_str())
+        .collect();
+    assert_eq!(refused, ["approval"]);
+}
