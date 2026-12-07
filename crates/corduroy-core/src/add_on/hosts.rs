@@ -50,6 +50,19 @@ pub struct Load {
     /// How long its calls out (`llm`, `http`) wait, where that is not the add-on host's own
     /// time.
     pub wait: Option<Duration>,
+    /// The decision points it was declared to guard, where an add-on host holds an add-on to
+    /// that: one that answers for a point not listed is refused as it starts
+    /// ([`undeclared`](super::undeclared)). `None` says nothing, and an add-on host that does
+    /// not hold guards ignores it.
+    ///
+    /// **A prototype** of D13 and H19 in `docs/open-questions.md` (X39 in
+    /// `docs/prototypes.md`): where a guard is said, and how a loader passes it on, are not
+    /// settled.
+    pub guards: Option<Vec<String>>,
+    /// The add-ons whose loads led to this one, top first, each as `plugin:<name>`: empty
+    /// for one the host loaded. A prototype too (X39), which the `add-on/load` request
+    /// shows a gate as `loaders`.
+    pub loaders: Vec<String>,
 }
 
 impl fmt::Debug for Load {
@@ -58,6 +71,8 @@ impl fmt::Debug for Load {
             .field("name", &self.name)
             .field("path", &self.path)
             .field("grants", &self.grants)
+            .field("guards", &self.guards)
+            .field("loaders", &self.loaders)
             .finish_non_exhaustive()
     }
 }
@@ -73,6 +88,8 @@ impl Load {
             grants: Grants::none(),
             bare: BTreeMap::new(),
             wait: None,
+            guards: None,
+            loaders: Vec::new(),
         }
     }
 
@@ -101,6 +118,21 @@ impl Load {
     #[must_use]
     pub const fn wait(mut self, wait: Duration) -> Self {
         self.wait = Some(wait);
+        self
+    }
+
+    /// Declared to guard `points` and no others, where the add-on host holds guards. A
+    /// prototype (X39).
+    #[must_use]
+    pub fn guards(mut self, points: Vec<String>) -> Self {
+        self.guards = Some(points);
+        self
+    }
+
+    /// Loaded through the loads of `loaders`, top first. A prototype (X39).
+    #[must_use]
+    pub fn loaders(mut self, loaders: Vec<String>) -> Self {
+        self.loaders = loaders;
         self
     }
 }

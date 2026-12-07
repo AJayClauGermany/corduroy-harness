@@ -104,6 +104,8 @@ pub struct WasmRuntime {
     protected: Arc<[PathBuf]>,
     /// Whether what an add-on hears is held to its `log-read` grant (D13; X37).
     granted_hearing: bool,
+    /// Whether an add-on gates only the points it was declared to guard (D13, H19; X39).
+    declared_guards: bool,
 }
 
 impl fmt::Debug for WasmRuntime {
@@ -113,6 +115,7 @@ impl fmt::Debug for WasmRuntime {
             .field("root", &self.root)
             .field("protected", &self.protected)
             .field("granted_hearing", &self.granted_hearing)
+            .field("declared_guards", &self.declared_guards)
             .finish_non_exhaustive()
     }
 }
@@ -158,6 +161,7 @@ impl WasmRuntime {
             compiled: Arc::default(),
             protected: Arc::default(),
             granted_hearing: false,
+            declared_guards: false,
         };
         // An add-on must not be able to replace the program that enforces its grants.
         Ok(match std::env::current_exe() {
@@ -209,6 +213,27 @@ impl WasmRuntime {
     #[must_use]
     pub const fn granted_hearing(&self) -> bool {
         self.granted_hearing
+    }
+
+    /// Hold each add-on it loads to the decision points it was declared to guard
+    /// ([`WasmAddOn::guarding`]): one that answers for another point as it starts is refused,
+    /// and one declared to guard none may gate nothing. An add-on loaded by an add-on is
+    /// declared to guard what its loader was, and no more.
+    ///
+    /// **A prototype** of D13 and H19 in `docs/open-questions.md` (X39 in
+    /// `docs/prototypes.md`), off unless asked for: without it an add-on gates whatever
+    /// points it names as it starts.
+    #[must_use]
+    pub const fn with_declared_guards(mut self) -> Self {
+        self.declared_guards = true;
+        self
+    }
+
+    /// Whether an add-on gates only what it was declared to guard
+    /// ([`with_declared_guards`](Self::with_declared_guards)).
+    #[must_use]
+    pub const fn declared_guards(&self) -> bool {
+        self.declared_guards
     }
 
     /// Replace the limits applied to add-ons loaded from now on.
@@ -315,6 +340,10 @@ impl AddOnHost for WasmRuntime {
         if let Some(wait) = load.wait {
             add_on = add_on.waiting(wait);
         }
+        if let Some(guards) = load.guards {
+            add_on = add_on.guarding(guards);
+        }
+        add_on = add_on.loaded_by(load.loaders);
         let requires = add_on.requires().to_vec();
         let hash = add_on.hash().to_owned();
         Ok(Loaded::new(Box::new(add_on), requires, hash))

@@ -145,7 +145,8 @@ Config: `mode`, `allow` (tool names that always run), `deny` (tool names that ne
 wins over `allow`). Names are matched exactly, as the tools go by in this agent (the bare
 name where [`[tools]`](agent-file.md#tools) gives one): a `deny` entry that is the name of no
 tool keeps `corduroy` from driving any run, and an `allow` entry that is warns. Grants:
-none.
+none. Its entry says `gates = ["tool/call"]`, which only
+[`guards = "declared"`](agent-file.md#experimental) (a prototype) holds it to.
 
 ## inspect
 
@@ -160,7 +161,9 @@ A gate at `tool/call` and a reader of tool results, after Goose's inspectors.
 
 Config: `max_repeats` (3), `ask` and `deny` (extra substrings that make it ask or refuse).
 Grants: none, but `log-read` on `*:tool/result` and `*:run/end` for what it hears, which only
-[`hearing = "granted"`](agent-file.md#experimental) (a prototype) holds it to.
+[`hearing = "granted"`](agent-file.md#experimental) (a prototype) holds it to. Its entry says
+`gates = ["tool/call"]`, which only [`guards = "declared"`](agent-file.md#experimental) (a
+prototype) holds it to.
 
 ## hints
 

@@ -68,6 +68,7 @@ The rules a prototype is held to:
 | [X36](#x36-an-add-on-host-that-is-not-webassembly) | [F7](open-questions.md#f7-is-the-contract-of-every-add-on-host-written-in-the-core) | A second add-on host, JavaScript on QuickJS, built from the core's contract alone and held to the same checks as the reference one | `crates/corduroy-js`, `corduroy-conformance` (`add_on`), `corduroy-cli` (`experimental`) |
 | [X37](#x37-what-an-add-on-hears-held-to-its-grant) | [D13](open-questions.md#d13-is-what-an-add-on-hears-granted) | What a WebAssembly add-on hears held to its `log-read` grant: refused at start, filtered at delivery | `corduroy-wasm` (`add_on/hearing`, `WasmRuntime::with_granted_hearing`), `corduroy-cli` (`experimental`, the default agent) |
 | [X38](#x38-an-add-on-replaced-while-the-agent-runs) | [F8](open-questions.md#f8-can-an-add-on-be-replaced-while-the-agent-runs) | `App::replace`, a plugin put in another's place in the tree, and the command replacing an add-on whose code changed before the next run | `corduroy-core` (`context`), `corduroy-cli` (`agent`, `command`, `experimental`) |
+| [X39](#x39-a-guard-declared-before-it-starts) | [D13](open-questions.md#d13-is-what-an-add-on-hears-granted), [H19](open-questions.md#h19-may-a-run-go-on-without-a-part-that-did-not-start) | An add-on gates only the points its entry lists in `gates`, one an add-on loads only what its loader may; and every load shows the gates the loads that led to it | `corduroy-core` (`add_on::undeclared`, `Load`), `corduroy-wasm` (`WasmRuntime::with_declared_guards`), `corduroy-cli` (`experimental`, the default agent) |
 
 [What is missing](#what-is-missing) gathers, in one list to work from, what X10 to X12,
 X20, X21 and X25 to X27 found the core and the loop do not give yet.
@@ -108,6 +109,7 @@ ask_again = 1                 # X34: an answer calling a tool not offered is set
 js_add_ons = true             # X36: an add-on in JavaScript, by `runtime = "x-js"`
 hearing = "granted"           # X37: an add-on hears only what its `log-read` grant reaches
 replace_add_ons = true        # X38: an add-on whose code changed is replaced before the next run
+guards = "declared"           # X39: an add-on gates only the points its entry lists in `gates`
 ```
 
 ```bash
@@ -2923,6 +2925,73 @@ start and that the old goes on.
 bounded, for calls on the old instance and hands over what it queued (2); what becomes of
 children (3); and whether the command watches files or replaces only when asked.
 
+## X39. A guard declared before it starts
+
+*For:* [D13](open-questions.md#d13-is-what-an-add-on-hears-granted), which decided that a
+gate the add-on's grant does not reach refuses it at activation, and
+[H19](open-questions.md#h19-may-a-run-go-on-without-a-part-that-did-not-start), which decided
+that a guard is said by a `gates` key on its entry. Found by `tests/plugin_depth.rs`: an
+add-on that may load one other and pass on nothing loaded `approval` and refused every tool
+call of the agent, in every session (*What is missing*, 34).
+
+**The form tried.** `WasmRuntime::with_declared_guards` (`crates/corduroy-wasm`). When it is
+on, each add-on carries the points it was declared to guard (`WasmAddOn::guarding`, from
+`Load::guards`), and `register_gate` refuses one that answers for any other point as it
+starts, with `corduroy_core::add_on::undeclared`, beside the check that a gate does not hold
+what it decides. An add-on never declared may guard nothing. One loaded by an add-on is
+declared to guard what its loader may and no more, and the `add-on/load` request shows the
+gates that list as `guards` before anything is loaded. An `[[add-ons]]` entry says it with
+`gates = ["tool/call"]`, the name H7 chose; the switch `guards = "declared"` puts the
+runtime in the place of the reference add-on host, and in the one packages are loaded by.
+The default agent's `approval` and `inspect` list `tool/call`, which changes nothing while
+the switch is off.
+
+Beside it, with no switch, every `add-on/load` request (and `add-on/requested`) names the
+loads that led to it, top first, as `loaders` (`Load::loaders`), so that a gate can bound
+how deep loads go with nothing kept of its own (*What is missing*, 35).
+
+**Try it.** `cargo nextest run --test plugin_depth guard`,
+`cargo nextest run -p corduroy-cli --test read_again guards`, and
+[T32](trials.md#t32-a-guard-declared-before-it-starts).
+
+**What building it answered.**
+
+- *No interface was needed.* The world is unchanged: the points an add-on answers with at
+  `activate` are checked against what the host was told, at the moment an import without a
+  grant and a gate at an undeclared point are already refused.
+- *The shipped guards fit.* Two lines in the default agent, one for each.
+- *A load an add-on makes is shown for what it may become.* The gates see `guards` before
+  the load, so a gate can refuse a load that would guard, which it could not tell before.
+- *The chain is the loaders' own.* Each add-on host knows the loads that led to what it
+  loads, so `loaders` costs a field, and the gate that bounded depth by keeping each load's
+  depth itself now keeps nothing.
+
+**What it found.**
+
+1. *A loader can pass on what it may guard, or nothing, and not a part of it.* The world's
+   `load-request` has no field for points, so a child is declared exactly its loader's list.
+   Narrowing it needs a field, which is a new function of `add-ons` (a record does not
+   grow). And a loader that may pass a guard on is itself a guard, which may not import the
+   capability its point decides: one declared for `tool/call` cannot also call tools.
+2. *A package may guard nothing.* The manifest of [X26](#x26-packages-the-agent-writes) has
+   no word for points, and the design's rule that a package that guards is asked about
+   again when its code changes has nowhere to start.
+3. *Guarding was one of four contributions no grant holds.* A prompt part reaches every
+   session's prompt, a service name is taken by whoever registers it first, and what an
+   add-on hears is [X37](#x37-what-an-add-on-hears-held-to-its-grant)'s. An add-on loaded by
+   one with no authority can still put text in every session's system prompt.
+4. *Without the switch the key says nothing,* and nothing says so. `corduroy check` does not
+   list what each add-on guards, which D13 decided it should.
+5. *Depth has no bound but a gate's.* `loaders` makes one easy to write; whether the add-on
+   host has a limit of its own, as it has for a cascade of events, is not asked anywhere yet.
+
+**Still to decide.** Whether a loader can name the points a child guards (1), and so whether
+`add-ons` gains a function ([E19](open-questions.md#e19-can-a-loader-say-what-an-add-on-it-loads-may-guard));
+the manifest's word for a package's points (2, [H7](open-questions.md#h7-which-names-are-still-to-choose));
+whether prompt parts and services are granted as gates now are
+(3, [D14](open-questions.md#d14-are-prompt-parts-and-service-names-granted)); and a bound on
+depth (5, [F9](open-questions.md#f9-is-how-deep-add-ons-load-add-ons-bounded)).
+
 ## What is missing
 
 What [X10](#x10-an-agent-built-from-the-core-and-the-loop-alone),
@@ -2973,12 +3042,12 @@ what an embedder meets early, then what is only untidy.
 | 31 | **An operation cannot make a run wait.** `Next::Wait` waits only where a call already waits, and no `Effect` records a wait, so a step cannot hold a run for a person's look at a plan, a rate limit or a time without a tool call to hang it on. | `as_it_stands_an_operation_cannot_make_a_run_wait` (same file) | [G32](open-questions.md#g32-can-a-step-make-a-run-wait) |
 | 32 | **A run's steps have no bound,** only its model turns and its time: an operation that does something on every step keeps a run going under any `max_turns`, and with no `max_seconds` for ever. | `as_it_stands_steps_that_never_ask_the_model_are_not_bounded_by_the_turn_limit` (same file) | [G33](open-questions.md#g33-what-bounds-a-runs-steps) |
 | 33 | **A kernel is one for the whole agent,** so two sessions that use it share its state, as one shell's working directory. | `as_it_stands_sessions_share_one_kernel_and_its_state` (same file) | Decided, not built: [a kernel serves sessions](design.md#what-an-extension-can-reach) |
-| 34 | **Guarding is not granted.** An add-on that may load one other and pass on nothing can load a gate over every tool call of the agent, in every session: what an add-on contributes (gates, prompt parts, services, subscriptions) is not held to its loader's grants, only what it reaches is, and nothing the gates are shown at `add-on/load` says the add-on will guard. | `as_it_stands_an_add_on_holding_no_authority_can_load_a_guard_over_every_tool_call` (`tests/plugin_depth.rs`) | Decided, not built: a guard is said up front and one that answers for a point it did not list is refused ([Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks)); [D13](open-questions.md#d13-is-what-an-add-on-hears-granted) for subscriptions |
-| 35 | **Nothing bounds how deep add-ons load add-ons** but the names an `add-ons` grant reaches: one granted `*` passes on `*`, and a chain twelve deep loads. A gate can bound it only by keeping each load's depth itself, since `add-on/load` names the nearest loader and not the chain. | `as_it_stands_nothing_but_the_names_granted_bounds_how_deep_loads_go` (same file) | no open question yet |
+| 34 | **Guarding is not granted.** An add-on that may load one other and pass on nothing can load a gate over every tool call of the agent, in every session: what an add-on contributes (gates, prompt parts, services, subscriptions) is not held to its loader's grants, only what it reaches is, and nothing the gates are shown at `add-on/load` says the add-on will guard ([D14](open-questions.md#d14-are-prompt-parts-and-service-names-granted) for prompt parts and services). | `as_it_stands_an_add_on_holding_no_authority_can_load_a_guard_over_every_tool_call` (`tests/plugin_depth.rs`) | Decided, not built: a guard is said up front and one that answers for a point it did not list is refused ([Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks)); [D13](open-questions.md#d13-is-what-an-add-on-hears-granted) for subscriptions. *Tried:* guards held to the entry's `gates` ([X39](#x39-a-guard-declared-before-it-starts)), off unless switched on; prompt parts and services are still not held |
+| 35 | **Nothing bounds how deep add-ons load add-ons** but the names an `add-ons` grant reaches: one granted `*` passes on `*`, and a chain twelve deep loads. A gate can bound it: every `add-on/load` request names the loads that led to it as `loaders` ([X39](#x39-a-guard-declared-before-it-starts)), and `a_gate_can_bound_how_deep_loads_go_from_the_loaders_it_is_shown` does. | `as_it_stands_nothing_but_the_names_granted_bounds_how_deep_loads_go` (same file) | [F9](open-questions.md#f9-is-how-deep-add-ons-load-add-ons-bounded) |
 | 36 | **A loader is not told when what it loaded goes** another way (the host disposes it, or it fails to start): it still lists it, and refuses to load the name again until it unloads it. | `as_it_stands_a_loader_still_lists_a_child_the_host_unloaded` (same file) | [F4](open-questions.md#f4-does-the-plugin-tree-know-an-add-on-has-stopped) ([24](#what-is-missing)) |
 | 37 | **A running add-on's grants change only by replacing it,** and a replaced or suspended loader loses what it loaded, for good: the add-ons below it are disposed and nothing loads them again, so withdrawing an extension an add-on injects takes its whole subtree. | `as_it_stands_a_loader_replaced_with_narrower_grants_loses_the_add_ons_it_loaded` (same file) | [F8](open-questions.md#f8-can-an-add-on-be-replaced-while-the-agent-runs) ([X38](#x38-an-add-on-replaced-while-the-agent-runs), 3), [E16](open-questions.md#e16-are-loads-by-an-add-on-durable) |
 
-Three of these have no open question of their own (10, 17 and 35) and are kept here until
+Two of these have no open question of their own (10 and 17) and are kept here until
 one is written or they are built. Lines 29 to 33 were found by `tests/composition.rs`,
 which puts the primitives together two and three at a time with plugins written for the
 test; the seams it found to compose are held there too. Lines 34 to 37 were found by

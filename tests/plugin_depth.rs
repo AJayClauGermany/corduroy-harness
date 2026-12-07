@@ -13,8 +13,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use corduroy_harness::core::{
-    CallError, FiberId, GATES, Gate, Gates, Message, Pattern, Plugin, PluginError, SERVICES, Scope,
-    Service, Services, TOOLS, Tools, Verdict, plugin_fn,
+    CallError, FiberId, FiberState, GATES, Gate, Gates, Message, Pattern, Plugin, PluginError,
+    SERVICES, Scope, Service, Services, TOOLS, Tools, Verdict, plugin_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::wasm::{WasmAddOn, WasmRuntime};
@@ -424,8 +424,7 @@ async fn the_gates_are_asked_at_every_depth_and_see_the_one_plugin_that_asked() 
 
     harness.run("build the chain").await.unwrap();
 
-    // Each load is asked of the gates, by the add-on that made it: only the nearest loader
-    // is named, and a gate that wants the chain keeps it from the loads it has seen.
+    // Each load is asked of the gates, by the add-on that made it, its `loader`.
     let loads = asked_at(&asked, "add-on/load");
     let by: Vec<(&str, &str)> = loads
         .iter()
@@ -443,6 +442,11 @@ async fn the_gates_are_asked_at_every_depth_and_see_the_one_plugin_that_asked() 
             ("plugin:tier-1", "tier-2"),
             ("plugin:tier-2", "tier-3")
         ]
+    );
+    // And every load that led to it, top first (a prototype: X39).
+    assert_eq!(
+        loads[2]["loaders"],
+        json!(["plugin:root", "plugin:tier-1", "plugin:tier-2"])
     );
     // The calls inside the root's relay are asked too, each by its own caller, for the
     // session the model's call serves.
@@ -814,25 +818,8 @@ fn as_it_stands_nothing_but_the_names_granted_bounds_how_deep_loads_go() {
     assert_eq!(deepest, Some(("d12".to_owned(), Some("d11".to_owned()))));
 }
 
-/// Each add-on a gate has let load, with how deep it is.
-type Depths = Vec<(String, usize)>;
-
-/// Whether `loader` may load `name`, three deep at most, keeping how deep it is if so.
-fn deeper(depths: &mut Depths, loader: &str, name: &str) -> Verdict {
-    let depth = depths
-        .iter()
-        .find(|(seen, _)| seen == loader)
-        .map_or(0, |(_, at)| *at)
-        + 1;
-    if depth > 3 {
-        return Verdict::Deny(format!("{depth} deep is too deep"));
-    }
-    depths.push((name.to_owned(), depth));
-    Verdict::Allow
-}
-
 #[test]
-fn a_gate_can_bound_how_deep_loads_go_from_the_loads_it_has_seen() {
+fn a_gate_can_bound_how_deep_loads_go_from_the_loaders_it_is_shown() {
     let work = scratch("plugin-depth-bounded");
     let harness = Harness::new(Arc::new(ScriptedProvider::new([]))).unwrap();
     let runtime = WasmRuntime::new().unwrap().with_root(&work);
@@ -846,21 +833,19 @@ fn a_gate_can_bound_how_deep_loads_go_from_the_loads_it_has_seen() {
         )
         .unwrap(),
     );
-    // The gate learns each add-on's depth from the loads it allows: a loader it has not seen
-    // load was loaded by the host.
-    let depths: Arc<Mutex<Depths>> = Arc::default();
-    let gate: Arc<dyn Gate> = Arc::new(move |point: &str, request: &str| {
+    // Each load names every add-on whose load led to it, top first (a prototype: X39), so
+    // the gate keeps nothing: the new add-on is as deep as the list is long.
+    let gate: Arc<dyn Gate> = Arc::new(|point: &str, request: &str| {
         if point != "add-on/load" {
             return None;
         }
         let request: Value = serde_json::from_str(request).ok()?;
-        let loader = request["loader"].as_str()?.strip_prefix("plugin:")?;
-        let name = request["name"].as_str()?;
-        Some(deeper(
-            &mut depths.lock().unwrap_or_else(PoisonError::into_inner),
-            loader,
-            name,
-        ))
+        let depth = request["loaders"].as_array()?.len();
+        Some(if depth > 3 {
+            Verdict::Deny(format!("{depth} deep is too deep"))
+        } else {
+            Verdict::Allow
+        })
     });
     harness
         .app()
@@ -942,4 +927,105 @@ async fn as_it_stands_an_add_on_holding_no_authority_can_load_a_guard_over_every
         }
     );
     assert!(outputs(&harness)[1].contains("denied by gate `guard`"));
+}
+
+// ---------------------------------------------------------------------------------------
+// A prototype (D13 and H19; X39): a guard declared before it starts.
+// ---------------------------------------------------------------------------------------
+
+/// `approval` as `guard`, refusing every call, loaded by the host from `runtime`.
+fn refusing(runtime: &WasmRuntime) -> Result<WasmAddOn, Box<dyn Error>> {
+    Ok(runtime
+        .load(add_on("approval"))?
+        .named("guard")
+        .config(json!({"mode": "chat"}).to_string()))
+}
+
+/// Why the plugin called `name` did not start, if it did not.
+fn refused(harness: &Harness, name: &str) -> Option<String> {
+    harness
+        .app()
+        .fibers()
+        .into_iter()
+        .find(|fiber| fiber.name == name)
+        .and_then(|fiber| match fiber.state {
+            FiberState::Failed(reason) => Some(reason),
+            _ => None,
+        })
+}
+
+#[test]
+fn where_guards_are_declared_an_add_on_guards_only_the_points_it_was_declared_to() {
+    let work = scratch("plugin-depth-declared");
+    let runtime = WasmRuntime::new()
+        .unwrap()
+        .with_root(&work)
+        .with_declared_guards();
+    let harness = Harness::new(Arc::new(ScriptedProvider::new([]))).unwrap();
+
+    // Never declared, it may guard nothing, and does not start...
+    harness.plugin(refusing(&runtime).unwrap());
+    let reason = refused(&harness, "guard").unwrap();
+    assert!(
+        reason.contains("wants to gate `tool/call`, which it was not declared to guard"),
+        "{reason}"
+    );
+
+    // ...and declared, it guards that point.
+    let harness = Harness::new(Arc::new(ScriptedProvider::new([]))).unwrap();
+    let guard = refusing(&runtime)
+        .unwrap()
+        .guarding(vec!["tool/call".to_owned()]);
+    harness.plugin(guard);
+    assert_eq!(refused(&harness, "guard"), None);
+    let gates = harness.app().provided::<Gates>(GATES).unwrap();
+    let decision = gates.decide("tool/call", r#"{"tool": "x"}"#).unwrap();
+    assert_eq!(decision.gate, "guard");
+}
+
+#[tokio::test]
+async fn where_guards_are_declared_an_add_on_with_no_authority_cannot_load_a_guard() {
+    let work = scratch("plugin-depth-no-guard");
+    let model = Arc::new(ScriptedProvider::new([
+        call("1", "root__count", &json!({})),
+        say("counted"),
+    ]));
+    let harness = Harness::new(model).unwrap();
+    let asked = watching(&harness).unwrap();
+    let runtime = WasmRuntime::new()
+        .unwrap()
+        .with_root(&work)
+        .with_declared_guards();
+    harness.plugin(
+        testbed(
+            &runtime,
+            "root",
+            &json!({}),
+            vec![
+                ("add-ons", Scope::none().allow("guard")),
+                ("fs-read", Scope::subtree(&built().to_string_lossy())),
+            ],
+        )
+        .unwrap(),
+    );
+    let guard = json!({"name": "guard", "path": add_on("approval"), "config": {"mode": "chat"}, "grants": []});
+    direct(&harness, "root__load", &guard).unwrap();
+    settle(&harness);
+
+    let outcome = harness.run("count").await.unwrap();
+
+    // The gates were shown, before the load, what it may guard: what its loader may.
+    let load = &asked_at(&asked, "add-on/load")[0];
+    assert_eq!(load["guards"], json!([]));
+    assert_eq!(load["loaders"], json!(["plugin:root"]));
+    // It did not start, and the model's call ran.
+    let reason = refused(&harness, "guard").unwrap();
+    assert!(reason.contains("one loaded by an add-on may guard only what its loader may"));
+    assert_eq!(
+        outcome.status,
+        Status::Finished {
+            answer: "counted".into()
+        }
+    );
+    assert_eq!(outputs(&harness), ["1"]);
 }

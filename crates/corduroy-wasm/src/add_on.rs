@@ -66,6 +66,11 @@ pub struct WasmAddOn {
     bare: BTreeMap<String, String>,
     /// How long its `llm` and `http` calls wait, where that is not the runtime's own time.
     wait: Option<Duration>,
+    /// The decision points it was declared to guard, which a runtime that holds guards
+    /// holds it to (a prototype: X39).
+    guards: Option<Vec<String>>,
+    /// The add-ons whose loads led to this one, top first (a prototype: X39).
+    loaders: Vec<String>,
     /// The SHA-256 of the component's bytes, in hex.
     hash: String,
 }
@@ -121,6 +126,8 @@ impl WasmAddOn {
             config: "{}".to_owned(),
             bare: BTreeMap::new(),
             wait: None,
+            guards: None,
+            loaders: Vec::new(),
             hash,
         };
         // Built for a later version of this major: it loads only if each function it
@@ -131,6 +138,32 @@ impl WasmAddOn {
                 .map_err(|missing| WasmError::Invalid(world::incomplete(built, &missing)))?;
         }
         Ok(add_on)
+    }
+
+    /// Declare the decision points this add-on guards. Where the runtime holds guards
+    /// ([`WasmRuntime::with_declared_guards`]) an add-on that answers for any other point is
+    /// refused as it starts, and one never declared may guard none. A prototype (D13 and
+    /// H19 in `docs/open-questions.md`; X39 in `docs/prototypes.md`).
+    #[must_use]
+    pub fn guarding(mut self, points: Vec<String>) -> Self {
+        self.guards = Some(points);
+        self
+    }
+
+    /// Say that this add-on was loaded through the loads of `loaders`, top first, each as
+    /// `plugin:<name>`; what it loads in turn is shown to the gates with them and itself
+    /// after them. A prototype (X39).
+    #[must_use]
+    pub fn loaded_by(mut self, loaders: Vec<String>) -> Self {
+        self.loaders = loaders;
+        self
+    }
+
+    /// The points it may guard where the runtime holds guards: those declared, or none.
+    fn may_guard(&self) -> Option<Vec<String>> {
+        self.runtime
+            .declared_guards()
+            .then(|| self.guards.clone().unwrap_or_default())
     }
 
     /// Use `name` for this add-on in events and diagnostics instead of its file name.
@@ -305,6 +338,13 @@ impl WasmAddOn {
                 requests: ctx.requests(),
                 fiber: ctx.fiber(),
                 children: Arc::default(),
+                guards: self.may_guard(),
+                loaders: self
+                    .loaders
+                    .iter()
+                    .cloned()
+                    .chain([Source::Plugin(self.name.clone()).to_string()])
+                    .collect(),
             }),
         };
         let blueprint = Blueprint {
@@ -520,6 +560,18 @@ impl WasmAddOn {
     ) -> Result<(), PluginError> {
         if points.is_empty() {
             return Ok(());
+        }
+        // Where guards are held, a guard is known to be one before it starts (X39).
+        if let Some(point) = self
+            .may_guard()
+            .and_then(|declared| contract::undeclared(&points, &declared).map(str::to_owned))
+        {
+            return Err(PluginError::new(format!(
+                "add-on `{}` wants to gate `{point}`, which it was not declared to guard: an \
+                 add-on of the agent file says so with `gates = [\"{point}\"]` on its entry, \
+                 and one loaded by an add-on may guard only what its loader may",
+                self.name
+            )));
         }
         let gates = ctx.injected::<Gates>(GATES)?;
         // A gate for a point nobody asks at would guard nothing, and say nothing about it.

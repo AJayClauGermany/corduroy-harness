@@ -13,6 +13,8 @@
 //!   decision point decides its use ([`DECIDED_BY`], checked by [`gates_its_own`]);
 //! * a grant passed on by a loader is within the loader's own ([`narrowed`]);
 //! * a tool is `<add-on>__<tool>` until the agent file gives it a bare name ([`tool_name`]);
+//! * where guards are held, an add-on answers only for the points it was declared to guard
+//!   ([`undeclared`]; a prototype);
 //! * an add-on's `state` is events it raises ([`STATE_SET`], [`STATE_REMOVE`]), which no
 //!   other call may raise ([`is_state_topic`]);
 //! * the events every add-on host raises ([`TRAPPED`], [`RESTARTED`], [`STOPPED`],
@@ -193,6 +195,20 @@ pub fn gates_its_own(
     })
 }
 
+/// The first of `points` an add-on answers for at activation that `declared` does not list:
+/// one an add-on host that holds guards refuses it for.
+///
+/// **A prototype** of D13 and H19 in `docs/open-questions.md` (X39 in `docs/prototypes.md`):
+/// a guard is known to be one before it starts, and one that answers for a point it was
+/// not declared to guard does not start.
+#[must_use]
+pub fn undeclared<'a>(points: &'a [String], declared: &[String]) -> Option<&'a str> {
+    points
+        .iter()
+        .map(String::as_str)
+        .find(|point| !declared.iter().any(|listed| listed == point))
+}
+
 /// The capabilities among `requires` that `grants` does not hold.
 #[must_use]
 pub fn missing<'a>(requires: &'a [String], grants: &Grants) -> Vec<&'a str> {
@@ -243,6 +259,17 @@ mod tests {
             gates_its_own(&points, |capability| capability == "add-ons"),
             None
         );
+    }
+
+    #[test]
+    fn a_guard_answers_only_for_the_points_it_was_declared_to_guard() {
+        let points = vec![TOOL_CALL.to_owned(), ADD_ON_LOAD.to_owned()];
+        assert_eq!(
+            undeclared(&points, &[TOOL_CALL.to_owned()]),
+            Some(ADD_ON_LOAD)
+        );
+        assert_eq!(undeclared(&points, &points), None);
+        assert_eq!(undeclared(&[], &[]), None);
     }
 
     #[test]
