@@ -193,7 +193,8 @@ as design guidance, not noise.
   add-on), and every host function checks its
   resource against the grant's scope before acting. Do not add WASI to the linker. A new
   ability of the add-on host means a new interface in `wit/corduroy.wit`, a `Host` impl in
-  `crates/corduroy-wasm/src/add_on/host.rs` and an entry in `CAPABILITIES`.
+  `crates/corduroy-wasm/src/add_on/host.rs` and an entry in `CAPABILITIES`
+  (`corduroy_core::add_on`, the contract every add-on host keeps).
 - **A trap kills an instance, not the add-on.** The next call re-instantiates it from its
   `Blueprint` and activates it again, up to `Limits::restarts`; then it is stopped until
   reloaded. An add-on must not rely on memory surviving a trap: durable state goes through
@@ -400,7 +401,8 @@ as design guidance, not noise.
 - These words are held to one meaning each, in prose, in doc comments and in new names.
   *Plugin* is for what holds of extensions and add-ons alike; say *add-on* or *extension*
   where only one is meant, never "WebAssembly plugin" or "native plugin". *The host* is the
-  program that holds a `Harness`, and nothing else: `corduroy-wasm` is *the add-on host*
+  program that holds a `Harness`, and nothing else: an extension that loads add-ons is an
+  *add-on host*, and `corduroy-wasm` is *the WebAssembly add-on host*, the reference one
   (its *host calls*, *host functions* and *host interfaces* keep the short word), a name on
   a network is a *host name*, and the Cargo workspace at the root is *the root workspace*.
   A key or field that holds host names may be spelled `hosts` or `host`. *The harness* is

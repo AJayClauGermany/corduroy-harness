@@ -29,9 +29,9 @@ not by what it does. Trust follows from that.
 
 | Tier | What it is | Gets in by | Trusted with | Examples |
 | --- | --- | --- | --- | --- |
-| **Core** | the contract and the rule-keeper | always there | everything | `corduroy-core`, the add-on world (`wit/corduroy.wit`), the add-on host, the loop |
-| **Extension** | a plugin compiled into the command, in Rust | rebuilding the command; the agent file turns it on by *kind* | the host's full authority; checked by nothing | shell kernel, model providers, MCP, HTTP client, keyring secrets, the page |
-| **Add-on** | a plugin that is a WebAssembly component | dropping in a `.wasm` file, at start or mid-run | only its grants | `pi-tools` (read, write, edit, bash), `approval`, `skills`, `todo`, `memory`, `compact`, `subagents` |
+| **Core** | the contract and the rule-keeper | always there | everything | `corduroy-core` (with the contract every add-on host keeps), the add-on world (`wit/corduroy.wit`), the loop |
+| **Extension** | a plugin compiled into the command, in Rust | rebuilding the command; the agent file turns it on by *kind* | the host's full authority; checked by nothing | shell kernel, model providers, MCP, HTTP client, keyring secrets, the page; the WebAssembly add-on host (`corduroy-wasm`), which an `[[add-ons]]` entry picks by `runtime` |
+| **Add-on** | a plugin an add-on host loads: here, a WebAssembly component | dropping in a `.wasm` file, at start or mid-run | only its grants | `pi-tools` (read, write, edit, bash), `approval`, `skills`, `todo`, `memory`, `compact`, `subagents` |
 
 *Plugin* means either of the last two. Rules of thumb:
 

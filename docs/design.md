@@ -519,7 +519,7 @@ It is final, as said above, and not yet built.
 - **Metered.** Each call into an add-on has a fuel budget and instance memory is capped.
 
 A new capability is a new WIT interface, a `Host` implementation, and an entry in
-`CAPABILITIES`. Whether something new is a capability of its own or a function of one that
+`CAPABILITIES` (`corduroy_core::add_on`, so that every add-on host knows of it). Whether something new is a capability of its own or a function of one that
 exists is decided by what the grant already covers
 ([How the add-on world grows](#how-the-add-on-world-grows)). Sandboxes layer on top of this: a kernel that runs in a container is still
 just a kernel name in a scope.
