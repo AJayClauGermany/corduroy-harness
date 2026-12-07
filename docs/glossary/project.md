@@ -161,10 +161,10 @@ no credential's value reaches an add-on. Most are built in part:
 ### trusted base
 
 The code that enforces the rules whatever the plugins become: the core tier
-([core](../../GLOSSARY.md#the-whole), second sense). Its size is to be kept to a *budget* of
-lines and dependencies, which `scripts/trusted-base.sh` measures (a prototype, X4). **Decided, not
-built:** the core tier and the [add-on hosts](capabilities.md#add-on-host) a command
-loads, since an add-on host enforces the sandbox from outside the core tier.
+([core](../../GLOSSARY.md#the-whole), second sense) and the add-on hosts. Its size is to be kept to a *budget* of
+lines and dependencies, which `scripts/trusted-base.sh` measures (a prototype, X4), with the
+[add-on hosts](capabilities.md#add-on-host) a command loads: an add-on host enforces the
+sandbox from outside the core tier. The script counts the reference one, `corduroy-wasm`.
 
 ### tier
 

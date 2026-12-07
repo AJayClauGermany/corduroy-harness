@@ -3,7 +3,7 @@ NOTES in the script, and run `python3 docs/diagrams/generate.py`. -->
 
 # Building blocks
 
-What corduroy is made of, and how it is extended. The core holds no tool, prompt or model of its own: it is a plugin tree, an event stream and registries. Everything else is a plugin that contributes to those registries, either an **extension** (native Rust, compiled in, trusted) or an **add-on** (a WebAssembly component, granted capabilities).
+What corduroy is made of, and how it is extended. The core holds no tool, prompt or model of its own: it is a plugin tree, an event stream and registries. Everything else is a plugin that contributes to those registries, either an **extension** (native Rust, compiled in, trusted) or an **add-on** (code an add-on host loads, a WebAssembly component by default, granted capabilities). An add-on host is itself an extension, held to the contract the core writes down.
 
 ## The three tiers
 
@@ -11,11 +11,10 @@ Crates of the root workspace by tier, and the shipped add-ons. Read from each `C
 
 ```mermaid
 flowchart TB
-  subgraph core["Core tier: the trusted base, always there"]
+  subgraph core["Core tier: always there; with the add-on hosts, the trusted base"]
     direction LR
     corduroy_harness["corduroy-harness"]
     corduroy_core["corduroy-core"]
-    corduroy_wasm["corduroy-wasm"]
   end
   subgraph ext["Extensions: native Rust, compiled into the command"]
     direction LR
@@ -29,6 +28,10 @@ flowchart TB
     corduroy_shell["corduroy-shell"]
     corduroy_std["corduroy-std"]
   end
+  subgraph aoh["Add-on hosts: extensions that load add-ons, held to the core's contract"]
+    direction LR
+    corduroy_wasm["corduroy-wasm"]
+  end
   subgraph host["Host: puts an agent together and drives runs"]
     direction LR
     corduroy_cli["corduroy-cli"]
@@ -41,7 +44,7 @@ flowchart TB
     corduroy_folder["corduroy-folder"]
     corduroy_js["corduroy-js"]
   end
-  subgraph addons["Add-ons: WebAssembly components, granted capabilities"]
+  subgraph addons["Shipped add-ons: WebAssembly components, granted capabilities"]
     direction LR
     ao_add_on_manager["add-on-manager"]
     ao_approval["approval"]
@@ -64,9 +67,11 @@ flowchart TB
   end
   wit[["wit/corduroy.wit<br/>the add-on world"]]
   host --> |assembles| ext
+  host --> |loads add-ons through| aoh
   ext --> |plug into| core
+  aoh --> |keep the contract of| core
   addons --> |import capabilities of| wit
-  wit --> |linked by corduroy-wasm| core
+  wit --> |bound by corduroy-wasm| aoh
   proto -.-> |try answers on| core
 ```
 
@@ -90,7 +95,7 @@ flowchart TB
 | `corduroy-shell` | extension | A persistent POSIX shell as a corduroy kernel. |
 | `corduroy-std` | extension | The standard extensions of the corduroy harness: what the shipped command carries over the core and the loop, for an ordinary computer. |
 | `corduroy-test-support` | support | Test helpers for the corduroy workspace: locating built add-ons and making scratch directories. |
-| `corduroy-wasm` | core | Loads WebAssembly components as capability-gated corduroy add-ons. |
+| `corduroy-wasm` | add-on host | Loads WebAssembly components as capability-gated corduroy add-ons. |
 
 ## Inside the core
 

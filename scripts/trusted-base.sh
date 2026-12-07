@@ -9,8 +9,9 @@
 #        scripts/trusted-base.sh --budget   compare them with scripts/trusted-base.budget,
 #                                           and fail if one is over
 #
-# The trusted base is taken as the design's core tier: corduroy-core, the add-on world
-# (wit/corduroy.wit), the add-on host (corduroy-wasm) and the loop (corduroy-harness).
+# The trusted base is taken as the design's core tier, corduroy-core, the add-on world
+# (wit/corduroy.wit) and the loop (corduroy-harness), with the add-on host the command
+# loads, the WebAssembly one (corduroy-wasm): an extension, but it enforces the sandbox.
 # Lines are lines of code: not blank, not a comment, and not a file's unit tests. Crates are
 # what those three need to build for this machine, their own and others' counted apart, with
 # the WebAssembly engine among them.

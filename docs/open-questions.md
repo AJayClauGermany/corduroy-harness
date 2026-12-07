@@ -1187,9 +1187,6 @@ second add-on host found. What does not match the decision yet:
   capabilities would write them again.
 - *Each capability is described once outside WIT* only by name: what each reaches and is
   scoped by is prose in [Sandboxing](design.md#sandboxing).
-- *The trusted base is measured as before*, with `corduroy-wasm` in the core tier
-  (`scripts/trusted-base.sh`, and the table in
-  [Three tiers](design.md#three-tiers-core-extensions-add-ons)).
 
 ## G. The loop and the extension tier
 

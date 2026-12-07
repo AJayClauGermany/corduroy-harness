@@ -47,12 +47,13 @@ ROOT = HERE.parent.parent
 # ==========================================================================================
 
 # The tier of each crate of the root workspace (see "Three tiers" in docs/design.md).
-# "core" is the trusted base; "extension" is native Rust plugged in by the command;
+# "core" is the trusted base with the add-on hosts; "extension" is native Rust plugged in by
+# the command; "add-on host" is an extension that loads add-ons and keeps the core's contract;
 # "host" puts an agent together; "prototype" is promised to nobody; "support" is for tests.
 CRATE_TIERS: dict[str, str] = {
     "corduroy-harness": "core",
     "corduroy-core": "core",
-    "corduroy-wasm": "core",
+    "corduroy-wasm": "add-on host",
     "corduroy-std": "extension",
     "corduroy-jsonl": "extension",
     "corduroy-shell": "extension",
@@ -726,7 +727,9 @@ def page_building_blocks(s: Sources) -> str:
         "What corduroy is made of, and how it is extended. The core holds no tool, prompt or "
         "model of its own: it is a plugin tree, an event stream and registries. Everything else "
         "is a plugin that contributes to those registries, either an **extension** (native Rust, "
-        "compiled in, trusted) or an **add-on** (a WebAssembly component, granted capabilities).\n"
+        "compiled in, trusted) or an **add-on** (code an add-on host loads, a WebAssembly "
+        "component by default, granted capabilities). An add-on host is itself an extension, "
+        "held to the contract the core writes down.\n"
     )
 
     # --- Tiers -------------------------------------------------------------------------
@@ -735,8 +738,9 @@ def page_building_blocks(s: Sources) -> str:
                "Read from each `Cargo.toml` and from `add-ons/`.\n")
     out.append("```mermaid\nflowchart TB")
     tiers = {
-        "core": ("Core tier: the trusted base, always there", "core"),
+        "core": ("Core tier: always there; with the add-on hosts, the trusted base", "core"),
         "extension": ("Extensions: native Rust, compiled into the command", "ext"),
+        "add-on host": ("Add-on hosts: extensions that load add-ons, held to the core's contract", "aoh"),
         "host": ("Host: puts an agent together and drives runs", "host"),
         "prototype": ("Prototypes: promised to nobody", "proto"),
     }
@@ -747,16 +751,18 @@ def page_building_blocks(s: Sources) -> str:
             if t == tier:
                 out.append(f'    {ident(name)}["{name}"]')
         out.append("  end")
-    out.append('  subgraph addons["Add-ons: WebAssembly components, granted capabilities"]')
+    out.append('  subgraph addons["Shipped add-ons: WebAssembly components, granted capabilities"]')
     out.append("    direction LR")
     for a in s.add_ons:
         out.append(f'    ao_{ident(a.name)}["{a.name}"]')
     out.append("  end")
     out.append('  wit[["wit/corduroy.wit<br/>the add-on world"]]')
     out.append("  host --> |assembles| ext")
+    out.append("  host --> |loads add-ons through| aoh")
     out.append("  ext --> |plug into| core")
+    out.append("  aoh --> |keep the contract of| core")
     out.append("  addons --> |import capabilities of| wit")
-    out.append("  wit --> |linked by corduroy-wasm| core")
+    out.append("  wit --> |bound by corduroy-wasm| aoh")
     out.append("  proto -.-> |try answers on| core")
     out.append("```\n")
     out.append("| Crate | Tier | What it is |\n| --- | --- | --- |")

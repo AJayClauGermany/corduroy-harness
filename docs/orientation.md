@@ -97,7 +97,7 @@ them on every step; everything that happens is written to the log before anyone 
 | **the person** | The human. Never "the user": `user` is an event source and a message role. |
 | **agent** | The whole configured thing one agent file describes. Not just the model. |
 | **host** | The program holding the harness (the command), and only that. `corduroy-wasm` is *the add-on host*, a name on a network is a *host name*, and what the harness itself records has the event source `harness`. |
-| **core** | Either the crate `corduroy-core` (the thing that *freezes*) or the core tier (crate + add-on world + add-on host + loop: the trusted base). |
+| **core** | Either the crate `corduroy-core` (the thing that *freezes*) or the core tier (crate + add-on world + loop; with the add-on hosts, the trusted base). |
 | **capability / grant / scope** | A capability is one host interface an add-on may import (sixteen today). A grant gives one to an add-on. The scope is its allow and deny patterns; deny wins. Add-ons only. |
 | **effect** | Something a plugin registered, with its undo. Unloading runs them backwards. |
 | **service** | How plugins call each other across the sandbox: a name, a method, JSON in and out. `sessions` and `compaction` are services. |

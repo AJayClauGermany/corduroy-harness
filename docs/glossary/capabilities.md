@@ -18,32 +18,32 @@ add-on host checks it when it loads an add-on.
 
 ### add-on host
 
-`corduroy-wasm`: the code on the other side of the add-on world from an add-on. It loads a
-component, links the interfaces the add-on was granted, implements every host function,
-checks each call against the grant, and calls the add-on's exports. It is part of the core
-tier. The *host* in *host call*, *host function*, *host interface* and `host-error` is
-this, and so is the `host` module a Rust add-on calls through (`corduroy_guest::host`).
+An extension that loads add-ons, holds them to the contract `corduroy-core` writes down for
+every one (`corduroy_core::add_on`), and sandboxes them however it can
+([Three tiers](../design.md#three-tiers-core-extensions-add-ons)). In code one is an
+`AddOnHost`, and a kind of the `Standard` (`Standard::with_add_on_host`). It is not in the
+core tier, and is in the [trusted base](project.md#trusted-base). *The add-on host*, said of
+the add-on world, means `corduroy-wasm`, on wasmtime: *the WebAssembly add-on host*, the
+reference one and the one the standard set ships. It loads a component, links the
+interfaces the add-on was granted, implements every host function, checks each call
+against the grant, and calls the add-on's exports. The *host* in *host call*, *host
+function*, *host interface* and `host-error` is this, and so is the `host` module a Rust
+add-on calls through (`corduroy_guest::host`).
 
 - **Not** [the host](../../GLOSSARY.md#the-whole), which is the program that holds the
   `Harness`. The command is that program and, built with add-ons, has an add-on host
   inside it; the words say which job is meant. The add-on host checks a grant and counts
   fuel. The host hands out the grants and drives the runs.
 - It is never shortened to "the host", in the docs or in a doc comment.
-- **Decided, and built in large part** (F7 says what is left): *the add-on host* becomes
-  the word for any extension that loads
-  add-ons, holds them to the contract `corduroy-core` writes down for every one, and
-  sandboxes them however it can ([Three tiers](../design.md#three-tiers-core-extensions-add-ons)).
-  `corduroy-wasm`, on wasmtime, is then *the WebAssembly add-on host*, the reference one and
-  the one the standard set ships; another (another WebAssembly engine, or QuickJS, V8 or
-  RustPython for one language alone) is a part a command of one's own swaps or adds. An
-  `[[add-ons]]` entry names the one it is loaded by with the key `runtime`, which is not
-  `host` because a `host` key holds host names. In code one is a
-  `corduroy_core::add_on::AddOnHost`, and a kind of the `Standard`
-  (`Standard::with_add_on_host`). A prototype that is not WebAssembly, `corduroy-js`
+- Another (another WebAssembly engine, or QuickJS, V8 or RustPython for one language alone)
+  is a part a command of one's own swaps or adds. An `[[add-ons]]` entry names the one it is
+  loaded by with the key `runtime` (`"wasm"` when left out), which is not `host` because a
+  `host` key holds host names. A prototype that is not WebAssembly, `corduroy-js`
   (JavaScript on QuickJS, the kind `x-js`), is behind a switch
-  ([X36](../prototypes.md#x36-an-add-on-host-that-is-not-webassembly)). Not a
-  [kernel](../../GLOSSARY.md#what-plugins-contribute), which runs what the model or a tool
-  asks for: an add-on host runs an add-on's own code.
+  ([X36](../prototypes.md#x36-an-add-on-host-that-is-not-webassembly)). What does not
+  match the decision yet is listed in F7.
+- Not a [kernel](../../GLOSSARY.md#what-plugins-contribute), which runs what the model or a
+  tool asks for: an add-on host runs an add-on's own code.
 
 ### component
 
