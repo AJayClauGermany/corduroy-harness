@@ -980,12 +980,24 @@ follows, and leaves the add-ons that rely on more to ask for it by a line of the
 (`inspect` and `skills` would ask `log-read = ["*:tool/result", "*:run/end"]`). Gating goes
 the same way, as a grant of the points (a `gates` key of the grant table, or the decision
 point read as a scope of the capability whose calls it sees), so that a guard is visible
-where the person grants. Questions left: whether the scope is checked when an add-on
-subscribes, so that a subscription nothing reaches is refused at activation and said, or
-only at delivery, in silence, as `log-read.read` leaves out what it does not reach; whether
-a subscription that outlives a narrowed grant is dropped; whether an extension's listener is
-held to anything (extensions are trusted, so the direction is no); and whether `corduroy
-check` lists what each add-on hears and gates.
+where the person grants.
+
+*Decided since* (7 December 2026), within that direction:
+
+- *Refused at activation.* A subscription or a gate the add-on's grant does not reach
+  refuses the add-on at `activate`, and says which, as an import without a grant and a gate
+  at an undeclared point already do.
+- *`corduroy check` lists what each add-on hears and gates.*
+- *An extension's listener is held to nothing.* Extensions are trusted, as with every other
+  capability.
+
+What is left is narrowing. An add-on's grant is fixed while it is loaded: narrowing it is a
+reload, which runs `activate` again and so meets the check above. A session's own grants
+(decided, not built: [What an extension can reach](design.md#what-an-extension-can-reach))
+narrow at each host call instead, since sessions come after the add-on starts. *Direction.*
+Hearing does the same: an event of a session is delivered only if the session's `log-read`
+reaches it too, and one that does not is left out in silence, as `log-read.read` leaves out
+what it does not reach.
 
 *As it stands.* `crates/corduroy-wasm/tests/between_add_ons.rs`,
 `as_it_stands_an_add_on_hears_what_its_log_read_grant_does_not_reach`: an add-on that may
