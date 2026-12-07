@@ -944,6 +944,53 @@ value, a refusal to answer), the signal that carries it, and that a question wit
 there waits in the log as an ask does. An add-on can provide the tool only if its call can
 wait ([E6](#e6-can-an-add-ons-tool-call-wait-for-a-signal)).
 
+### D13. Is what an add-on hears granted?
+
+Every other way an add-on reaches past itself is an import, and an import is a capability
+granted by scope. Hearing is not. `add-on-info.subscriptions` is a list of topic globs the
+add-on chooses for itself at `activate`, and the WebAssembly add-on host hands each straight
+to `ctx.on` (`crates/corduroy-wasm/src/add_on.rs`, `apply`): no grant is looked at, no
+session is filtered, and the person never sees the list. So the same events that `log-read`
+holds to a `<session>:<topic>` scope can be heard whole, as they commit, by an add-on with
+no `log-read` at all, including `message` (the conversation), `tool/call` (every input) and
+`tool/result` (every output) of every session. Gating has the same shape: `add-on-info.gates`
+asks for every request at a decision point, the `tool/call` request holding the input, and
+nothing grants that either.
+
+The world's own sentence, that an add-on which imports nothing "can only compute", is then
+true of what it can do and not of what it can learn. And what it learns has ways out that
+need no grant: its prompt part goes to the model's provider and into every session's prompt,
+its tool results and service answers reach the model and other plugins, a gate's reason is
+recorded and shown. With a grant it already holds for another purpose (`fs-write` to its own
+directory, `state`, `http`), what it heard is kept or sent. The shipped add-ons show the
+spread: `inspect` has no grants and hears every `tool/result`; `skills` hears every
+`tool/result` and may write its directory; `viewer` holds `log-read = "*"` and uses its
+subscriptions only as a doorbell, reading what changed through `log-read`.
+
+Why it cannot wait: the field and its meaning are part of the world, which freezes, and a
+grant table that says nothing of hearing is a promise to the person that the agent file
+does not keep. Narrowing what an add-on hears after 1.0 breaks add-ons written against it.
+
+*Direction.* What an add-on may hear is what it may read: deliver `on-event` only for events
+its `log-read` scope reaches, the same `<session>:<topic>` check, so that one grant says both
+and the agent file shows it. Without `log-read` an add-on hears only what is its own: the
+topics under its name and the `tool/*` events of its own tools' calls. That needs no new
+interface (the grant exists, and the export stays), is the reading the `viewer` already
+follows, and leaves the add-ons that rely on more to ask for it by a line of their entry
+(`inspect` and `skills` would ask `log-read = ["*:tool/result", "*:run/end"]`). Gating goes
+the same way, as a grant of the points (a `gates` key of the grant table, or the decision
+point read as a scope of the capability whose calls it sees), so that a guard is visible
+where the person grants. Questions left: whether the scope is checked when an add-on
+subscribes, so that a subscription nothing reaches is refused at activation and said, or
+only at delivery, in silence, as `log-read.read` leaves out what it does not reach; whether
+a subscription that outlives a narrowed grant is dropped; whether an extension's listener is
+held to anything (extensions are trusted, so the direction is no); and whether `corduroy
+check` lists what each add-on hears and gates.
+
+*As it stands.* `crates/corduroy-wasm/tests/between_add_ons.rs`,
+`as_it_stands_an_add_on_hears_what_its_log_read_grant_does_not_reach`: an add-on that may
+read nothing hears a person's message in a session it has no part in.
+
 ## E. The add-on world
 
 ### E2. Can what a guest returns grow?

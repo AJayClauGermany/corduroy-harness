@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use corduroy_core::{
     App, CallError, Content, Draft, EventStream, FiberState, GATES, Gate, Gates, HTTP, HttpClients,
     KERNELS, Kernels, MODELS, Models, PROMPTS, Pattern, Prompts, SECRETS, SERVICES, Scope, Secrets,
-    Service, Services, Source, TOOLS, Tool, ToolSpec, Tools, Verdict, tool_fn,
+    Service, Services, SessionId, Source, TOOLS, Tool, ToolSpec, Tools, Verdict, tool_fn,
 };
 use corduroy_test_support::{add_on, scratch};
 use corduroy_wasm::{Limits, WasmAddOn, WasmRuntime};
@@ -175,7 +175,7 @@ fn an_add_ons_call_names_its_session_to_the_gates_and_cannot_make_its_caller_wai
     host.app
         .plugin(testbed(&dir, "testbed", &json!({}), scoped).unwrap());
 
-    let session = corduroy_core::SessionId::new("main/2");
+    let session = SessionId::new("main/2");
     let (relayed, waits) = corduroy_core::call::within(session, "c9".into(), || {
         call(&host, "testbed__relay", &json!({"tool": "hold"}))
     });
@@ -517,6 +517,42 @@ fn pinged(dir: &Path, kept: usize) -> Result<Host, Box<dyn Error>> {
     });
     host.app.plugin(beta);
     Ok(host)
+}
+
+/// Holds down the gap in D13 of `docs/open-questions.md`: what an add-on hears is not scoped.
+/// The testbed here may read nothing with `log-read`, yet it subscribes to `message` and hears
+/// a person's message in a session it has no part in; it echoes what it heard as `heard`,
+/// which its `events` grant allows. When hearing is held to a grant, change this test and the
+/// entry together.
+#[test]
+fn as_it_stands_an_add_on_hears_what_its_log_read_grant_does_not_reach() {
+    let dir = scratch("hears-unscoped");
+    let mut host = host(EventStream::new()).unwrap();
+    let config = json!({"prefix": "l.", "echo": {"on": "message", "emit": "heard"}});
+    let none = [Scope::none(), Scope::none(), Scope::none()];
+    let listener = testbed(&dir, "listener", &config, none)
+        .unwrap()
+        .grant("events", Scope::none().allow("heard"));
+    host.app.plugin(listener);
+
+    let secret = r#"{"role":"user","content":"the launch code is 0000"}"#;
+    host.app
+        .events()
+        .emit(
+            Draft::new(Source::Harness, "message")
+                .session(SessionId::new("someone-else"))
+                .payload(secret),
+        )
+        .unwrap();
+
+    let heard: Vec<String> = host
+        .app
+        .events()
+        .matching(&Pattern::new("heard"))
+        .iter()
+        .map(|event| event.payload.clone())
+        .collect();
+    assert_eq!(heard, [secret]);
 }
 
 #[test]
