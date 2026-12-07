@@ -2973,11 +2973,18 @@ what an embedder meets early, then what is only untidy.
 | 31 | **An operation cannot make a run wait.** `Next::Wait` waits only where a call already waits, and no `Effect` records a wait, so a step cannot hold a run for a person's look at a plan, a rate limit or a time without a tool call to hang it on. | `as_it_stands_an_operation_cannot_make_a_run_wait` (same file) | [G32](open-questions.md#g32-can-a-step-make-a-run-wait) |
 | 32 | **A run's steps have no bound,** only its model turns and its time: an operation that does something on every step keeps a run going under any `max_turns`, and with no `max_seconds` for ever. | `as_it_stands_steps_that_never_ask_the_model_are_not_bounded_by_the_turn_limit` (same file) | [G33](open-questions.md#g33-what-bounds-a-runs-steps) |
 | 33 | **A kernel is one for the whole agent,** so two sessions that use it share its state, as one shell's working directory. | `as_it_stands_sessions_share_one_kernel_and_its_state` (same file) | Decided, not built: [a kernel serves sessions](design.md#what-an-extension-can-reach) |
+| 34 | **Guarding is not granted.** An add-on that may load one other and pass on nothing can load a gate over every tool call of the agent, in every session: what an add-on contributes (gates, prompt parts, services, subscriptions) is not held to its loader's grants, only what it reaches is, and nothing the gates are shown at `add-on/load` says the add-on will guard. | `as_it_stands_an_add_on_holding_no_authority_can_load_a_guard_over_every_tool_call` (`tests/plugin_depth.rs`) | Decided, not built: a guard is said up front and one that answers for a point it did not list is refused ([Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks)); [D13](open-questions.md#d13-is-what-an-add-on-hears-granted) for subscriptions |
+| 35 | **Nothing bounds how deep add-ons load add-ons** but the names an `add-ons` grant reaches: one granted `*` passes on `*`, and a chain twelve deep loads. A gate can bound it only by keeping each load's depth itself, since `add-on/load` names the nearest loader and not the chain. | `as_it_stands_nothing_but_the_names_granted_bounds_how_deep_loads_go` (same file) | no open question yet |
+| 36 | **A loader is not told when what it loaded goes** another way (the host disposes it, or it fails to start): it still lists it, and refuses to load the name again until it unloads it. | `as_it_stands_a_loader_still_lists_a_child_the_host_unloaded` (same file) | [F4](open-questions.md#f4-does-the-plugin-tree-know-an-add-on-has-stopped) ([24](#what-is-missing)) |
+| 37 | **A running add-on's grants change only by replacing it,** and a replaced or suspended loader loses what it loaded, for good: the add-ons below it are disposed and nothing loads them again, so withdrawing an extension an add-on injects takes its whole subtree. | `as_it_stands_a_loader_replaced_with_narrower_grants_loses_the_add_ons_it_loaded` (same file) | [F8](open-questions.md#f8-can-an-add-on-be-replaced-while-the-agent-runs) ([X38](#x38-an-add-on-replaced-while-the-agent-runs), 3), [E16](open-questions.md#e16-are-loads-by-an-add-on-durable) |
 
-Two of these have no open question of their own (10 and 17) and are kept here until one
-is written or they are built. Lines 29 to 33 were found by `tests/composition.rs`,
+Three of these have no open question of their own (10, 17 and 35) and are kept here until
+one is written or they are built. Lines 29 to 33 were found by `tests/composition.rs`,
 which puts the primitives together two and three at a time with plugins written for the
-test; the seams it found to compose are held there too. A line keeps its number, so a gap is one that was built: 8, a reply that did
+test; the seams it found to compose are held there too. Lines 34 to 37 were found by
+`tests/plugin_depth.rs`, which builds the plugin tree as deep as it goes (extensions on
+extensions, one loading an add-on, add-ons loading add-ons four and twelve deep) and
+changes it while the agent runs. A line keeps its number, so a gap is one that was built: 8, a reply that did
 not say which model wrote it, which it now may
 ([X18](#x18-a-second-model-when-the-first-cannot-answer)); and 29, a tool called by
 another, whose wait took over the outer call and dropped its answer: a call inside a call
