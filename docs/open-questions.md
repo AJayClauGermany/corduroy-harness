@@ -1276,6 +1276,50 @@ second add-on host found. What does not match the decision yet:
 - *Each capability is described once outside WIT* only by name: what each reaches and is
   scoped by is prose in [Sandboxing](design.md#sandboxing).
 
+### F8. Can an add-on be replaced while the agent runs?
+
+A fixed bug in an add-on reaches a running agent only by a restart today. That loses
+nothing the log holds (sessions, conversations and the add-on's `state` are rebuilt from it,
+and `continue_run` takes up an unfinished run), but it loses what a running tool call held,
+and it stops every session to change one add-on.
+
+The pieces of a swap are there and do not add up to one:
+
+- *`App::reload` keeps the old code.* It reverts the plugin's effects and applies it again,
+  and a `WasmAddOn` holds the component it compiled at load, so a reload runs the same
+  bytes. It is for retrying a plugin that failed.
+- *Dispose and load is two changes.* The host can dispose the add-on's fiber and load a
+  `WasmAddOn` from the new file, through `Harness::app` or `Requests`, which are applied in
+  order between steps. Nothing says the new one is the old one's successor: its bare names
+  from `[tools]`, its grants and its place in the tree are given again by whoever loads it,
+  or lost.
+- *`add-on-manager` replaces only its own.* `add_on_unload` and `add_on_load` swap an
+  add-on it loaded, and the load is asked of the gates at `add-on/load` with the new hash.
+  An add-on the agent file loaded cannot be reached this way, and the command has no way to
+  swap one without a restart.
+- *What is in flight is not said.* A tool call running on the old instance holds it and
+  likely finishes on the old code; events queued for the old instance are dropped with it
+  ([F6](#f6-how-long-does-a-sessions-instance-of-an-add-on-live)).
+
+Why it cannot wait: what an add-on may assume across a swap (that `activate` runs again,
+that `state` is what the old version left, that no call of the old version overlaps one of
+the new) is part of the world's meaning, and add-ons will be written against whatever is
+true by accident.
+
+*Direction.* One change in the plugin tree, `replace`: the new component takes the old
+one's fiber, name, bare names and grants, applied between steps so no step sees both or
+neither. It waits for calls on the old instance to return (bounded, as every wait inside an
+add-on's call is), hands the events it kept to the new instance, and records
+`plugin/replaced` with both hashes. The new version is held to the old grants: an import,
+subscription or gate they do not reach refuses it at activation
+([D13](#d13-is-what-an-add-on-hears-granted)), and asking for more is a new request to the
+person, as a package whose code changed is asked about again. `state` carries over
+unchanged; a version that needs to reshape it does so in `activate`
+([B22](#b22-does-a-plugin-or-its-stored-state-have-a-version)). Questions left: whether
+the command watches the agent file's add-ons for a changed file or swaps only when asked
+(a command, a front end's action); and whether `add-on-manager` may replace what it did not
+load, which would need a grant naming it.
+
 ## G. The loop and the extension tier
 
 ### G5. Which harness types are in the stable set?
