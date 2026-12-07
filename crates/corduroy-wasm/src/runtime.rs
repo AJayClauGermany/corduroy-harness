@@ -102,6 +102,8 @@ pub struct WasmRuntime {
     root: PathBuf,
     compiled: Arc<Mutex<BTreeMap<String, Component>>>,
     protected: Arc<[PathBuf]>,
+    /// Whether what an add-on hears is held to its `log-read` grant (D13; X37).
+    granted_hearing: bool,
 }
 
 impl fmt::Debug for WasmRuntime {
@@ -110,6 +112,7 @@ impl fmt::Debug for WasmRuntime {
             .field("limits", &self.limits)
             .field("root", &self.root)
             .field("protected", &self.protected)
+            .field("granted_hearing", &self.granted_hearing)
             .finish_non_exhaustive()
     }
 }
@@ -154,6 +157,7 @@ impl WasmRuntime {
             root: PathBuf::from("."),
             compiled: Arc::default(),
             protected: Arc::default(),
+            granted_hearing: false,
         };
         // An add-on must not be able to replace the program that enforces its grants.
         Ok(match std::env::current_exe() {
@@ -186,6 +190,25 @@ impl WasmRuntime {
     #[must_use]
     pub fn protected(&self) -> &[PathBuf] {
         &self.protected
+    }
+
+    /// Hold what each add-on loaded from now on hears to its `log-read` grant: a
+    /// subscription the grant reaches no part of refuses the add-on as it starts, and an
+    /// event is delivered only where `log-read.read` would return it. Without a grant an
+    /// add-on hears its own topics (`<add-on>/…`) and the `tool/*` events of its own tools.
+    ///
+    /// **A prototype** of D13 in `docs/open-questions.md` (X37 in `docs/prototypes.md`),
+    /// off unless asked for: without it an add-on hears whatever it subscribes to.
+    #[must_use]
+    pub const fn with_granted_hearing(mut self) -> Self {
+        self.granted_hearing = true;
+        self
+    }
+
+    /// Whether what an add-on hears is held to its grant ([`with_granted_hearing`](Self::with_granted_hearing)).
+    #[must_use]
+    pub const fn granted_hearing(&self) -> bool {
+        self.granted_hearing
     }
 
     /// Replace the limits applied to add-ons loaded from now on.

@@ -94,7 +94,7 @@ Every add-on exports all six; the SDKs supply a default for each but `activate`.
 | --- | --- | --- |
 | `activate(config)` | when the add-on starts, and again on a fresh instance after a trap | `add-on-info`: its name and version, tools, event subscriptions, whether it has prompt text, the decision points it gates, the services it provides; or an error, and it does not start |
 | `call-tool(name, input)` | for each call of one of its tools; `input` is JSON | a list of content blocks (text, images), or a `tool-error`: `unknown-tool`, `invalid-input`, `failed`, `denied`; either way the model sees it |
-| `on-event(event)` | for each event whose topic matches one of its subscriptions, after the event is stored | nothing: events never return values |
+| `on-event(event)` | for each event whose topic matches one of its subscriptions, after the event is stored, in every session and with no grant asked; with [`hearing = "granted"`](agent-file.md#experimental) (a prototype), only what its `log-read` grant reaches, its own topics and its own tools' `tool/*` events | nothing: events never return values |
 | `prompt-part()` | before each model request, if it said it has prompt text | text for the system prompt, or none |
 | `gate(point, request)` | at a decision point it gates; `request` is JSON | `allow`, `ask(reason)` or `deny(reason)`. The strictest answer of all gates wins. A gate that traps denies |
 | `handle-call(call)` | for a call to a service it provides, with the caller's name | JSON text, or a `call-error`: `unknown`, `invalid-input`, `failed`, `denied` |

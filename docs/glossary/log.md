@@ -136,6 +136,9 @@ little and hands on what takes long. The docs say a listener *hears* an event.
   nothing is promised. That holds today for a run's own commits, and not yet for one
   recorded from outside the run (an answer, a message or a stop at a front end).
 - A listener hears from when it subscribes. What was committed before is in the log.
+- An add-on hears whatever its subscriptions name, in every session, with no grant asked.
+  A **prototype** holds it to its `log-read` grant (`hearing = "granted"`; D13 in
+  [Open questions](../open-questions.md), X37 in [Prototypes](../prototypes.md)).
 
 ## Reading it back
 

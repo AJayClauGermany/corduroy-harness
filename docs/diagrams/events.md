@@ -43,6 +43,7 @@ mindmap
       plugin/failed
       plugin/disposed
       plugin/suspended
+      plugin/replaced
       plugin/dropped
       plugin/log
     Add_ons[Add-ons]
@@ -72,7 +73,7 @@ mindmap
 ```mermaid
 flowchart LR
   s_harness(["harness: the loop and the add-on host"])
-  s_harness --> t_harness["session/start<br/>message/repeated<br/>gate/decision<br/>tool/named<br/>tool/start<br/>tool/progress<br/>tool/wait<br/>model/retry<br/>model/progress<br/>model/partial<br/>model/request<br/>model/shown<br/>compaction<br/>run/restart<br/>run/end<br/>process/start<br/>plugin/activated<br/>plugin/failed<br/>plugin/disposed<br/>plugin/suspended<br/>plugin/dropped<br/>add-on/requested<br/>add-on/trapped<br/>add-on/restarted<br/>add-on/stopped<br/>add-on/cascade<br/>add-on/missed<br/>capability/denied<br/>secret/refused"]
+  s_harness --> t_harness["session/start<br/>message/repeated<br/>gate/decision<br/>tool/named<br/>tool/start<br/>tool/progress<br/>tool/wait<br/>model/retry<br/>model/progress<br/>model/partial<br/>model/request<br/>model/shown<br/>compaction<br/>run/restart<br/>run/end<br/>process/start<br/>plugin/activated<br/>plugin/failed<br/>plugin/disposed<br/>plugin/suspended<br/>plugin/replaced<br/>plugin/dropped<br/>add-on/requested<br/>add-on/trapped<br/>add-on/restarted<br/>add-on/stopped<br/>add-on/cascade<br/>add-on/missed<br/>capability/denied<br/>secret/refused"]
   s_user(["user: a person"])
   s_user --> t_user["message<br/>message/waiting<br/>gate/answer<br/>run/stop<br/>session/removed"]
   s_agent(["agent: the model"])
@@ -183,6 +184,7 @@ flowchart LR
 | `plugin/failed` | harness | a plugin could not start (an ungranted import, an error from `activate`, a name already taken) |
 | `plugin/disposed` | harness | a plugin was unloaded |
 | `plugin/suspended` | harness | a plugin was stopped because a service it needs went away |
+| `plugin/replaced` | harness | a new version of a plugin took the old one's place, after the old one's `plugin/suspended` and the new one's… |
 | `plugin/dropped` | harness | a plugin another asked to load was not loaded, because the one that asked was unloaded first |
 | `plugin/log` | the plugin | a line an add-on wrote with the `log` capability, or an extension noted as itself (a front end whose client… |
 

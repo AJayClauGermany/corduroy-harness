@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use corduroy_core::{
     App, CallError, Content, Draft, EventStream, FiberState, GATES, Gate, Gates, HTTP, HttpClients,
     KERNELS, Kernels, MODELS, Models, PROMPTS, Pattern, Prompts, SECRETS, SERVICES, Scope, Secrets,
-    Service, Services, Source, TOOLS, Tool, ToolSpec, Tools, Verdict, tool_fn,
+    Service, Services, SessionId, Source, TOOLS, Tool, ToolSpec, Tools, Verdict, tool_fn,
 };
 use corduroy_test_support::{add_on, scratch};
 use corduroy_wasm::{Limits, WasmAddOn, WasmRuntime};
@@ -175,7 +175,7 @@ fn an_add_ons_call_names_its_session_to_the_gates_and_cannot_make_its_caller_wai
     host.app
         .plugin(testbed(&dir, "testbed", &json!({}), scoped).unwrap());
 
-    let session = corduroy_core::SessionId::new("main/2");
+    let session = SessionId::new("main/2");
     let (relayed, waits) = corduroy_core::call::within(session, "c9".into(), || {
         call(&host, "testbed__relay", &json!({"tool": "hold"}))
     });
@@ -517,6 +517,110 @@ fn pinged(dir: &Path, kept: usize) -> Result<Host, Box<dyn Error>> {
     });
     host.app.plugin(beta);
     Ok(host)
+}
+
+/// Holds down the gap in D13 of `docs/open-questions.md`: what an add-on hears is not scoped.
+/// The testbed here may read nothing with `log-read`, yet it subscribes to `message` and hears
+/// a person's message in a session it has no part in; it echoes what it heard as `heard`,
+/// which its `events` grant allows. When hearing is held to a grant, change this test and the
+/// entry together.
+#[test]
+fn as_it_stands_an_add_on_hears_what_its_log_read_grant_does_not_reach() {
+    let dir = scratch("hears-unscoped");
+    let mut host = host(EventStream::new()).unwrap();
+    let config = json!({"prefix": "l.", "echo": {"on": "message", "emit": "heard"}});
+    let none = [Scope::none(), Scope::none(), Scope::none()];
+    let listener = testbed(&dir, "listener", &config, none)
+        .unwrap()
+        .grant("events", Scope::none().allow("heard"));
+    host.app.plugin(listener);
+
+    let secret = r#"{"role":"user","content":"the launch code is 0000"}"#;
+    host.app
+        .events()
+        .emit(
+            Draft::new(Source::Harness, "message")
+                .session(SessionId::new("someone-else"))
+                .payload(secret),
+        )
+        .unwrap();
+
+    let heard: Vec<String> = host
+        .app
+        .events()
+        .matching(&Pattern::new("heard"))
+        .iter()
+        .map(|event| event.payload.clone())
+        .collect();
+    assert_eq!(heard, [secret]);
+}
+
+/// The testbed as `listener`, echoing each `message` it hears as `heard`, from a runtime that
+/// holds hearing to the grant (a prototype: D13; X37), with `log-read` scoped as given.
+fn granted_listener(dir: &Path, log_read: Scope) -> Result<WasmAddOn, Box<dyn Error>> {
+    let config = json!({"prefix": "l.", "echo": {"on": "message", "emit": "heard"}});
+    let listener = WasmRuntime::new()?
+        .with_granted_hearing()
+        .with_root(dir)
+        .load(add_on("testbed"))?
+        .named("listener")
+        .config(config.to_string());
+    let listener = [
+        "log", "clock", "random", "tools", "state", "service", "add-ons", "llm", "secret", "http",
+        "session",
+    ]
+    .into_iter()
+    .fold(listener, |listener, capability| {
+        listener.grant(capability, Scope::none())
+    });
+    Ok(listener
+        .grant("events", Scope::none().allow("heard"))
+        .grant("log-read", log_read))
+}
+
+/// A person's message in `session`, as the harness records it.
+fn said_in(app: &App, session: &str, text: &str) -> Result<(), Box<dyn Error>> {
+    let payload = json!({"role": "user", "content": text}).to_string();
+    app.events().emit(
+        Draft::new(Source::Harness, "message")
+            .session(SessionId::new(session))
+            .payload(payload),
+    )?;
+    Ok(())
+}
+
+#[test]
+fn where_hearing_is_granted_an_add_on_that_may_read_nothing_is_refused_its_subscription() {
+    let dir = scratch("hears-refused");
+    let mut host = host(EventStream::new()).unwrap();
+
+    let id = host
+        .app
+        .plugin(granted_listener(&dir, Scope::none()).unwrap());
+
+    let Some(FiberState::Failed(reason)) = host.app.state(id) else {
+        panic!("the listener started: {:?}", host.app.state(id));
+    };
+    assert!(reason.contains("`message`"), "{reason}");
+    assert!(reason.contains("log-read"), "{reason}");
+}
+
+#[test]
+fn where_hearing_is_granted_an_add_on_hears_only_the_sessions_its_grant_reaches() {
+    let dir = scratch("hears-granted");
+    let mut host = host(EventStream::new()).unwrap();
+    let listener = granted_listener(&dir, Scope::none().allow("main:message")).unwrap();
+    let id = host.app.plugin(listener);
+    assert_eq!(host.app.state(id), Some(&FiberState::Active));
+
+    said_in(&host.app, "main", "mine").unwrap();
+    said_in(&host.app, "someone-else", "theirs").unwrap();
+
+    let heard: Vec<String> = payloads(&host.app, "heard")
+        .iter()
+        .filter_map(|payload| payload["content"].as_str().map(str::to_owned))
+        .collect();
+    assert_eq!(heard, ["mine"]);
 }
 
 #[test]

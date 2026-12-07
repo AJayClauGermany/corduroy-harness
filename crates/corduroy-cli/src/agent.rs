@@ -60,6 +60,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::fmt;
 use std::fs;
+use std::hash::{DefaultHasher, Hasher};
 use std::mem;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -1069,6 +1070,8 @@ config = { dir = "{data}/skills" }
 fs-read = ["{data}/skills", "{data}/skills/*"]
 fs-write = ["{data}/skills", "{data}/skills/*"]
 events = "skills/*"
+# What it hears, which only `[experimental] hearing = "granted"` holds it to.
+log-read = ["*:tool/result", "*:run/end"]
 
 # Asks you before any tool that changes something: auto, smart, approve or chat. Tools that
 # only change the agent's own notes are allowed.
@@ -1082,6 +1085,8 @@ config = { mode = "smart", allow = ["todo_write", "memory_save", "skill_manage",
 [[add-ons]]
 name = "inspect"
 path = "inspect.wasm"
+# What it hears, which only `[experimental] hearing = "granted"` holds it to.
+grants = { log-read = ["*:tool/result", "*:run/end"] }
 
 # AGENTS.md, .goosehints and CLAUDE.md in the workspace, in the system prompt.
 [[add-ons]]
@@ -1259,6 +1264,9 @@ struct Placed {
     entry: AddOnEntry,
     bare: Bare,
     fiber: FiberId,
+    /// What its code was when it was loaded, to tell when the file changes (a prototype:
+    /// F8). `None` where the file could not be read.
+    code: Option<u64>,
 }
 
 impl Placed {
@@ -1268,8 +1276,19 @@ impl Placed {
             entry: self.entry.clone(),
             bare: self.bare.clone(),
             fiber: self.fiber,
+            code: self.code,
         }
     }
+}
+
+/// A fingerprint of the code of `entry`, to tell whether its file changed since it was
+/// loaded; `None` where it cannot be read. Not a check of what the code is: the add-on host
+/// hashes what it loads for that.
+fn fingerprint(places: &Places, entry: &AddOnEntry) -> Option<u64> {
+    let bytes = fs::read(places.find(&entry.path).ok()?).ok()?;
+    let mut hasher = DefaultHasher::new();
+    hasher.write(&bytes);
+    Some(hasher.finish())
 }
 
 /// What reading the agent file again changed. See [`Agent::read_again`].
@@ -1285,13 +1304,22 @@ pub struct ReadAgain {
     pub on_restart: Vec<&'static str>,
     /// The add-ons that did not start.
     pub failed: Vec<Unstarted>,
+    /// The add-ons whose code changed, their entries the same, now replaced in place by
+    /// the new code, by name. Only with `[experimental] replace_add_ons` (a prototype: F8).
+    pub replaced: Vec<String>,
+    /// The add-ons whose new code did not start, each with why: the old code goes on.
+    pub not_replaced: Vec<(String, String)>,
 }
 
 impl ReadAgain {
     /// Whether anything changed.
     #[must_use]
     pub const fn changed(&self) -> bool {
-        !(self.loaded.is_empty() && self.removed.is_empty() && self.on_restart.is_empty())
+        !(self.loaded.is_empty()
+            && self.removed.is_empty()
+            && self.on_restart.is_empty()
+            && self.replaced.is_empty()
+            && self.not_replaced.is_empty())
     }
 }
 
@@ -1312,6 +1340,9 @@ impl Agent {
         places: &Places,
         standard: &Standard,
     ) -> Result<ReadAgain, AgentError> {
+        // The add-on hosts as the file's switches make them, as when the agent was put
+        // together.
+        let standard = &file.experimental.standard(standard);
         let (on_restart, before) = self.in_place.with(|held| {
             let on_restart = held.rest.differs_beyond_add_ons(file);
             (on_restart, mem::take(&mut held.add_ons))
@@ -1332,8 +1363,10 @@ impl Agent {
         let mut now = Vec::new();
         let mut loaded = Vec::new();
         for (entry, bare) in wanted {
-            if let Some(index) = kept.iter().position(|held| held.entry == *entry) {
-                now.extend(kept.get(index).map(Placed::again));
+            if let Some(held) = kept.iter().find(|held| held.entry == *entry) {
+                let mut held = held.again();
+                self.replace_changed(&mut held, (file, places), &mut hosts, &mut read)?;
+                now.push(held);
                 continue;
             }
             if !standard.add_ons() {
@@ -1350,6 +1383,7 @@ impl Agent {
                 entry: entry.clone(),
                 bare,
                 fiber,
+                code: fingerprint(places, entry),
             });
         }
         read.failed = unstarted(&self.harness, loaded);
@@ -1358,6 +1392,48 @@ impl Agent {
             held.tools.clone_from(&file.tools);
         });
         Ok(read)
+    }
+
+    /// Where `[experimental] replace_add_ons` is on, replace `held` in place where its code changed since it was loaded, its entry the
+    /// same: the new code is built from the same entry, so it has the same grants and bare
+    /// names, and takes the old one's place in the plugin tree. Where it does not start the
+    /// old code goes on, and `read` says why. A prototype (F8 in `docs/open-questions.md`;
+    /// X38 in `docs/prototypes.md`).
+    fn replace_changed(
+        &self,
+        held: &mut Placed,
+        (file, places): (&AgentFile, &Places),
+        hosts: &mut Hosts<'_>,
+        read: &mut ReadAgain,
+    ) -> Result<(), AgentError> {
+        if !file.experimental.replaces_add_ons() {
+            return Ok(());
+        }
+        let code = fingerprint(places, &held.entry);
+        if code.is_none() || code == held.code {
+            return Ok(());
+        }
+        let name = held.entry.name.clone();
+        let plugin = match built(hosts, file, places, &held.entry) {
+            Ok(plugin) => plugin,
+            Err(error) => {
+                read.not_replaced.push((name, error.to_string()));
+                return Ok(());
+            }
+        };
+        let refused = self
+            .harness
+            .app()
+            .replace(held.fiber, plugin)
+            .map_err(|error| AgentError::new(error.to_string()))?;
+        match refused {
+            None => {
+                held.code = code;
+                read.replaced.push(name);
+            }
+            Some(reason) => read.not_replaced.push((name, reason)),
+        }
+        Ok(())
     }
 
     /// Take out each of `placed` that is not as `wanted` says or did not start, naming it in
@@ -1812,7 +1888,11 @@ fn packages(
     }
     // A package's code is a component, or a script the script host (one) runs: they are
     // loaded by the reference add-on host.
-    let runtime = add_on_host::wasm_runtime(&setup(places, log)).map_err(AgentError::new)?;
+    let mut runtime = add_on_host::wasm_runtime(&setup(places, log)).map_err(AgentError::new)?;
+    // A package hears no more than an add-on of the file does (a prototype: D13).
+    if file.experimental.granted_hearing() {
+        runtime = runtime.with_granted_hearing();
+    }
     harness
         .app()
         .provide(packages::RUNTIME, Arc::new(runtime))
@@ -1939,6 +2019,7 @@ fn add_ons(
             entry: entry.clone(),
             bare: file.bare_of(&entry.name),
             fiber,
+            code: fingerprint(places, entry),
         });
     }
     Ok((unstarted(harness, loaded), each))

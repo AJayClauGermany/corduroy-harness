@@ -944,6 +944,71 @@ value, a refusal to answer), the signal that carries it, and that a question wit
 there waits in the log as an ask does. An add-on can provide the tool only if its call can
 wait ([E6](#e6-can-an-add-ons-tool-call-wait-for-a-signal)).
 
+### D13. Is what an add-on hears granted?
+
+Every other way an add-on reaches past itself is an import, and an import is a capability
+granted by scope. Hearing is not. `add-on-info.subscriptions` is a list of topic globs the
+add-on chooses for itself at `activate`, and the WebAssembly add-on host hands each straight
+to `ctx.on` (`crates/corduroy-wasm/src/add_on.rs`, `apply`): no grant is looked at, no
+session is filtered, and the person never sees the list. So the same events that `log-read`
+holds to a `<session>:<topic>` scope can be heard whole, as they commit, by an add-on with
+no `log-read` at all, including `message` (the conversation), `tool/call` (every input) and
+`tool/result` (every output) of every session. Gating has the same shape: `add-on-info.gates`
+asks for every request at a decision point, the `tool/call` request holding the input, and
+nothing grants that either.
+
+The world's own sentence, that an add-on which imports nothing "can only compute", is then
+true of what it can do and not of what it can learn. And what it learns has ways out that
+need no grant: its prompt part goes to the model's provider and into every session's prompt,
+its tool results and service answers reach the model and other plugins, a gate's reason is
+recorded and shown. With a grant it already holds for another purpose (`fs-write` to its own
+directory, `state`, `http`), what it heard is kept or sent. The shipped add-ons show the
+spread: `inspect` has no grants and hears every `tool/result`; `skills` hears every
+`tool/result` and may write its directory; `viewer` holds `log-read = "*"` and uses its
+subscriptions only as a doorbell, reading what changed through `log-read`.
+
+Why it cannot wait: the field and its meaning are part of the world, which freezes, and a
+grant table that says nothing of hearing is a promise to the person that the agent file
+does not keep. Narrowing what an add-on hears after 1.0 breaks add-ons written against it.
+
+*Direction.* What an add-on may hear is what it may read: deliver `on-event` only for events
+its `log-read` scope reaches, the same `<session>:<topic>` check, so that one grant says both
+and the agent file shows it. Without `log-read` an add-on hears only what is its own: the
+topics under its name and the `tool/*` events of its own tools' calls. That needs no new
+interface (the grant exists, and the export stays), is the reading the `viewer` already
+follows, and leaves the add-ons that rely on more to ask for it by a line of their entry
+(`inspect` and `skills` would ask `log-read = ["*:tool/result", "*:run/end"]`). Gating goes
+the same way, as a grant of the points (a `gates` key of the grant table, or the decision
+point read as a scope of the capability whose calls it sees), so that a guard is visible
+where the person grants.
+
+*Decided since* (7 December 2026), within that direction:
+
+- *Refused at activation.* A subscription or a gate the add-on's grant does not reach
+  refuses the add-on at `activate`, and says which, as an import without a grant and a gate
+  at an undeclared point already do.
+- *`corduroy check` lists what each add-on hears and gates.*
+- *An extension's listener is held to nothing.* Extensions are trusted, as with every other
+  capability.
+
+What is left is narrowing. An add-on's grant is fixed while it is loaded: narrowing it is a
+reload, which runs `activate` again and so meets the check above. A session's own grants
+(decided, not built: [What an extension can reach](design.md#what-an-extension-can-reach))
+narrow at each host call instead, since sessions come after the add-on starts. *Direction.*
+Hearing does the same: an event of a session is delivered only if the session's `log-read`
+reaches it too, and one that does not is left out in silence, as `log-read.read` leaves out
+what it does not reach.
+
+*Prototype.* [X37](prototypes.md#x37-what-an-add-on-hears-held-to-its-grant), behind the
+switch `hearing = "granted"`: what a WebAssembly add-on hears held to its `log-read` grant,
+refused at start and filtered at delivery, with the default agent's listeners given the
+grant they need. It found that holding hearing to a capability the add-on does not import
+is a grant the person cannot tell is used, and that gates are still not held.
+
+*As it stands.* `crates/corduroy-wasm/tests/between_add_ons.rs`,
+`as_it_stands_an_add_on_hears_what_its_log_read_grant_does_not_reach`: an add-on that may
+read nothing hears a person's message in a session it has no part in.
+
 ## E. The add-on world
 
 ### E2. Can what a guest returns grow?
@@ -1216,6 +1281,55 @@ second add-on host found. What does not match the decision yet:
   capabilities would write them again.
 - *Each capability is described once outside WIT* only by name: what each reaches and is
   scoped by is prose in [Sandboxing](design.md#sandboxing).
+
+### F8. Can an add-on be replaced while the agent runs?
+
+A fixed bug in an add-on reaches a running agent only by a restart today. That loses
+nothing the log holds (sessions, conversations and the add-on's `state` are rebuilt from it,
+and `continue_run` takes up an unfinished run), but it loses what a running tool call held,
+and it stops every session to change one add-on.
+
+The pieces of a swap are there and do not add up to one:
+
+- *`App::reload` keeps the old code.* It reverts the plugin's effects and applies it again,
+  and a `WasmAddOn` holds the component it compiled at load, so a reload runs the same
+  bytes. It is for retrying a plugin that failed.
+- *Dispose and load is two changes.* The host can dispose the add-on's fiber and load a
+  `WasmAddOn` from the new file, through `Harness::app` or `Requests`, which are applied in
+  order between steps. Nothing says the new one is the old one's successor: its bare names
+  from `[tools]`, its grants and its place in the tree are given again by whoever loads it,
+  or lost.
+- *`add-on-manager` replaces only its own.* `add_on_unload` and `add_on_load` swap an
+  add-on it loaded, and the load is asked of the gates at `add-on/load` with the new hash.
+  An add-on the agent file loaded cannot be reached this way, and the command has no way to
+  swap one without a restart.
+- *What is in flight is not said.* A tool call running on the old instance holds it and
+  likely finishes on the old code; events queued for the old instance are dropped with it
+  ([F6](#f6-how-long-does-a-sessions-instance-of-an-add-on-live)).
+
+Why it cannot wait: what an add-on may assume across a swap (that `activate` runs again,
+that `state` is what the old version left, that no call of the old version overlaps one of
+the new) is part of the world's meaning, and add-ons will be written against whatever is
+true by accident.
+
+*Direction.* One change in the plugin tree, `replace`: the new component takes the old
+one's fiber, name, bare names and grants, applied between steps so no step sees both or
+neither. It waits for calls on the old instance to return (bounded, as every wait inside an
+add-on's call is), hands the events it kept to the new instance, and records
+`plugin/replaced` with both hashes. The new version is held to the old grants: an import,
+subscription or gate they do not reach refuses it at activation
+([D13](#d13-is-what-an-add-on-hears-granted)), and asking for more is a new request to the
+person, as a package whose code changed is asked about again. `state` carries over
+unchanged; a version that needs to reshape it does so in `activate`
+([B22](#b22-does-a-plugin-or-its-stored-state-have-a-version)). Questions left: whether
+the command watches the agent file's add-ons for a changed file or swaps only when asked
+(a command, a front end's action); and whether `add-on-manager` may replace what it did not
+load, which would need a grant naming it.
+
+*Prototype.* [X38](prototypes.md#x38-an-add-on-replaced-while-the-agent-runs), behind the
+switch `replace_add_ons = true`: `App::replace` in the core, and the command replacing an
+add-on whose file changed before the next run, from the same entry. It found that a running
+call is not waited for, children are lost, and `Requests` has no `replace`.
 
 ## G. The loop and the extension tier
 

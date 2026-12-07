@@ -30,6 +30,8 @@
 //! scheduler = true              # a tool call, the model's or an add-on's, waits for a time
 //! shaping = true                # the add-on that provides `shaping` shapes each request
 //! js_add_ons = true             # add-ons in JavaScript, by `runtime = "x-js"`
+//! hearing = "granted"           # an add-on hears only what its `log-read` grant reaches
+//! replace_add_ons = true        # an add-on whose code changed is replaced before the next run
 //! ```
 //!
 //! **Nothing in the table is promised.** A key may change or go, and each is listed in
@@ -46,7 +48,7 @@ use corduroy_harness::core::LogError;
 use corduroy_harness::core::model::split_name;
 use corduroy_harness::{Harness, PromptOrder, Queueing};
 use corduroy_std::Standard;
-use corduroy_std::add_on_host::{Made, Setup};
+use corduroy_std::add_on_host::{self, Made, Setup};
 use corduroy_std::experimental::ask_again::ASK_AGAIN as ASK_AGAIN_LOOP;
 use corduroy_std::experimental::layers::LAYERS as LAYERS_LOOP;
 use corduroy_std::experimental::together::TOGETHER;
@@ -135,6 +137,15 @@ pub struct Experimental {
     /// `runtime = "x-js"`.
     #[serde(default)]
     pub js_add_ons: Option<bool>,
+    /// `granted` to hold what each add-on hears to its `log-read` grant, `open` (or left
+    /// out) for it to hear whatever it subscribes to.
+    #[serde(default)]
+    pub hearing: Option<String>,
+    /// Whether an add-on whose code changed, its entry the same, is replaced in place when
+    /// the agent file is read again before a run, keeping the old code where the new does
+    /// not start.
+    #[serde(default)]
+    pub replace_add_ons: Option<bool>,
 }
 
 /// One `[experimental.harnesses.<name>]` entry: another harness this agent hands tasks to.
@@ -181,7 +192,7 @@ pub struct Switch {
 }
 
 /// Every switch, in the order `corduroy experiments` lists them.
-pub const SWITCHES: [Switch; 19] = [
+pub const SWITCHES: [Switch; 21] = [
     Switch {
         key: "tool_seconds",
         question: "G15",
@@ -331,6 +342,24 @@ pub const SWITCHES: [Switch; 19] = [
                QuickJS by an add-on host built from the core's contract alone; it may ask for \
                fs-read and nothing else yet",
     },
+    Switch {
+        key: "hearing",
+        question: "D13",
+        takes: "\"granted\" or \"open\" (off)",
+        does: "a WebAssembly add-on hears only what its log-read grant reaches, as a read \
+               would return it: a subscription the grant reaches nothing of refuses it as it \
+               starts. Without a grant it hears its own topics and its own tools' tool/* \
+               events",
+    },
+    Switch {
+        key: "replace_add_ons",
+        question: "F8",
+        takes: "true or false",
+        does: "before each run of a command that stays up, an add-on whose code file changed, \
+               its entry the same, is replaced in place: same name, grants and bare names, \
+               its state read back from the log. Where the new code does not start, the old \
+               goes on and the command says why",
+    },
 ];
 
 /// The name of the front end `corduroy acp` loads, where the agent file has none of its
@@ -394,6 +423,15 @@ fn js_host(setup: &Setup) -> Made {
     Ok(Arc::new(host))
 }
 
+/// The reference add-on host, made as `setup` says, holding what each add-on hears to its
+/// `log-read` grant. A prototype (D13 in `docs/open-questions.md`; X37 in
+/// `docs/prototypes.md`), which `hearing = "granted"` puts in the place of the usual one.
+fn granted_wasm_host(setup: &Setup) -> Made {
+    Ok(Arc::new(
+        add_on_host::wasm_runtime(setup)?.with_granted_hearing(),
+    ))
+}
+
 /// An extension a switch turns on: the name its plugin goes by, its kind, and its
 /// configuration.
 pub(crate) struct Part {
@@ -439,6 +477,10 @@ impl Experimental {
             self.tool_progress.filter(|on| *on).map(|on| on.to_string()),
             count(self.ask_again),
             self.js_add_ons.filter(|on| *on).map(|on| on.to_string()),
+            word(&self.hearing, "open"),
+            self.replace_add_ons
+                .filter(|on| *on)
+                .map(|on| on.to_string()),
         ];
         SWITCHES
             .iter()
@@ -452,6 +494,17 @@ impl Experimental {
         self.on()
             .into_iter()
             .find_map(|(on, value)| (on == key).then_some(value))
+    }
+
+    /// Whether what an add-on hears is held to its `log-read` grant (D13).
+    pub(crate) fn granted_hearing(&self) -> bool {
+        self.hearing.as_deref() == Some("granted")
+    }
+
+    /// Whether an add-on whose code changed is replaced in place when the agent file is
+    /// read again (F8).
+    pub(crate) fn replaces_add_ons(&self) -> bool {
+        self.replace_add_ons == Some(true)
     }
 
     /// Whether the read-only calls of a step are made side by side.
@@ -527,6 +580,7 @@ impl Experimental {
             &["steady-first", "names"],
         )?;
         word("calls", &self.calls, &["together", "in-order"])?;
+        word("hearing", &self.hearing, &["granted", "open"])?;
         if self.together() && self.looping.as_deref().is_some_and(|name| !name.is_empty()) {
             return Err(AgentError::new(
                 "`[experimental] calls = \"together\"` is a loop of its own, and `loop` names \
@@ -574,6 +628,9 @@ impl Experimental {
         };
         if self.js_add_ons == Some(true) && standard.add_ons() {
             standard = standard.with_add_on_host(JS, js_host);
+        }
+        if self.granted_hearing() && standard.add_on_hosts().contains(&add_on_host::WASM) {
+            standard = standard.with_add_on_host(add_on_host::WASM, granted_wasm_host);
         }
         if !self.folder() {
             return standard;
@@ -755,7 +812,8 @@ mod tests {
              queue = \"steer\"\nstore = \"folder\"\n\
              packages = true\nscheduler = true\nshaping = true\npage_json = true\n\
              prompt_order = \"steady-first\"\ncalls = \"together\"\ntool_progress = true\n\
-             ask_again = 1\njs_add_ons = true\n\
+             ask_again = 1\njs_add_ons = true\nhearing = \"granted\"\n\
+             replace_add_ons = true\n\
              [experimental.harnesses.other]\ncommand = \"corduroy\"\nargs = [\"acp\"]\n",
         )
         .unwrap();

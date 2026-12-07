@@ -123,6 +123,7 @@ plugin under `"plugin"`.
 | `plugin/failed` | harness | `{"plugin", "reason"}`: a plugin could not start (an ungranted import, an error from `activate`, a name already taken) |
 | `plugin/disposed` | harness | `{"plugin"}`: a plugin was unloaded |
 | `plugin/suspended` | harness | `{"plugin"}`: a plugin was stopped because a service it needs went away; it starts again when the service is back |
+| `plugin/replaced` | harness | `{"plugin"}`: a new version of a plugin took the old one's place, after the old one's `plugin/suspended` and the new one's `plugin/activated`. Raised only where something replaces a plugin ([`replace_add_ons`](agent-file.md#experimental), a prototype); a new version that did not start leaves a `plugin/failed` and the old one started again in its place |
 | `plugin/dropped` | harness | `{"plugin", "reason"}`: a plugin another asked to load was not loaded, because the one that asked was unloaded first |
 | `plugin/log` | the plugin | `{"level", "message", "truncated"}`: a line an add-on wrote with the `log` capability, or an extension noted as itself (a front end whose client left, say) |
 

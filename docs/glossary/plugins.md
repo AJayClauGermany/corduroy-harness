@@ -110,6 +110,17 @@ To unload a plugin for good: its dependents are suspended, its children disposed
 effects reverted, newest first. *Unload* means the same. *Reload* reverts a plugin's effects
 and applies it again.
 
+### replace
+
+To put a new version of a plugin in the old one's fiber: the old one is suspended, the new
+one applied under the same name and in the same place, and `plugin/replaced` recorded. Where
+the new one does not start, the old one is applied again and goes on. A **prototype**
+(`App::replace`; F8 in [Open questions](../open-questions.md), X38 in
+[Prototypes](../prototypes.md)).
+
+- **Not** a reload, which applies the same plugin again, nor a dispose and a load, which
+  are two changes and give the new one a fiber of its own.
+
 ### settle
 
 The tree settles when it applies every pending plugin whose needs are now met, and the

@@ -18,6 +18,7 @@ use wasmtime::component::{Component, HasSelf, Linker};
 use crate::runtime::{Limits, WasmError, WasmRuntime};
 
 mod bindings;
+mod hearing;
 mod host;
 mod instance;
 mod naming;
@@ -28,6 +29,7 @@ use bindings::corduroy::add_on::{
     add_ons, clock, events, fs_read, fs_write, http, kernel, llm, log, log_read, names, random,
     secret, service, session, state, tools, types,
 };
+use hearing::Hearing;
 use host::{HostState, Lent, Loader};
 use instance::{Blueprint, Heard, Instance};
 use world::Admits;
@@ -355,12 +357,18 @@ impl Plugin for WasmAddOn {
                 PluginError::new(format!("add-on `{}` refused to start: {reason}", self.name))
             })?;
 
+        // What it hears, held to its grant where the runtime says so (a prototype: D13).
+        let hearing = self.hearing(&info.tools, &info.subscriptions)?;
+
         // Where a bare name moved, recorded once the add-on is in place.
         let named = self.register_tools(ctx, &instance, info.tools)?;
 
         for topics in info.subscriptions {
             let listener = Arc::clone(&instance);
-            ctx.on(topics, move |event| deliver(&listener, event));
+            let hearing = hearing.clone();
+            ctx.on(topics, move |event| {
+                deliver(&listener, hearing.as_deref(), event);
+            });
         }
 
         if info.prompt {
@@ -400,6 +408,33 @@ impl WasmAddOn {
 
     /// The name the tool this add-on calls `tool` is registered under: the bare name it
     /// was given, or `<add-on>__<tool>`.
+    /// What the add-on may hear, where the runtime holds hearing to the grant, or why it
+    /// is refused: a subscription its grant reaches nothing of (D13; X37).
+    fn hearing(
+        &self,
+        tools: &[types::ToolSpec],
+        subscriptions: &[String],
+    ) -> Result<Option<Arc<Hearing>>, PluginError> {
+        if !self.runtime.granted_hearing() {
+            return Ok(None);
+        }
+        let own = tools
+            .iter()
+            .map(|spec| self.registered(&spec.name))
+            .collect::<Result<_, _>>()?;
+        let hearing = Hearing::new(&self.name, own, self.grants.clone());
+        if let Some(reason) = subscriptions
+            .iter()
+            .find_map(|topics| hearing.refused(topics))
+        {
+            return Err(PluginError::new(format!(
+                "add-on `{}` may not hear what it asks to: {reason}",
+                self.name
+            )));
+        }
+        Ok(Some(Arc::new(hearing)))
+    }
+
     fn registered(&self, tool: &str) -> Result<String, PluginError> {
         contract::tool_name(&self.name, tool, self.bare.get(tool).map(String::as_str))
             .map_err(PluginError::new)
@@ -578,8 +613,13 @@ fn said(spec: ToolSpec, more: &[types::NamedValue]) -> ToolSpec {
 
 /// Hand an event to an add-on's `on-event`, unless the add-on raised it itself. An add-on in
 /// a call hears it when the call returns.
-fn deliver(instance: &Instance, event: &Event) {
+fn deliver(instance: &Instance, hearing: Option<&Hearing>, event: &Event) {
     if event.source == Source::Plugin(instance.name().to_owned()) {
+        return;
+    }
+    // Where hearing is held to the grant (a prototype: D13), what it does not reach is left
+    // out, as a read leaves it out.
+    if hearing.is_some_and(|hearing| !hearing.hears(event)) {
         return;
     }
     if instance.too_deep(event.id) {

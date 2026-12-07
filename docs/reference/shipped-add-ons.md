@@ -127,7 +127,8 @@ from others, by the names they go by here, which it asks
 [`names`](capabilities.md#the-imports) for.
 
 Config: `dir` (`skills`), `nudge_interval` (10). Grants: `fs-read` and `fs-write` on `dir`,
-`events` on `skills/*`.
+`events` on `skills/*`, and `log-read` on `*:tool/result` and `*:run/end` for what it hears,
+which only [`hearing = "granted"`](agent-file.md#experimental) (a prototype) holds it to.
 
 ## approval
 
@@ -158,7 +159,8 @@ A gate at `tool/call` and a reader of tool results, after Goose's inspectors.
 | a tool result that tries to instruct the model ("ignore previous instructions") | a caution in the system prompt for the rest of the turn |
 
 Config: `max_repeats` (3), `ask` and `deny` (extra substrings that make it ask or refuse).
-Grants: none.
+Grants: none, but `log-read` on `*:tool/result` and `*:run/end` for what it hears, which only
+[`hearing = "granted"`](agent-file.md#experimental) (a prototype) holds it to.
 
 ## hints
 
