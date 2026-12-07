@@ -113,6 +113,13 @@ plugins for a session says so, and anything on that chain of calls can ask. It i
 event a plugin raises carries its session, how a tool says its result will come with a
 signal (`call::wait_for`), and how a long tool learns of a stop (`call::stopping`).
 
+It is closed: the session, the tool call, the waits and the stop, with the bound on a
+result ([result budget](#result-budget)), and nothing else is a field of it. Whatever else
+a caller hands its work is *lent* (`Serve::lend`, found by type with `call::lent`), which
+is how a [progress report](#progress-report) reaches whoever runs the call. The same is
+given as a value, `call::Served` (`call::served`), which is what `Tool::call_served` is
+handed, so a tool need not read it from its thread.
+
 - **Not** a [scope](../../GLOSSARY.md#capabilities), which is what a grant reaches.
 - A thread a tool starts has no current call unless it is carried there (a prototype, X6).
 - A tool that calls another through `Tools::call` makes a *call inside a call*

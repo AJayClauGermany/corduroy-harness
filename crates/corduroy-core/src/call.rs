@@ -22,6 +22,14 @@
 //!   ([`stopping`]) and finish early: a kernel ends the cell it is running, a long tool
 //!   returns what it has.
 //!
+//! **The current call is closed.** What it carries for every call is the four things above
+//! (the session, the tool call, the waits and the stop) and the bound on a call's result
+//! ([`budget`]), which the add-on world reads as `result-budget`. Anything more rides on
+//! one general slot, [`Serve::lend`] and [`lent`], so that a prototype carried with a call
+//! (progress, below) changes no frame of the frozen core. And none of it has to be read
+//! from the thread: [`served`] gives the same as a value, [`Served`], which is what
+//! [`Tool::call_served`](crate::Tool::call_served) hands a tool.
+//!
 //! With the `std` feature each thread has a current call of its own. Without it there is one
 //! for the whole program, which is right for a single-threaded executor and wrong for anything that
 //! serves two sessions at once.
@@ -38,6 +46,7 @@ use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
+use core::any::Any;
 use core::mem;
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
@@ -61,7 +70,7 @@ struct Serving {
     waits: Vec<String>,
     stop: Option<Arc<AtomicBool>>,
     budget: Option<u32>,
-    progress: Option<Reporter>,
+    lent: Vec<Lent>,
     /// Whether a tool already runs as this call ([`tool`]): another called now is a call
     /// inside it.
     running: bool,
@@ -105,7 +114,17 @@ pub struct Serve {
     current: Current,
     stop: Option<Arc<AtomicBool>>,
     budget: Option<u32>,
-    progress: Option<Reporter>,
+    lent: Vec<Lent>,
+}
+
+/// A value lent to a call ([`Serve::lend`]), found again by its type ([`lent`]).
+#[derive(Clone)]
+struct Lent(Arc<dyn Any + Send + Sync>);
+
+impl core::fmt::Debug for Lent {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("Lent")
+    }
 }
 
 impl Serve {
@@ -119,7 +138,7 @@ impl Serve {
             },
             stop: None,
             budget: None,
-            progress: None,
+            lent: Vec::new(),
         }
     }
 
@@ -147,12 +166,25 @@ impl Serve {
         self
     }
 
-    /// Let the work tell how far it has got, through [`progress`]: each report goes to
-    /// `to`. A prototype (E14 in `docs/open-questions.md`; X33 in `docs/prototypes.md`).
+    /// Lend `value` to the work, which finds it by its type through [`lent`]. One value of a
+    /// type is lent to a call; a second replaces the first.
+    ///
+    /// This is the one slot by which whoever runs a call hands it more than the session,
+    /// the call, the stop and the bound: what is lent is an agreement between that one and
+    /// the work, and the core gives it no meaning.
     #[must_use]
-    pub fn progress(mut self, to: Arc<dyn Progress>) -> Self {
-        self.progress = Some(Reporter(to));
+    pub fn lend<T: Any + Send + Sync>(mut self, value: Arc<T>) -> Self {
+        self.lent.retain(|held| !held.0.is::<T>());
+        self.lent.push(Lent(value));
         self
+    }
+
+    /// Let the work tell how far it has got, through [`progress`]: each report goes to
+    /// `to`. Short for [lending](Self::lend) a reporter. A prototype (E14 in
+    /// `docs/open-questions.md`; X33 in `docs/prototypes.md`).
+    #[must_use]
+    pub fn progress(self, to: Arc<dyn Progress>) -> Self {
+        self.lend(Arc::new(Reporter(to)))
     }
 
     /// Run `serve` as this call. Returns what it returned, and the signals anything on the
@@ -167,7 +199,7 @@ impl Serve {
                 waits: Vec::new(),
                 stop: self.stop,
                 budget: self.budget,
-                progress: self.progress,
+                lent: self.lent,
                 running: false,
             });
         });
@@ -219,7 +251,7 @@ pub fn carry() -> Option<Carried> {
                 current: served.current.clone(),
                 stop: served.stop.clone(),
                 budget: served.budget,
-                progress: served.progress.clone(),
+                lent: served.lent.clone(),
             })
             .collect::<Vec<_>>()
     });
@@ -244,7 +276,7 @@ impl Carried {
                 waits: Vec::new(),
                 stop: serve.stop,
                 budget: serve.budget,
-                progress: serve.progress,
+                lent: serve.lent,
                 running: true,
             }));
         });
@@ -357,6 +389,82 @@ impl Drop for Running {
 #[must_use]
 pub fn current() -> Option<Current> {
     serving(|serving| serving.last().map(|served| served.current.clone()))
+}
+
+/// What a call is served for, as a value rather than read from its thread: the session, the
+/// tool call, whether the run was asked to stop, and the bound on the result.
+///
+/// [`served`] takes it from the thread, and
+/// [`Tool::call_served`](crate::Tool::call_served) is handed it. Work that keeps it may
+/// look at [`stopping`](Self::stopping) from any thread.
+#[derive(Debug, Clone)]
+pub struct Served {
+    current: Current,
+    /// The stop of this call and of every call it was made inside.
+    stops: Vec<Arc<AtomicBool>>,
+    budget: Option<u32>,
+}
+
+impl Served {
+    /// The session being served.
+    #[must_use]
+    pub const fn session(&self) -> &SessionId {
+        &self.current.session
+    }
+
+    /// The id of the tool call being served, if it is one.
+    #[must_use]
+    pub fn call(&self) -> Option<&str> {
+        self.current.call.as_deref()
+    }
+
+    /// The session and call together, as [`current`] gives them.
+    #[must_use]
+    pub const fn current(&self) -> &Current {
+        &self.current
+    }
+
+    /// Whether the run this call works for was asked to stop: as [`stopping`].
+    #[must_use]
+    pub fn stopping(&self) -> bool {
+        self.stops.iter().any(|flag| flag.load(Ordering::SeqCst))
+    }
+
+    /// The most the result should take, in tokens: as [`budget`].
+    #[must_use]
+    pub const fn budget(&self) -> Option<u32> {
+        if self.current.call.is_some() {
+            self.budget
+        } else {
+            None
+        }
+    }
+}
+
+/// What this thread is serving, as a value: see [`Served`]. `None` if it serves nothing.
+#[must_use]
+pub fn served() -> Option<Served> {
+    serving(|serving| {
+        let innermost = serving.last()?;
+        Some(Served {
+            current: innermost.current.clone(),
+            stops: serving.iter().filter_map(|served| served.stop.clone()).collect(),
+            budget: innermost.budget,
+        })
+    })
+}
+
+/// The value of type `T` lent to the call this thread serves ([`Serve::lend`]), looking
+/// from the innermost call outwards. `None` if nothing served was lent one.
+#[must_use]
+pub fn lent<T: Any + Send + Sync>() -> Option<Arc<T>> {
+    let held = serving(|serving| {
+        serving
+            .iter()
+            .rev()
+            .find_map(|served| served.lent.iter().find(|held| held.0.is::<T>()).cloned())
+    })?;
+    held.0.downcast::<T>().ok()
 }
 
 /// Say that the tool call this thread is serving waits for `signal`: its result will be the
@@ -540,15 +648,8 @@ pub trait Progress: Send + Sync {
     fn report(&self, text: &str);
 }
 
-/// A [`Progress`], held by what a thread serves.
-#[derive(Clone)]
+/// A [`Progress`], [lent](Serve::lend) to a call.
 struct Reporter(Arc<dyn Progress>);
-
-impl core::fmt::Debug for Reporter {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str("Reporter")
-    }
-}
 
 /// Tell whoever runs the call this thread works for how far it has got.
 ///
@@ -560,14 +661,8 @@ impl core::fmt::Debug for Reporter {
 ///
 /// **A prototype** (E14 in `docs/open-questions.md`; X33 in `docs/prototypes.md`).
 pub fn progress(text: &str) {
-    let reporter = serving(|serving| {
-        serving
-            .iter()
-            .rev()
-            .find_map(|served| served.progress.clone())
-    });
-    if let Some(Reporter(to)) = reporter {
-        to.report(text);
+    if let Some(reporter) = lent::<Reporter>() {
+        reporter.0.report(text);
     }
 }
 
@@ -613,6 +708,52 @@ mod tests {
         });
         assert!(again);
         assert_eq!(waits_again, ["done"]);
+    }
+
+    #[test]
+    fn what_is_served_is_handed_over_as_a_value_with_the_outer_calls_stop() {
+        assert!(served().is_none());
+        let flag = Arc::new(AtomicBool::new(false));
+        let outer = Serve::session(SessionId::new("main"))
+            .call("c1")
+            .stopped_by(Arc::clone(&flag))
+            .budget(7);
+        let (inner, _) = outer.run(|| tool(|| tool(served)));
+        let inner = inner.expect("a session is served");
+        assert_eq!((inner.session().as_str(), inner.call()), ("main", None));
+        // The bound is the tool call's, and the inner call is none.
+        assert_eq!(inner.budget(), None);
+        assert!(!inner.stopping());
+        // Kept past the call, it still learns of the stop of the call it was made inside.
+        flag.store(true, Ordering::SeqCst);
+        assert!(inner.stopping());
+
+        let (outer, _) = within(SessionId::new("main"), "c2".into(), served);
+        assert_eq!(outer.and_then(|now| now.call().map(str::to_owned)).as_deref(), Some("c2"));
+    }
+
+    #[test]
+    fn a_value_lent_to_a_call_is_found_by_its_type_from_the_innermost_call_out() {
+        assert!(lent::<u32>().is_none());
+        let outer = Serve::session(SessionId::new("main"))
+            .lend(Arc::new(1_u32))
+            .lend(Arc::new(String::from("outer")))
+            .lend(Arc::new(2_u32));
+        let (seen, _) = outer.run(|| {
+            let outer_seen = (lent::<u32>(), lent::<String>());
+            let (inner_seen, _) = Serve::session(SessionId::new("main"))
+                .lend(Arc::new(3_u32))
+                .run(|| (lent::<u32>(), lent::<String>()));
+            (outer_seen, inner_seen)
+        });
+        let ((outer_number, outer_text), (inner_number, inner_text)) = seen;
+        // A second value of a type replaces the first; the inner call's is found first, and
+        // what it was not lent is found outside it.
+        assert_eq!(outer_number.as_deref(), Some(&2));
+        assert_eq!(inner_number.as_deref(), Some(&3));
+        assert_eq!(outer_text.as_deref().map(String::as_str), Some("outer"));
+        assert_eq!(inner_text.as_deref().map(String::as_str), Some("outer"));
+        assert!(lent::<u32>().is_none());
     }
 
     #[test]

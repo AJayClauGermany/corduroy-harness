@@ -551,7 +551,7 @@ Everything else is a plugin, and a plugin may itself offer primitives to other p
 | Kernels | built | The trait and registry, and `Kernel::spawn` for long-lived processes with pipes (MCP servers). `ShellKernel` is an implementation, not a primitive, and lives in `corduroy-shell`. |
 | Conversation projection | built | Messages, and the `compaction` event: the messages before `keep_from` stay in the log and the conversation but are hidden from the model, which sees the summary in their place. The harness cuts where a step begins, inside the current turn too ([Keeping within what the model holds](#keeping-within-what-the-model-holds)); when, and the summary, come from the plugin providing the `compaction` service, asked by a loop step (`CompactOperation`). |
 | Model access | built | The loop asks the provider registered under a name in `Providers`, on every request, so a plugin supplies the model and unloading it takes the model away. `Harness::new` registers its argument there for convenience. For plugins, the core's `Models` registry: one completion, synchronously, of a model named `<provider>/<model>`; a `provider` plugin serves its provider's models there. The loop and plugins fill in one request and read one reply, the core's (`ModelRequest`, `ModelReply`, with `Usage` and `StopReason`), and a model describes itself (`ModelInfo`). *Planned:* the general typed part, a cost on the usage, and listing models through `llm` ([What the core is made of](#what-the-core-is-made-of)). |
-| Secrets and outbound requests | built | `Secrets` and `HttpClients` registries. The core checks and records; extensions hold the values and send the requests, so an HTTP client is registered by a plugin, as a kernel is. |
+| Secrets and outbound requests | built | The `Secrets` registry, and `HttpClients` under the add-on contract. The core checks and records; extensions hold the values and send the requests, so an HTTP client is registered by a plugin, as a kernel is. |
 | Versioning | WIT package version, log schema version | Built: a schema version in each log's header (4, which writes the source `harness` and the topic `run/end` where older logs have `host` and `turn/end`; 3 holds a payload as JSON; 2 added the time; 1 to 3 are still read, with the names they have), and the rule for the world in [What is stable](#what-is-stable). and the check of the world's version when an add-on is loaded ([How the add-on world grows](#how-the-add-on-world-grows)). Still to do: a version on each plugin's stored state. |
 
 **Child sessions, a service rather than a capability (built).** The plan was a `session`
@@ -718,21 +718,43 @@ the loop, a stop included. Call and wait is confirmed with all four.
 - *Work that should not hold a thread is an extension's to arrange,* not the core's: a
   call starts the work, says its result will come with a signal, and returns, so that
   several are under way while each was made in its turn (reading many files, say).
-- *One place is marked before the freeze.* `Tool` gains a method with a default by which a
-  call is handed what it is served for (the session, the call, the stop) and does not read
-  it from its thread. Nothing uses it at 1.0. It is there so that a form of call which can
+- *One place is marked before the freeze* (built). `Tool::call_served`, with a default
+  that calls `Tool::call`, is handed what a call is served for (`call::Served`: the
+  session, the call, the stop, the bound on its result) and does not read it from its
+  thread. `Tools::call` runs every tool through it; no shipped tool needs it at 1.0. It is there so that a form of call which can
   be let go where it waits stays possible after the freeze, and it costs the frozen core
   one method that is otherwise not needed.
+- *The current call is closed* (decided 7 December 2026; built). What rides on a thread
+  for every call is the session, the tool call, the waits, the stop and the bound on the
+  result, which the add-on world already reads (`result-budget`). Anything more is lent
+  (`call::Serve::lend`, `call::lent`), one general slot whose contents the core gives no
+  meaning, so that a prototype carried with a call (a progress report, X33) changes no
+  frame of the frozen core and leaves no field behind when it is decided against.
 - *A stop is exact where the harness holds what runs, and best effort elsewhere:* see
   [What an extension can reach](#what-an-extension-can-reach).
 
-**The kinds are closed at eight.** Tools, prompt parts, gates, services, models, kernels,
-secrets and HTTP clients are everything a plugin, extension or add-on, contributes as far
-as the core is concerned. An extension also contributes to the loop's own registries
-(providers, steps, loops), which are stable and may gain more. After the freeze there is no
-ninth: a new kind is a registry some extension provides, which an add-on reaches as a
-service. The test for a ninth was whether it could not be made from the eight together with
-sessions and events, and none of the candidates passed it:
+**The kinds are closed at seven, in two groups** (decided 7 December 2026, from the axis
+review in [Simplifying the core](core-axes.md)). Every kind is the same `Registry<dyn
+Trait>` with a different trait; what sets the groups apart is who consumes them.
+
+- *The harness kinds*: tools, prompt parts, gates and services. The loop consumes them, and
+  an add-on can contribute each (they are exactly the world's exports besides `activate`).
+  They are in the core because every harness has them and plugins must agree on them. They
+  close at four.
+- *The capability backends*: models, kernels and secrets. The add-on host's capabilities
+  consume them (`add_on::LENT`), the loop asks a model too, and only extensions contribute
+  them. They are in the core because each is a choke point: a model call, the only way a
+  process starts, a credential that is used and never seen. A capability added after 1.0
+  gets its backend from a registry an extension provides.
+
+HTTP clients are not a kind. Only the `http` capability consumes one, and a provider's own
+requests go through the client it was built with, so the registry is part of the add-on
+contract (`corduroy_core::add_on::http`) and in the core for one rule: a client follows no
+redirect. An extension also contributes to the loop's own registries (steps, loops), which
+are stable and may gain more. After the freeze there is no eighth kind: a new kind is a
+registry some extension provides, which an add-on reaches as a service. The test for
+another was whether it could not be made from the seven together with sessions and events,
+and none of the candidates passed it:
 
 | Candidate | Where it goes |
 | --- | --- |
@@ -1853,7 +1875,7 @@ keep working.
   of part). What is not marked is closed for good. The marked places are few on purpose,
   since each is an exception to "read it once and it stays true", and the set of primitives
   has to be complete before 1.0 because it cannot be added to after. For the core that set
-  is decided: [eight kinds](#what-the-core-is-made-of) of thing a plugin contributes.
+  is decided: [seven kinds](#what-the-core-is-made-of) of thing a plugin contributes.
 - **Stable**: changes only by adding. New things arrive, and nothing written against what
   was there breaks.
 
@@ -2073,7 +2095,7 @@ it now allows.
 `call-tool`, `on-event`, `prompt-part`, `gate` and `handle-call`, for all of 1.x. Whatever
 the harness newly needs to ask an add-on goes through `handle-call`, under a service name
 the harness defines, as the loop already asks whichever add-on provides `compaction`. It
-follows from the kinds being [closed at eight](#what-the-core-is-made-of): a new kind is a
+follows from the kinds being [closed at seven](#what-the-core-is-made-of): a new kind is a
 service, and a service needs no export.
 
 - *The cost is types.* What is asked through a service is JSON text, so a wrong shape shows

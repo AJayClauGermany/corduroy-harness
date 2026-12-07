@@ -52,7 +52,7 @@ library is a direction and not a promise:
 for, what is promised about resuming, live output, removal and reading are in
 [What the record promises](design.md#what-the-record-promises). What a model call is, what
 a model says about itself, that the core's traits are called and waited for, and that the
-kinds of thing a plugin contributes are closed at eight are in
+kinds of thing a plugin contributes are closed at seven, in two groups, are in
 [What the core is made of](design.md#what-the-core-is-made-of). What 1.0 promises about
 safety, what a kernel is given of the machine, and what a workspace may configure are in
 [What is safe by default](design.md#what-is-safe-by-default). What is promised to an add-on

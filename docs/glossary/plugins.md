@@ -190,11 +190,15 @@ call it, and the `service` scope says who may.
 
 ### kinds of contribution
 
-The eight kinds of thing a plugin contributes as far as the core is concerned, each with a
-registry: tools, prompt parts, gates, services, models, kernels, secrets and HTTP clients.
-The set is closed: after the freeze there is no ninth, and a new kind is a registry some
-extension provides, which an add-on reaches as a service. An extension also contributes to
-the loop's own registries (providers, operations, loops), which may gain more.
+The seven kinds of thing a plugin contributes as far as the core is concerned, each with a
+registry, in two groups. The *harness kinds* (tools, prompt parts, gates, services) are
+what the loop consumes and an add-on can contribute. The *capability backends* (models,
+kernels, secrets) are what the add-on host's capabilities consume, and only extensions
+contribute them. The set is closed: after the freeze there is no eighth, and a new kind is
+a registry some extension provides, which an add-on reaches as a service. An extension also
+contributes to the loop's own registries (operations, loops), which may gain more.
+
+- **Not** an [HTTP client](#http-client), which is part of the add-on contract.
 
 - **Not** an [extension kind](#extension-kind), a provider kind or a secret kind: see
   [kind](command.md#kind).
@@ -217,7 +221,8 @@ that vary after the rest. An add-on's part cannot say so. A prototype
 What the `http` capability sends a request through (`HttpClient`), registered in
 `HttpClients` by URL scheme. The core checks and records the request; the client sends it. A
 client must not follow redirects, since the add-on host checked one host name against the
-grant.
+grant. Part of the add-on contract (`corduroy_core::add_on::http`), not a
+[kind of contribution](#kinds-of-contribution): only `http` consumes one.
 
 ## How an extension gets in
 
@@ -243,7 +248,7 @@ The shipped kinds are `shell-kernel`, `powershell-kernel`, `mcp`, `env-secret`,
 `keyring-secret`, `chatgpt-secret`, `http-client`, `nudges` and `page`. Kinds are compiled
 in, so a new one means a [command of one's own](#command-of-ones-own).
 
-- **Not** one of the [eight kinds of contribution](#kinds-of-contribution).
+- **Not** one of the [seven kinds of contribution](#kinds-of-contribution).
 
 ### standard
 
