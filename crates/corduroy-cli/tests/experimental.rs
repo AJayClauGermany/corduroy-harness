@@ -120,14 +120,14 @@ fn the_switches_are_listed_and_an_agent_says_which_it_has_on() {
         &workspace,
         address,
         "[experimental]\ntool_seconds = 90\ntool_input = true\ntrim_results = 4\n\
-         tool_descriptions = \"short\"\ngo_on = 2\nqueue = \"after\"\n",
+         tool_descriptions = \"short\"\ngo_on = 2\nqueue = \"steer\"\n",
     )
     .unwrap();
 
     let listed = run(&workspace, &["experiments"]);
     assert!(listed.contains("Nothing here is promised"), "{listed}");
     assert!(listed.contains("on   tool_seconds = 90"), "{listed}");
-    assert!(listed.contains("on   queue = \"after\""), "{listed}");
+    assert!(listed.contains("on   queue = \"steer\""), "{listed}");
     assert!(listed.contains("off  fallback"), "{listed}");
     assert!(listed.contains("off  store"), "{listed}");
 
@@ -147,7 +147,7 @@ fn the_switches_are_listed_and_an_agent_says_which_it_has_on() {
         "trying    trim_results = 4",
         "trying    tool_descriptions = \"short\"",
         "trying    go_on = 2",
-        "trying    queue = \"after\"",
+        "trying    queue = \"steer\"",
     ] {
         assert!(check.contains(trying), "{trying}: {check}");
     }
@@ -156,52 +156,6 @@ fn the_switches_are_listed_and_an_agent_says_which_it_has_on() {
 }
 
 // B26: an add-on's tools named by the add-on, and a bare name only where the table gives one.
-#[test]
-fn tools_are_named_by_add_on_but_for_the_bare_names_the_table_gives() {
-    let workspace = scratch("cli-experimental-names");
-    let (address, _seen) = endpoint("Hello.").unwrap();
-    let here = workspace.display();
-    let add_ons = &format!(
-        "[[add-ons]]\nname = \"pi-tools\"\npath = \"pi_tools.wasm\"\n\
-         grants = {{ fs-read = \"{here}\", fs-write = \"{here}\", kernel = \"shell\" }}\n\n\
-         [[add-ons]]\nname = \"search\"\npath = \"search.wasm\"\n\
-         grants = {{ fs-read = \"{here}\" }}\n\n"
-    );
-    let names = "[experimental.tool_names]\nread = \"pi-tools\"\nbash = \"pi-tools\"\n";
-    agent(&workspace, address, &format!("{add_ons}{names}")).unwrap();
-
-    let check = run(&workspace, &["check"]);
-    for tool in [
-        "tool      bash\n",
-        "tool      read (read-only)\n",
-        "tool      pi-tools__edit\n",
-        "tool      search__grep (read-only)\n",
-    ] {
-        assert!(check.contains(tool), "{tool}: {check}");
-    }
-    assert!(!check.contains("tool      edit"), "{check}");
-    assert!(
-        check.contains("trying    tool_names = {bash = pi-tools, read = pi-tools}"),
-        "{check}"
-    );
-    assert!(run(&workspace, &["run", "say hello"]).contains("Hello."));
-
-    // Without the table the same agent's tools are bare, as they were.
-    agent(&workspace, address, add_ons).unwrap();
-    let check = run(&workspace, &["check"]);
-    assert!(check.contains("tool      edit\n"), "{check}");
-    assert!(!check.contains("__"), "{check}");
-
-    // A bare name for an add-on the file does not load is found before anything starts.
-    let wrong = "[experimental.tool_names]\nread = \"files\"\n";
-    agent(&workspace, address, &format!("{add_ons}{wrong}")).unwrap();
-    let (succeeded, said) = corduroy(&workspace, &["check"]);
-    assert!(
-        !succeeded && said.contains("loads no add-on of that name"),
-        "{said}"
-    );
-}
-
 #[test]
 fn an_agent_without_the_table_is_what_it_was() {
     let workspace = scratch("cli-experimental-none");

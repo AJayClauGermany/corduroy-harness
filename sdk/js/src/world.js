@@ -30,6 +30,9 @@ export const CAPABILITIES = [
   'session',
 ];
 
+/** The interfaces of the world that are not capabilities: an add-on may import them, and is granted nothing for it. */
+export const UNGRANTED = ['names'];
+
 /** The WIT package version imports are qualified with. */
 export const VERSION = '0.1.0';
 
@@ -44,9 +47,10 @@ export function defaultWit() {
  * export of `add-on`.
  */
 export function world(wit, capabilities, name = 'generated') {
-  const unknown = capabilities.filter((capability) => !CAPABILITIES.includes(capability));
+  const known = [...CAPABILITIES, ...UNGRANTED];
+  const unknown = capabilities.filter((capability) => !known.includes(capability));
   if (unknown.length > 0) {
-    throw new Error(`unknown capabilities: ${unknown.join(', ')} (known: ${CAPABILITIES.join(', ')})`);
+    throw new Error(`unknown capabilities: ${unknown.join(', ')} (known: ${known.join(', ')})`);
   }
   const body = /\nworld add-on \{\n([\s\S]*?)\n\}/.exec(wit);
   if (!body) {

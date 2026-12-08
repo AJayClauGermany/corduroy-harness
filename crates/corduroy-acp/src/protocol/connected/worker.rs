@@ -398,10 +398,16 @@ impl Worker {
         self.flush(&mut task);
         self.record(&task, END, json!({"stop": stop}));
         // Nothing waits where the run here was stopped meanwhile: its call has an answer.
-        drop(
+        // A task the other side did not do comes back as a failure, which the model is told
+        // as it is of any tool that failed.
+        let raised = if matches!(stop, "failed" | "lost") {
             self.outside
-                .signal(&self.plugin, &task.session, signal, result),
-        );
+                .signal_failed(&self.plugin, &task.session, signal, result)
+        } else {
+            self.outside
+                .signal(&self.plugin, &task.session, signal, result)
+        };
+        drop(raised);
     }
 
     /// End the task `signal` as one the other side did not do, for `why`.
@@ -845,7 +851,7 @@ impl Worker {
             drop(self.emitter.emit_for(&wait.session, END, ended.to_string()));
             drop(
                 self.outside
-                    .signal(&self.plugin, &wait.session, &wait.signal, &result),
+                    .signal_failed(&self.plugin, &wait.session, &wait.signal, &result),
             );
         }
         left.len()

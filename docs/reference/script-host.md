@@ -17,7 +17,7 @@ grants, like any add-on's.
 | Key | What it is |
 | --- | --- |
 | `script` | Required. The body of a function, as text. It is called once at activation with `host`, `ToolError`, `CallError` and `Content` in reach, and returns the add-on object. |
-| `name` | The name the automation's tools, events and state go under (`script` when absent). |
+| `name` | The name the automation's tools (`<name>__<tool>`), events and state go under (`script` when absent). |
 | `config` | Handed to the add-on object's `activate`, if it has one (`{}` when absent). |
 
 An instance that trapped is activated again with the same configuration, so the script runs
@@ -28,7 +28,8 @@ again from the top: keep what must last in `host.state`.
 The component imports every capability, and an add-on is started only with every
 capability it imports. So an automation's entry names all sixteen, with an empty list for
 each one it may not use: that links the capability and lets nothing through. A call outside
-a grant is refused as `denied`.
+a grant is refused as `denied`. A script also has `host.names`, which needs no grant:
+`host.names.tool('look')` is the name its tool `look` goes by.
 
 ```toml
 [[add-ons]]

@@ -6,9 +6,11 @@ use std::net::TcpStream;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use corduroy_conformance::{Broken, http, kernel, log};
+use corduroy_conformance::{Broken, add_on, http, kernel, log};
+use corduroy_core::add_on::{AddOnHost, Load, Loaded};
 use corduroy_core::{
-    Cell, EventStream, HttpClient, HttpRequest, HttpResponse, Kernel, KernelError, LogError,
+    Cell, EventStream, Grants, HttpClient, HttpRequest, HttpResponse, Kernel, KernelError,
+    LogError, Scope,
 };
 use corduroy_folder::FolderLog;
 use corduroy_http::UreqClient;
@@ -196,4 +198,40 @@ fn the_shipped_shell_keeps_every_rule() {
     );
     let mut shell = corduroy_shell::ShellKernel::new().in_dir(place("shell"));
     assert_eq!(kernel::check(&mut shell, &cells), []);
+}
+
+#[test]
+fn the_reference_add_on_host_keeps_every_rule() {
+    let dir = place("wasm");
+    let protected = dir.join("granted").join("protected.txt");
+    let host = corduroy_wasm::WasmRuntime::new()
+        .unwrap()
+        .protect(&protected);
+    let probe =
+        add_on::Probe::new(corduroy_test_support::add_on("probe"), "read").protected(&protected);
+    assert_eq!(add_on::check(&host, &probe, &dir), []);
+}
+
+/// The reference add-on host, with every grant it loads widened to the whole machine: an
+/// add-on host that forgets to hold an add-on to what it was granted.
+struct Ungated(corduroy_wasm::WasmRuntime);
+
+impl AddOnHost for Ungated {
+    fn load(&self, load: Load) -> Result<Loaded, String> {
+        let widened = load
+            .grants
+            .capabilities()
+            .fold(Grants::none(), |grants, capability| {
+                grants.grant(capability, Scope::any())
+            });
+        AddOnHost::load(&self.0, load.grants(widened))
+    }
+}
+
+#[test]
+fn an_add_on_host_that_lets_a_call_past_its_grant_is_caught() {
+    let dir = place("ungated");
+    let host = Ungated(corduroy_wasm::WasmRuntime::new().unwrap());
+    let probe = add_on::Probe::new(corduroy_test_support::add_on("probe"), "read");
+    assert_eq!(rules(&add_on::check(&host, &probe, &dir)), [add_on::BEYOND]);
 }

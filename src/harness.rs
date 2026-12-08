@@ -19,8 +19,9 @@ use corduroy_core::call::Serve;
 use corduroy_core::sync::Lock;
 use corduroy_core::{
     App, Asks, ContextError, EventId, EventStream, FiberId, GATES, Gates, HTTP, HttpClients,
-    LogError, MODELS, Message, ModelInfo, ModelRequest, Models, PROMPTS, Plugin, Prompts, Registry,
-    Role, SECRETS, SERVICES, Secrets, Services, SessionId, TOOLS, ToolCall, ToolResult, Tools,
+    LogError, MODELS, Message, ModelInfo, ModelReply, ModelRequest, Models, PROMPTS, Plugin,
+    Prompts, Registry, Role, SECRETS, SERVICES, Secrets, Services, SessionId, TOOLS, ToolCall,
+    ToolResult, Tools,
 };
 #[cfg(feature = "std")]
 use corduroy_core::{KERNELS, Kernels};
@@ -35,13 +36,16 @@ use crate::live::Watch;
 use crate::loops::{DEFAULT_LOOP, LOOPS, Loops, Run, StandardLoop, Step};
 use crate::operation::{Next, Operation};
 use crate::outside::{Arrivals, FRONTS, Fronts, OUTSIDE, Outside, Queueing, said_by_a_person};
-use crate::provider::{DEFAULT_PROVIDER, PROVIDERS, Provider, Providers};
+use crate::prompt_order::{Arrangement, PromptOrder, SystemPrompt};
+use crate::provider::{DEFAULT_PROVIDER, Provider};
+use crate::reach::{REACH, Reach};
 use crate::session::{
-    Answer, Ask, Effect, End, Journal, MAIN, Progress, Session, SessionInfo, Sessions, Wait, ended,
+    Answer, Ask, Brought, Effect, End, Journal, MAIN, Progress, Session, SessionInfo, Sessions,
+    Wait, ended,
 };
 use crate::shape::{SHAPERS, Shaped, Shapers};
 use crate::stop::Stop;
-use crate::tools::{NOT_RUN, PluginTools};
+use crate::tools::{Called, NOT_RUN, NOT_RUN_ENDED, PluginTools};
 
 /// Name under which the harness provides the [`Operations`] registry.
 pub const OPERATIONS: &str = "operations";
@@ -212,6 +216,20 @@ pub struct Outcome {
     pub session: Session,
 }
 
+/// What became of a message the host was given with a message id. See
+/// [`Harness::run_message_with_id`].
+///
+/// **A prototype** of what is decided (G30 in `docs/open-questions.md`).
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub enum Once {
+    /// It was recorded, and began this run.
+    Ran(Outcome),
+    /// The session held a message given with the same id, recorded as this event. Nothing
+    /// was run, and nothing recorded but a `message/repeated`.
+    Repeated(EventId),
+}
+
 /// What one step of the loop did. See [`Harness::step`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -229,7 +247,7 @@ pub enum Stepped {
 ///
 /// The harness itself does very little. It provides the registries plugins contribute to
 /// ([`Tools`], [`Prompts`], the kernels (with `std`), [`Gates`],
-/// [`Services`], [`Providers`], [`Models`], [`Secrets`], [`HttpClients`], [`Operations`],
+/// [`Services`], [`Models`], [`Secrets`], [`HttpClients`], [`Operations`],
 /// [`Loops`]), journals the conversation to the event stream, and drives a run step by step
 /// until it ends or waits. What each step does is the [`Loop`](crate::Loop)'s, looked up in
 /// [`Loops`] on every step: the [`StandardLoop`] unless [`with_loop`](Self::with_loop) names
@@ -248,19 +266,20 @@ pub struct Harness {
     kernels: Arc<Kernels>,
     gates: Arc<Gates>,
     services: Arc<Services>,
-    providers: Arc<Providers>,
     models: Arc<Models>,
     secrets: Arc<Secrets>,
     http: Arc<HttpClients>,
     sessions: Arc<Sessions>,
-    /// The name of the provider the loop asks, looked up in `providers` on every request.
+    /// The name of the entry of `models` the loop asks, looked up on every request.
     provider: String,
     model: String,
-    system: String,
+    /// The host's text, and the order the prompt parts follow it in.
+    system: SystemPrompt,
     /// What a run is held to.
     budget: Budget,
     /// How often what the model is writing is checkpointed in the log.
-    checkpoints: Checkpoints,
+    /// What is kept in the log, and shown, of work while it runs.
+    reporting: Reporting,
     restart_limit: u32,
     /// The name of the loop that takes each step, looked up in `loops` on every step.
     looping: String,
@@ -293,12 +312,25 @@ impl fmt::Debug for Harness {
 }
 
 /// The registries of what a run's steps are made of.
+/// What extensions use from outside a run, as `Harness::open` provides it.
+type FromOutside = (Arc<Fronts>, Arc<Outside>);
+
 type Steps = (Arc<Operations>, Arc<Loops>, Arc<Shapers>);
 
 /// While alive, the session it names is being run, and [`Harness::stop`] reaches it.
 struct Running<'harness> {
     running: &'harness Lock<BTreeMap<SessionId, Stop>>,
     session: SessionId,
+}
+
+/// What is kept in the log, and shown, of work while it runs.
+#[derive(Debug, Clone, Copy, Default)]
+struct Reporting {
+    /// How often what a model is writing is checkpointed.
+    checkpoints: Checkpoints,
+    /// Whether a tool call's progress is shown and checkpointed. A prototype: see
+    /// [`Harness::with_tool_progress`].
+    tools: bool,
 }
 
 /// What a run is held to: its turns, and its time and what the model may write in it where
@@ -385,7 +417,7 @@ impl Harness {
     /// stream holds, and each conversation is whatever that session's `message` events add
     /// up to.
     ///
-    /// `provider` is registered in [`Providers`] as [`DEFAULT_PROVIDER`], which the loop asks
+    /// `provider` is registered in [`Models`] as [`DEFAULT_PROVIDER`], which the loop asks
     /// unless [`with_provider`](Self::with_provider) names another. It belongs to the host
     /// rather than to a plugin; to have plugins supply the model, start with
     /// [`open`](Self::open) and load a [`provider`](crate::provider()) plugin.
@@ -400,14 +432,14 @@ impl Harness {
     ) -> Result<Self, HarnessError> {
         let harness = Self::open(events)?;
         harness
-            .providers
-            .insert(DEFAULT_PROVIDER, provider)
+            .models
+            .insert(DEFAULT_PROVIDER, crate::provider::as_model(provider))
             .map_err(|duplicate| HarnessError::Run(duplicate.to_string()))?;
         Ok(harness)
     }
 
     /// A harness over `events` with no plugins at all, not even a provider: the model comes
-    /// from a plugin registered in [`Providers`], such as [`provider`](crate::provider()).
+    /// from a plugin registered in [`Models`], such as [`provider`](crate::provider()).
     /// Until one is there, every model request fails and the run ends as [`Status::Failed`].
     ///
     /// # Errors
@@ -421,7 +453,6 @@ impl Harness {
         let kernels = Arc::new(Kernels::new());
         let gates = Arc::new(Gates::new());
         let services = Arc::new(Services::new());
-        let providers = Arc::new(Providers::new());
         let models = Arc::new(Models::new());
         let secrets = Arc::new(Secrets::new());
         let http = Arc::new(HttpClients::new());
@@ -432,16 +463,16 @@ impl Harness {
         app.provide(KERNELS, Arc::clone(&kernels))?;
         app.provide(GATES, Arc::clone(&gates))?;
         app.provide(SERVICES, Arc::clone(&services))?;
-        app.provide(PROVIDERS, Arc::clone(&providers))?;
         app.provide(MODELS, Arc::clone(&models))?;
         app.provide(SECRETS, Arc::clone(&secrets))?;
         app.provide(HTTP, Arc::clone(&http))?;
         let (contributed, loops, shapers) = Self::provide_steps(&mut app)?;
-        Self::register_own(&loops, &services, &sessions, &gates)?;
-        let fronts = Arc::new(Fronts::new());
-        app.provide(FRONTS, Arc::clone(&fronts))?;
-        let outside = Arc::new(Outside::new(Arc::clone(&sessions)));
-        app.provide(OUTSIDE, Arc::clone(&outside))?;
+        let (fronts, outside) = Self::provide_outside(&mut app, &sessions)?;
+        Self::register_own(&loops, &services, &sessions, &gates, &outside)?;
+        app.provide(
+            REACH,
+            Arc::new(Reach::new(&events, &tools, &gates, &services, &models)),
+        )?;
         Ok(Self {
             #[cfg(feature = "std")]
             app: Arc::new(Mutex::new(app)),
@@ -456,16 +487,15 @@ impl Harness {
             kernels,
             gates,
             services,
-            providers,
             models,
             secrets,
             http,
             sessions,
             provider: DEFAULT_PROVIDER.to_owned(),
             model: "default".to_owned(),
-            system: String::new(),
+            system: SystemPrompt::default(),
             budget: Budget::new(),
-            checkpoints: Checkpoints::default(),
+            reporting: Reporting::default(),
             looping: DEFAULT_LOOP.to_owned(),
             loops,
             restart_limit: 5,
@@ -475,6 +505,19 @@ impl Harness {
             fronts,
             outside,
         })
+    }
+
+    /// Provide what extensions use from outside a run: the [`Fronts`] registry and
+    /// [`Outside`].
+    fn provide_outside(
+        app: &mut App,
+        sessions: &Arc<Sessions>,
+    ) -> Result<FromOutside, HarnessError> {
+        let fronts = Arc::new(Fronts::new());
+        app.provide(FRONTS, Arc::clone(&fronts))?;
+        let outside = Arc::new(Outside::new(Arc::clone(sessions)));
+        app.provide(OUTSIDE, Arc::clone(&outside))?;
+        Ok((fronts, outside))
     }
 
     /// Provide the registries of what a run's steps are made of: the operations plugins
@@ -496,6 +539,7 @@ impl Harness {
         services: &Services,
         sessions: &Arc<Sessions>,
         gates: &Arc<Gates>,
+        outside: &Arc<Outside>,
     ) -> Result<(), HarnessError> {
         let duplicate =
             |duplicate: corduroy_core::Duplicate| HarnessError::Run(duplicate.to_string());
@@ -509,11 +553,12 @@ impl Harness {
         let children: Arc<dyn corduroy_core::Service> = Arc::new(SessionsService {
             sessions: Arc::clone(sessions),
             gates: Arc::clone(gates),
+            outside: Arc::clone(outside),
         });
         services.insert(SESSIONS, children).map_err(duplicate)
     }
 
-    /// Ask the provider registered as `name` in [`Providers`], rather than
+    /// Ask the model registered as `name` in [`Models`], rather than
     /// [`DEFAULT_PROVIDER`].
     #[must_use]
     pub fn with_provider(mut self, name: impl Into<String>) -> Self {
@@ -531,7 +576,15 @@ impl Harness {
     /// Start every system prompt with `text`. Plugins' prompt parts follow it.
     #[must_use]
     pub fn with_system_prompt(mut self, text: impl Into<String>) -> Self {
-        self.system = text.into();
+        self.system.text = text.into();
+        self
+    }
+
+    /// Send the prompt parts in `order`. A prototype (B10 in `docs/open-questions.md`; X30
+    /// in `docs/prototypes.md`): without it they are sent by name.
+    #[must_use]
+    pub fn with_prompt_order(mut self, order: PromptOrder) -> Self {
+        self.system.arrangement = Arrangement::new(order);
         self
     }
 
@@ -576,7 +629,7 @@ impl Harness {
     /// never answered had written is kept whatever this says (`model/partial`).
     #[must_use]
     pub const fn with_checkpoints(mut self, checkpoints: Checkpoints) -> Self {
-        self.checkpoints = checkpoints;
+        self.reporting.checkpoints = checkpoints;
         self
     }
 
@@ -617,6 +670,21 @@ impl Harness {
     #[must_use]
     pub const fn with_tool_limit(mut self, limit: Duration) -> Self {
         self.budget.tool = Some(limit);
+        self
+    }
+
+    /// Show what a running tool call reports of how far it has got
+    /// ([`corduroy_core::call::progress`]) to whoever watches its session
+    /// ([`Seen::Progress`](crate::Seen::Progress)), and checkpoint it in the log as
+    /// `tool/progress` at the grain of the [checkpoints](Self::with_checkpoints). Without it
+    /// a report goes nowhere.
+    ///
+    /// **A prototype** of one answer to E14 in `docs/open-questions.md` (can a running tool
+    /// report progress?): nothing here is promised, and `docs/prototypes.md` (X33) says what
+    /// it found.
+    #[must_use]
+    pub const fn with_tool_progress(mut self, on: bool) -> Self {
+        self.reporting.tools = on;
         self
     }
 
@@ -706,13 +774,8 @@ impl Harness {
         &self.services
     }
 
-    /// The model providers plugins have registered. The loop asks one of them.
-    #[must_use]
-    pub const fn providers(&self) -> &Arc<Providers> {
-        &self.providers
-    }
-
-    /// The models plugins may ask for a completion of their own.
+    /// The models: the one the loop asks, and those plugins may ask for a completion of
+    /// their own, which may be the same.
     #[must_use]
     pub const fn models(&self) -> &Arc<Models> {
         &self.models
@@ -935,6 +998,61 @@ impl Harness {
         self.drive(&journal, &Stop::default()).await
     }
 
+    /// As [`run_message_in`](Self::run_message_in), for a message the host was given with
+    /// the message id `id`: if the session already holds a message the host was given with
+    /// that id, nothing is run and nothing recorded but a `message/repeated`, and what is
+    /// returned names the message recorded before. `corduroy run --id` is this.
+    ///
+    /// **A prototype** of what is decided (G30 in `docs/open-questions.md`). An id given
+    /// here is the host's own, apart from any a front end gives ([`Outside::say_once`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`run_message_in`](Self::run_message_in). A repeat is not an error.
+    pub async fn run_message_with_id(
+        &self,
+        session: &SessionId,
+        message: Message,
+        id: &str,
+    ) -> Result<Once, HarnessError> {
+        if let Some(recorded) = self.repeated(session, id)? {
+            return Ok(Once::Repeated(recorded));
+        }
+        if !said_by_a_person(&message) {
+            return Err(HarnessError::Run(
+                "a run begins with what a person says: text and images, and at least one"
+                    .to_owned(),
+            ));
+        }
+        let journal = self.journal(session)?;
+        if !journal.waiting().is_empty() || !journal.awaiting().is_empty() {
+            return Err(HarnessError::Waiting(session.clone()));
+        }
+        if journal.unfinished() {
+            return Err(HarnessError::Unfinished(session.clone()));
+        }
+        journal.record_given(&message, None, Some(id))?;
+        Ok(Once::Ran(self.drive(&journal, &Stop::default()).await?))
+    }
+
+    /// Whether `session` already holds a message the host was given with the message id
+    /// `id`. If it does, the repeat is recorded (`message/repeated`) and the event the message
+    /// was first recorded as is returned. See
+    /// [`run_message_with_id`](Self::run_message_with_id).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`HarnessError::UnknownSession`] if there is no such session, or
+    /// [`HarnessError::Log`] if the repeat could not be recorded.
+    pub fn repeated(&self, session: &SessionId, id: &str) -> Result<Option<EventId>, HarnessError> {
+        let journal = self.journal(session)?;
+        let Some(recorded) = journal.said_as(None, id) else {
+            return Ok(None);
+        };
+        journal.repeated(None, id, recorded)?;
+        Ok(Some(recorded))
+    }
+
     /// Ask the run of `session` to stop, and return whether there was one to stop.
     ///
     /// A run that is going (on another task or thread) stops at the next step: a tool that
@@ -979,7 +1097,7 @@ impl Harness {
             Step::Applied(name) => Stepped::Applied(name),
             Step::Wait => Stepped::Stopped,
             Step::End(end) => {
-                journal.end_turn(&end)?;
+                self.end(&journal, &end)?;
                 Stepped::Stopped
             }
         })
@@ -1038,7 +1156,7 @@ impl Harness {
                 "the run was restarted {} times without finishing and was given up",
                 self.restart_limit
             );
-            journal.end_turn(&End::Failed(reason))?;
+            self.end(&journal, &End::Failed(reason))?;
             return Ok(self.outcome_of(&journal));
         }
         if let Some(settled) = self.settled(&journal, "") {
@@ -1121,8 +1239,11 @@ impl Harness {
         if !journal.waiting().is_empty() {
             return Ok(self.outcome_of(&journal));
         }
-        // A session with no run under way takes on a message that waited for one to end.
-        if !journal.unfinished() && !journal.begin_queued()? {
+        // A session with no run under way takes on a message that waited for one to end,
+        // unless its last run was stopped: a stop begins nothing, and what waits stays
+        // waiting until the person speaks to the session again.
+        let idle = !journal.unfinished();
+        if idle && (matches!(journal.ended(), Some(End::Stopped)) || !journal.begin_queued()?) {
             return Ok(self.outcome_of(&journal));
         }
         let stop = Stop::default();
@@ -1143,8 +1264,36 @@ impl Harness {
         name: &str,
         payload: &str,
     ) -> Result<Outcome, HarnessError> {
+        self.bring(session, name, Brought::Ok, payload).await
+    }
+
+    /// Say to the calls of `session` waiting for the signal `name` that what they waited for
+    /// failed, for the reason `reason`, and take the run on. Each call's result is an error,
+    /// which the model is told as it is of any tool that failed.
+    ///
+    /// # Errors
+    ///
+    /// As [`signal`](Self::signal).
+    pub async fn signal_failed(
+        &self,
+        session: &SessionId,
+        name: &str,
+        reason: &str,
+    ) -> Result<Outcome, HarnessError> {
+        self.bring(session, name, Brought::Failed, reason).await
+    }
+
+    /// Bring `brought` and `payload` to the calls of `session` waiting for `name`, and take
+    /// the run on.
+    async fn bring(
+        &self,
+        session: &SessionId,
+        name: &str,
+        brought: Brought,
+        payload: &str,
+    ) -> Result<Outcome, HarnessError> {
         let journal = self.journal(session)?;
-        if !journal.signal(name, payload)? {
+        if !journal.bring(name, brought, payload)? {
             return Err(HarnessError::Run(format!(
                 "nothing in session `{session}` waits for the signal `{name}`"
             )));
@@ -1206,7 +1355,29 @@ impl Harness {
 
     /// Run the loop over `journal`'s session until it ends or waits, run the child sessions
     /// it then waits for, and go on once they end.
+    ///
+    /// A message kept for the session while its run ended, after the last step looked for one
+    /// and before this driver let the session go, begins the next run here: whoever kept it
+    /// saw a driver, and so woke nobody else.
     async fn drive(&self, journal: &Arc<Journal>, stop: &Stop) -> Result<Outcome, HarnessError> {
+        loop {
+            let outcome = self.drive_once(journal, stop).await?;
+            // Whoever records a message decides, and stores it, under one lock: once nothing
+            // is midway through that, a message is either kept and found here, or was
+            // recorded after this driver let go and begins a run for whoever is woken.
+            self.outside.recorded();
+            if stop.asked() || journal.unfinished() || !journal.begin_queued()? {
+                return Ok(outcome);
+            }
+        }
+    }
+
+    /// One pass of [`drive`](Self::drive), as the session's driver.
+    async fn drive_once(
+        &self,
+        journal: &Arc<Journal>,
+        stop: &Stop,
+    ) -> Result<Outcome, HarnessError> {
         let running = self.running_as(journal.id(), stop);
         // How many times in a row a step found the run waiting and, here, nothing waited.
         let mut overtaken = 0_u8;
@@ -1217,7 +1388,7 @@ impl Harness {
                     continue;
                 }
                 // A message that waited for this run to end begins the next.
-                Step::End(end) if Self::ended(journal, &end, stop)? => continue,
+                Step::End(end) if self.ended(journal, &end, stop)? => continue,
                 Step::Wait => true,
                 Step::End(_) => false,
             };
@@ -1248,9 +1419,21 @@ impl Harness {
     /// message that waited for that be said. Returns whether one was, and so a run has
     /// begun. A run that was stopped begins nothing: whoever stopped it takes the session
     /// on again.
-    fn ended(journal: &Journal, end: &End, stop: &Stop) -> Result<bool, HarnessError> {
-        journal.end_turn(end)?;
+    fn ended(&self, journal: &Journal, end: &End, stop: &Stop) -> Result<bool, HarnessError> {
+        self.end(journal, end)?;
         Ok(!stop.asked() && journal.begin_queued()?)
+    }
+
+    /// Record that the run of `journal`'s session ended as `end`. A call the model asked for
+    /// and nothing answered is answered first, as not run (or as interrupted, if it had
+    /// begun): whatever ended the run, an operation, a loop or the restart limit, the
+    /// conversation the next run sends holds a result for every call.
+    fn end(&self, journal: &Journal, end: &End) -> Result<(), HarnessError> {
+        if let Some(results) = self.settled(journal, NOT_RUN_ENDED) {
+            journal.record(&results)?;
+        }
+        journal.end_turn(end)?;
+        Ok(())
     }
 
     /// One step of the loop over `journal`'s session.
@@ -1263,6 +1446,11 @@ impl Harness {
         self.with_app(App::apply_requests);
         if stop.asked() {
             return self.stopped(journal);
+        }
+        // The time limit holds whichever loop takes the step, one that never asks the model
+        // included: looked at here, before every step, and not only before a request.
+        if self.budget.time.is_some_and(|limit| stop.driven_for(limit)) {
+            return Ok(Step::End(End::TimeLimit));
         }
         if self.steered(journal)? {
             return Ok(Step::Applied("queue".to_owned()));
@@ -1348,13 +1536,44 @@ impl Harness {
         calls: Vec<ToolCall>,
         stop: &Stop,
     ) -> Result<Step, HarnessError> {
-        let bounds = Bounds::for_model(&self.model_info());
-        let tools = PluginTools::new(Arc::clone(&self.tools))
-            .bounded(bounds)
-            .within(self.budget.tool);
-        let results = tools.run(journal, calls, stop).await?;
+        let results = self.plugin_tools().run(journal, calls, stop).await?;
         journal.apply(vec![Effect::from(results)])?;
         Ok(Step::Applied("tools".to_owned()))
+    }
+
+    /// Run one `call` from the [`Tools`] registry, with its trail in the log, and return
+    /// what it came to without recording it as a message. A prototype (G25; X31).
+    pub(crate) async fn call_tool(
+        &self,
+        journal: &Arc<Journal>,
+        call: ToolCall,
+        stop: &Stop,
+    ) -> Result<Called, HarnessError> {
+        Ok(self.plugin_tools().call(journal, call, stop).await?)
+    }
+
+    /// Store `called` as the one message that carries a step's results to the model, in
+    /// the order given. A prototype (G25; X31).
+    pub(crate) fn record_called(
+        &self,
+        journal: &Journal,
+        called: Vec<Called>,
+    ) -> Result<Step, HarnessError> {
+        journal.apply(vec![Effect::from(self.plugin_tools().results(called))])?;
+        Ok(Step::Applied("tools".to_owned()))
+    }
+
+    /// The tools of the registry as a step runs them: each result held to the model's
+    /// bounds, and each call to the time a tool call is given, where the host set one.
+    fn plugin_tools(&self) -> PluginTools {
+        let tools = PluginTools::new(Arc::clone(&self.tools))
+            .bounded(Bounds::for_model(&self.model_info()))
+            .within(self.budget.tool);
+        if self.reporting.tools {
+            tools.reporting(Arc::clone(&self.outside), self.reporting.checkpoints)
+        } else {
+            tools
+        }
     }
 
     /// How a run stands once the step `name` has stopped it to wait: waiting, unless what
@@ -1413,13 +1632,29 @@ impl Harness {
         shaped: &Shaped,
         stop: &Stop,
     ) -> Result<Step, HarnessError> {
+        match self.hear_model(journal, shaped, stop).await? {
+            Ok(reply) => Self::keep_reply(journal, reply),
+            Err(ended) => Ok(ended),
+        }
+    }
+
+    /// Ask the model `request` as [`ask_model`](Self::ask_model) does, under the run's
+    /// limits and its stop, and return the reply without recording it: `Err` is the step
+    /// that ends the run instead. The reply names the model that answered. A prototype
+    /// (G28; X34).
+    pub(crate) async fn hear_model(
+        &self,
+        journal: &Arc<Journal>,
+        shaped: &Shaped,
+        stop: &Stop,
+    ) -> Result<Result<ModelReply, Step>, HarnessError> {
         let request = &shaped.request;
-        let Some(provider) = self.providers.get(&self.provider) else {
+        let Some(provider) = crate::provider::asked(&self.models, &self.provider) else {
             let reason = format!("no model provider is registered as `{}`", self.provider);
-            return Ok(Step::End(End::Failed(reason)));
+            return Ok(Err(Step::End(End::Failed(reason))));
         };
         if let Some(end) = self.spent(journal, stop) {
-            return Ok(Step::End(end));
+            return Ok(Err(Step::End(end)));
         }
         journal.ask_started(
             &self.provider,
@@ -1432,7 +1667,7 @@ impl Harness {
             &self.outside.live,
             &self.provider,
             &request.model,
-            self.checkpoints,
+            self.reporting.checkpoints,
         );
         let answering = stop.unless_asked(provider.complete_reporting(request, &heard));
         let reply = stop.within(self.budget.time, answering).await;
@@ -1445,31 +1680,56 @@ impl Harness {
             Some(Some(reply)) => reply,
             Some(None) => {
                 heard.unanswered(Unanswered::Stopped)?;
-                return self.stopped(journal);
+                return self.stopped(journal).map(Err);
             }
             None => {
                 heard.unanswered(Unanswered::TimeLimit)?;
-                return Ok(Step::End(End::TimeLimit));
+                return Ok(Err(Step::End(End::TimeLimit)));
             }
         };
-        if let Err(error) = &reply {
-            heard.unanswered(Unanswered::Failed(error.kind()))?;
-        }
         match reply {
-            Ok(reply) => {
-                let mut message = reply.message;
-                message.role = Role::Assistant;
+            Ok(mut reply) => {
+                reply.message.role = Role::Assistant;
                 // The model that answered is the one asked, unless the reply names another.
-                let usage = Effect::Usage {
-                    model: reply.model.unwrap_or_else(|| request.model.clone()),
-                    usage: reply.usage,
-                    stop: reply.stop,
-                };
-                journal.apply(vec![Effect::from(message), usage])?;
-                Ok(Step::Applied("model".to_owned()))
+                reply.model.get_or_insert_with(|| request.model.clone());
+                Ok(Ok(reply))
             }
-            Err(error) => Ok(Step::End(End::ModelFailed(error))),
+            Err(error) => {
+                heard.unanswered(Unanswered::Failed(error.kind()))?;
+                Ok(Err(Step::End(End::ModelFailed(error))))
+            }
         }
+    }
+
+    /// Record `reply` as the model's answer, with what it cost, as one commit.
+    pub(crate) fn keep_reply(journal: &Journal, reply: ModelReply) -> Result<Step, HarnessError> {
+        let usage = Effect::Usage {
+            model: reply.model.unwrap_or_default(),
+            usage: reply.usage,
+            stop: reply.stop,
+        };
+        journal.apply(vec![Effect::from(reply.message), usage])?;
+        Ok(Step::Applied("model".to_owned()))
+    }
+
+    /// Record `reply` as an answer not kept, for `why`, with what it cost, as one commit:
+    /// outside the conversation, where the model is never shown it. A prototype (G28; X34).
+    pub(crate) fn set_aside(
+        journal: &Journal,
+        reply: ModelReply,
+        why: &str,
+    ) -> Result<(), HarnessError> {
+        let usage = Effect::Usage {
+            model: reply.model.unwrap_or_default(),
+            usage: reply.usage,
+            stop: reply.stop,
+        };
+        let aside = Effect::SetAside {
+            message: Box::new(reply.message),
+            why: why.to_owned(),
+        };
+        journal.apply(vec![aside, usage])?;
+        Ok(())
     }
 
     /// The limit a run has used up, if it has: its time, as `stop` has counted it, or what
@@ -1490,24 +1750,17 @@ impl Harness {
     /// does not say.
     #[must_use]
     pub fn model_info(&self) -> ModelInfo {
-        self.providers
+        self.models
             .get(&self.provider)
-            .map_or_else(ModelInfo::unknown, |provider| {
-                provider.describe(&self.model)
-            })
+            .map_or_else(ModelInfo::unknown, |model| model.describe(&self.model))
     }
 
     /// The system prompt for a request of `session`: the host's text, then each plugin's
     /// part, rendered for that session.
     fn system_prompt(&self, session: &SessionId) -> String {
-        let (parts, _) = Serve::session(session.clone()).run(|| self.prompts.render());
-        let parts = parts.into_iter().map(|(_, text)| text);
-        let system = (!self.system.is_empty()).then(|| self.system.clone());
-        system
-            .into_iter()
-            .chain(parts)
-            .collect::<Vec<_>>()
-            .join("\n\n")
+        let ((parts, says), _) =
+            Serve::session(session.clone()).run(|| (self.prompts.render(), self.prompts.varying()));
+        self.system.compose(session, parts, &says)
     }
 
     /// Run each child session `awaiting` waits for, and bring the end of those that ended
@@ -1523,21 +1776,30 @@ impl Harness {
             let Some(child) = ended(&wait.signal) else {
                 continue;
             };
-            if let Some(payload) = Box::pin(self.run_child(&child, stop)).await? {
-                resolved |= journal.signal(&wait.signal, &payload)?;
+            if let Some((brought, payload)) = Box::pin(self.run_child(&child, stop)).await? {
+                resolved |= journal.bring(&wait.signal, brought, &payload)?;
             }
         }
         Ok(resolved)
     }
 
     /// Take the child session `child` as far as it goes. Returns what its end brings to the
-    /// call waiting for it, or `None` if it waits itself.
+    /// call waiting for it, or `None` if it waits itself. A child that is gone (taken out
+    /// of the log) will never end, and the wait for it is lost.
     async fn run_child(
         &self,
         child: &SessionId,
         stop: &Stop,
-    ) -> Result<Option<String>, HarnessError> {
-        let journal = self.journal(child)?;
+    ) -> Result<Option<(Brought, String)>, HarnessError> {
+        let journal = match self.journal(child) {
+            Ok(journal) => journal,
+            Err(HarnessError::UnknownSession(_)) => {
+                let gone =
+                    format!("The sub-agent's session `{child}` is gone, so it will not answer.");
+                return Ok(Some((Brought::Lost, gone)));
+            }
+            Err(error) => return Err(error),
+        };
         let started = !journal.session().conversation().is_empty();
         let outcome = if !started {
             let task = self
@@ -1580,8 +1842,19 @@ impl Harness {
 }
 
 /// What a child session's end brings to the call that waits for it: its answer, or why it
-/// has none. `None` while it is still waiting.
-fn brought(outcome: &Outcome) -> Option<String> {
+/// has none, as a failure where it has none and as lost where it was stopped. `None` while
+/// it is still waiting.
+fn brought(outcome: &Outcome) -> Option<(Brought, String)> {
+    let brought = match &outcome.status {
+        Status::Finished { .. } | Status::CutOff { .. } | Status::Yielded => Brought::Ok,
+        Status::Stopped => Brought::Lost,
+        _ => Brought::Failed,
+    };
+    told(outcome).map(|text| (brought, text))
+}
+
+/// What the call that waits for a child session is told of the child's end.
+fn told(outcome: &Outcome) -> Option<String> {
     let last = || {
         outcome
             .session

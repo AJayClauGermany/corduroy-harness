@@ -82,7 +82,8 @@ pub(crate) fn answer(text: &str) -> Value {
 }
 
 /// An agent file using the fake model at `address`, with the Pi tools confined to the
-/// workspace and the approval gate in `smart` mode.
+/// workspace and going by their own names (`[tools]`), and the approval gate in `smart`
+/// mode.
 pub(crate) fn agent_file(address: SocketAddr, add_ons: &Path) -> String {
     format!(
         r#"
@@ -96,6 +97,13 @@ streaming = false
 
 [kernels.shell]
 kind = "shell"
+
+[tools]
+read = "pi-tools__read"
+write = "pi-tools__write"
+edit = "pi-tools__edit"
+bash = "pi-tools__bash"
+tree = "pi-tools__tree"
 
 [[add-ons]]
 name = "pi-tools"

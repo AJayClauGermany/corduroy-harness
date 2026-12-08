@@ -8,7 +8,7 @@
 //! over ask over allow. The outcome therefore does not depend on which plugin was loaded
 //! first, and a permissive gate cannot overrule a strict one.
 //!
-//! **Decision points are declared.** The core declares the two it asks at itself
+//! **Decision points are declared.** The core declares the three it defines
 //! ([`POINTS`]). Whatever else asks the gates (an extension deciding whether a request
 //! may leave, say) first [declares](Gates::declare) its point, with a description of the
 //! request it sends. A point nobody declared does not exist: asking at one is denied, and a
@@ -53,8 +53,18 @@ pub const TOOL_CALL: &str = "tool/call";
 /// imports and `grants` maps each capability to `{"allow", "deny"}` as requested.
 pub const ADD_ON_LOAD: &str = "add-on/load";
 
+/// The decision point asked before a bare name goes to a tool that takes other input.
+///
+/// It is asked where the name goes to a tool other than the one that last held it, and the
+/// new tool's input schema is not the same in shape as the one the model was shown under
+/// the name. Its request is JSON text: `{"name", "tool", "was", "input_schema", "shown_schema"}`, the
+/// name, the tool it would go to and the one that held it, and the two schemas. Unlike the
+/// other points, the name does not move unless a gate allows it: with no gate's answer, it
+/// is refused. Whatever moves the name asks here.
+pub const TOOL_NAME: &str = "tool/name";
+
 /// The decision points the core defines. Every [`Gates`] starts with them declared.
-pub const POINTS: [&str; 2] = [TOOL_CALL, ADD_ON_LOAD];
+pub const POINTS: [&str; 3] = [TOOL_CALL, ADD_ON_LOAD, TOOL_NAME];
 
 /// The name a [`Decision`] carries when the registry itself refused, because the point
 /// asked at was never declared.
@@ -116,6 +126,10 @@ impl Gates {
         for (point, description) in [
             (TOOL_CALL, "before a tool call runs"),
             (ADD_ON_LOAD, "before an add-on loads another add-on"),
+            (
+                TOOL_NAME,
+                "before a bare name goes to a tool whose input differs from the one that held it",
+            ),
         ] {
             // The registry is new, so neither name is taken.
             drop(points.insert(point, Arc::from(description)));
@@ -404,7 +418,7 @@ mod tests {
     #[test]
     fn a_point_must_be_declared_before_it_is_asked_at() {
         let gates = Arc::new(Gates::new());
-        assert_eq!(gates.points(), [ADD_ON_LOAD, TOOL_CALL]);
+        assert_eq!(gates.points(), [ADD_ON_LOAD, TOOL_CALL, TOOL_NAME]);
         let refused = gates.decide("http/request", "{}").unwrap();
         assert_eq!(refused.gate, UNDECLARED);
         assert_eq!(refused.verdict.kind(), "deny");

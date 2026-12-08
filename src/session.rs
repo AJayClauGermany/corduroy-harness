@@ -21,13 +21,15 @@
 //! | `model/shown` | `harness` | `{"hash", "kind"}` with `"text"` (`kind` `system`) or `"tools"` (`kind` `tools`): a system prompt or a set of tool declarations a model was shown, recorded once for a log under the hash the requests that carried it name; of no session |
 //! | `model/retry` | `harness` | `{"provider", "model", "attempt", "kind", "reason", "delay_ms", "by"}`: an attempt at the request failed for `reason` (of `kind`, as a failed `run/end` names them) and it is made again after `delay_ms`; `attempt` counts the retries from 1, and `by` says who retries (`provider`, or `client` for the HTTP client beneath it) |
 //! | `model/progress` | `harness` | `{"provider", "model", "tokens", "elapsed_ms"}` with `"text"`, `"thinking"` and `"calls"` (each `{"id", "tool", "input"}`) where there is some: a checkpoint of an answer the model is still writing, holding what it wrote since the checkpoint before; `tokens` is what the attempt has written so far, with `"estimated": true` where that is reckoned from the length of the text; not part of the conversation |
+//! | `tool/progress` | `harness` | `{"id", "text"}`: a checkpoint of what a running tool call reported of how far it has got, since the checkpoint before; a prototype (X33), written only where the host turned it on; not part of the conversation |
 //! | `model/partial` | `harness` | the same fields, holding the whole of what the model had written when its request ended without an answer, and `"why"`: `stopped`, `time-limit` or `failed` (with the `"kind"` a failed `run/end` names); not part of the conversation, and nothing in it is run |
+//! | `model/aside` | `agent` | the message, in the shape [`crate::message`] reads and writes, with `"why"`: an answer a loop looked at and did not keep; a prototype (G28; X34); not part of the conversation, and a tool call in it is never run |
 //! | `usage` | `agent` | `{"model", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "reasoning_tokens", "stop"}`, each count only if the provider gave it; the cache counts are part of `input_tokens` and the reasoning count of `output_tokens`; `stop` is why the model stopped (`finished`, `limit`, `tool_calls` or `refused`), if the provider said |
 //! | `run/end` | `harness` | `{"status"}`: `finished`, `cut-off` (the answer stopped at the most the model may write), `turn-limit`, `time-limit`, `output-limit`, `failed` (with `"reason"`, and `"kind"` where the model gave no answer: `context-overflow`, `rate-limit`, `auth`, `timeout`, `unreachable` or `other`), `stopped` or `yielded` |
 //! | `run/restart` | `harness` | `{"attempt"}`: an unfinished run was picked up again |
 //! | `run/stop` | `user` | `{}`: a person asked the run to stop |
 //! | `tool/wait` | `harness` | `{"id", "tool", "signal"}`, caused by its `tool/call`: the call's result comes with the signal |
-//! | `signal` | `environment` | `{"name", "payload"}`: what a waiting call was waiting for; the `tool/result` of each call that waited follows it in the same commit |
+//! | `signal` | `environment` | `{"name", "brought", "payload"}`: what a waiting call was waiting for, and whether it came (`ok`), came and failed (`failed`) or will not come (`lost`, which only the harness says); the `tool/result` of each call that waited follows it in the same commit |
 //! | `compaction` | `harness` | `{"summary", "keep_from", "by"}`: the messages before the `message` event `keep_from` are summarised |
 //!
 //! Two belong to no session: each process that opens the log records what it runs as, and a
@@ -114,6 +116,16 @@ pub const MESSAGE: &str = "message";
 /// the run that message begins. A prototype: see [`Journal::queue`].
 pub const MESSAGE_WAITING: &str = "message/waiting";
 
+/// Topic of the event that records a message delivered again, and not recorded twice.
+///
+/// Such a message was given with a message id the session already holds, under the same
+/// `via`. Its payload names the id, `via` (where it was given through a plugin) and `recorded`, the
+/// event the message was recorded as the first time, which is also its cause. Nothing acts
+/// on it by default; it is there so that something can tell the person later.
+///
+/// **A prototype** of what is decided (G30 in `docs/open-questions.md`).
+pub const MESSAGE_REPEATED: &str = "message/repeated";
+
 /// Topic of the event that ends a run.
 pub const RUN_END: &str = "run/end";
 
@@ -143,9 +155,17 @@ pub const MODEL_RETRY: &str = "model/retry";
 /// Topic of the event that checkpoints what a model has written while it is still writing.
 pub const MODEL_PROGRESS: &str = "model/progress";
 
+/// Topic of the event that checkpoints what a running tool call reported of how far it has
+/// got. A prototype (E14; X33): see [`crate::tool_progress`].
+pub const TOOL_PROGRESS: &str = "tool/progress";
+
 /// Topic of the event that keeps what a model had written when its request ended without
 /// an answer.
 pub const MODEL_PARTIAL: &str = "model/partial";
+
+/// Topic of the event that keeps an answer a loop looked at and did not keep. A prototype
+/// (G28; X34): see [`Run::set_aside`](crate::Run::set_aside).
+pub const MODEL_ASIDE: &str = "model/aside";
 
 /// Topic of the event that records an unfinished run being picked up again.
 const RESTART: &str = "run/restart";
@@ -167,6 +187,56 @@ const TOOL_WAIT: &str = "tool/wait";
 
 /// Topic of the event that brings what waiting calls wait for.
 pub const SIGNAL: &str = "signal";
+
+/// What a signal brings the tool calls that wait for it, beside its text: whether what
+/// they waited for came, came and failed, or will not come.
+///
+/// Whoever raises a signal says [`Ok`](Self::Ok) or [`Failed`](Self::Failed). Only the
+/// harness says [`Lost`](Self::Lost), when it gives a wait up: the run was stopped while the
+/// call waited, or what it waited for is gone. A failed or lost signal reaches the model as
+/// an error tool result, like any tool that failed, and the log records the same: the
+/// `signal` event says `"brought"`, and the call's `tool/result` has `"ok": false`. A
+/// `signal` event without `"brought"`, written before there was one, brought `ok`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub enum Brought {
+    /// What the call waited for came: the text is its result.
+    #[default]
+    Ok,
+    /// What the call waited for came and failed: the text says why.
+    Failed,
+    /// The harness gave the wait up, and nothing will answer it: the text says why.
+    Lost,
+}
+
+impl Brought {
+    /// How the `signal` event writes it: `ok`, `failed` or `lost`.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Failed => "failed",
+            Self::Lost => "lost",
+        }
+    }
+
+    /// What a `signal` event's `"brought"` says, where it says one of the three; a
+    /// missing or unknown value is `ok`, as in a log written before there was one.
+    #[must_use]
+    pub fn read(written: Option<&str>) -> Self {
+        match written {
+            Some("failed") => Self::Failed,
+            Some("lost") => Self::Lost,
+            _ => Self::Ok,
+        }
+    }
+
+    /// Whether the call that waited succeeded: its result is not an error.
+    #[must_use]
+    pub const fn is_ok(self) -> bool {
+        matches!(self, Self::Ok)
+    }
+}
 
 /// The signal a child session's end raises, with its outcome as the payload.
 #[must_use]
@@ -816,6 +886,9 @@ pub struct Session {
     stopped: Option<StopReason>,
     /// The output tokens of the current turn's model requests.
     written: u64,
+    /// The index of the message the current turn began with, where the projection knows
+    /// it: the last person's message that began a run.
+    turn_from: Option<usize>,
 }
 
 impl Session {
@@ -856,14 +929,22 @@ impl Session {
         view
     }
 
-    /// The messages of the current turn: from the last one a person wrote on.
+    /// The messages of the current turn: from the last one a person wrote that began a
+    /// run, on.
+    ///
+    /// A message said while the run was under way (one that waited and was steered in
+    /// before the model's next request, or one a step records as the person's) is the same
+    /// run going on, so it does not begin the turn again, and what the model has done in the
+    /// run is still counted against its limits (decided 6 December 2026, G24 in
+    /// `docs/open-questions.md`).
     #[must_use]
     pub fn turn(&self) -> &[Message] {
-        let start = self
-            .messages
-            .iter()
-            .rposition(|message| message.role == Role::User && !message.is_tool_results())
-            .unwrap_or(0);
+        let start = self.turn_from.unwrap_or_else(|| {
+            self.messages
+                .iter()
+                .rposition(|message| message.role == Role::User && !message.is_tool_results())
+                .unwrap_or(0)
+        });
         self.messages.get(start..).unwrap_or_default()
     }
 
@@ -922,6 +1003,16 @@ impl Session {
         (last.role == Role::Assistant && last.tool_calls().next().is_none())
             .then(|| last.text_content())
     }
+}
+
+/// The payload of a `model/aside` event: `message` as a `message` event holds it, and
+/// `why`. A prototype (G28; X34).
+fn aside_payload(message: &Message, why: String) -> Value {
+    let mut payload = encode(message);
+    if let Some(fields) = payload.as_object_mut() {
+        fields.insert("why".to_owned(), Value::String(why));
+    }
+    payload
 }
 
 /// The counts a `usage` event may give.
@@ -1009,6 +1100,14 @@ pub enum Effect {
         call: String,
         /// The strictest verdict and the gate that gave it.
         decision: Decision,
+    },
+    /// Keep `message`, an answer the model gave, outside the conversation: a loop looked at
+    /// it and did not keep it, for `why`. A prototype (G28; X34).
+    SetAside {
+        /// The answer.
+        message: Box<Message>,
+        /// Why it was not kept.
+        why: String,
     },
     /// Stand `summary` in for the messages before the `message` event `keep_from`.
     Compacted {
@@ -1254,6 +1353,9 @@ struct State {
     written: u64,
     /// What the model requests since a person last wrote used in all.
     used: Used,
+    /// The index of the message the current turn began with: the last person's message
+    /// that began a run. See [`Session::turn`].
+    turn_from: Option<usize>,
     /// Tool calls that waited for a signal, by tool-call id, with the payload once it came.
     waits: BTreeMap<String, Waited>,
     /// The tool calls waiting for a response, by tool-call id.
@@ -1267,6 +1369,10 @@ struct State {
     /// The messages said while a run was under way that have begun no run yet, oldest
     /// first. A prototype: see [`Journal::queue`].
     queued: Vec<Queued>,
+    /// The message ids the session holds, each under the plugin it was given through (empty
+    /// where it was given to the host itself), with the event the message was first
+    /// recorded as. A prototype: see [`Journal::said_as`].
+    said: BTreeMap<(String, String), EventId>,
 }
 
 /// A message that waits for the run under way to end. See [`Journal::queue`].
@@ -1277,6 +1383,8 @@ struct Queued {
     message: Message,
     /// The plugin it was given through, if it was not given to the host itself.
     via: Option<String>,
+    /// The id it was given with, if any. See [`Journal::said_as`].
+    id: Option<String>,
 }
 
 /// A tool call that waited for a signal.
@@ -1285,15 +1393,16 @@ struct Waited {
     /// The call's `tool/call` event, if the call was open when it began to wait.
     event: Option<EventId>,
     signal: String,
-    /// The signal's payload, once it came.
-    payload: Option<String>,
+    /// The signal's payload, once it came, and what it brought.
+    payload: Option<(Brought, String)>,
 }
 
 impl Waited {
     /// The `tool/result` of the call `call`, which waited for this: what its signal
     /// brought as `payload`, caused by the call where that is known.
-    fn brought(&self, call: &str, payload: &str) -> Draft {
-        let mut result = result_payload(call, &self.tool, true, &ToolOutput::text(payload));
+    fn brought(&self, call: &str, brought: Brought, payload: &str) -> Draft {
+        let output = ToolOutput::text(payload);
+        let mut result = result_payload(call, &self.tool, brought.is_ok(), &output);
         if let Some(fields) = result.as_object_mut() {
             fields.insert("signal".to_owned(), json!(self.signal));
         }
@@ -1336,6 +1445,19 @@ struct Asked {
 }
 
 impl Batch {
+    /// Note what a model request cost.
+    fn usage(&mut self, model: &str, usage: Usage, stop: Option<StopReason>) {
+        let payload = usage_payload(model, usage, stop);
+        self.drafts
+            .push(Draft::new(Source::Agent, USAGE).payload(payload.to_string()));
+        self.asked = Some(Asked {
+            input: usage.input_tokens.unwrap_or(0),
+            output: usage.output_tokens.unwrap_or(0),
+            stopped: stop,
+            usage: payload,
+        });
+    }
+
     /// Add the `tool/call` event for `call`, caused by the message at `message`.
     fn call(&mut self, call: &ToolCall, message: usize) {
         let input: Value = serde_json::from_str(&call.input).unwrap_or_else(|_| json!({}));
@@ -1382,12 +1504,14 @@ impl State {
             stopped: None,
             written: 0,
             used: Used::NONE,
+            turn_from: None,
             waits: BTreeMap::new(),
             calls: BTreeMap::new(),
             unfinished: false,
             restarts: 0,
             ended: None,
             queued: Vec::new(),
+            said: BTreeMap::new(),
         }
     }
 
@@ -1411,11 +1535,11 @@ impl State {
     }
 
     /// Give every call waiting for `name` the signal's `payload`, in place of its placeholder.
-    fn resolve(&mut self, name: &str, payload: &str) {
+    fn resolve(&mut self, name: &str, brought: Brought, payload: &str) {
         let mut resolved = false;
         for waited in self.waits.values_mut() {
             if waited.signal == name && waited.payload.is_none() {
-                waited.payload = Some(payload.to_owned());
+                waited.payload = Some((brought, payload.to_owned()));
                 resolved = true;
             }
         }
@@ -1438,7 +1562,8 @@ impl State {
                     .get(&result.id)
                     .and_then(|waited| waited.payload.as_ref())
             {
-                *result = ToolResult::new(result.id.clone(), true, payload.as_str());
+                let (brought, payload) = payload;
+                *result = ToolResult::new(result.id.clone(), brought.is_ok(), payload.as_str());
             }
         }
         message
@@ -1450,10 +1575,12 @@ impl State {
         for result in message.tool_results() {
             self.calls.remove(&result.id);
         }
-        // A person's message begins a turn, and what the model writes is counted from there.
-        if message.role == Role::User && !message.is_tool_results() {
+        // A person's message that begins a run begins a turn, and what the model writes is
+        // counted from there. One said while the run is under way is the run going on.
+        if message.role == Role::User && !message.is_tool_results() && !self.unfinished {
             self.written = 0;
             self.used = Used::NONE;
+            self.turn_from = Some(self.messages.len());
         }
         let message = self.resolved(message);
         self.added = self.added.saturating_add(size(&message));
@@ -1506,6 +1633,7 @@ impl State {
             summary,
             stopped: self.stopped,
             written: self.written,
+            turn_from: self.turn_from,
         }
     }
 
@@ -1581,7 +1709,8 @@ impl State {
                         .unwrap_or_default()
                 };
                 if event.topic == SIGNAL {
-                    self.resolve(text("name"), text("payload"));
+                    let brought = Brought::read(payload.get("brought").and_then(Value::as_str));
+                    self.resolve(text("name"), brought, text("payload"));
                 } else {
                     self.wait(text("id"), text("tool"), text("signal"));
                 }
@@ -1599,6 +1728,12 @@ impl State {
     fn project_message(&mut self, event: &Event) -> Result<()> {
         let message = decode(&event.payload)
             .with_context(|| format!("event {} is not a message", event.id))?;
+        let (via, id) = given(&event.payload);
+        if event.source == Source::User
+            && let Some(id) = &id
+        {
+            self.note_said(via.as_deref(), id, event.id);
+        }
         if event.topic == MESSAGE {
             // A message that waited is in the conversation from here on.
             if let Some(waited) = event.cause {
@@ -1607,16 +1742,22 @@ impl State {
             self.push(event.id, message);
         } else if event.source == Source::User {
             // Only a person's waits: nothing else is said to a session from outside yet.
-            let via = serde_json::from_str::<Value>(&event.payload)
-                .ok()
-                .and_then(|payload| payload.get("via")?.as_str().map(str::to_owned));
             self.queued.push(Queued {
                 event: event.id,
                 message,
                 via,
+                id,
             });
         }
         Ok(())
+    }
+
+    /// Note that the message given through `via` with the id `id` was recorded as `event`,
+    /// unless it was recorded before: the first event is the one that counts.
+    fn note_said(&mut self, via: Option<&str>, id: &str, event: EventId) {
+        self.said
+            .entry((via.unwrap_or_default().to_owned(), id.to_owned()))
+            .or_insert(event);
     }
 
     /// Note what a `tool/call`, `tool/start` or `tool/result` event says about its call.
@@ -1816,15 +1957,77 @@ impl Journal {
     /// As [`record`](Self::record), saying which plugin the message was given through, if
     /// it was not given to the host itself: the event's payload names it under `via`.
     pub(crate) fn record_from(&self, message: &Message, via: Option<&str>) -> Result<EventId> {
+        self.record_given(message, via, None)
+    }
+
+    /// As [`record_from`](Self::record_from), with the message id the message was given
+    /// with, if any: the event's payload holds it under `message_id`. A prototype: see
+    /// [`said_as`](Self::said_as).
+    pub(crate) fn record_given(
+        &self,
+        message: &Message,
+        via: Option<&str>,
+        id: Option<&str>,
+    ) -> Result<EventId> {
         let mut batch = Batch::default();
         let position = self.draft_message(&mut batch, message);
-        if let (Some(_), Some(draft)) = (via, batch.drafts.get_mut(position)) {
-            *draft = Draft::new(Source::User, MESSAGE).payload(said(message, via).to_string());
+        if let (true, Some(draft)) = (
+            via.is_some() || id.is_some(),
+            batch.drafts.get_mut(position),
+        ) {
+            *draft = Draft::new(Source::User, MESSAGE).payload(said(message, via, id).to_string());
         }
         let ids = self.commit(batch)?;
-        ids.get(position)
+        let event = ids
+            .get(position)
             .copied()
-            .context("the commit returned no id for the message")
+            .context("the commit returned no id for the message")?;
+        if let Some(id) = id {
+            self.state(|state| state.note_said(via, id, event));
+        }
+        Ok(event)
+    }
+
+    /// The event a message given through `via` (`None` for the host itself) with the message
+    /// id `id` was recorded as, if the session holds one: as said, or as waiting to be said.
+    ///
+    /// **A prototype** of what is decided (G30 in `docs/open-questions.md`): an id is the
+    /// front end's, optional, and held within the plugin that gave it, so two front ends
+    /// that both count from 1 do not refuse each other's messages. The whole session is
+    /// searched, through an index gathered as the session is read from the stream, so ids
+    /// need no order.
+    #[must_use]
+    pub fn said_as(&self, via: Option<&str>, id: &str) -> Option<EventId> {
+        self.state(|state| {
+            state
+                .said
+                .get(&(via.unwrap_or_default().to_owned(), id.to_owned()))
+                .copied()
+        })
+    }
+
+    /// Record that a message given through `via` with the id `id` came again and was not
+    /// recorded a second time: a [`MESSAGE_REPEATED`] event, caused by `recorded`, the event
+    /// the message was first recorded as.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the event cannot be stored.
+    pub(crate) fn repeated(
+        &self,
+        via: Option<&str>,
+        id: &str,
+        recorded: EventId,
+    ) -> Result<EventId> {
+        let mut payload = json!({"message_id": id, "recorded": recorded.get()});
+        if let (Some(via), Some(fields)) = (via, payload.as_object_mut()) {
+            fields.insert("via".to_owned(), json!(via));
+        }
+        let draft = Draft::new(Source::Harness, MESSAGE_REPEATED)
+            .session(self.id.clone())
+            .payload(payload.to_string())
+            .cause(recorded);
+        Ok(self.events.emit(draft)?)
     }
 
     /// Keep `message` for the run after the one under way: it is recorded at once, as a
@@ -1840,17 +2043,36 @@ impl Journal {
     ///
     /// Fails if the event cannot be stored.
     pub fn queue(&self, message: &Message, via: Option<&str>) -> Result<EventId> {
+        self.queue_given(message, via, None)
+    }
+
+    /// As [`queue`](Self::queue), with the message id the message was given with, if any. A
+    /// prototype: see [`said_as`](Self::said_as).
+    ///
+    /// # Errors
+    ///
+    /// Fails if the event cannot be stored.
+    pub fn queue_given(
+        &self,
+        message: &Message,
+        via: Option<&str>,
+        id: Option<&str>,
+    ) -> Result<EventId> {
         let _settling = self.settling();
         let draft = Draft::new(Source::User, MESSAGE_WAITING)
             .session(self.id.clone())
-            .payload(said(message, via).to_string());
+            .payload(said(message, via, id).to_string());
         let event = self.events.emit(draft)?;
         self.state(|state| {
             state.queued.push(Queued {
                 event,
                 message: message.clone(),
                 via: via.map(str::to_owned),
+                id: id.map(str::to_owned),
             });
+            if let Some(id) = id {
+                state.note_said(via, id, event);
+            }
         });
         Ok(event)
     }
@@ -1876,7 +2098,7 @@ impl Journal {
         let position = self.draft_message(&mut batch, &next.message);
         if let Some(draft) = batch.drafts.get_mut(position) {
             *draft = Draft::new(Source::User, MESSAGE)
-                .payload(said(&next.message, next.via.as_deref()).to_string())
+                .payload(said(&next.message, next.via.as_deref(), next.id.as_deref()).to_string())
                 .cause(next.event);
         }
         self.commit(batch)?;
@@ -1896,17 +2118,12 @@ impl Journal {
                 Effect::Message(message) => {
                     self.draft_message(&mut batch, &message);
                 }
-                Effect::Usage { model, usage, stop } => {
-                    let payload = usage_payload(&model, usage, stop);
+                Effect::Usage { model, usage, stop } => batch.usage(&model, usage, stop),
+                Effect::SetAside { message, why } => {
+                    let payload = aside_payload(&message, why);
                     batch
                         .drafts
-                        .push(Draft::new(Source::Agent, USAGE).payload(payload.to_string()));
-                    batch.asked = Some(Asked {
-                        input: usage.input_tokens.unwrap_or(0),
-                        output: usage.output_tokens.unwrap_or(0),
-                        stopped: stop,
-                        usage: payload,
-                    });
+                        .push(Draft::new(Source::Agent, MODEL_ASIDE).payload(payload.to_string()));
                 }
                 Effect::Compacted {
                     summary,
@@ -2209,7 +2426,17 @@ impl Journal {
     }
 
     /// Store the signal `name`, bringing `payload` to whichever calls of this session wait
-    /// for it. Returns whether any did; if none did, nothing is stored.
+    /// for it as their result. Returns whether any did; if none did, nothing is stored.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the signal cannot be stored.
+    pub fn signal(&self, name: &str, payload: &str) -> Result<bool> {
+        self.bring(name, Brought::Ok, payload)
+    }
+
+    /// Store the signal `name`, bringing `brought` and `payload` to whichever calls of this
+    /// session wait for it. Returns whether any did; if none did, nothing is stored.
     ///
     /// Each call that waited gets its `tool/result` in the same commit, caused by its
     /// `tool/call`, so that every call has one whether or not it waited. The conversation
@@ -2219,24 +2446,29 @@ impl Journal {
     /// # Errors
     ///
     /// Fails if the signal cannot be stored.
-    pub fn signal(&self, name: &str, payload: &str) -> Result<bool> {
+    pub fn bring(&self, name: &str, brought: Brought, payload: &str) -> Result<bool> {
         let _settling = self.settling();
         let results: Vec<Draft> = self.state(|state| {
             state
                 .waits
                 .iter()
                 .filter(|(_, waited)| waited.signal == name && waited.payload.is_none())
-                .map(|(call, waited)| waited.brought(call, payload).session(self.id.clone()))
+                .map(|(call, waited)| {
+                    waited
+                        .brought(call, brought, payload)
+                        .session(self.id.clone())
+                })
                 .collect()
         });
         if results.is_empty() {
             return Ok(false);
         }
+        let signal = json!({"name": name, "brought": brought.as_str(), "payload": payload});
         let draft = Draft::new(Source::Environment, SIGNAL)
             .session(self.id.clone())
-            .payload(json!({"name": name, "payload": payload}).to_string());
+            .payload(signal.to_string());
         self.events.commit(core::iter::once(draft).chain(results))?;
-        self.state(|state| state.resolve(name, payload));
+        self.state(|state| state.resolve(name, brought, payload));
         Ok(true)
     }
 
@@ -2507,12 +2739,25 @@ impl State {
 
 /// The payload of a person's `message`, naming under `via` the plugin it was given
 /// through, if it was not given to the host itself.
-fn said(message: &Message, via: Option<&str>) -> Value {
+fn said(message: &Message, via: Option<&str>, id: Option<&str>) -> Value {
     let mut payload = encode(message);
-    if let (Some(via), Some(fields)) = (via, payload.as_object_mut()) {
-        fields.insert("via".to_owned(), json!(via));
+    if let Some(fields) = payload.as_object_mut() {
+        if let Some(via) = via {
+            fields.insert("via".to_owned(), json!(via));
+        }
+        if let Some(id) = id {
+            fields.insert("message_id".to_owned(), json!(id));
+        }
     }
     payload
+}
+
+/// The plugin a person's message was given through and the message id it was given with,
+/// where its payload names them.
+fn given(payload: &str) -> (Option<String>, Option<String>) {
+    let payload = serde_json::from_str::<Value>(payload).unwrap_or(Value::Null);
+    let text = |name: &str| payload.get(name)?.as_str().map(str::to_owned);
+    (text("via"), text("message_id"))
 }
 
 /// What a compaction could summarise. See [`Journal::compactable`].
@@ -2779,6 +3024,7 @@ mod tests {
             summary: Some(("they talked".into(), 2)),
             stopped: None,
             written: 0,
+            turn_from: None,
         };
 
         let view = session.for_model();

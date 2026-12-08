@@ -232,10 +232,11 @@ fn a_prompt_typed_on_the_page_runs_in_the_conversation_and_a_stop_ends_what_wait
     let sent = say_on_page(&host, &token, "write a file").unwrap();
     assert!(sent.contains("200"), "{sent}");
     said.extend(said_until(&mut lines, |line| line.contains("allow?")));
-    // While the question waits the session takes no prompt, and the run can be stopped.
+    // While the question waits a prompt is kept for the next run (decided, G24), and the
+    // run can be stopped, which begins nothing: the kept prompt waits on.
     let hello = json!({"session": "main", "text": "hello?"});
-    let busy = post_to_page(&host, &token, "say", &hello).unwrap();
-    assert!(busy.contains("409"), "{busy}");
+    let kept = post_to_page(&host, &token, "say", &hello).unwrap();
+    assert!(kept.contains("200"), "{kept}");
     let stop = json!({"session": "main"});
     let stopped = post_to_page(&host, &token, "stop", &stop).unwrap();
     assert!(stopped.contains("200"), "{stopped}");
@@ -248,19 +249,22 @@ fn a_prompt_typed_on_the_page_runs_in_the_conversation_and_a_stop_ends_what_wait
     said.extend(lines.map_while(Result::ok));
     assert!(child.wait().unwrap().success(), "{said:?}");
     let said = said.join("\n");
-    for line in [
-        "say hello (typed on page)",
-        "write a file (typed on page)",
-        "■ stopping, as asked on page",
-    ] {
+    for line in ["say hello (typed on page)", "■ stopping, as asked on page"] {
         assert!(said.contains(line), "{line} missing from\n{said}");
     }
+    // Typed while the first run was ending, it may have been kept for a moment first.
+    assert!(
+        said.contains("write a file (typed on page)")
+            || said.contains("kept until its time comes: write a file"),
+        "{said}"
+    );
     assert!(!target.exists(), "the call that was asked about ran");
     let log = text(&corduroy(&workspace, &["log"], "").unwrap().stdout);
     assert!(
         log.contains(r#""status":"stopped""#) && !log.contains(&token),
         "{log}"
     );
+    assert!(log.contains("message/waiting"), "{log}");
 }
 
 #[test]
@@ -425,6 +429,38 @@ fn the_providers_settings_reach_the_model() {
         .or_else(|| request.get("max_completion_tokens"));
     assert_eq!(max_tokens, Some(&json!(1234)), "{request}");
     assert_eq!(request["temperature"], json!(0.25), "{request}");
+}
+
+/// A prompt given with an id is run once: given again, by a program that sent it again
+/// after a timeout, it is not run and the command says so and succeeds. A prototype (G30).
+#[test]
+fn a_prompt_given_again_with_its_id_is_not_run_again() {
+    let workspace = scratch("cli-message-id");
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
+    let (address, seen) = model(vec![answer("Done.")]).unwrap();
+    fs::write(
+        workspace.join("corduroy.toml"),
+        agent_file(address, &add_ons),
+    )
+    .unwrap();
+
+    let first = corduroy(&workspace, &["--id", "job-1", "run", "do it"], "").unwrap();
+    assert!(first.status.success(), "{}", text(&first.stderr));
+    let again = corduroy(&workspace, &["--id", "job-1", "run", "do it"], "").unwrap();
+    assert!(again.status.success(), "{}", text(&again.stderr));
+    assert!(
+        text(&again.stdout).contains("it is not run again"),
+        "{}",
+        text(&again.stdout)
+    );
+    // The model was asked once.
+    assert_eq!(seen.lock().unwrap().len(), 1);
+    let log = corduroy(&workspace, &["log"], "").unwrap();
+    assert!(
+        text(&log.stdout).contains("message/repeated"),
+        "{}",
+        text(&log.stdout)
+    );
 }
 
 /// With nobody at the terminal the run waits in the log; a later process answers it.
@@ -827,6 +863,107 @@ fn an_mcp_server_in_the_agent_file_gives_the_model_its_tools() {
 /// A sub-agent from the agent file: the model delegates, the child's work is shown indented
 /// under its session, and its answer comes back to the parent.
 #[test]
+fn tools_go_by_full_names_but_for_the_bare_names_the_table_gives() {
+    let workspace = scratch("cli-tool-names");
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
+    let (address, _seen) = model(vec![answer("Hello.")]).unwrap();
+    let agent = agent_file(address, &add_ons)
+        .replace(
+            "bash = \"pi-tools__bash\"\n",
+            "shell = \"pi-tools__bash\"\n",
+        )
+        .replace("edit = \"pi-tools__edit\"\n", "");
+    fs::write(workspace.join("corduroy.toml"), &agent).unwrap();
+
+    let output = corduroy(&workspace, &["check"], "").unwrap();
+    let check = text(&output.stdout);
+    for tool in [
+        "tool      shell (= pi-tools__bash)\n",
+        "tool      read (read-only) (= pi-tools__read)\n",
+        "tool      pi-tools__edit\n",
+    ] {
+        assert!(check.contains(tool), "{tool}: {check}");
+    }
+    assert!(!check.contains("tool      bash"), "{check}");
+    assert!(!check.contains("tool      edit"), "{check}");
+
+    // A line for an add-on the file does not list is found before anything starts.
+    let wrong = agent.replace("read = \"pi-tools__read\"", "read = \"files__read\"");
+    fs::write(workspace.join("corduroy.toml"), wrong).unwrap();
+    let output = corduroy(&workspace, &["check"], "").unwrap();
+    let said = text(&output.stderr);
+    assert!(
+        !output.status.success() && said.contains("of an add-on this file lists"),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_bare_name_that_moves_is_said() {
+    let workspace = scratch("cli-name-moved");
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
+    let (address, _seen) = model(vec![answer("Hello.")]).unwrap();
+    let agent = agent_file(address, &add_ons);
+    fs::write(workspace.join("corduroy.toml"), &agent).unwrap();
+    let output = corduroy(&workspace, &["check"], "").unwrap();
+    assert!(!text(&output.stdout).contains("now goes to"));
+
+    let lean = format!(
+        "{}\n[[add-ons]]\nname = \"lean-shell\"\npath = \"{}\"\nconfig = {{ kernel = \"shell\" }}\n\
+         grants = {{ kernel = \"shell\" }}\n",
+        agent.replace("bash = \"pi-tools__bash\"", "bash = \"lean-shell__bash\""),
+        add_ons.join("lean_shell.wasm").display()
+    );
+    fs::write(workspace.join("corduroy.toml"), lean).unwrap();
+    let output = corduroy(&workspace, &["check"], "").unwrap();
+    let said = text(&output.stdout);
+    assert!(
+        said.contains(
+            "! `bash` now goes to `lean-shell__bash`, in the place of `pi-tools__bash`, which \
+             keeps its own name"
+        ),
+        "{said}"
+    );
+    assert!(said.contains("tool      pi-tools__bash"), "{said}");
+}
+
+#[test]
+fn a_deny_list_that_names_no_tool_drives_no_run() {
+    let workspace = scratch("cli-unmatched");
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
+    let (address, _seen) = model(vec![answer("Hello.")]).unwrap();
+    let agent = agent_file(address, &add_ons);
+    let lists = |deny: &str| {
+        agent.replace(
+            "config = { mode = \"smart\" }",
+            &format!("config = {{ mode = \"smart\", deny = [\"{deny}\"], allow = [\"note\"] }}"),
+        )
+    };
+    fs::write(workspace.join("corduroy.toml"), lists("shell")).unwrap();
+
+    let output = corduroy(&workspace, &["check"], "").unwrap();
+    let said = text(&output.stdout);
+    for line in [
+        "! `shell` on approval's deny list is the name of no tool",
+        "! `note` on approval's allow list is the name of no tool",
+    ] {
+        assert!(said.contains(line), "{line}: {said}");
+    }
+    let output = corduroy(&workspace, &["run", "hi"], "").unwrap();
+    let said = text(&output.stderr);
+    assert!(!output.status.success(), "{said}");
+    assert!(
+        said.contains("no run is driven while a deny list names no tool (`shell`)"),
+        "{said}"
+    );
+
+    // Named as [tools] names it, the run goes ahead; an allow naming nothing only warns.
+    fs::write(workspace.join("corduroy.toml"), lists("bash")).unwrap();
+    let output = corduroy(&workspace, &["run", "hi"], "").unwrap();
+    assert!(output.status.success(), "{}", text(&output.stderr));
+}
+
+#[test]
 fn a_delegated_task_is_shown_under_its_sub_agent() {
     let workspace = scratch("cli-subagent");
     let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
@@ -839,7 +976,8 @@ fn a_delegated_task_is_shown_under_its_sub_agent() {
     .unwrap();
     let agent = format!(
         "{}\n[[add-ons]]\nname = \"subagents\"\npath = \"{}\"\ngrants = {{ service = \"sessions\" }}\n",
-        agent_file(address, &add_ons),
+        agent_file(address, &add_ons)
+            .replace("[tools]\n", "[tools]\ndelegate = \"subagents__delegate\"\n"),
         add_ons.join("subagents.wasm").display()
     );
     fs::write(workspace.join("corduroy.toml"), agent).unwrap();
@@ -928,16 +1066,18 @@ fn a_part_that_did_not_start_keeps_every_run_from_starting() {
     assert_eq!(check.status.code(), Some(1));
 }
 
-/// A prompt given to a session whose run still waits is not run, and the command says so
-/// rather than leaving the wait to be taken for the prompt's own.
+/// A prompt given to a session whose run still waits is kept, to begin the next run when
+/// that one ends, and the command says so rather than leaving the wait to be taken for the
+/// prompt's own (decided 6 December 2026, G24).
 #[test]
-fn a_prompt_for_a_session_that_waits_is_not_run_and_says_so() {
-    let workspace = scratch("cli-not-run");
+fn a_prompt_for_a_session_that_waits_is_kept_for_the_next_run() {
+    let workspace = scratch("cli-kept");
     let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
     let target = workspace.join("later.txt");
     let (address, seen) = model(vec![
         tool_call("write", &json!({"path": target, "content": "later"})),
         answer("Done."),
+        answer("Something else, done."),
     ])
     .unwrap();
     fs::write(
@@ -952,15 +1092,28 @@ fn a_prompt_for_a_session_that_waits_is_not_run_and_says_so() {
     let said = text(&second.stdout);
     assert_eq!(second.status.code(), Some(7), "{said}");
     assert!(
-        said.contains("! the prompt was not run: `main` has a run that still waits"),
+        said.contains("! the prompt is kept: `main` has a run that still waits"),
         "{said}"
     );
     let log = text(&corduroy(&workspace, &["log"], "").unwrap().stdout);
-    assert!(!log.contains("something else"), "{log}");
+    assert!(log.contains("message/waiting"), "{log}");
     assert_eq!(
         seen.lock().unwrap().len(),
         1,
         "only the first prompt was sent"
+    );
+
+    // The answer lets the first run end, and the kept prompt then begins its own.
+    let continued = corduroy(&workspace, &["continue"], "y\n").unwrap();
+    let said = text(&continued.stdout);
+    assert!(continued.status.success(), "{said}");
+    assert!(said.contains("Something else, done."), "{said}");
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 3);
+    assert!(
+        seen[2].to_string().contains("something else"),
+        "{}",
+        seen[2]
     );
 }
 
@@ -1111,6 +1264,65 @@ fn the_shell_sees_the_variables_the_agent_file_lists_and_not_the_providers_key()
     assert!(!log.contains("s3cret-key"), "{log}");
 }
 
+/// The confined shell (X29): the agent's commands write the workspace and nothing outside
+/// it, and what the system does not hold of what the agent file lists is said every time.
+/// Where the system cannot confine a shell the test says so and passes, unless
+/// `CORDUROY_REQUIRE_CONFINEMENT` is set (CI).
+#[test]
+fn the_confined_shell_writes_the_workspace_and_says_what_it_does_not_hold() {
+    let workspace = scratch("cli-confined");
+    let elsewhere = scratch("cli-confined-elsewhere");
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
+    let command = format!(
+        "echo in > made; echo out > '{}'; echo done",
+        elsewhere.join("made").display()
+    );
+    let (address, _seen) = model(vec![
+        tool_call("bash", &json!({ "command": command })),
+        answer("Tried."),
+    ])
+    .unwrap();
+    let agent = agent_file(address, &add_ons).replace(
+        "kind = \"shell\"\n",
+        &format!(
+            "kind = \"confined\"\nread_only = [\"{}\"]\n",
+            workspace.join("corduroy.toml").display()
+        ),
+    );
+    fs::write(workspace.join("corduroy.toml"), agent).unwrap();
+
+    let check = corduroy(&workspace, &["check"], "").unwrap();
+    let said = text(&check.stdout);
+    if said.contains("failed    kernel-shell")
+        && std::env::var_os("CORDUROY_REQUIRE_CONFINEMENT").is_none()
+    {
+        // This system cannot confine a shell: nothing more to try here.
+        return;
+    }
+    assert!(said.contains("kernels   shell\n"), "{said}");
+    if cfg!(target_os = "linux") {
+        // Landlock cannot keep the agent file from being written inside the workspace.
+        assert!(
+            said.contains("unheld    shell: `") && said.contains("corduroy.toml` can be written"),
+            "{said}"
+        );
+    }
+
+    // `y` answers the approval gate, which asks before a command runs.
+    let output = corduroy(&workspace, &["run", "write"], "y\n").unwrap();
+    let stdout = text(&output.stdout);
+    assert!(
+        output.status.success(),
+        "{stdout}\n{}",
+        text(&output.stderr)
+    );
+    if cfg!(target_os = "linux") {
+        assert!(stdout.contains("! kernel shell holds less"), "{stdout}");
+    }
+    assert_eq!(fs::read_to_string(workspace.join("made")).unwrap(), "in\n");
+    assert!(!elsewhere.join("made").exists());
+}
+
 #[test]
 fn without_an_agent_file_no_key_is_read_and_the_agent_says_what_it_is() {
     let workspace = scratch("cli-no-agent-file");
@@ -1124,7 +1336,7 @@ fn without_an_agent_file_no_key_is_read_and_the_agent_says_what_it_is() {
     let said = text(&check.stdout);
     assert!(check.status.success(), "{said}\n{}", text(&check.stderr));
     assert!(said.contains("model     qwen3 from main"), "{said}");
-    assert!(said.contains("providers main\n"), "{said}");
+    assert!(said.contains("models    main\n"), "{said}");
 
     // Nothing to keep, and nothing read from the environment for a provider.
     let secrets = corduroy_with(&workspace, &["secrets"], "", &env).unwrap();
@@ -1136,6 +1348,12 @@ fn without_an_agent_file_no_key_is_read_and_the_agent_says_what_it_is() {
     // Talking to it says which agent it is, before anything is asked of a model.
     let chat = corduroy_with(&workspace, &[], "/exit\n", &env).unwrap();
     let said = text(&chat.stdout);
+    // What the confined shell does not hold is said first, where there is any (Linux).
+    let said = said
+        .lines()
+        .skip_while(|line| line.starts_with("! kernel shell holds less"))
+        .collect::<Vec<_>>()
+        .join("\n");
     assert!(
         said.starts_with(
             "no corduroy.toml here: this is the default agent, which asks Ollama on this machine \
@@ -1244,4 +1462,52 @@ fn codes_lists_every_exit_code_without_an_agent() {
     let unknown = corduroy(&workspace, &["codes", "2"], "").unwrap();
     assert_eq!(unknown.status.code(), Some(1));
     assert!(text(&unknown.stderr).contains("not a code this command exits with"));
+}
+
+/// A prototype (E14; X33): with the switch `tool_progress` on, each line a command writes
+/// is kept in the log as `tool/progress` while it runs; with it left out there is none.
+/// (They are shown only at a terminal, which a test of the binary is not.)
+#[test]
+fn a_commands_lines_are_kept_as_it_runs_where_the_switch_says() {
+    for on in [true, false] {
+        let workspace = scratch(&format!("cli-tool-progress-{on}"));
+        let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
+        // Checkpoints come every five seconds, counted from the first line, so only a
+        // command that runs longer than that leaves one before its result.
+        let pause = if on { "sleep 5.2" } else { "true" };
+        let command = format!("echo first-line; {pause}; echo second-line");
+        let (address, _seen) = model(vec![
+            tool_call("bash", &json!({"command": command})),
+            answer("Ran."),
+        ])
+        .unwrap();
+        let mut agent = agent_file(address, &add_ons);
+        if on {
+            agent.push_str("\n[experimental]\ntool_progress = true\n");
+        }
+        fs::write(workspace.join("corduroy.toml"), agent).unwrap();
+
+        // `y` answers the approval gate, which asks before a command runs.
+        let output = corduroy(&workspace, &["run", "run it"], "y\n").unwrap();
+        let stdout = text(&output.stdout);
+        assert!(
+            output.status.success(),
+            "{stdout}\n{}",
+            text(&output.stderr)
+        );
+        assert!(stdout.trim_end().ends_with("Ran."), "{stdout}");
+
+        let log = fs::read_to_string(workspace.join(".corduroy/log.jsonl")).unwrap();
+        let kept: Vec<&str> = log
+            .lines()
+            .filter(|line| line.contains("\"tool/progress\""))
+            .collect();
+        if on {
+            // The first line started the clock; the second, past it, is kept with it.
+            assert_eq!(kept.len(), 1, "{log}");
+            assert!(kept[0].contains("first-line\\nsecond-line"), "{log}");
+        } else {
+            assert_eq!(kept, Vec::<&str>::new());
+        }
+    }
 }

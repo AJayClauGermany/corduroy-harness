@@ -39,6 +39,27 @@ kind = "shell"
 # [extensions.nudges]
 # kind = "nudges"
 
+# The names the model knows the tools by: each add-on's tool is <add-on>__<tool>, and
+# a line here gives it a shorter name. A name belongs to one tool.
+[tools]
+read = "pi-tools__read"
+write = "pi-tools__write"
+edit = "pi-tools__edit"
+bash = "pi-tools__bash"
+tree = "pi-tools__tree"
+skills_list = "skills__list"
+skill_view = "skills__view"
+skill_manage = "skills__manage"
+todo_read = "todo__read"
+todo_write = "todo__write"
+memory_save = "memory__save"
+memory_recall = "memory__recall"
+memory_forget = "memory__forget"
+recall_search = "recall__search"
+recall_sessions = "recall__sessions"
+summarize = "summarize__summarize"
+delegate = "subagents__delegate"
+
 [[add-ons]]
 name = "pi-tools"
 path = "pi_tools.wasm"

@@ -90,6 +90,13 @@ entry but a provider is built from an [extension kind](plugins.md#extension-kind
 
 - A registry also has *entries*: what is registered under each name.
 
+### read again (the agent file)
+
+What the command does before each run it drives while it stays up: it reads the agent file
+and puts in place what changed of its `[[add-ons]]` and `[tools]` (`Agent::read_again`),
+and says what else changed, which waits until it starts again. **Built.** Never inside a
+run.
+
 ### kind
 
 A word with several uses, each a closed or growing list of names.
@@ -103,8 +110,8 @@ A word with several uses, each a closed or growing list of names.
 | content | what a model takes or returns | `text`, `image`, `pdf` |
 | failure | why a model gave no answer | `rate-limit`, `timeout` |
 
-- **Not** the [eight kinds of contribution](plugins.md#kinds-of-contribution), which are
-  what "the kinds are closed at eight" refers to.
+- **Not** the [seven kinds of contribution](plugins.md#kinds-of-contribution), which are
+  what "the kinds are closed at seven" refers to.
 
 ### key
 

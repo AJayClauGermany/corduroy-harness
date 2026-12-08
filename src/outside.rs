@@ -37,13 +37,14 @@ use core::task::{Poll, Waker};
 
 use corduroy_core::sync::Lock;
 use corduroy_core::{
-    Event, EventStream, ListenerId, Message, Part, Pattern, Registry, Role, SessionId, Source,
+    Event, EventId, EventStream, ListenerId, Message, Part, Pattern, Registry, Role, SessionId,
+    Source,
 };
 use serde_json::Value;
 
 use crate::harness::{HarnessError, settled};
 use crate::live::{Live, Watch};
-use crate::session::{Answer, Ask, End, Journal, MESSAGE, SIGNAL, Sessions, Wait, ended};
+use crate::session::{Answer, Ask, Brought, End, Journal, MESSAGE, SIGNAL, Sessions, Wait, ended};
 use crate::stop::Stop;
 use crate::tools::NOT_RUN;
 
@@ -98,7 +99,7 @@ impl Runs {
                 self.end_stopped(&child)?;
             }
             let reason = "stopped: the run was stopped before this call finished";
-            journal.signal(&wait.signal, reason)?;
+            journal.bring(&wait.signal, Brought::Lost, reason)?;
         }
         // Nothing is run again here, so whether a tool could be is not asked.
         if let Some(results) = settled(journal, NOT_RUN, &|_| false) {
@@ -143,6 +144,21 @@ pub enum Queueing {
     /// It waits in the log and is said before the model is next asked, in the run under
     /// way: the model reads it with the results of the calls it had asked for.
     NextRequest,
+}
+
+/// What became of a message given with a message id ([`Outside::say_once`],
+/// [`Harness::run_message_with_id`](crate::Harness::run_message_with_id)).
+///
+/// **A prototype** of what is decided (G30 in `docs/open-questions.md`): a message given
+/// again is a success, which names the message recorded before.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Delivery {
+    /// It was recorded, as this event: said, or waiting to be.
+    Recorded(EventId),
+    /// The session held a message given with the same id through the same plugin, recorded
+    /// as this event. Nothing was recorded but a `message/repeated`.
+    Repeated(EventId),
 }
 
 /// What an extension may do to runs from outside them. See the [module](self).
@@ -321,6 +337,48 @@ impl Outside {
         session: &SessionId,
         message: &Message,
     ) -> Result<(), HarnessError> {
+        self.deliver(via, session, None, message).map(|_| ())
+    }
+
+    /// As [`say_message`](Self::say_message), for a message the front end gave the id `id`:
+    /// if the session already holds a message given through `via` with that id, nothing is
+    /// recorded but a `message/repeated`, and what is returned names the message recorded
+    /// before. So a message that reaches a front end twice (a client that sends again after
+    /// a timeout, a webhook that delivers at least once) is said once.
+    ///
+    /// **A prototype** of what is decided (G30 in `docs/open-questions.md`). The id is the
+    /// front end's, and held within it: another front end's message with the same id is
+    /// another message.
+    ///
+    /// # Errors
+    ///
+    /// As [`say_message`](Self::say_message). A repeat is not an error.
+    pub fn say_once(
+        &self,
+        via: &str,
+        session: &SessionId,
+        id: &str,
+        message: &Message,
+    ) -> Result<Delivery, HarnessError> {
+        self.deliver(via, session, Some(id), message)
+    }
+
+    /// Record `message`, given through `via` with the message id `id` if any, as
+    /// [`say_once`](Self::say_once) says.
+    fn deliver(
+        &self,
+        via: &str,
+        session: &SessionId,
+        id: Option<&str>,
+        message: &Message,
+    ) -> Result<Delivery, HarnessError> {
+        if corduroy_core::listening() {
+            return Err(HarnessError::Run(
+                "a message cannot be said from inside a listener, which would wait for the \
+                 commit it is hearing: say it from a thread of its own"
+                    .into(),
+            ));
+        }
         if !self.is_heard() {
             return Err(HarnessError::Run(
                 "nobody is here to run it: the host runs one prompt and leaves".into(),
@@ -334,13 +392,28 @@ impl Outside {
         let journal = self.sessions.journal(session)?;
         // A run's end may have been heard before the journal held it.
         journal.caught_up();
-        self.recording.with(|()| self.begin(&journal, message, via))
+        self.recording.with(|()| {
+            if let Some(id) = id
+                && let Some(recorded) = journal.said_as(Some(via), id)
+            {
+                journal.repeated(Some(via), id, recorded)?;
+                return Ok(Delivery::Repeated(recorded));
+            }
+            self.begin(&journal, message, via, id)
+                .map(Delivery::Recorded)
+        })
     }
 
-    /// Record `message` as said to the session of `journal` through `via`: as what begins
-    /// a run, if it is doing nothing, and as a message that waits, if it is not and such
-    /// messages are kept.
-    fn begin(&self, journal: &Journal, message: &Message, via: &str) -> Result<(), HarnessError> {
+    /// Record `message` as said to the session of `journal` through `via`, with the message
+    /// id `id` if any: as what begins a run, if it is doing nothing, and as a message that
+    /// waits, if it is not and such messages are kept.
+    fn begin(
+        &self,
+        journal: &Journal,
+        message: &Message,
+        via: &str,
+        id: Option<&str>,
+    ) -> Result<EventId, HarnessError> {
         let session = journal.id();
         let waiting = !journal.waiting().is_empty() || !journal.awaiting().is_empty();
         let running = self
@@ -348,8 +421,7 @@ impl Outside {
             .running
             .with(|running| running.contains_key(session));
         if !(waiting || running || journal.unfinished()) {
-            journal.record_from(message, Some(via))?;
-            return Ok(());
+            return Ok(journal.record_given(message, Some(via), id)?);
         }
         if self.queueing() == Queueing::Refused {
             return Err(if waiting {
@@ -358,8 +430,7 @@ impl Outside {
                 HarnessError::Unfinished(session.clone())
             });
         }
-        journal.queue(message, Some(via))?;
-        Ok(())
+        Ok(journal.queue_given(message, Some(via), id)?)
     }
 
     /// Start a session called `id` for the person, at the front end `via`: its
@@ -415,6 +486,35 @@ impl Outside {
         name: &str,
         payload: &str,
     ) -> Result<bool, HarnessError> {
+        self.raise(via, session, name, (Brought::Ok, payload))
+    }
+
+    /// Raise the signal `name` as [`signal`](Self::signal) does, saying that what the calls
+    /// waited for failed, for the reason `reason`: each call's result is an error, and the
+    /// model is told so as it is of any tool that failed.
+    ///
+    /// # Errors
+    ///
+    /// As [`signal`](Self::signal).
+    pub fn signal_failed(
+        &self,
+        via: &str,
+        session: &SessionId,
+        name: &str,
+        reason: &str,
+    ) -> Result<bool, HarnessError> {
+        self.raise(via, session, name, (Brought::Failed, reason))
+    }
+
+    /// Raise the signal `name` for `session` on behalf of `via`, bringing what it brought
+    /// and its text.
+    fn raise(
+        &self,
+        via: &str,
+        session: &SessionId,
+        name: &str,
+        (brought, payload): (Brought, &str),
+    ) -> Result<bool, HarnessError> {
         let own = name
             .strip_prefix(via)
             .is_some_and(|what| what.starts_with('/') && what.len() > 1);
@@ -423,10 +523,18 @@ impl Outside {
                 "the plugin `{via}` raises only signals named `{via}/…`, not `{name}`"
             )));
         }
+        if corduroy_core::listening() {
+            return Err(HarnessError::Run(alloc::format!(
+                "the signal `{name}` cannot be raised from inside a listener, which would \
+                 wait for the commit it is hearing: raise it from a thread of its own"
+            )));
+        }
         let journal = self.sessions.journal(session)?;
         // The wait may have been heard before the journal held it.
         journal.caught_up();
-        Ok(self.recording.with(|()| journal.signal(name, payload))?)
+        Ok(self
+            .recording
+            .with(|()| journal.bring(name, brought, payload))?)
     }
 
     /// Ask the run of `session` to stop, through the plugin `via` (the stop's event names

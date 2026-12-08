@@ -29,9 +29,9 @@ not by what it does. Trust follows from that.
 
 | Tier | What it is | Gets in by | Trusted with | Examples |
 | --- | --- | --- | --- | --- |
-| **Core** | the contract and the rule-keeper | always there | everything | `corduroy-core`, the add-on world (`wit/corduroy.wit`), the add-on host, the loop |
-| **Extension** | a plugin compiled into the command, in Rust | rebuilding the command; the agent file turns it on by *kind* | the host's full authority; checked by nothing | shell kernel, model providers, MCP, HTTP client, keyring secrets, the page |
-| **Add-on** | a plugin that is a WebAssembly component | dropping in a `.wasm` file, at start or mid-run | only its grants | `pi-tools` (read, write, edit, bash), `approval`, `skills`, `todo`, `memory`, `compact`, `subagents` |
+| **Core** | the contract and the rule-keeper | always there | everything | `corduroy-core` (with the contract every add-on host keeps), the add-on world (`wit/corduroy.wit`), the loop |
+| **Extension** | a plugin compiled into the command, in Rust | rebuilding the command; the agent file turns it on by *kind* | the host's full authority; checked by nothing | shell kernel, model providers, MCP, HTTP client, keyring secrets, the page; the WebAssembly add-on host (`corduroy-wasm`), which an `[[add-ons]]` entry picks by `runtime` |
+| **Add-on** | a plugin an add-on host loads: here, a WebAssembly component | dropping in a `.wasm` file, at start or mid-run | only its grants | `pi-tools` (read, write, edit, bash), `approval`, `skills`, `todo`, `memory`, `compact`, `subagents` |
 
 *Plugin* means either of the last two. Rules of thumb:
 
@@ -64,7 +64,7 @@ that plugins manage (skills, memories).
         CORE (corduroy-core)                 EVENT STREAM ──► store (log.jsonl)
         plugin tree + registries
         (tools, prompt parts, gates, services,
-         models, kernels, secrets, HTTP clients)
+         models, kernels, secrets; HTTP clients)
               ▲                    ▲
      extensions (native)     add-ons (.wasm), through the
      register directly       add-on host, which links
@@ -97,7 +97,7 @@ them on every step; everything that happens is written to the log before anyone 
 | **the person** | The human. Never "the user": `user` is an event source and a message role. |
 | **agent** | The whole configured thing one agent file describes. Not just the model. |
 | **host** | The program holding the harness (the command), and only that. `corduroy-wasm` is *the add-on host*, a name on a network is a *host name*, and what the harness itself records has the event source `harness`. |
-| **core** | Either the crate `corduroy-core` (the thing that *freezes*) or the core tier (crate + add-on world + add-on host + loop: the trusted base). |
+| **core** | Either the crate `corduroy-core` (the thing that *freezes*) or the core tier (crate + add-on world + loop; with the add-on hosts, the trusted base). |
 | **capability / grant / scope** | A capability is one host interface an add-on may import (sixteen today). A grant gives one to an add-on. The scope is its allow and deny patterns; deny wins. Add-ons only. |
 | **effect** | Something a plugin registered, with its undo. Unloading runs them backwards. |
 | **service** | How plugins call each other across the sandbox: a name, a method, JSON in and out. `sessions` and `compaction` are services. |
@@ -127,9 +127,10 @@ These are settled. An open question is answered *inside* them, not against them.
 
 - At 1.0 `corduroy-core` and the add-on world's **exports** are **frozen**. The
   capabilities (imports), the loop's traits, the log and the agent file are **stable**.
-- The kinds of thing a plugin contributes are **closed at eight**: tools, prompt parts,
-  gates, services, models, kernels, secrets, HTTP clients. Anything new is a service an
-  extension provides.
+- The kinds of thing a plugin contributes are **closed at seven**: four harness kinds
+  (tools, prompt parts, gates, services) and three capability backends (models, kernels,
+  secrets). HTTP clients are part of the add-on contract, not a kind. Anything new is a
+  service an extension provides.
 - The add-on world's exports are **closed at six** (`activate`, `call-tool`, `on-event`,
   `prompt-part`, `gate`, `handle-call`). New asks of an add-on go through `handle-call`.
 - New capabilities can be added after 1.0; an add-on built for 1.0 loads on every 1.x.
@@ -166,7 +167,7 @@ Questions worth asking of any entry:
    answer can change later. Prefer the outermost tier that works.
 2. **Is it frozen or stable?** If frozen, the choice is for good: is the place marked for
    growth, or should it be?
-3. **Can it be made from the eight kinds plus sessions and events?** If so it is not a new
+3. **Can it be made from the seven kinds plus sessions and events?** If so it is not a new
    primitive.
 4. **Does it serve one of the two uses?** If it only serves adoption, it can wait.
 5. **Does it keep the three properties?** Granted-only, clean unload, durable.

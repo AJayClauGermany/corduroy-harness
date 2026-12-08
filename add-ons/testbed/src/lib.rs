@@ -17,6 +17,7 @@
 //! | `read` | Reads the event stream: `{"session", "topic", "after", "limit"}`; returns `[[id, session, topic]]` |
 //! | `tools` | Lists the tools its `tools` scope reaches, by name |
 //! | `session` | `{"current", "call", "stopping"}`: what `session` says about the call it serves |
+//! | `names` | `{"tools": [..]}`: the name each of its tools goes by, as `names` says |
 //!
 //! `state` with `"trap": true` traps after the operation, to show that a trapped call's writes
 //! are not kept.
@@ -36,8 +37,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use corduroy_guest::host::log::Level;
 use corduroy_guest::host::{
-    add_ons, clock, events, http, llm, log, log_read, random, secret, service, session, state,
-    tools,
+    add_ons, clock, events, http, llm, log, log_read, names, random, secret, service, session,
+    state, tools,
 };
 use corduroy_guest::{
     AddOn, AddOnInfo, CallError, Content, Event, HostError, ServiceCall, ToolError, ToolSpec,
@@ -61,8 +62,21 @@ static ECHO_SESSION: OnceLock<bool> = OnceLock::new();
 fn report<T: Into<Value>>(result: Result<T, HostError>) -> Value {
     match result {
         Ok(value) => value.into(),
-        Err(HostError::Denied(reason)) => json!({"denied": reason}),
-        Err(HostError::Failed(reason)) => json!({"failed": reason}),
+        Err(HostError::Asked(ask)) => json!({"asked": {"id": ask.id, "why": ask.why}}),
+        Err(error) => {
+            let case = match &error {
+                HostError::Denied(_) => "denied",
+                HostError::NotFound(_) => "not-found",
+                HostError::Exists(_) => "exists",
+                HostError::Invalid(_) => "invalid",
+                HostError::TimedOut(_) => "timed-out",
+                HostError::Unavailable(_) => "unavailable",
+                HostError::Limit(_) => "limit",
+                HostError::Stopped(_) => "stopped",
+                HostError::Asked(_) | HostError::Failed(_) => "failed",
+            };
+            json!({ case: error.said() })
+        }
     }
 }
 
@@ -312,7 +326,7 @@ impl AddOn for Testbed {
         let _ = ECHO_SESSION.set(echo.get("session").and_then(Value::as_bool) == Some(true));
         let tools = [
             "probe", "count", "trap", "relay", "state", "load", "unload", "loaded", "ask", "fetch",
-            "read", "tools", "picture", "session",
+            "read", "tools", "picture", "session", "names",
         ]
         .map(spec)
         .to_vec();
@@ -352,6 +366,17 @@ impl AddOn for Testbed {
                 "stopping": session::stopping(),
                 "budget": session::result_budget(),
             })
+            .to_string()),
+            "names" => Ok(json!(
+                input
+                    .get("tools")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(|tool| (tool.to_owned(), json!(names::tool(tool))))
+                    .collect::<serde_json::Map<_, _>>()
+            )
             .to_string()),
             "tools" => Ok(json!(
                 tools::list()

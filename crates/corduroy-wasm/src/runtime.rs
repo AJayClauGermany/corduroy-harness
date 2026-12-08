@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use corduroy_core::add_on::{AddOnHost, Load, Loaded};
 use sha2::{Digest as _, Sha256};
 use wasmtime::component::Component;
 use wasmtime::{Cache, CacheConfig, Config, Engine};
@@ -101,9 +102,10 @@ pub struct WasmRuntime {
     root: PathBuf,
     compiled: Arc<Mutex<BTreeMap<String, Component>>>,
     protected: Arc<[PathBuf]>,
-    /// Whether an add-on's tools are registered under the add-on's name. A prototype: see
-    /// [`naming_tools_by_add_on`](Self::naming_tools_by_add_on).
-    by_add_on: bool,
+    /// Whether what an add-on hears is held to its `log-read` grant (D13; X37).
+    granted_hearing: bool,
+    /// Whether an add-on gates only the points it was declared to guard (D13, H19; X39).
+    declared_guards: bool,
 }
 
 impl fmt::Debug for WasmRuntime {
@@ -112,6 +114,8 @@ impl fmt::Debug for WasmRuntime {
             .field("limits", &self.limits)
             .field("root", &self.root)
             .field("protected", &self.protected)
+            .field("granted_hearing", &self.granted_hearing)
+            .field("declared_guards", &self.declared_guards)
             .finish_non_exhaustive()
     }
 }
@@ -156,7 +160,8 @@ impl WasmRuntime {
             root: PathBuf::from("."),
             compiled: Arc::default(),
             protected: Arc::default(),
-            by_add_on: false,
+            granted_hearing: false,
+            declared_guards: false,
         };
         // An add-on must not be able to replace the program that enforces its grants.
         Ok(match std::env::current_exe() {
@@ -176,26 +181,6 @@ impl WasmRuntime {
         self
     }
 
-    /// Register the tools of every add-on loaded from now on under the add-on's name, as
-    /// `<add-on>__<tool>`: the form an MCP server's tools already have. A tool keeps its
-    /// own bare name only where its add-on is told so
-    /// ([`WasmAddOn::bare`](crate::WasmAddOn::bare)), so no bare name is taken by the order
-    /// add-ons load in. An add-on that an add-on loads is given none.
-    ///
-    /// **A prototype** of one answer to B26 in `docs/open-questions.md` (how tool names are
-    /// kept apart), promised to nobody: `docs/prototypes.md`, X24, says what it found.
-    /// Without it an add-on's tools are registered under their own names, as before.
-    #[must_use]
-    pub const fn naming_tools_by_add_on(mut self) -> Self {
-        self.by_add_on = true;
-        self
-    }
-
-    /// Whether an add-on's tools are registered under the add-on's name.
-    pub(crate) const fn names_tools_by_add_on(&self) -> bool {
-        self.by_add_on
-    }
-
     /// How many distinct components this runtime, and its clones, have compiled.
     #[must_use]
     pub fn components(&self) -> usize {
@@ -209,6 +194,46 @@ impl WasmRuntime {
     #[must_use]
     pub fn protected(&self) -> &[PathBuf] {
         &self.protected
+    }
+
+    /// Hold what each add-on loaded from now on hears to its `log-read` grant: a
+    /// subscription the grant reaches no part of refuses the add-on as it starts, and an
+    /// event is delivered only where `log-read.read` would return it. Without a grant an
+    /// add-on hears its own topics (`<add-on>/…`) and the `tool/*` events of its own tools.
+    ///
+    /// **A prototype** of D13 in `docs/open-questions.md` (X37 in `docs/prototypes.md`),
+    /// off unless asked for: without it an add-on hears whatever it subscribes to.
+    #[must_use]
+    pub const fn with_granted_hearing(mut self) -> Self {
+        self.granted_hearing = true;
+        self
+    }
+
+    /// Whether what an add-on hears is held to its grant ([`with_granted_hearing`](Self::with_granted_hearing)).
+    #[must_use]
+    pub const fn granted_hearing(&self) -> bool {
+        self.granted_hearing
+    }
+
+    /// Hold each add-on it loads to the decision points it was declared to guard
+    /// ([`WasmAddOn::guarding`]): one that answers for another point as it starts is refused,
+    /// and one declared to guard none may gate nothing. An add-on loaded by an add-on is
+    /// declared to guard what its loader was, and no more.
+    ///
+    /// **A prototype** of D13 and H19 in `docs/open-questions.md` (X39 in
+    /// `docs/prototypes.md`), off unless asked for: without it an add-on gates whatever
+    /// points it names as it starts.
+    #[must_use]
+    pub const fn with_declared_guards(mut self) -> Self {
+        self.declared_guards = true;
+        self
+    }
+
+    /// Whether an add-on gates only what it was declared to guard
+    /// ([`with_declared_guards`](Self::with_declared_guards)).
+    #[must_use]
+    pub const fn declared_guards(&self) -> bool {
+        self.declared_guards
     }
 
     /// Replace the limits applied to add-ons loaded from now on.
@@ -299,6 +324,29 @@ impl WasmRuntime {
 
     pub(crate) fn root(&self) -> &Path {
         &self.root
+    }
+}
+
+/// The reference add-on host: a component at the entry's path, loaded with what the entry
+/// says of it.
+impl AddOnHost for WasmRuntime {
+    fn load(&self, load: Load) -> Result<Loaded, String> {
+        let mut add_on = Self::load(self, &load.path)
+            .map_err(|error| error.to_string())?
+            .named(load.name)
+            .config(load.config)
+            .with_grants(load.grants)
+            .bare(load.bare);
+        if let Some(wait) = load.wait {
+            add_on = add_on.waiting(wait);
+        }
+        if let Some(guards) = load.guards {
+            add_on = add_on.guarding(guards);
+        }
+        add_on = add_on.loaded_by(load.loaders);
+        let requires = add_on.requires().to_vec();
+        let hash = add_on.hash().to_owned();
+        Ok(Loaded::new(Box::new(add_on), requires, hash))
     }
 }
 

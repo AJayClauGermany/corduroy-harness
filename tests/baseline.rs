@@ -12,7 +12,7 @@ use corduroy_harness::core::{Pattern, Scope};
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::wasm::{WasmAddOn, WasmRuntime};
 use corduroy_harness::{Harness, Status, provider};
-use corduroy_test_support::{add_on, scratch};
+use corduroy_test_support::{add_on, bare_names, scratch};
 use serde_json::{Value, json};
 
 /// A harness and the scripted model it asks.
@@ -30,7 +30,10 @@ fn agent(replies: impl IntoIterator<Item = Message>) -> Result<Agent, Box<dyn Er
 
 /// The add-on `name`, with every capability it imports linked but empty, then `grants`.
 fn load(work: &Path, name: &str, grants: &[(&str, Scope)]) -> Result<WasmAddOn, Box<dyn Error>> {
-    let mut loaded = WasmRuntime::new()?.with_root(work).load(add_on(name))?;
+    let mut loaded = WasmRuntime::new()?
+        .with_root(work)
+        .load(add_on(name))?
+        .bare(bare_names(name));
     for capability in loaded.requires().to_vec() {
         loaded = loaded.grant(capability, Scope::none());
     }
@@ -363,7 +366,7 @@ async fn the_add_on_manager_loads_an_add_on_the_model_then_uses() {
             "add_on_load",
             &json!({"name": "todo", "path": todo, "grants": {"state": "*", "session": "*"}}),
         ),
-        call("3", "todo_write", &json!({"content": "- [ ] ship it"})),
+        call("3", "todo__write", &json!({"content": "- [ ] ship it"})),
         call("4", "add_on_list", &json!({})),
         say("loaded and used"),
     ])
@@ -400,7 +403,16 @@ async fn the_add_on_manager_loads_an_add_on_the_model_then_uses() {
     );
     assert_eq!(said[2], "Saved the todo list (1 lines).");
     assert_eq!(said[3], "todo");
-    // The model was offered the new tools from the step after the load.
-    assert!(!model.requests()[1].tools.contains(&"todo_write".to_owned()));
-    assert!(model.requests()[2].tools.contains(&"todo_write".to_owned()));
+    // The model was offered the new tools from the step after the load, by their full names:
+    // only the agent file gives a bare one.
+    assert!(
+        !model.requests()[1]
+            .tools
+            .contains(&"todo__write".to_owned())
+    );
+    assert!(
+        model.requests()[2]
+            .tools
+            .contains(&"todo__write".to_owned())
+    );
 }

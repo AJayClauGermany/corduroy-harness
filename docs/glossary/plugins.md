@@ -110,6 +110,17 @@ To unload a plugin for good: its dependents are suspended, its children disposed
 effects reverted, newest first. *Unload* means the same. *Reload* reverts a plugin's effects
 and applies it again.
 
+### replace
+
+To put a new version of a plugin in the old one's fiber: the old one is suspended, the new
+one applied under the same name and in the same place, and `plugin/replaced` recorded. Where
+the new one does not start, the old one is applied again and goes on. A **prototype**
+(`App::replace`; F8 in [Open questions](../open-questions.md), X38 in
+[Prototypes](../prototypes.md)).
+
+- **Not** a reload, which applies the same plugin again, nor a dispose and a load, which
+  are two changes and give the new one a fiber of its own.
+
 ### settle
 
 The tree settles when it applies every pending plugin whose needs are now met, and the
@@ -164,10 +175,11 @@ children through the `add-ons` capability: each is granted
 ### registry
 
 A named collection plugins contribute entries to (`Registry`). A name has one entry in use,
-and an entry is removed when the plugin that registered it is unloaded. The core has eight,
-one for each [kind of contribution](#kinds-of-contribution): `Tools`, `Prompts`, `Kernels`,
-`Gates`, `Services`, `Models`, `Secrets`, `HttpClients`. The loop has its own: `Providers`,
-`Operations`, `Loops` and `Fronts`, and `Shapers`, which is a prototype.
+and an entry is removed when the plugin that registered it is unloaded. The core has
+seven, one for each [kind of contribution](#kinds-of-contribution): `Tools`, `Prompts`,
+`Gates`, `Services`, `Models`, `Kernels`, `Secrets`; and `HttpClients`, under the add-on
+contract. The loop has its own: `Operations`, `Loops` and `Fronts`, and `Shapers`, which is
+a prototype. The loop's model is in `Models`.
 
 - **Not** a package registry. There is none.
 
@@ -177,13 +189,31 @@ A service acts with the grants of the plugin that provides it, never the caller'
 providing a service is a deliberate grant of some of the provider's power to whoever may
 call it, and the `service` scope says who may.
 
+### reach
+
+`Reach`: what an extension calls other plugins through when the call should leave the
+record an add-on's would. Provided to extensions by name (`reach`); an extension takes a
+handle under its own name (`Reach::for_plugin`), and a tool call made through it is asked
+of the gates with the extension as the caller and leaves `tool/call`, `gate/decision` and
+`tool/result`, a model call `llm/request` and `llm/response`, and a service call
+`service/call`, as the add-on host writes for an add-on. Built.
+
+- **Not** the registries themselves, which an extension may still call directly, and which
+  then record nothing.
+- **Not** what a [scope](../../GLOSSARY.md#capabilities) reaches: `Reach` checks gates and
+  records, and grants an extension nothing it did not already have.
+
 ### kinds of contribution
 
-The eight kinds of thing a plugin contributes as far as the core is concerned, each with a
-registry: tools, prompt parts, gates, services, models, kernels, secrets and HTTP clients.
-The set is closed: after the freeze there is no ninth, and a new kind is a registry some
-extension provides, which an add-on reaches as a service. An extension also contributes to
-the loop's own registries (providers, operations, loops), which may gain more.
+The seven kinds of thing a plugin contributes as far as the core is concerned, each with a
+registry, in two groups. The *harness kinds* (tools, prompt parts, gates, services) are
+what the loop consumes and an add-on can contribute. The *capability backends* (models,
+kernels, secrets) are what the add-on host's capabilities consume, and only extensions
+contribute them. The set is closed: after the freeze there is no eighth, and a new kind is
+a registry some extension provides, which an add-on reaches as a service. An extension also
+contributes to the loop's own registries (operations, loops), which may gain more.
+
+- **Not** an [HTTP client](#http-client), which is part of the add-on contract.
 
 - **Not** an [extension kind](#extension-kind), a provider kind or a secret kind: see
   [kind](command.md#kind).
@@ -192,7 +222,12 @@ the loop's own registries (providers, operations, loops), which may gain more.
 
 Text a plugin contributes to the system prompt (`PromptPart`, the `prompt-part` export). It
 is rendered afresh for every model request, so it can describe the plugin's present state.
-The system prompt is the agent file's `system`, then the parts.
+The system prompt is the agent file's `system`, then the parts, in name order.
+
+A native part may say that it *varies*, that its text may differ from one request to the
+next (`PromptPart::varies`, a default of no), and the switch `prompt_order` sends the parts
+that vary after the rest. An add-on's part cannot say so. A prototype
+([X30](../prototypes.md#x30-prompt-parts-that-vary-sent-last)).
 
 - **Not** a [part of a message](sessions.md#part-of-a-message).
 
@@ -201,7 +236,8 @@ The system prompt is the agent file's `system`, then the parts.
 What the `http` capability sends a request through (`HttpClient`), registered in
 `HttpClients` by URL scheme. The core checks and records the request; the client sends it. A
 client must not follow redirects, since the add-on host checked one host name against the
-grant.
+grant. Part of the add-on contract (`corduroy_core::add_on::http`), not a
+[kind of contribution](#kinds-of-contribution): only `http` consumes one.
 
 ## How an extension gets in
 
@@ -227,7 +263,7 @@ The shipped kinds are `shell-kernel`, `powershell-kernel`, `mcp`, `env-secret`,
 `keyring-secret`, `chatgpt-secret`, `http-client`, `nudges` and `page`. Kinds are compiled
 in, so a new one means a [command of one's own](#command-of-ones-own).
 
-- **Not** one of the [eight kinds of contribution](#kinds-of-contribution).
+- **Not** one of the [seven kinds of contribution](#kinds-of-contribution).
 
 ### standard
 

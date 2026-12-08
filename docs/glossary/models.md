@@ -25,15 +25,17 @@ Only the loop offers tools.
 
 ### provider and model (the two traits)
 
-Two ways of asking over the one description.
+Two ways of asking over the one description, and one registry, the core's `Models`.
 
 | Trait | Where | Asked by | How |
 | --- | --- | --- | --- |
-| `Provider` | the loop, registered in `Providers` | the loop, looked up on every request | asynchronously |
-| `Model` | the core, registered in `Models` | an add-on, through the `llm` capability | called and waited for |
+| `Provider` | the loop's crate; made an entry of `Models` by `as_model` | the loop, looked up on every request | asynchronously, streaming |
+| `Model` | the core, registered in `Models` | an add-on through the `llm` capability, an extension, and the loop | called and waited for |
 
-A `provider` plugin registers its provider in `Providers` and, with the `tokio` feature, in
-`Models` too, where one entry answers for every model of that provider.
+A `provider` plugin registers its provider in `Models`, where one entry answers for every
+model of that provider. The loop finds a provider it made an entry of again
+(`Model::native`, `provider::asked`) and asks it asynchronously; any other entry it asks on
+a thread of its own. So the model the loop asks is one an extension can ask.
 
 ### model name
 
@@ -146,7 +148,9 @@ pieces through `Reports::piece`. Pieces are a preview: the reply still comes who
 
 Where pieces go: to whoever *watches* a session (`Harness::watch`, `Outside::watch`). What
 is on it is not an event and is never recorded. Nothing is rebuilt from it and nothing may
-act on it. A watcher that reads too slowly loses the oldest pieces and is told so.
+act on it. A watcher that reads too slowly loses the oldest pieces and is told so. A
+tool call's [progress reports](tools.md#progress-report) go there too, where the host takes
+them (a prototype, X33).
 
 ### checkpoint
 
@@ -154,7 +158,8 @@ A `model/progress` event: what the model has written since the checkpoint before
 committed at a coarse grain (every five seconds by default) while a reply is under way, so
 a log read after a crash shows how far the answer got. A request that ends without an
 answer leaves what it had written once, whole, as `model/partial`. Neither is part of the
-conversation, and nothing in them is run.
+conversation, and nothing in them is run. A tool call's reports are checkpointed the same
+way, as `tool/progress` (a prototype, X33).
 
 - **Not** *progress* at the terminal, which is every line the command writes that is not
   the agent's answer: see [progress](command.md#answer-and-progress).

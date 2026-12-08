@@ -12,7 +12,7 @@ use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::wasm::WasmRuntime;
 use corduroy_harness::{Answer, Harness, MAIN, Status};
 use corduroy_shell::shell_kernel;
-use corduroy_test_support::{add_on, scratch};
+use corduroy_test_support::{add_on, bare_names, scratch};
 use serde_json::json;
 
 const SKILL: &str = "---\nname: count-lines\ndescription: Count the lines of a text file\n---\n\
@@ -41,6 +41,7 @@ fn agent(work: &Path, replies: impl IntoIterator<Item = Message>) -> Result<Agen
         runtime
             .load(add_on("pi-tools"))?
             .named("pi-tools")
+            .bare(bare_names("pi-tools"))
             .grant("fs-read", workspace.clone())
             .grant("fs-write", workspace)
             .grant("kernel", Scope::none().allow("shell")),
@@ -48,6 +49,7 @@ fn agent(work: &Path, replies: impl IntoIterator<Item = Message>) -> Result<Agen
     let skills = harness.plugin(
         runtime
             .load(add_on("skills"))?
+            .bare(bare_names("skills"))
             .grant("fs-read", skills_scope.clone())
             .grant("fs-write", skills_scope)
             .grant("events", Scope::none().allow("skills/*"))
@@ -555,10 +557,10 @@ async fn an_add_on_loaded_during_a_run_is_there_for_the_next_step() {
     let model = Arc::new(ScriptedProvider::new([
         call(
             "1",
-            "l.load",
+            "loader__l.load",
             &json!({"path": built, "name": "child", "config": {"prefix": "c."}, "grants": empty}),
         ),
-        call("2", "c.count", &json!({})),
+        call("2", "child__c.count", &json!({})),
         say("loaded and counted"),
     ]));
     let harness = Harness::new(model).unwrap();

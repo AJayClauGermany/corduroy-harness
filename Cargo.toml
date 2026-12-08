@@ -24,6 +24,9 @@ corduroy-core = { path = "crates/corduroy-core", version = "0.1.0", default-feat
 corduroy-wasm = { path = "crates/corduroy-wasm", version = "0.1.0" }
 corduroy-jsonl = { path = "crates/corduroy-jsonl", version = "0.1.0" }
 corduroy-folder = { path = "crates/corduroy-folder", version = "0.1.0" }
+# A prototype: an add-on host that is not WebAssembly (F7).
+corduroy-js = { path = "crates/corduroy-js", version = "0.1.0" }
+corduroy-conformance = { path = "crates/corduroy-conformance", version = "0.1.0" }
 corduroy-shell = { path = "crates/corduroy-shell", version = "0.1.0" }
 corduroy-http = { path = "crates/corduroy-http", version = "0.1.0" }
 corduroy-page = { path = "crates/corduroy-page", version = "0.1.0" }
@@ -142,6 +145,10 @@ name = "compaction"
 required-features = ["wasm"]
 
 [[test]]
+name = "plugin_depth"
+required-features = ["wasm"]
+
+[[test]]
 name = "providers"
 required-features = ["wasm"]
 
@@ -155,6 +162,10 @@ required-features = ["wasm"]
 
 [[test]]
 name = "subagents"
+required-features = ["wasm"]
+
+[[test]]
+name = "tool_progress"
 required-features = ["wasm"]
 
 [[test]]

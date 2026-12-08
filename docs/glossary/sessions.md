@@ -58,14 +58,21 @@ request the gates are asked at `session/start` (a prototype, X5, whose fields ma
 
 ### sessions service
 
-The service named `sessions`, which the harness provides: `start` starts a child session
-for a task and makes the calling tool call wait for its end. An add-on reaches it through
-the `service` capability.
+The service named `sessions`, which the harness provides: the add-on binding of the one
+interface to sessions, of which `Outside` is the extension binding, the two done by the
+same code. `start` starts a child session for a task and makes the calling tool call wait
+for its end; `wait` makes the calling tool call wait for a signal under the caller's name;
+`signal` raises one, saying what it [brought](runs.md#brought-by-a-signal); `waits` lists
+the waits under the caller's name; `say` says a message to a session, recorded as given
+through the caller. An add-on reaches it through the `service` capability, a method at a
+time (`sessions:start`) or all of them (`sessions`).
 
 - **Not** the `session` capability, which only answers questions about the call being
   served (which session, which tool call, whether the run is stopping).
-- **Planned:** raising a signal, starting a session and sending a session a message, from
-  outside any tool call.
+- **Not** what only a person does at a front end, answering a gate and stopping a run,
+  which stay `Outside`'s.
+- **Planned:** starting a session with no parent, which is to hold at most the add-on's
+  own grants.
 
 ### branch
 
@@ -86,6 +93,17 @@ the *model is sent* is the conversation with a summary in place of whatever a
 One thing said in a conversation (the core's `Message`): said by one of two
 [roles](#role) and made of
 [parts](#part-of-a-message). It is recorded as a `message` event.
+
+### message id
+
+**Decided and built.** An id a front end may give a message it records, so that one
+delivered again is recorded once: the call succeeds and names the message recorded before,
+and the repeat is recorded as an event of its own. The front end's, never the harness's,
+which names a recorded message by its place in the log. It is held within the front end
+that gave it (`via`), and a repeat is recorded as `message/repeated`. `corduroy run --id`
+gives one.
+
+- **Not** a [session id](#session-id), nor the id of an ask.
 
 ### projection
 

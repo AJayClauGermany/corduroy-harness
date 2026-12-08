@@ -4,10 +4,14 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
+use std::sync::atomic::AtomicBool;
+use std::thread;
+use std::time::{Duration, Instant};
 
+use corduroy_core::call::{self, Serve};
 use corduroy_core::{
-    App, Content, FiberState, KERNELS, Kernels, Spawn, TOOLS, ToolError, ToolOutput, Tools,
+    App, Content, FiberState, KERNELS, Kernels, SessionId, Spawn, TOOLS, ToolError, ToolOutput,
+    Tools,
 };
 use corduroy_mcp::{Transport, mcp_server};
 use corduroy_shell::shell_kernel;
@@ -59,6 +63,7 @@ fn a_servers_tools_are_offered_under_its_name_and_called() {
             ("fixture__chart", true, true),
             ("fixture__echo", true, true),
             ("fixture__fail", false, false),
+            ("fixture__hang", false, false),
             ("fixture__where", false, false),
         ]
     );
@@ -142,13 +147,44 @@ fn a_server_that_does_not_start_fails_the_plugin() {
             .status()
             .is_ok_and(|status| status.success())
     };
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    while alive() && std::time::Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(50));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while alive() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(50));
     }
     assert!(
         !alive(),
         "the silent server {} is still running",
         pid.trim()
     );
+}
+
+/// A prototype (B19; X32 in `docs/prototypes.md`): a call the server never answers ends as
+/// soon as the run it is for is asked to stop, and not at the timeout.
+#[test]
+fn a_call_the_server_does_not_answer_ends_when_the_run_is_stopped() {
+    let dir = std::env::temp_dir().canonicalize().unwrap();
+    let mut host = host(&dir).unwrap();
+    host.app
+        .plugin(mcp_server("fixture", fixture()).with_timeout(Duration::from_secs(10)));
+    let flag = Arc::new(AtomicBool::new(false));
+    let serve = Serve::session(SessionId::new("main"))
+        .call("1")
+        .stopped_by(Arc::clone(&flag));
+    let tools = Arc::clone(&host.tools);
+    let calling = thread::spawn(move || serve.run(|| tools.call("fixture__hang", "{}")).0);
+
+    thread::sleep(Duration::from_millis(300));
+    let asked = Instant::now();
+    call::stop(&flag);
+    let answer = calling.join().unwrap();
+
+    assert!(
+        asked.elapsed() < Duration::from_secs(1),
+        "{:?}",
+        asked.elapsed()
+    );
+    let Err(ToolError::Failed(why)) = answer else {
+        panic!("{answer:?}")
+    };
+    assert!(why.contains("stopped"), "{why}");
 }

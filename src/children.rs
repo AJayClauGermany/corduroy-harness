@@ -1,20 +1,39 @@
-//! Child sessions: a tool call that hands a task to an agent of its own, and waits for it.
+//! Child sessions, and the waits and signals of plugins: the [`SESSIONS`] service, which is
+//! the add-on binding of the one interface to sessions that [`Outside`] is the extension
+//! binding of.
 //!
-//! The harness provides a service named [`SESSIONS`] to plugins. Its method `start`, called
-//! while serving a tool call, starts a child session of the call's session for a task and
-//! makes the call wait for the child's end (see [`corduroy_core::call`]). The run of the
-//! parent stops before the model is asked again; the harness then runs the child, a run of
-//! its own with the same model, tools and gates, and when it ends stores the signal
-//! [`end_of`] the child with its answer, which becomes the call's result. The parent goes
-//! on. Everything is in the log, so a crash anywhere in this is picked up by
-//! [`Harness::continue_run`](crate::Harness::continue_run).
+//! Its method `start`, called while serving a tool call, starts a child session of the
+//! call's session for a task and makes the call wait for the child's end (see
+//! [`corduroy_core::call`]). The run of the parent stops before the model is asked again;
+//! the harness then runs the child, a run of its own with the same model, tools and gates,
+//! and when it ends stores the signal [`end_of`] the child with its answer, which becomes
+//! the call's result. The parent goes on. Everything is in the log, so a crash anywhere in
+//! this is picked up by [`Harness::continue_run`](crate::Harness::continue_run).
+//!
+//! The others are what [`Outside`] gives an extension, done by the same code: a tool
+//! call waits for a signal under its plugin's own name (`wait`), the plugin raises it later,
+//! from another call, for whichever session waits (`signal`), and it reads which waits are
+//! its own to answer (`waits`). A signal says what it brings: `ok` or `failed` from the
+//! plugin, and `lost` only from the harness ([`Brought`](crate::Brought)).
 //!
 //! | Method | Payload | Answer |
 //! | --- | --- | --- |
 //! | `start` | `{"task", "instructions"}` (instructions optional) | `{"session"}`, the child's id |
+//! | `wait` | `{"name"}`, a signal named `<plugin>/<what>` | `{"name"}`; the call waits once it returns |
+//! | `signal` | `{"session", "name", "payload", "brought"}` (`brought` is `ok`, the default, or `failed`) | `{"waited"}`: whether any call waited |
+//! | `waits` | `{}` | `{"waits": [{"session", "call", "tool", "name"}]}`, those under the plugin's name |
+//! | `say` | `{"session", "text", "id"}` (`id` optional) | `{"repeated"}`: whether a message of that id was there already |
 //!
-//! An add-on reaches it through the `service` capability scoped to `sessions`; the
-//! `subagents` add-on offers it to the model as `delegate`.
+//! A message said here is recorded as given through the plugin, so that a review tells it
+//! from what a person typed, and is refused, as [`Outside::say`] refuses, unless the host
+//! takes messages on. What only a person does (an answer to a gate, a stop) is not here: it
+//! is [`Outside`]'s alone. Nor is a session started with no parent: a session an add-on
+//! starts is to hold at most the add-on's own grants, which is not built.
+//!
+//! An add-on reaches it through the `service` capability scoped to `sessions`, or to one
+//! method (`sessions:start`); the `subagents` add-on offers `start` to the model as
+//! `delegate`. An extension reaches it through [`Reach`](crate::Reach), or calls
+//! [`Outside`] itself.
 //!
 //! **Starting a session is a decision point** ([`SESSION_START`]), which the harness
 //! declares and asks the gates at before a child is started. That it is one is decided;
@@ -31,9 +50,11 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 
 use corduroy_core::call::Serve;
-use corduroy_core::{Asked, CallError, Decision, Gates, Service, SessionId, Verdict};
+use corduroy_core::{Asked, CallError, Decision, Gates, Message, Service, SessionId, Verdict};
 use serde_json::{Value, json};
 
+use crate::HarnessError;
+use crate::outside::{Delivery, Outside};
 use crate::session::{Sessions, end_of};
 
 /// The decision point asked before a session is started.
@@ -67,15 +88,146 @@ fn waiting(decision: &Decision, ask: &str) -> String {
 pub(crate) struct SessionsService {
     pub(crate) sessions: Arc<Sessions>,
     pub(crate) gates: Arc<Gates>,
+    /// What raises a signal and reads the waits for both bindings, so that an add-on and an
+    /// extension do it through the same code and leave the same record.
+    pub(crate) outside: Arc<Outside>,
 }
 
 impl Service for SessionsService {
     fn call(&self, caller: &str, method: &str, payload: &str) -> Result<String, CallError> {
-        if method != "start" {
-            return Err(CallError::Unknown(format!("method `{method}`")));
-        }
         let payload: Value = serde_json::from_str(payload)
             .map_err(|error| CallError::InvalidInput(error.to_string()))?;
+        match method {
+            "start" => self.start(caller, &payload),
+            "wait" => wait(caller, &payload),
+            "signal" => self.signal(caller, &payload),
+            "waits" => Ok(self.waits(caller)),
+            "say" => self.say(caller, &payload),
+            _ => Err(CallError::Unknown(format!("method `{method}`"))),
+        }
+    }
+}
+
+/// The text of `payload`'s field `name`, which must be there and not blank.
+fn required<'a>(payload: &'a Value, name: &str) -> Result<&'a str, CallError> {
+    payload
+        .get(name)
+        .and_then(Value::as_str)
+        .filter(|text| !text.trim().is_empty())
+        .ok_or_else(|| CallError::InvalidInput(format!("`{name}` is required")))
+}
+
+/// Whether `name` is a signal under the plugin `caller`'s own name: `<caller>/<what>`.
+fn own_signal(caller: &str, name: &str) -> Result<(), CallError> {
+    let own = name
+        .strip_prefix(caller)
+        .is_some_and(|what| what.starts_with('/') && what.len() > 1);
+    if own {
+        Ok(())
+    } else {
+        Err(CallError::Denied(format!(
+            "`{caller}` waits for and raises only signals named `{caller}/…`, not `{name}`"
+        )))
+    }
+}
+
+/// What the caller is told of `error`, from [`Outside`]: a session that does not exist is
+/// the caller's mistake, anything else is a failure.
+fn refused(error: HarnessError) -> CallError {
+    match error {
+        HarnessError::UnknownSession(_) => CallError::InvalidInput(error.to_string()),
+        other => CallError::Failed(other.to_string()),
+    }
+}
+
+/// `wait`: make the tool call being served wait for the signal `name`, which is under the
+/// caller's own name.
+fn wait(caller: &str, payload: &Value) -> Result<String, CallError> {
+    let name = required(payload, "name")?;
+    own_signal(caller, name)?;
+    let serving = corduroy_core::call::current().is_some_and(|scope| scope.call.is_some());
+    if !serving || !corduroy_core::call::wait_for(name) {
+        return Err(CallError::Denied(format!(
+            "`{caller}` may wait only while serving a tool call"
+        )));
+    }
+    Ok(json!({ "name": name }).to_string())
+}
+
+impl SessionsService {
+    /// `signal`: raise the signal `name`, under the caller's own name, for the calls of
+    /// `session` that wait for it, as [`Outside::signal`] does.
+    fn signal(&self, caller: &str, payload: &Value) -> Result<String, CallError> {
+        let session = SessionId::new(required(payload, "session")?);
+        let name = required(payload, "name")?;
+        own_signal(caller, name)?;
+        let text = payload
+            .get("payload")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let raised = match payload.get("brought").and_then(Value::as_str) {
+            None | Some("ok") => self.outside.signal(caller, &session, name, text),
+            Some("failed") => self.outside.signal_failed(caller, &session, name, text),
+            Some(other) => {
+                return Err(CallError::InvalidInput(format!(
+                    "`brought` is `ok` or `failed`, not `{other}`: only the harness gives a \
+                     wait up as lost"
+                )));
+            }
+        };
+        let waited = raised.map_err(refused)?;
+        Ok(json!({ "waited": waited }).to_string())
+    }
+
+    /// `say`: say `text` to `session`, as [`Outside::say_once`] does with an `id` and
+    /// [`Outside::say`] without: recorded as given through the caller, so that it is told
+    /// from what a person typed.
+    fn say(&self, caller: &str, payload: &Value) -> Result<String, CallError> {
+        let session = SessionId::new(required(payload, "session")?);
+        let text = required(payload, "text")?;
+        let message = Message::user().text(text);
+        let repeated = payload
+            .get("id")
+            .and_then(Value::as_str)
+            .map_or_else(
+                || {
+                    self.outside
+                        .say_message(caller, &session, &message)
+                        .map(|()| false)
+                },
+                |id| {
+                    self.outside
+                        .say_once(caller, &session, id, &message)
+                        .map(|delivery| matches!(delivery, Delivery::Repeated(_)))
+                },
+            )
+            .map_err(refused)?;
+        Ok(json!({ "repeated": repeated }).to_string())
+    }
+
+    /// `waits`: the tool calls, in every session, that wait for a signal under the caller's
+    /// own name, which are the waits it may answer.
+    fn waits(&self, caller: &str) -> String {
+        let waits: Vec<Value> = self
+            .outside
+            .waits()
+            .into_iter()
+            .filter(|wait| own_signal(caller, &wait.signal).is_ok())
+            .map(|wait| {
+                json!({
+                    "session": wait.session.as_str(),
+                    "call": wait.call,
+                    "tool": wait.tool,
+                    "name": wait.signal,
+                })
+            })
+            .collect();
+        json!({ "waits": waits }).to_string()
+    }
+
+    /// `start`: start a child session of the session whose tool call is being served, for
+    /// a task, and make the call wait for the child's end.
+    fn start(&self, caller: &str, payload: &Value) -> Result<String, CallError> {
         let task = payload
             .get("task")
             .and_then(Value::as_str)
@@ -87,11 +239,16 @@ impl Service for SessionsService {
             }
             _ => task.to_owned(),
         };
-        let scope = corduroy_core::call::current().ok_or_else(|| {
-            CallError::Denied(format!(
-                "`{caller}` may start a session only while serving a tool call"
-            ))
-        })?;
+        // Only a tool call can wait for the child, so nothing is started for anything else
+        // (a gate, a prompt part, a tool called by another tool): a child nobody waits for
+        // would be left behind.
+        let scope = corduroy_core::call::current()
+            .filter(|scope| scope.call.is_some())
+            .ok_or_else(|| {
+                CallError::Denied(format!(
+                    "`{caller}` may start a session only while serving a tool call"
+                ))
+            })?;
         let parent = scope.session;
         let depth = self.depth(&parent);
         if depth >= MAX_DEPTH {
@@ -121,9 +278,7 @@ impl Service for SessionsService {
         }
         Ok(json!({ "session": child.as_str() }).to_string())
     }
-}
 
-impl SessionsService {
     /// Ask the gates whether `caller` may start `child` under `parent` for `task`, and
     /// record what they said in the parent's session. Nothing is recorded if no gate has an
     /// opinion.

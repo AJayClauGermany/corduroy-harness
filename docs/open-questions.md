@@ -52,7 +52,7 @@ library is a direction and not a promise:
 for, what is promised about resuming, live output, removal and reading are in
 [What the record promises](design.md#what-the-record-promises). What a model call is, what
 a model says about itself, that the core's traits are called and waited for, and that the
-kinds of thing a plugin contributes are closed at eight are in
+kinds of thing a plugin contributes are closed at seven, in two groups, are in
 [What the core is made of](design.md#what-the-core-is-made-of). What 1.0 promises about
 safety, what a kernel is given of the machine, and what a workspace may configure are in
 [What is safe by default](design.md#what-is-safe-by-default). What is promised to an add-on
@@ -107,6 +107,20 @@ That the record's contract is the event and a list of topics, how a key is spell
 falls back to another model and what a branch is to the session it began from are in
 [What the record promises](design.md#what-the-record-promises); the order gates are asked
 in is in [Events, gates and hooks](design.md#events-gates-and-hooks).
+
+A round on 6 December 2026 took five answers that held up work already decided. The bare
+names' table and what a line of it holds, the queue in the form the comparison of 4 December
+pointed to, and an id a front end may give a message are in
+[What an extension can reach](design.md#what-an-extension-can-reach). How the first confined
+kernel is built is in [What is safe by default](design.md#what-is-safe-by-default). That
+`host-error` gains its cases now is in
+[How the add-on world grows](design.md#how-the-add-on-world-grows). None of it is built, so
+each entry stays below with a paragraph marked *Decided since*, beside what is still open in
+it. The same day, that an add-on host is an extension of the standard set, the contract
+every add-on host keeps is written in the core, the capabilities are that contract, an
+`[[add-ons]]` entry picks its add-on host by a `runtime` key and a load may cross add-on
+hosts was decided too, in [Three tiers](design.md#three-tiers-core-extensions-add-ons),
+and is built in large part since; F7 says what is left.
 
 ## P. Purpose and place
 
@@ -188,6 +202,27 @@ has been pointed at it yet.
 [X25](prototypes.md#x25-the-pages-reads-as-json-for-another-front-end): the page
 showing what only the terminal did, and its reads served as JSON for a front end that is
 not the page, with what such a front end (a desktop shell, a phone) would still need.
+
+*Prototype.* [X40](prototypes.md#x40-the-harness-in-a-web-page): the harness running in
+a web page, which is then the host: the core and the loop as WebAssembly, the files, a shell
+(just-bash), secrets and the log the web page's own, the shipped add-ons on the browser's
+engine, and a model on WebGPU, offline once loaded. Built for teaching what a harness is,
+not as the way to 1.0's person.
+
+*Found by reading* a comparison of harnesses (4 December 2026: Pi, Tardigrade, OpenCode,
+OpenClaw, Hermes). It names three ways to place what extends a harness: plugins in its own
+process (Pi), a server that thin clients watch (OpenCode), and a control plane above other
+harnesses. Corduroy tries all three: extensions and add-ons in process, a front end that
+serves a page ([X25](prototypes.md#x25-the-pages-reads-as-json-for-another-front-end)), and
+other harnesses connected over the protocol
+([X21](prototypes.md#x21-another-harness-connected-as-a-plugin), the switch `harnesses`).
+Read against its three questions about a run (who starts the work, how it ends, what lasts
+in between), 1.0 is an agent a person drives, with the children it starts and a command
+that calls a loaded tool directly; an agent that stays up and wakes itself comes after.
+What the freeze owes that later agent is that nothing closes the way to it:
+[H17](#h17-what-reaches-a-run-that-another-process-drives) is where it could. (G30, a
+message delivered twice, was decided and built on 6 December 2026: [What an extension can
+reach](design.md#what-an-extension-can-reach).)
 
 ## A. What the freeze is
 
@@ -403,6 +438,22 @@ and a part may say where it belongs, by a method with a default added before the
 *Direction.* What is left is what a part may say: first or last, or that it changes at
 every request, which is what a provider's cache wants to know.
 
+*Found by reading* a comparison of harnesses (4 December 2026). Of the ways to keep a
+context within budget, it puts first a prefix that stays the same from one request to the
+next, so that a provider's cache holds. That says which of the three a part needs most:
+whether it changes at every request. A part that does is sent after every part that does
+not, whatever its name; first and last matter less and can be added later. The tool
+declarations are part of that prefix too, so a shaper that changes the tools
+([G19](#g19-who-decides-what-the-model-sees)) moves it as well
+([B11](#b11-are-tools-one-flat-global-set)).
+
+*Prototype.* [X30](prototypes.md#x30-prompt-parts-that-vary-sent-last), behind the switch
+`prompt_order`: a native part says it varies (`PromptPart::varies`, a default of no), the
+harness also counts a part it saw change, and the parts that vary are sent after the rest.
+It found that what a part says is not enough, since an add-on cannot say it and the shipped
+parts that vary most (`memory`, `todo`) do not know that they do; and that a part which
+comes and goes moves what follows it just as one that changes does.
+
 ### B11. Are tools one flat, global set?
 
 `Tools` is one registry for the whole agent, with no record of which plugin registered an
@@ -414,6 +465,14 @@ a scope over the one registry, and not a registry of its own
 
 *Direction.* What is left is ownership: confirm that which plugin registered a tool can be
 added later as a new method.
+
+*Found by reading* a comparison of harnesses (4 December 2026). Offering tools only when a
+task needs them is the second way it names to keep a context small, and it is a first use
+for ownership: a plugin's tools are offered or held back together. Since a shaper may change
+the tools ([G19](#g19-who-decides-what-the-model-sees)), such loading would be a shaper, and
+it pulls against a prefix that stays the same
+([B10](#b10-in-what-order-are-prompt-parts-rendered)): within a session, add tools and never
+take one away or swap it. Ownership can still be added later.
 
 ### B14. Do the closure implementations stay?
 
@@ -487,6 +546,13 @@ whose call has returned, and which waits to raise a signal, hears of a stop as a
 
 *Direction.* Confirm; a notification can be added.
 
+*Prototype.* [X32](prototypes.md#x32-told-of-a-stop-not-only-asking): `call::on_stop`, a
+notification given once, on the thread that asks to stop, to work that registered it
+while serving the call, and `call::stop`, which sets a stop flag and gives them. The
+harness sets its flags through it, and an MCP server's call that is not answered ends at
+a stop instead of at its timeout. It found that the notification can be added without
+changing the flag `Serve` is handed, and that whoever sets a flag has to say so.
+
 ### B22. Does a plugin, or its stored state, have a version?
 
 `Plugin` has a name and nothing else; the `state` store is keyed by that name. Design lists
@@ -519,58 +585,60 @@ than its tool then asks for, and that refusing an input is not the same as mendi
 
 ### B26. How are tool names kept apart?
 
-There is one flat set of names. An MCP server's tools are `<server>__<tool>`; an add-on's
-are bare, and the second to register a name is refused.
+There is one flat set of names, and the second plugin to register a name is refused. The
+rule is decided, for tools as for every other name
+([What an extension can reach](design.md#what-an-extension-can-reach)), and built for
+add-ons ([Built from decisions](prototypes.md#built-from-decisions-and-what-that-left-open)):
+an add-on's tool is `<add-on>__<tool>`, and holds a bare name only where the agent file's
+`[tools]` table gives it one (`todo_write = "todo__write"`), which `init` writes for every
+shipped tool. A tool has one name. One tool takes another's place by its line being
+changed, and the tool that held the name stays, under its full one. `replaces` and
+`Tools::stand_in` are gone, and the shipped tools lost the names they put in by hand
+(`memory_save` is `memory__save`, kept bare as `memory_save` by the table).
 
-How one tool replaces another is decided, and built
-([What an extension can reach](design.md#what-an-extension-can-reach)): where the agent
-file says so, and only by a tool with the same input schema and the same word on being
-repeated. Two things it showed are left. What a tool returns is not compared, because no
-tool declares the shape of its output: `lean-shell` and `pi-tools` agree on the form of
-`bash`'s result only because they share its code. And the loser of a clash that was not
-said to be a replacement does not start at all, its other tools with it, by the order of
-the agent file.
+*Decided since* (6 December), and built ([Built from
+decisions](prototypes.md#built-from-decisions-and-what-that-left-open)):
 
-The rule is decided, for tools as for every other name
-([What an extension can reach](design.md#what-an-extension-can-reach)): a plugin's tool is
-`<plugin>__<tool>`, and it holds a bare name only where the agent file gives it one. A
-tool has one name; every bare name is written down, in one table, by `init` to begin
-with; one tool takes another's place by the line being changed, and the tool that held
-the name is still there under its full one; `replaces` goes; and the shipped tools lose
-the names they put in by hand.
+- *The tool that loses a name stays,* under its full name, so the name can be moved back;
+  taking it away is the person's (leaving it out of its add-on's `tools`).
+- *The person is told when a name moves.* The log records where each bare name goes
+  (`tool/named`, with `was` where it moved), and the command says so. The agent file is
+  the one place names are given, and the running agent is kept to it: the command reads it
+  again before each run it drives while it stays up, and puts in place what changed of its
+  add-ons and `[tools]`; anything else is said, and waits for a restart.
+- *A name goes only to a tool that takes the same input:* the input schema the model was
+  last shown under the name, compared by shape (annotations left out, unordered lists
+  sorted). Where they differ, the name moves only if a gate at `tool/name` allows it;
+  with none, it is refused. Whether the output's shape is compared too is not decided.
+- *An add-on is told what its tools go by,* through `names`, an interface of the world
+  that is not a capability and needs no grant. `todo`, `memory` and `skills` ask it.
+- *A `deny` that names no tool stops the agent,* and an `allow` that names none is warned
+  about.
 
-*Direction.* What is left, before it is built:
+*Direction.* What is left:
 
-- *What tells the person that a bare name has changed hands.* The person asked for a
-  notice that names the tool being replaced, to allow or refuse, and left its form for
-  later. Two places would do it with no new decision point. Where a package asks for a
-  bare name, the request at `add-on/load` names it and what holds it now, so the person's
-  answer covers it. Where the person changed the file, `corduroy check` says which names
-  moved since the log last recorded what the model was shown.
-- *What is compared then.* `replaces` held a newcomer to the same input schema and the
-  same word on being repeated. Comparing every loaded tool of the same own name would be
-  wrong: `todo`'s `write` and `pi-tools`' `write` are different tools. The comparison
-  belongs where a name changes hands, between what held it and what holds it, which the
-  log knows (`model/shown`).
-- *Whether the tool that lost the name should still be offered.* It is, as decided. For a
-  shell swapped for a confined one that is a tool the gates' lists no longer name.
-- *The table's form.* One table for the whole agent is decided, and that the shipped
-  tools drop the names they put in by hand (`memory_save` becomes `memory__save`). Left:
-  the table's key, outside `[experimental]`; and what a line's value is. The add-on's
-  name alone (`read = "pi-tools"`) makes the bare name the tool's own. The tool's full
-  name (`todo_write = "todo__write"`) lets a bare name differ from it, so that the names
-  a model and a gate's list already know stay as they are when the tools are renamed.
-- *How an add-on learns what its tools go by,* since it names them in what it tells the
-  model (`todo`: "keep it current with todo_write"). The world has no way to say.
-- *How an extension's tools are held to it.* An MCP server's follow it because the
-  extension was written so. The core's `Tools::register` does not know which plugin
-  registers ([B11](#b11-are-tools-one-flat-global-set)).
-- *What becomes of a log that names `tree`* when the tool is `pi-tools__tree`.
-
-*Prototype.* [X24](prototypes.md#x24-tools-named-by-the-add-on-that-offers-them): the
-add-on host's part, with the bare names in one table of the agent file, switched on with
-`tool_names`. It is where the items above come from. What is still to build for the
-decision is listed there, step by step, under "What is left to build".
+- *How an extension's tools are held to it,* and whether an extension offers tools at all.
+  An MCP server's follow `<server>__<tool>` because the extension was written so; the
+  core's `Tools::register` does not know which plugin registers
+  ([B11](#b11-are-tools-one-flat-global-set)), and the table cannot give an extension's
+  tool a bare name. The person leans towards one rule for every plugin, and asked whether
+  an extension should offer tools only by way of add-ons (an MCP server and a connected
+  harness offer theirs directly today).
+- *How a gate says which of its configuration names tools.* The check of `allow` and
+  `deny` knows the shipped approval gate by its component (`approval.wasm`); `inspect`'s
+  `deny` holds substrings, so a key's name says nothing. The world has no way for a gate
+  to say it.
+- *Whether a tool that takes more than the one it replaces is a replacement:* one that
+  accepts every input the other did, and more. Not now: the shapes are compared as equal.
+- *The file kept in step from the other side.* An add-on loaded or unloaded at run time,
+  or a name taken away, could be written back into the agent file, so that the running
+  agent and the file do not drift; the person is wary of an agent rewriting its own file,
+  and suggested it only under a policy that allows exactly that change (a line taken out
+  when its add-on is). Reading the file again between steps, and not only between runs,
+  is not done either.
+- *An ask at `tool/name`* is a refusal in the command, as at `add-on/load`, until asks
+  reach a person there.
+- *What becomes of a log that names `tree`* when the table no longer gives it.
 
 Then whether a tool may declare its
 output's shape. The place for it is there already: a named value in the tail of
@@ -639,6 +707,35 @@ reads the thread. Work that outlasts its call says so with a wait
 ([G29](#g29-how-does-a-tool-do-work-that-outlasts-its-call)), and what a runtime gives is
 the loop's to ask the host for
 ([G26](#g26-where-does-the-loop-get-what-a-runtime-gives)).
+
+### B30. Is a call made inside a call a call of its own?
+
+A tool may call another: an extension through the `Tools` registry (`core/tool.rs:419`), an
+add-on through `tools.call` (`crates/corduroy-wasm/src/add_on/host.rs:652`). Either runs
+the inner tool on the same thread, inside the outer call. The first tool a call runs is
+that call; one it runs while that tool is still running is a *call inside a call*
+(`call::nested`, `call::tool`): it serves the same session, stops with the outer call and
+reports progress as the outer call's, and it is no tool call of its own. So it cannot
+wait: `wait_for` returns `false` and the inner tool answers now, and the `sessions` service
+starts no child for it. Before, its wait landed on the outer call, the outer tool's answer
+was dropped and the run waited for a signal the outer tool never asked for; the frame with
+no id is the narrowest form that ends that, and decides nothing more.
+
+What is left is whether it should be more than that. The current call's shape freezes with
+the core, and the method on `Tool` that hands a call what it is served for is marked before
+the freeze ([B29](#b29-is-call-and-wait-confirmed-with-what-it-costs)), so what a nested
+call is handed is decided with it.
+
+*Direction.* Give a call inside a call an id of its own (the outer's with a suffix), so
+that what it raises and is refused names it, and decide with
+[G31](#g31-can-a-plugin-make-a-tool-call-that-is-gated-and-recorded) whether it leaves a
+trail. Keep the refusal to wait: a tool that wants the inner work's result later starts it
+and returns ([G29](#g29-how-does-a-tool-do-work-that-outlasts-its-call)), and does not wait
+through another tool.
+
+*Found by* `tests/composition.rs` (6 December 2026):
+`a_nested_call_cannot_make_the_outer_call_wait` and
+`a_nested_call_starts_no_child_session_it_cannot_wait_for` hold what is built.
 
 ## C. Core: the event stream and the log
 
@@ -737,6 +834,13 @@ a branch is one `session/start` with `parent` and `from`. It found that a branch
 only where the conversation is whole, that `parent` then means two things, and that
 removing a session has to remove its branches, since they begin with its events. It has a
 command to try it by, `corduroy sessions branch`, as little promised as the rest.
+
+*Found by reading* a comparison of harnesses (4 December 2026). Harnesses that branch a
+conversation snapshot the workspace with it: a branch whose files went on changing in the
+session it began from is not at that point. A branch here refers to events and leaves the
+files as they are. Add to what is left: what a branch does to the workspace, and whether
+that waits on kernel snapshots ([B27](#b27-can-code-in-a-kernel-call-back-into-the-agent)),
+which want the same proof.
 
 ### C15. Can a person answer an ask at `add-on/load`?
 
@@ -846,18 +950,110 @@ value, a refusal to answer), the signal that carries it, and that a question wit
 there waits in the log as an ask does. An add-on can provide the tool only if its call can
 wait ([E6](#e6-can-an-add-ons-tool-call-wait-for-a-signal)).
 
+### D13. Is what an add-on hears granted?
+
+Every other way an add-on reaches past itself is an import, and an import is a capability
+granted by scope. Hearing is not. `add-on-info.subscriptions` is a list of topic globs the
+add-on chooses for itself at `activate`, and the WebAssembly add-on host hands each straight
+to `ctx.on` (`crates/corduroy-wasm/src/add_on.rs`, `apply`): no grant is looked at, no
+session is filtered, and the person never sees the list. So the same events that `log-read`
+holds to a `<session>:<topic>` scope can be heard whole, as they commit, by an add-on with
+no `log-read` at all, including `message` (the conversation), `tool/call` (every input) and
+`tool/result` (every output) of every session. Gating has the same shape: `add-on-info.gates`
+asks for every request at a decision point, the `tool/call` request holding the input, and
+nothing grants that either.
+
+The world's own sentence, that an add-on which imports nothing "can only compute", is then
+true of what it can do and not of what it can learn. And what it learns has ways out that
+need no grant: its prompt part goes to the model's provider and into every session's prompt,
+its tool results and service answers reach the model and other plugins, a gate's reason is
+recorded and shown. With a grant it already holds for another purpose (`fs-write` to its own
+directory, `state`, `http`), what it heard is kept or sent. The shipped add-ons show the
+spread: `inspect` has no grants and hears every `tool/result`; `skills` hears every
+`tool/result` and may write its directory; `viewer` holds `log-read = "*"` and uses its
+subscriptions only as a doorbell, reading what changed through `log-read`.
+
+Why it cannot wait: the field and its meaning are part of the world, which freezes, and a
+grant table that says nothing of hearing is a promise to the person that the agent file
+does not keep. Narrowing what an add-on hears after 1.0 breaks add-ons written against it.
+
+*Direction.* What an add-on may hear is what it may read: deliver `on-event` only for events
+its `log-read` scope reaches, the same `<session>:<topic>` check, so that one grant says both
+and the agent file shows it. Without `log-read` an add-on hears only what is its own: the
+topics under its name and the `tool/*` events of its own tools' calls. That needs no new
+interface (the grant exists, and the export stays), is the reading the `viewer` already
+follows, and leaves the add-ons that rely on more to ask for it by a line of their entry
+(`inspect` and `skills` would ask `log-read = ["*:tool/result", "*:run/end"]`). Gating goes
+the same way, as a grant of the points (a `gates` key of the grant table, or the decision
+point read as a scope of the capability whose calls it sees), so that a guard is visible
+where the person grants.
+
+*Decided since* (7 December 2026), within that direction:
+
+- *Refused at activation.* A subscription or a gate the add-on's grant does not reach
+  refuses the add-on at `activate`, and says which, as an import without a grant and a gate
+  at an undeclared point already do.
+- *`corduroy check` lists what each add-on hears and gates.*
+- *An extension's listener is held to nothing.* Extensions are trusted, as with every other
+  capability.
+
+What is left is narrowing. An add-on's grant is fixed while it is loaded: narrowing it is a
+reload, which runs `activate` again and so meets the check above. A session's own grants
+(decided, not built: [What an extension can reach](design.md#what-an-extension-can-reach))
+narrow at each host call instead, since sessions come after the add-on starts. *Direction.*
+Hearing does the same: an event of a session is delivered only if the session's `log-read`
+reaches it too, and one that does not is left out in silence, as `log-read.read` leaves out
+what it does not reach.
+
+*Prototype.* [X37](prototypes.md#x37-what-an-add-on-hears-held-to-its-grant), behind the
+switch `hearing = "granted"`: what a WebAssembly add-on hears held to its `log-read` grant,
+refused at start and filtered at delivery, with the default agent's listeners given the
+grant they need. It found that holding hearing to a capability the add-on does not import
+is a grant the person cannot tell is used, and that gates are still not held.
+
+*Prototype.* [X39](prototypes.md#x39-a-guard-declared-before-it-starts), behind the switch
+`guards = "declared"`: gating held to the points an entry lists in `gates`, and an add-on
+loaded by an add-on to what its loader may. It found that a loader cannot narrow what it
+passes on without a new function of `add-ons`, that a package has no word for its points,
+and that prompt parts and services are still contributions no grant holds.
+
+*As it stands.* `crates/corduroy-wasm/tests/between_add_ons.rs`,
+`as_it_stands_an_add_on_hears_what_its_log_read_grant_does_not_reach`: an add-on that may
+read nothing hears a person's message in a session it has no part in. And
+`tests/plugin_depth.rs`,
+`as_it_stands_an_add_on_holding_no_authority_can_load_a_guard_over_every_tool_call`.
+
+### D14. Are prompt parts and service names granted?
+
+What an add-on *reaches* is granted; what it *contributes* mostly is not. Of the five things
+an add-on says it contributes at `activate` (tools, subscriptions, a prompt part, gates and
+services), tools go by its name, subscriptions are [D13](#d13-is-what-an-add-on-hears-granted)'s,
+and gates are held to its entry by a prototype
+([X39](prototypes.md#x39-a-guard-declared-before-it-starts)). The other two are open to any
+add-on, however it was loaded:
+
+- *A prompt part* is put in the system prompt of every session. An add-on loaded by one that
+  holds nothing but `add-ons` can say whatever it likes to the model, in every session,
+  for as long as it is loaded.
+- *A service name* is taken by whichever plugin registers it first. The names are decided
+  ([E18](#e18-which-service-names-are-the-harnesss): a plugin's own are `<plugin>/…`, a bare
+  one the harness's) and not held to, so an add-on can take a name another plugin was about
+  to provide, and every caller whose grant names it reaches the add-on instead.
+
+Why it cannot wait: both are fields of `add-on-info`, read by every add-on host, and an agent
+file that grants nothing should mean an add-on that changes nothing the model is told.
+Holding them later refuses add-ons written against the open form.
+
+*Direction.* Hold both as X39 holds gates, refused at activation: a service name an add-on
+provides must be under its own name (E18's rule, held at last), with a bare name only where
+its entry says so, as `[tools]` gives a bare tool name; and a prompt part only where the
+entry says `prompt = true`, an add-on loaded by an add-on having one only where its loader
+may. Then an entry shows all an add-on contributes but its tools, and what an add-on passes
+on is never more than it holds.
+
+*Found by* `tests/plugin_depth.rs` (7 December 2026), which built the tree as deep as it goes.
+
 ## E. The add-on world
-
-### E1. What can a host call fail with?
-
-`host-error` is `denied` or `failed` (`wit/corduroy.wit:6`), used by fourteen interfaces. A
-missing file, bad input and a timeout are all `failed`. A variant gains no case within 1.x:
-the engine checks types, so an add-on already built would stop loading
-([How the add-on world grows](design.md#how-the-add-on-world-grows)).
-
-*Direction.* Add the cases now, since there is no later: at least `not-found`, `invalid`,
-`timed-out`. A call that is told a person was asked needs a way to say so as well
-([E16](#e16-are-loads-by-an-add-on-durable)).
 
 ### E2. Can what a guest returns grow?
 
@@ -905,6 +1101,17 @@ Its first users are a tool that waits for a person's answer to an ask
 What it met bears on the shape: a signal can come before the step that recorded its wait
 is over, which the loop lost and now does not; what a signal brings is text, and the
 result it becomes always says it succeeded; and nothing bounds the wait.
+
+*Decided since* (8 December 2026, built). The service form is the `sessions` service's:
+an add-on's tool call waits through its method `wait` for a signal under the add-on's own
+name, and the add-on raises it later through `signal`, as an extension does through
+`Outside`, by the same code; `waits` lists the waits under its name. A signal says what it
+brings beside its text: `ok` or `failed`, from whoever raises it, and `lost`, from the
+harness alone, when it gives a wait up (a stop, a child that is gone). A failed or lost
+signal's result is an error, to the model and in the log, as any tool's that failed. The
+grant is the `service` grant (`sessions:wait`, `sessions:signal`); a grant scoped by the
+part of the name after the plugin's, and an interface of its own in the world, are still
+open, as is a bound on the wait.
 
 *Prototype.* [X27](prototypes.md#x27-a-tool-call-that-waits-for-a-time): the service form
 the design says comes first. An add-on's tool call waits through the service `scheduler`,
@@ -965,6 +1172,12 @@ an add-on, and a long command is the case that wants it most.
 being tried against a real provider: what a report holds, how often one may be made, and
 what the grant is scoped by.
 
+*Prototype.* [X33](prototypes.md#x33-a-tool-call-that-reports-how-far-it-has-got): a
+report through the current call (`call::progress`), shown on the live channel and
+checkpointed as `tool/progress`, behind the switch `tool_progress`. The shell kernel
+reports each line a command writes, which reaches the shipped `bash` with no interface of
+its own: the kernel's host call runs inside the call the harness serves.
+
 ### E16. Are loads by an add-on durable?
 
 An add-on loaded by an add-on is gone after a restart unless its loader loads it again.
@@ -979,8 +1192,8 @@ answer comes.
 
 *Direction.* What is left is the interface, whose meaning freezes: how an add-on asks for a
 package to be loaded (a function of `add-ons`, inside its grant, or the load that exists
-given a folder), and how "a person was asked" is said in the world, where `host-error` has
-no such case and gains none within 1.x ([E1](#e1-what-can-a-host-call-fail-with)).
+given a folder). How "a person was asked" is said in the world is built: `host-error`'s
+case `asked`, with the ask's id ([How the add-on world grows](design.md#how-the-add-on-world-grows)).
 
 *Prototype.* [X26](prototypes.md#x26-packages-the-agent-writes): packages loaded again at
 start from the person's answers, by an extension of the host's and with no loader; and a
@@ -1013,6 +1226,25 @@ inside built add-ons: how a plugin's own service is written in `provides` and in
 list of the harness's names and their payloads is kept (with the topics,
 [C11](#c11-which-topics-and-payload-fields-are-frozen-and-where-is-the-one-list)).
 
+### E19. Can a loader say what an add-on it loads may guard?
+
+Where guards are held ([X39](prototypes.md#x39-a-guard-declared-before-it-starts)) an add-on
+loaded by an add-on may guard exactly what its loader may: `load-request` has no field for
+points, so a loader cannot pass on part of its list, nor a person read in the request which
+points the child is meant to guard. A loader that may pass a guard on is itself a guard, and
+may not import the capability its point decides (`corduroy_core::add_on::DECIDED_BY`).
+The same holds for anything else [D14](#d14-are-prompt-parts-and-service-names-granted) would
+hold: a prompt part, a service name.
+
+Why it cannot wait: what `load-request` carries is the world's, and a record does not grow
+([How the add-on world grows](design.md#how-the-add-on-world-grows)).
+
+*Direction.* One new function of `add-ons`, taking a request that says what the child
+contributes beyond tools (the points it guards, whether it has a prompt part, the services it
+provides), each narrowed to the loader's own as grants are. Decide it with the manifest's word
+for a package's points ([H7](#h7-which-names-are-still-to-choose)), so that the agent file, a
+manifest and a load say it the same way.
+
 ## F. The add-on host
 
 ### F1. Can the add-on host's limits and errors grow?
@@ -1037,6 +1269,12 @@ Design: "still to do: the same limit in the plugin tree itself". A stopped add-o
 
 *Direction.* Decide whether this needs a new `FiberState` and a way for a plugin to report
 it, both of which are the core's.
+
+The same gap from the other side: a loader is not told when what it loaded goes another way.
+The host disposing it, or its failing to start, leaves it in the loader's list, and the
+loader refuses to load the name again until it unloads what is not there
+(`as_it_stands_a_loader_still_lists_a_child_the_host_unloaded`, `tests/plugin_depth.rs`).
+Whatever tells the tree an add-on stopped should tell its loader too.
 
 ### F5. Does a protected path reach add-ons already loaded?
 
@@ -1072,12 +1310,137 @@ events (`Limits::missed_events`) and drops the oldest with an `add-on/missed`; i
 trap, and the instance started in its place hears what was kept; a stopped add-on's is
 dropped.
 
+### F7. Is the contract of every add-on host written in the core?
+
+*Decided since* (6 December 2026, not built; the whole answer is in
+[Three tiers](design.md#three-tiers-core-extensions-add-ons)): an add-on host is an
+extension of the standard set, and `corduroy-wasm` the reference one; the contract every
+add-on host keeps is written in `corduroy-core`, as data and plain functions, and stays
+`no_std` and dependency-free; the capabilities are the contract and `wit/corduroy.wit` is
+their WebAssembly binding; an `[[add-ons]]` entry picks its add-on host by an optional
+`runtime` key, `"wasm"` when it is left out, never guessed from the file's extension and
+with no value for "none"; a command may hold several; a load may cross add-on hosts, since
+the grant is checked and not the code; every add-on host raises the five add-on events;
+`Limits` stays as it is until an add-on host that is not WebAssembly shows which are shared;
+checks in `corduroy-conformance` come before a second add-on host; and *add-on host* becomes
+the word for any of them. Nothing is left to decide; the entry stays until the code
+matches, which is in large part now: see below.
+
+Where the code stands. The order of work is done, as far as building it went:
+
+1. *The contract is in the core*, `corduroy_core::add_on`: the capabilities and which are
+   linked with no grant, lent a registry or decided at a point (`CAPABILITIES`,
+   `UNGRANTED`, `LENT`, `DECIDED_BY`), the add-on events' topics, naming (`tool_name`),
+   narrowing a grant (`narrowed`), a gate that holds what it decides (`gates_its_own`),
+   what is not granted (`missing`), paths (`resolve`, `scope_key`, `protects`), bounded
+   waits (`bounded`), and the `AddOnHost` trait an add-on host is plugged in by
+   (`Load`, `Loaded`). `corduroy-wasm` calls it, and implements `AddOnHost`.
+2. *The `Standard` holds add-on hosts by kind* (`Standard::with_add_on_host`,
+   `corduroy_std::add_on_host`), and an `[[add-ons]]` entry names one by `runtime`; the
+   command builds no add-on host by hand.
+3. *`corduroy-conformance` checks an add-on host* (`add_on::check`, with a probe add-on in
+   the add-on host's own form): what its code asks for, that one not granted it does not
+   start, naming and bare names, a call within the grant, beyond it, and to a protected
+   path.
+4. *An add-on host that is not WebAssembly* passes those checks, built from the core alone:
+   `corduroy-js`, JavaScript on QuickJS, behind the switch `js_add_ons`.
+
+*Prototype.* [X36](prototypes.md#x36-an-add-on-host-that-is-not-webassembly) says what the
+second add-on host found. What does not match the decision yet:
+
+- *A load from an add-on stays with its loader's add-on host.* The add-on world's
+  `load-request` has no `runtime`, so `add-ons.load` is handed to the loader's own
+  `AddOnHost`. Crossing needs the field, which is a change to a record and so a new
+  function or interface ([How the add-on world grows](design.md#how-the-add-on-world-grows)),
+  and the add-on hosts held where an add-on host can find them.
+- *`x-packages` builds a `WasmRuntime` itself* (`x-add-on-runtime`), not an add-on host of
+  the `Standard`'s.
+- *What is still written once, in `corduroy-wasm`*: a tool handed between a bare name and
+  its full one (`tool/named`), the `state` store rebuilt from `state/*` events, secrets as
+  handles, and the queue that says `add-on/missed`. A second add-on host that offered those
+  capabilities would write them again.
+- *Each capability is described once outside WIT* only by name: what each reaches and is
+  scoped by is prose in [Sandboxing](design.md#sandboxing).
+
+*Prototype.* [X40](prototypes.md#x40-the-harness-in-a-web-page) is a third add-on host,
+on a browser's engine and written in JavaScript, which could not implement `AddOnHost`:
+the trait and the path rules are behind `std`, so it plugs its add-ons in as an
+extension's parts and asks the core only whether a call is within its grant.
+
+### F8. Can an add-on be replaced while the agent runs?
+
+A fixed bug in an add-on reaches a running agent only by a restart today. That loses
+nothing the log holds (sessions, conversations and the add-on's `state` are rebuilt from it,
+and `continue_run` takes up an unfinished run), but it loses what a running tool call held,
+and it stops every session to change one add-on.
+
+The pieces of a swap are there and do not add up to one:
+
+- *`App::reload` keeps the old code.* It reverts the plugin's effects and applies it again,
+  and a `WasmAddOn` holds the component it compiled at load, so a reload runs the same
+  bytes. It is for retrying a plugin that failed.
+- *Dispose and load is two changes.* The host can dispose the add-on's fiber and load a
+  `WasmAddOn` from the new file, through `Harness::app` or `Requests`, which are applied in
+  order between steps. Nothing says the new one is the old one's successor: its bare names
+  from `[tools]`, its grants and its place in the tree are given again by whoever loads it,
+  or lost.
+- *`add-on-manager` replaces only its own.* `add_on_unload` and `add_on_load` swap an
+  add-on it loaded, and the load is asked of the gates at `add-on/load` with the new hash.
+  An add-on the agent file loaded cannot be reached this way, and the command has no way to
+  swap one without a restart.
+- *What is in flight is not said.* A tool call running on the old instance holds it and
+  likely finishes on the old code; events queued for the old instance are dropped with it
+  ([F6](#f6-how-long-does-a-sessions-instance-of-an-add-on-live)).
+
+Why it cannot wait: what an add-on may assume across a swap (that `activate` runs again,
+that `state` is what the old version left, that no call of the old version overlaps one of
+the new) is part of the world's meaning, and add-ons will be written against whatever is
+true by accident.
+
+*Direction.* One change in the plugin tree, `replace`: the new component takes the old
+one's fiber, name, bare names and grants, applied between steps so no step sees both or
+neither. It waits for calls on the old instance to return (bounded, as every wait inside an
+add-on's call is), hands the events it kept to the new instance, and records
+`plugin/replaced` with both hashes. The new version is held to the old grants: an import,
+subscription or gate they do not reach refuses it at activation
+([D13](#d13-is-what-an-add-on-hears-granted)), and asking for more is a new request to the
+person, as a package whose code changed is asked about again. `state` carries over
+unchanged; a version that needs to reshape it does so in `activate`
+([B22](#b22-does-a-plugin-or-its-stored-state-have-a-version)). Questions left: whether
+the command watches the agent file's add-ons for a changed file or swaps only when asked
+(a command, a front end's action); and whether `add-on-manager` may replace what it did not
+load, which would need a grant naming it.
+
+*Prototype.* [X38](prototypes.md#x38-an-add-on-replaced-while-the-agent-runs), behind the
+switch `replace_add_ons = true`: `App::replace` in the core, and the command replacing an
+add-on whose file changed before the next run, from the same entry. It found that a running
+call is not waited for, children are lost, and `Requests` has no `replace`.
+
+### F9. Is how deep add-ons load add-ons bounded?
+
+Nothing but the names an `add-ons` grant reaches bounds a chain of loads: an add-on granted
+`*` passes on `*`, and `tests/plugin_depth.rs` loads one twelve deep
+(`as_it_stands_nothing_but_the_names_granted_bounds_how_deep_loads_go`). Every add-on in the
+chain is an instance with its own memory, and an add-on can load as many side by side. A
+cascade of events has a bound of the add-on host's (`Limits::cascade`); loads have none.
+
+Every `add-on/load` request names the loads that led to it, as `loaders`
+([X39](prototypes.md#x39-a-guard-declared-before-it-starts)), so a gate can bound depth with
+a line, and does in `a_gate_can_bound_how_deep_loads_go_from_the_loaders_it_is_shown`.
+
+Why it cannot wait: a bound set after add-ons rely on depth breaks them, and `loaders` is in a
+gate request, whose shape is [D2](#d2-are-the-gate-requests-json-shapes-contract)'s.
+
+*Direction.* A limit of the add-on host on depth and on how many add-ons one may have loaded at
+once, as `Limits` has for a cascade, refused as `limit`; and `loaders` kept in the gate
+request, so a policy tighter than the limit is a gate's.
+
 ## G. The loop and the extension tier
 
 ### G5. Which harness types are in the stable set?
 
 [What is stable](design.md#what-is-stable) names `Operation`, `Operations`, `Loop`, `Loops`,
-`Provider`, `Providers`. An embedder also depends on `Harness`, `Run`, `Journal`, `Session`,
+`Provider`. An embedder also depends on `Harness`, `Run`, `Journal`, `Session`,
 `Status` and `Outcome`.
 
 [What an extension can reach](design.md#what-an-extension-can-reach) changes who uses
@@ -1106,6 +1469,12 @@ built, and it lists the types that took: `Step`, `End`, `StandardLoop`, `Reports
 `Piece`, `ProviderError`, `Seen` and `Outside` beside those named here. Nine things it could
 not do, or could do only by a side route, are held down by tests, a tool call nothing
 bounds ([G15](#g15-does-the-harness-bound-a-tool-call)) first among them.
+
+*Prototype.* [X35](prototypes.md#x35-loops-that-take-one-part-of-the-step): the actions a
+loop may answer with, as a type. `Run::due` says what the standard step would do (done by
+an operation, the calls, waiting, an end, or a request to ask), `Run::perform` does it,
+and a loop takes one part (`Loop::take`, defaulted to leaving it) so that loops are
+layered (`Run::take_with`, and the loop `x-layers`).
 
 ### G6. What can a person answer to an ask?
 
@@ -1316,6 +1685,13 @@ a shaper that fails is silent unless it says so, that the whole conversation cro
 boundary at every request, and that nothing holds an add-on's answer to the
 conversation's shape.
 
+*Found by reading* a comparison of harnesses (4 December 2026). With
+[B10](#b10-in-what-order-are-prompt-parts-rendered): since a provider's cache holds a
+prefix, a shaper keeps it if it changes only what comes after a point that moves forward in
+steps. `trim_results`, which X16 found undoes the cache by sending one more result as a stub
+at each request, would stub results a block at a time, moving its point only when a block
+is full. Say whether that is a rule for every shaper or advice to shaper authors.
+
 ### G21. Who retries, and who falls back?
 
 Retries are the provider's, made by one layer and each recorded with who made it
@@ -1483,6 +1859,32 @@ program that gave it took the wait for its own; it now says the prompt was not r
 exits 7 ([Driven by another agent](driven-by-another-agent.md)). With the decided queue it
 could keep the prompt instead. Say which `run` does.
 
+*Found by reading* a comparison of harnesses (4 December 2026). The harnesses compared
+keep a message that comes mid-run until the run ends, by default, and steer by slipping one
+in after a step's tool results and before the next request, without cutting a tool short.
+Four things follow for the direction. `run` for a busy session keeps the prompt to follow
+the run, rather than exiting 7. The steer most wanted needs no interrupt: the interrupt is
+the rarer part, and can come after. The point a steered message is taken at is after the
+results and before the request, beside where shapers run
+([X2](prototypes.md#x2-shaping-a-request)), which is the place to try the step that takes
+what waits, since X14 found an `Operation` cannot. And, against what X14 does, a steered
+message is the same run going on, so the turn's counts carry on.
+
+*Decided since (6 December 2026).* It is built in that form. `corduroy run` for a session
+that is working or waiting keeps the prompt for when the run has ended, in place of
+exiting 7. A message waits for the run to end by default. A step can take what waits at one
+place of the loop, after a step's tool results and before the next request, beside the
+shapers; a message said there is the same run going on, and the turn's counts carry on. The
+interrupt comes after. Still open: who says whether a message is steered or waits (the
+front end, with each message, is the design's word), and the interrupt's own questions
+above.
+
+*Built since (6 December 2026).* The queue is on in the command without a switch, `run`
+keeps its prompt, a steered message carries the turn on, and taking a session on after a
+stop begins nothing ([X14](prototypes.md#x14-a-message-for-a-session-that-is-working)).
+Not built: the part by which an extension takes what waits (steering is still the loop's
+own, behind `queue = "steer"`), and the interrupt.
+
 ### G25. May a loop run the calls of one step side by side?
 
 [What an extension can reach](design.md#what-an-extension-can-reach) says there are no
@@ -1527,6 +1929,13 @@ children are how a set of calls is made together under the standard loop. Decide
 *Found by review* (1 December 2026). The figures are from a loop written for the review and
 not kept. No test holds this down.
 
+*Prototype.* [X31](prototypes.md#x31-read-only-calls-side-by-side), behind the switch
+`calls`: `Run::call_tool` (one call, its whole trail, no message) and
+`Run::record_results` (a step's results as one message in the model's order, held to the
+step's bound), and a loop built from them that makes runs of read-only calls side by side.
+It found that `read_only` serves as the word for a first form, and that calls to one
+add-on still run one at a time, since an add-on has one instance.
+
 ### G26. Where does the loop get what a runtime gives?
 
 The loop is plain `async` and chooses no executor. Three things an executor would give it
@@ -1553,6 +1962,11 @@ what it holds (whether starting a task is in it), whether every call into a plug
 through it or only the long ones, and whether the `tokio` feature then changes any public
 item ([G8](#g8-may-the-api-differ-by-feature)).
 
+*Prototype.* [X40](prototypes.md#x40-the-harness-in-a-web-page) met it in a browser: the
+clock handed in (`EventStream::with_clock`), no timer, so no limit of time is kept, and a
+tool that answers later made to wait for a signal rather than block; a tool of the host's
+that is slow and synchronous holds the web page's one thread.
+
 ### G27. Who runs the children of a waiting run together?
 
 That children are run together, and no longer one after another, is decided, with how many
@@ -1577,7 +1991,7 @@ that a stop of the starter still reaches every child.
 `Run::ask_model` records the model's answer as a `message` and says the step applied
 (`src/harness.rs:1468`). A loop that checks an answer and asks again, asks two models and
 keeps one, or asks a small model first, has no part for it. It can go around, through
-`Run::harness` and the `Providers` registry, and then nothing records the request, no limit
+`Run::harness` and the `Models` registry, and then nothing records the request, no limit
 of time or output holds, a stop does not end it and whoever watches sees nothing written.
 Two decided changes close the way round as well: a loop is not handed the whole harness,
 and does not write on the journal
@@ -1595,6 +2009,12 @@ it keeps without writing on the journal, and whether asking twice for one step i
 to be told as one ([G21](#g21-who-retries-and-who-falls-back)). Add the part before the
 write side is closed, not after.
 
+*Prototype.* [X34](prototypes.md#x34-an-answer-looked-at-before-it-is-recorded):
+`Run::ask_aside`, which asks under the run's limits and stop and returns the reply
+unrecorded, `Run::keep`, and `Run::set_aside`, which records the answer as `model/aside`
+with its cost; and a loop (`x-ask-again`, the switch `ask_again`) that sets aside an answer
+calling a tool the model was not offered and asks again.
+
 ### G29. How does a tool do work that outlasts its call?
 
 Call and wait leaves one way
@@ -1603,12 +2023,11 @@ come with a signal, and returns. A connected harness does it over a connection
 ([X21](prototypes.md#x21-another-harness-connected-as-a-plugin)). A tool that starts work
 on a task of its own in the same process, and raises the signal when the work is done, is
 the same thing. It is also how several calls of one step are under way together while each
-is made in its turn ([G25](#g25-may-a-loop-run-the-calls-of-one-step-side-by-side)). Four
+is made in its turn ([G25](#g25-may-a-loop-run-the-calls-of-one-step-side-by-side)). Three
 things stand in its way, of which [What is missing](prototypes.md#what-is-missing) lists
-three:
+two (a fourth, that a signal's result always said it succeeded, is mended: a signal says
+what it brings, `ok`, `failed` or `lost`):
 
-- A signal brings text, and the result it becomes says it succeeded
-  ([E6](#e6-can-an-add-ons-tool-call-wait-for-a-signal); 18).
 - A signal that comes before its wait is recorded is dropped (decided, not built; 16).
 - When the process ends, the work ends and the wait does not. Nothing will bring the
   signal, and the run waits until the plugin says the wait was lost, if it does (17).
@@ -1631,6 +2050,103 @@ the signal's name), armed again by the next process to drive runs. So a wait tha
 with its process is one of two kinds. It also found that a signal recorded from outside
 while the host continues the run reaches the model as its placeholder: `continue_run` does
 not wait for the recording, as `take_on` does.
+
+*Found by reading* a comparison of harnesses (4 December 2026). An agent that stays up is
+stopped and started again by whatever supervises it as a matter of course. For it, a wait
+that ends with its process is the ordinary case and not a failure, and a process that went
+away is to be told apart from a person's stop
+([H17](#h17-what-reaches-a-run-that-another-process-drives)).
+
+### G31. Can a plugin make a tool call that is gated and recorded?
+
+A loop makes a call through `Run::call_tool`
+([X31](prototypes.md#x31-read-only-calls-side-by-side)): the gates are asked at `tool/call`
+and the call leaves its whole trail. Outside a loop there is no such call:
+
+- An extension calls through the `Tools` registry, which is a function call. No gate is
+  asked and nothing is recorded, so a tool a gate refuses to the model runs when another
+  tool calls it.
+- An add-on's `tools.call` asks the gates, with the session it serves, and records
+  `tool/call` and `tool/result` from the add-on
+  (`crates/corduroy-wasm/src/add_on/host.rs:603`), but no `tool/start`: the trail is not
+  the one [each tool call has](design.md#what-an-extension-can-reach).
+
+So a gate is the choke point for the model's calls and not for what tools are made of. The
+rules that a gate does not make tool calls and that the trail is the harness's to write
+both assume that calls are made in one place.
+
+*Direction.* One way for a plugin to call a tool, which the harness provides: the call is
+asked of the gates with the session and the caller, recorded with its trail and caused by
+the outer call, and runs in a frame of its own
+([B30](#b30-is-a-call-made-inside-a-call-a-call-of-its-own)). The add-on host's
+`tools.call` goes through it, which changes no import. Decide whether `Tools::call` stays
+public as the raw function, for the harness alone, and what an ask means for a call no
+person is waiting on: today the add-on host refuses it, and a nested call that waits for a
+person is the same question as B30's wait.
+
+*Found by* `tests/composition.rs` (6 December 2026), which holds it down:
+`as_it_stands_a_nested_call_is_asked_of_no_gate_and_leaves_no_trail`.
+
+*Decided since* (7 December 2026): a plugin's tool call is gated and recorded, and an
+extension makes one through `Reach` (`src/reach.rs`), which asks the gates with the caller
+and records `tool/call`, `gate/decision` and `tool/result` as the add-on host does
+(`a_call_through_reach_is_gated_and_leaves_a_trail`); an ask is a denial, for both.
+`Tools::call` stays public as the raw function, unrecorded, for the host. Still open: that
+neither path writes `tool/start`, that the call is not caused by the outer one, and the
+frame of its own ([B30](#b30-is-a-call-made-inside-a-call-a-call-of-its-own)), so the add-on
+host does not yet go through the same code.
+
+A service hides the caller further. Authority does not travel with a service call, by design,
+so an add-on with no `tools` grant can have one that holds it make a tool call; the gates are
+told the provider called, and nothing in the request names who asked it
+(`a_service_acts_with_its_providers_grants_and_the_gates_see_only_the_provider`,
+`tests/plugin_depth.rs`). Whether the request carries the chain of callers, as `add-on/load`
+now carries `loaders`, is to be decided with the trail.
+
+### G32. Can a step make a run wait?
+
+An operation answers `Next::Wait`, and a loop `Step::Wait`, but no `Effect` records a wait:
+a run waits only where a call already waits for a person or a signal. A step that says it
+waits with nothing to wait for is taken as a step that did something, and the run goes on
+(`Harness::waited`, `src/harness.rs:1537`). So nothing between steps can hold a run:
+
+- a person's look at a plan before the calls that carry it out;
+- a pause until a time or a rate limit has passed
+  ([X27](prototypes.md#x27-a-tool-call-that-waits-for-a-time) needs a tool call to hang its
+  wait on);
+- a person's yes before a model request (no decision point is declared before one).
+
+`Next` is `#[non_exhaustive]` and `Effect` can gain a variant, so the shape can grow after
+1.0. What cannot is the meaning of `Next::Wait` once it is frozen as "go on".
+
+*Direction.* Decide whether a run can wait on something that is not a call. If it can, an
+`Effect` that records a wait of the session for a signal, answered by `Harness::signal` as
+a call's is, and listed in `Status::Waiting` beside the calls (a `Wait` with no call). If it
+cannot, say so on `Next::Wait` and `Step::Wait`, and leave the pause to a tool call.
+
+*Found by* `tests/composition.rs` (6 December 2026), which holds it down:
+`as_it_stands_an_operation_cannot_make_a_run_wait`.
+
+### G33. What bounds a run's steps?
+
+`max_turns` counts the model's answers, and `max_output_tokens` what it wrote, so a step that
+never asks the model is bounded by neither: an operation that does something on every step,
+or a loop that never asks, keeps a run going for as long as it chooses. `max_seconds` is
+looked at before every step, in the harness, so it ends such a run where it is set; it is
+not set by default.
+
+What must hold for every run is the harness's and not a loop's
+([The loop](design.md#the-loop)), so a bound that holds whatever the loop is belongs
+there.
+
+*Direction.* A bound on steps taken without a model turn, kept by the harness outside any
+loop, which ends the run as failed with a reason that names what stepped (the operation or
+the loop), with a default large enough that no ordinary step meets it. Decide whether it is
+an agent-file key or only the host's.
+
+*Found by* `tests/composition.rs` (6 December 2026), which holds it down:
+`as_it_stands_steps_that_never_ask_the_model_are_not_bounded_by_the_turn_limit`.
+`the_time_limit_ends_a_run_whose_steps_never_ask_the_model` holds the part that is built.
 
 ## H. The standard set, the command and the agent file
 
@@ -1762,10 +2278,24 @@ The tiers are decided ([How people meet it](design.md#how-people-meet-it)): macO
 Linux define 1.0 and run the whole suite; Windows does not hold 1.0 up, and 1.0 has to say
 what a person gets there.
 
+*Decided since (6 December 2026).* The first confined kernel is Landlock on Linux, with
+Seatbelt (`sandbox-exec`) on macOS beside it where it can be tested, on the macOS runner of
+CI. On Windows a narrowed session is refused a shell, as the design says. Linux 6.2 is the
+least it starts on, and 6.7 where the network is held as well
+([What is safe by default](design.md#what-is-safe-by-default)).
+
+*Built since* ([X29](prototypes.md#x29-the-confined-shell)): the confined shell, `kind =
+"confined"`, the default agent's shell on Linux and macOS; on Windows `init` writes the
+plain PowerShell.
+
 *Direction.* What is left is what is said of Windows. Find out what it offers for confining
 a process, and then either promise a confined shell there or say that 1.0's shell on
 Windows is the plain one, chosen by the person. Say how much of the suite runs there. And
 whether that one test against the real keyring is enough for the keyring kinds.
+
+*Prototype.* [X40](prototypes.md#x40-the-harness-in-a-web-page): the core and the loop
+built for `wasm32-unknown-unknown`, run in Chromium and in Node by the `Web` workflow. A
+browser is not a platform anything promises.
 
 ### H15. Which outside conventions does 1.0 commit to?
 
@@ -1842,6 +2372,18 @@ without one, is a front end.
 `process/start` holds the process's id, and a process refused the log is told which
 process last opened it. SIGTERM was not tried.
 
+*Found by reading* a comparison of harnesses (4 December 2026). The direction treats
+SIGTERM as SIGINT, which records a stop, and a stop is the panic button
+([G24](#g24-what-form-does-the-queue-take), decided): what would have woken the session is
+silent until the person speaks. A supervisor sends SIGTERM to start a process again, not to
+stop the agent, so for an agent that stays up a stop recorded then silences, at its first
+restart, every wake it had set ([X27](prototypes.md#x27-a-tool-call-that-waits-for-a-time)).
+Another direction: record that the process went away and leave the run unfinished, so that
+the next process continues it (`continue_run`) as after a crash, the call that was running
+made again only if its tool says that is safe. One writer for a workspace (decided) also
+means that an agent that stays up and the person's own terminal cannot share a workspace:
+a cost of the decision to meet then, and no reason to reopen it.
+
 ### H18. How does another agent set corduroy up for a person?
 
 A person with agents of their own set up wants one of them to install and configure
@@ -1891,6 +2433,10 @@ add-on host holds an add-on to.
 
 *Direction.* What is left is small: how the question is put at start, at the terminal and
 at a front end, and whether a yes may last ("go on without it from now on").
+
+*Prototype.* [X39](prototypes.md#x39-a-guard-declared-before-it-starts) reads the `gates` key
+and holds an add-on to it, behind `guards = "declared"`; a guard that does not start keeps
+every run from starting, as any part does today.
 
 ## I. Add-ons and the guest SDKs
 

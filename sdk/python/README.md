@@ -75,6 +75,11 @@ imports every interface of the world it is built against, so `--capabilities` is
 add-on's declaration of what it needs: the build generates a world with exactly those
 imports, and the add-on host instantiates the add-on only if it granted all of them.
 
+`names` may be on the list too: `wit_world.imports.names` is not a capability and needs no
+grant. Its `tool(name)` is the name the add-on's tool `name` goes by, which is what the model
+calls it and what its `tool/*` events say: `<add-on>__<tool>`, or the bare name the agent
+file gives it.
+
 ## What the SDK routes for you
 
 Built with `--stub-wasi`, as corduroy requires, most of the standard library's contact with

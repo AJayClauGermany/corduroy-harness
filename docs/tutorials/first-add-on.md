@@ -159,11 +159,20 @@ corduroy check
 
 ```text
 …
-tool      count_lines (read-only)
+tool      line-count__count_lines (read-only)
 …
 ```
 
-The tool is there. Try it, and ask for something out of reach as well:
+The tool is there, named by the add-on that offers it. Give it a short name of its own, as
+the other tools have, with a line in the `[tools]` table near the top of the file:
+
+```toml
+[tools]
+count_lines = "line-count__count_lines"
+```
+
+`check` now lists `tool      count_lines (read-only) (= line-count__count_lines)`. Try
+it, and ask for something out of reach as well:
 
 ```bash
 corduroy run "Use count_lines on todo.txt, then on /etc/hosts."

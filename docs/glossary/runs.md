@@ -50,6 +50,11 @@ How a run ended: the `status` of its `run/end` (`End` in the loop, `Status` in a
 | `stopped` | a person stopped it |
 | `yielded` | the loop had nothing left to do and there was no answer |
 
+Whatever ends a run, a call the model asked for that nothing answered is answered first:
+as not run, or as interrupted if it had begun. So the next run's conversation holds a
+result for every call, however the last one ended (by a person, an operation, a loop or
+the restart limit).
+
 The three limits are not failures: what the run did is done, and the next message goes on in
 the same conversation. The command's [exit code](command.md#exit-code) says which ending it
 was.
@@ -96,6 +101,16 @@ signal's payload takes its place.
 - **Not** a `{workspace}` [placeholder](command.md#placeholder) in an agent file, or the
   placeholder a [masked](secrets.md#absent-masked-passed-through) secret is set to.
 
+### brought (by a signal)
+
+What a signal brings the calls that wait for it, beside its text (`Brought`, the `signal`
+event's `brought`): `ok`, what was waited for came; `failed`, it came and failed; `lost`,
+the harness gave the wait up and nothing will answer it (the run was stopped, or the child
+session is gone). Whoever raises a signal says `ok` or `failed`; only the harness says
+`lost`. A failed or lost signal's result is an error, to the model and in the log. Built.
+
+- **Not** an [outcome](project.md#outcome), which is a run's.
+
 ## Stopping and carrying on
 
 ### stop
@@ -103,6 +118,10 @@ signal's payload takes its place.
 A person's request that a run end now: Ctrl-C, `corduroy stop`, the page, `Harness::stop`.
 It is recorded as `run/stop`, the running tool is told through the current call, calls not
 yet begun are answered as not run, and the run ends as `stopped`.
+
+The running tool learns of it by looking (`call::stopping`), or, where it is blocked and
+cannot look, by being told (`call::on_stop`, a prototype:
+[X32](../prototypes.md#x32-told-of-a-stop-not-only-asking)).
 
 - **Not** a [stop reason](models.md#stop-reason), which is why a model stopped
   writing.
@@ -113,10 +132,12 @@ yet begun are answered as not run, and the run ends as `stopped`.
 
 The messages said to a session while it was working or waiting, kept in the log
 (`message/waiting`) until their time comes. **Decided**: such a message starts the next run
-when the one under way has ended. **Prototype** (X14, the switch `queue`): that form, and
-beside it *steering*, in which the message is said before the model's next request, in the
-run under way. Without the switch such a message is refused. A run that was stopped begins
-nothing: what waits is said when the session is next taken on.
+when the one under way has ended, unless it is steered: said after a step's tool results and
+before the next request, in the same run, its turn counted with the run's. `corduroy run`
+for a busy session keeps its prompt in it. **Built**: the command keeps such messages with
+no switch. Steering is the **prototype** left (X14, `queue = "steer"`). A run that was
+stopped begins nothing: what waits stays waiting until the person speaks to the session
+again, and then follows what they said.
 
 - **Not** the queue of events an add-on is handed after a call
   ([missed event](add-ons.md#missed-event)), nor the requests the plugin tree applies when

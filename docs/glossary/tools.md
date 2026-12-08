@@ -46,26 +46,33 @@ tool returned, whole. Its `"cut": true` says the model was shown less than that.
   summary.
 - **Not** the ending `cut-off`, and not a run *cut short* (interrupted).
 
-### stand-in
-
-A tool that takes the name of another plugin's tool, so that a call of that name is a call
-of the replacement. It is allowed only where whoever loads it says so (`replaces` on an
-add-on's entry, `Tools::stand_in` for an extension), and only for a tool with the same
-input schema and the same word on being [replay-safe](#replay-safe). The replaced
-tool stays registered beneath and is called again when the stand-in is unloaded. *Drop-in
-replacement* means an add-on that does this.
-
 ### bare name
 
-A tool's name with no plugin's name before it: `read`, where the *full name* would be
-`pi-tools__read`. Every add-on's tool has a bare name today, and an MCP server's has a
-full one (`<server>__<tool>`). Said of any name, a bare one is the harness's
-([What an extension can reach](../design.md#what-an-extension-can-reach)). **Decided, not
-built**: a plugin's tool goes by its full name and holds a bare one only where the agent
-file gives it; a tool has one name, never both. A **prototype** does the add-on host's
-part (X24, the switch `tool_names`).
+A tool's name with no plugin's name before it: `read`, where its *full name* is
+`pi-tools__read`. **Built** for add-ons: an add-on's tool goes by its full name,
+`<add-on>__<tool>`, and holds a bare one only where the agent file's `[tools]` table gives
+it, each line a bare name and the tool's full name (`todo_write = "todo__write"`). A tool
+has one name, never both, and one takes another's bare name by its line being changed; the
+one that held it stays, under its full name. An MCP server's tools have full names
+(`<server>__<tool>`), and an extension's are as it registers them. Said of any name, a bare
+one is the harness's
+([What an extension can reach](../design.md#what-an-extension-can-reach)).
 
-- Without it, the second plugin to register a tool's name is refused.
+- **Not** the tool's own name, what the add-on calls it (`write`): the full name is that
+  with the add-on's name before it, and a bare name may be anything (`todo_write`). An
+  add-on asks what its own tools go by (`names.tool`); it does not write a name down.
+- The second plugin to register a name is refused, a bare one included.
+
+### move (of a bare name)
+
+A bare name going to another tool than the one the log last recorded it for
+(`tool/named`, with `was`). **Built**: the person is told; the tool that had it stays under
+its full name; and the name moves only to a tool whose input schema is *the same in shape*
+as the one the model was last shown under it (equal once annotations are left out and
+unordered lists sorted), unless a gate at `tool/name` allows it.
+
+- **Not** a tool's schema changing under a name it keeps (a new version of the same add-on):
+  only a name that changes hands is compared.
 
 ### MCP server
 
@@ -106,5 +113,29 @@ plugins for a session says so, and anything on that chain of calls can ask. It i
 event a plugin raises carries its session, how a tool says its result will come with a
 signal (`call::wait_for`), and how a long tool learns of a stop (`call::stopping`).
 
+It is closed: the session, the tool call, the waits and the stop, with the bound on a
+result ([result budget](#result-budget)), and nothing else is a field of it. Whatever else
+a caller hands its work is *lent* (`Serve::lend`, found by type with `call::lent`), which
+is how a [progress report](#progress-report) reaches whoever runs the call. The same is
+given as a value, `call::Served` (`call::served`), which is what `Tool::call_served` is
+handed, so a tool need not read it from its thread.
+
 - **Not** a [scope](../../GLOSSARY.md#capabilities), which is what a grant reaches.
 - A thread a tool starts has no current call unless it is carried there (a prototype, X6).
+- A tool that calls another through `Tools::call` makes a *call inside a call*
+  (`call::nested`): the inner tool serves the same session and stops with the outer call,
+  but it is no tool call of its own, so it cannot make the outer call wait. Whether it
+  should be a call of its own, with an id and a trail, is open (B30, G31).
+
+### progress report
+
+What a running tool call tells of how far it has got, through its current call
+(`call::progress`), such as a line a shell command has written. Where the host takes
+them, each is shown on the [live channel](models.md#live-channel) and they are kept at a
+coarse grain as `tool/progress` [checkpoints](models.md#checkpoint); the model is shown the
+call's result and never a report. Where nothing takes them, a report goes nowhere. A
+prototype (X33), off unless the switch `tool_progress` is on.
+
+- **Not** *progress* at the terminal, every line the command writes that is not the
+  agent's answer ([progress](command.md#answer-and-progress)), though reports are shown
+  among it.

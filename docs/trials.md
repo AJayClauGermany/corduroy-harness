@@ -329,8 +329,8 @@ you notice that another model answered?
 
 *Answers:* [G24](open-questions.md#g24-what-form-does-the-queue-take), by
 [X14](prototypes.md#x14-a-message-for-a-session-that-is-working). Without the key it is
-refused. `after` keeps it until the run has ended and begins the next run with it; `steer`
-says it before the model's next request, in the run under way.
+kept until the run has ended and begins the next run with it, as decided; `steer` says it
+before the model's next request, in the run under way. Only `steer` is still a trial.
 
 ```toml
 [extensions.page]
@@ -495,47 +495,6 @@ the model you named; and what you still had to open the file for.
 
 > Found:
 
-## T20. Tools under their add-on's name, or bare?
-
-*Answers:* [B26](open-questions.md#b26-how-are-tool-names-kept-apart), by
-[X24](prototypes.md#x24-tools-named-by-the-add-on-that-offers-them). Without the key every
-tool goes by the name its add-on gave it, and the second add-on to offer a name is
-refused. With it an add-on's tools are `<add-on>__<tool>`, and a tool is bare only where
-the table says so.
-
-Which it is to be has since been answered (2 December 2026): named by plugin, with every
-bare name written down. The trial stays until the code is made to match, and for what is
-left: how a model takes to the full names.
-
-```toml
-[experimental.tool_names]
-read = "pi-tools"
-write = "pi-tools"
-edit = "pi-tools"
-bash = "pi-tools"
-```
-
-```toml
-[experimental]
-tool_names = true
-```
-
-```bash
-corduroy check
-```
-
-```bash
-corduroy run 'Save a note to memory that the build takes four minutes, then list the files here.'
-```
-
-*Look at:* the `tool` lines of `check`, each way. Does the model call
-`memory__memory_save` as readily as `memory_save`, and `pi-tools__tree` as `tree`? With
-the second table, where nothing is bare, does it still find `pi-tools__read`? With
-`approval` in `smart` mode: are you now asked about `todo__todo_write`, which the `allow`
-list no longer names?
-
-> Found:
-
 ## T21. The page's reads as JSON, for another front end
 
 *Answers:* [P14](open-questions.md#p14-how-does-it-reach-people), by
@@ -656,5 +615,243 @@ corduroy run 'Write yourself a package that provides the service shaping: before
 *Look at:* the `model/request` events of the log (`corduroy log`), which name the step
 that shaped a request; whether the answers stay as good with the package as without it;
 any `plugin/log` line of `add-on-shaping`, which says why a request went unshaped.
+
+> Found:
+
+## T25. Prompt parts that vary, sent last
+
+*Answers:* [B10](open-questions.md#b10-in-what-order-are-prompt-parts-rendered), by
+[X30](prototypes.md#x30-prompt-parts-that-vary-sent-last). Without the key the prompt parts
+are sent by name. With it the parts that stay the same are sent first and those that vary
+after them.
+
+```toml
+[experimental]
+prompt_order = "steady-first"
+```
+
+```bash
+corduroy run "save a memory that the tests run with cargo t, then write a todo list of three steps and work through it"
+```
+
+```bash
+corduroy report
+```
+
+*Look at:* with a hosted model that reports cached tokens, how many of each request's input
+tokens were read from the cache, with the key and without it. Is the difference worth a
+method on every part, or is it only the conversation's cache that counts (finding 3)?
+
+> Found:
+
+## T26. Read-only calls side by side
+
+*Answers:* [G25](open-questions.md#g25-may-a-loop-run-the-calls-of-one-step-side-by-side),
+by [X31](prototypes.md#x31-read-only-calls-side-by-side). Without the key every tool call
+of a step is made after the one before. With it, the read-only calls next to one another
+are made together.
+
+```toml
+[experimental]
+calls = "together"
+```
+
+```bash
+corduroy run "read Cargo.toml, README.md and docs/design.md, then say in one line what this project is"
+```
+
+```bash
+corduroy report
+```
+
+*Look at:* whether the model asks for several reads in one step at all; how long the
+step of calls took each way; and whether any answer differs because the calls were made
+together.
+
+> Found:
+
+## T27. A tool call that reports how far it has got
+
+*Answers:* [E14](open-questions.md#e14-can-a-running-tool-report-progress), by
+[X33](prototypes.md#x33-a-tool-call-that-reports-how-far-it-has-got). Without the key a
+long command shows nothing until it ends. With it, each line it writes is shown under the
+call as it comes, and kept in the log every five seconds.
+
+```toml
+[experimental]
+tool_progress = true
+```
+
+```bash
+corduroy run "run: for i in 1 2 3 4 5; do echo step \$i; sleep 2; done"
+```
+
+```bash
+grep tool/progress .corduroy/log.jsonl
+```
+
+*Look at:* whether the lines are worth seeing as they come, or only noise above the
+answer; how many `tool/progress` a long build leaves, and whether that grain is the one
+to keep; and whether anything else (a download, an MCP server's call) has progress worth
+reporting.
+
+> Found:
+
+## T28. An answer looked at before it is recorded
+
+*Answers:* [G28](open-questions.md#g28-can-a-loop-ask-the-model-and-look-before-the-answer-is-recorded),
+by [X34](prototypes.md#x34-an-answer-looked-at-before-it-is-recorded). Without the key an
+answer that calls a tool the model was not offered is recorded, the call fails, and the
+model is shown the failure at every later request. With it, the answer is set aside and
+the model asked again, once.
+
+```toml
+[experimental]
+ask_again = 1
+```
+
+Try it with a small model, which is the one that calls tools that are not there
+(`examples/small-model/corduroy.toml`, with the line added). With `calls = "together"`
+added too, the two loops are layered
+([X35](prototypes.md#x35-loops-that-take-one-part-of-the-step)): try it both ways.
+
+```bash
+corduroy run "list the files here, then say how many there are"
+```
+
+```bash
+grep -c model/aside .corduroy/log.jsonl
+```
+
+```bash
+corduroy report
+```
+
+*Look at:* how often a small model's answer is set aside at all; whether the answer asked
+for again is right, or the same mistake again; what each request set aside cost; and
+whether the runs that set an answer aside end better than those, with the key left out,
+that carried the failed call in the conversation.
+
+> Found:
+
+## T29. An add-on in JavaScript
+
+*Answers:* [F7](open-questions.md#f7-is-the-contract-of-every-add-on-host-written-in-the-core),
+by [X36](prototypes.md#x36-an-add-on-host-that-is-not-webassembly). Without the key an
+`[[add-ons]]` entry is a WebAssembly component, and one with `runtime = "x-js"` is an error
+that names the add-on host the command has. With it, the entry is a script run on QuickJS.
+
+```toml
+[experimental]
+js_add_ons = true
+
+[[add-ons]]
+name = "notes"
+path = "{workspace}/notes.js"
+runtime = "x-js"
+grants = { fs-read = "{workspace}/*" }
+```
+
+with `notes.js` beside it:
+
+```js
+var addOn = {
+  requires: ["fs-read"],
+  activate(config) {
+    return { tools: [{ name: "read", description: "Read a file of the workspace.",
+                       inputSchema: { type: "object", properties: { path: { type: "string" } } } }] };
+  },
+  callTool(name, input) { return host.fsRead.read(input.path); },
+};
+```
+
+```bash
+corduroy check
+```
+
+```bash
+corduroy run "read notes.js with notes__read and say what it requires"
+```
+
+*Look at:* whether writing an add-on as a script, with no build, is worth a second add-on
+host; what you reach for that is not there (only `fs-read` is built); and whether a call
+outside the grant is refused as it is for a component.
+
+> Found:
+
+## T30. What an add-on hears
+
+*Answers:* [D13](open-questions.md#d13-is-what-an-add-on-hears-granted), by
+[X37](prototypes.md#x37-what-an-add-on-hears-held-to-its-grant). Without the key an add-on
+hears whatever it subscribes to; with it, only what its `log-read` grant reaches.
+
+```toml
+[experimental]
+hearing = "granted"
+```
+
+```bash
+corduroy check
+```
+
+Then take `grants = { log-read = [...] }` out of `inspect`'s entry and check again: it is
+refused, and the reason names the topic and the line that grants it.
+
+*Look at:* whether a grant per listening add-on is a line too many to write; whether the
+reason it gives is enough to fix the file; and whether you would rather the add-on started
+and heard nothing.
+
+> Found:
+
+## T31. New code for an add-on without a restart
+
+*Answers:* [F8](open-questions.md#f8-can-an-add-on-be-replaced-while-the-agent-runs), by
+[X38](prototypes.md#x38-an-add-on-replaced-while-the-agent-runs). Without the key a changed
+`.wasm` waits for the command to start again; with it, the next run of a command that stays
+up uses the new code.
+
+```toml
+[experimental]
+replace_add_ons = true
+```
+
+```bash
+corduroy
+```
+
+Say something, rebuild an add-on the agent file loads (`cargo add-ons`, after changing
+one), and say something again: the command says `new code in place for …`. Then build one
+that imports a capability its entry does not grant, and see the old code go on.
+
+*Look at:* whether replacing between runs is soon enough, or a fix is wanted mid-run;
+whether you would want to be asked first; and what you expected of a call that was
+running.
+
+> Found:
+
+## T32. A guard declared before it starts
+
+*Answers:* [D13](open-questions.md#d13-is-what-an-add-on-hears-granted) and
+[H19](open-questions.md#h19-may-a-run-go-on-without-a-part-that-did-not-start), by
+[X39](prototypes.md#x39-a-guard-declared-before-it-starts). Without the key an add-on gates
+whatever points it names as it starts; with it, only those its entry lists in `gates`.
+
+```toml
+[experimental]
+guards = "declared"
+```
+
+```bash
+corduroy check
+```
+
+Then take `gates = ["tool/call"]` out of `approval`'s entry and check again: it is refused,
+and the reason names the point and the line to add. With `add-on-manager` on, ask the agent
+to load `approval.wasm`: the load is shown to the gates with `"guards": []`, and the add-on
+does not start.
+
+*Look at:* whether a line per guard is one too many to write; whether a guard that does not
+start should stop every run (it does, as any part that does not start); and whether a
+package the agent writes should ever be able to guard.
 
 > Found:

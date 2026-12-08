@@ -60,12 +60,16 @@ The rules a prototype is held to:
 | [X21](#x21-another-harness-connected-as-a-plugin) | The second proof [the freeze waits on](design.md#what-the-freeze-waits-on), [B16](open-questions.md#b16-how-does-an-extension-emit-an-event-for-a-session) | Another harness connected as a plugin, over the same protocol: a tool that hands it a task and waits for a signal | `crates/corduroy-acp` (`connected`), `corduroy-core` (`context`), `src/outside.rs` |
 | [X22](#x22-an-agent-written-for-a-model-init-is-told-of) | [H18](open-questions.md#h18-how-does-another-agent-set-corduroy-up-for-a-person) | `corduroy init` told where a model is served, what it is called and where its key comes from | `corduroy-cli` (`agent`, `command/init`) |
 | [X23](#x23-the-process-that-holds-the-log-is-named) | [H17](open-questions.md#h17-what-reaches-a-run-that-another-process-drives) | Each process records its id as it opens the log, and one refused the log is told which process holds it | `src/session.rs`, `corduroy-cli` (`agent`) |
-| [X24](#x24-tools-named-by-the-add-on-that-offers-them) | [B26](open-questions.md#b26-how-are-tool-names-kept-apart) | An add-on's tools registered as `<add-on>__<tool>`, and a bare name only where the agent file gives one | `corduroy-wasm` (`runtime`, `add_on`), `corduroy-cli` (`experimental`, `agent`) |
 | [X25](#x25-the-pages-reads-as-json-for-another-front-end) | [P14](open-questions.md#p14-how-does-it-reach-people) | The page's reads as JSON (what the agent has, the log in pages, the questions that wait, what a model is writing), and the page showing what the terminal alone did | `crates/corduroy-page` (`server/agent`, `server/live`, `server/served`), `add-ons/viewer/page/`, `corduroy-std` (`experimental::page_json`), `corduroy-cli` (`experimental`) |
-
 | [X26](#x26-packages-the-agent-writes) | [I6](open-questions.md#i6-what-does-the-agent-extends-itself-need-at-10), [E16](open-questions.md#e16-are-loads-by-an-add-on-durable), [P10](open-questions.md#p10-who-writes-add-ons-people-or-the-agent), [H7](open-questions.md#h7-which-names-are-still-to-choose) | Add-ons the agent writes as packages: what each asks for put to the person, their yes kept, an allowed package loaded again at every start | `corduroy-std` (`experimental::packages`), `corduroy-cli` (`experimental`, `agent`) |
 | [X27](#x27-a-tool-call-that-waits-for-a-time) | [I6](open-questions.md#i6-what-does-the-agent-extends-itself-need-at-10), [E6](open-questions.md#e6-can-an-add-ons-tool-call-wait-for-a-signal), [G29](open-questions.md#g29-how-does-a-tool-do-work-that-outlasts-its-call) | A tool call, the model's or an add-on's through a service, that waits for a time, armed again by a later process from the log | `corduroy-std` (`experimental::scheduler`) |
 | [X28](#x28-an-add-on-that-shapes-what-the-model-is-sent) | [G19](open-questions.md#g19-who-decides-what-the-model-sees) | A shaper that asks the plugin providing the service `shaping`, so that an add-on, one the agent wrote among them, shapes each request | `corduroy-std` (`experimental::shaping`) |
+| [X29](#x29-the-confined-shell) | The proof [the freeze waits on](design.md#what-the-freeze-waits-on), [H10](open-questions.md#h10-which-platforms-does-10-promise) | The confined shell: Landlock on Linux, Seatbelt on macOS, host names through a proxy of its own, and what it does not hold said at every start | `corduroy-shell` (`confine`), `corduroy-core` (`Kernel::unheld`), `corduroy-std` (`confined-kernel`), `corduroy-cli` (`agent`, `command`) |
+| [X36](#x36-an-add-on-host-that-is-not-webassembly) | [F7](open-questions.md#f7-is-the-contract-of-every-add-on-host-written-in-the-core) | A second add-on host, JavaScript on QuickJS, built from the core's contract alone and held to the same checks as the reference one | `crates/corduroy-js`, `corduroy-conformance` (`add_on`), `corduroy-cli` (`experimental`) |
+| [X37](#x37-what-an-add-on-hears-held-to-its-grant) | [D13](open-questions.md#d13-is-what-an-add-on-hears-granted) | What a WebAssembly add-on hears held to its `log-read` grant: refused at start, filtered at delivery | `corduroy-wasm` (`add_on/hearing`, `WasmRuntime::with_granted_hearing`), `corduroy-cli` (`experimental`, the default agent) |
+| [X38](#x38-an-add-on-replaced-while-the-agent-runs) | [F8](open-questions.md#f8-can-an-add-on-be-replaced-while-the-agent-runs) | `App::replace`, a plugin put in another's place in the tree, and the command replacing an add-on whose code changed before the next run | `corduroy-core` (`context`), `corduroy-cli` (`agent`, `command`, `experimental`) |
+| [X39](#x39-a-guard-declared-before-it-starts) | [D13](open-questions.md#d13-is-what-an-add-on-hears-granted), [H19](open-questions.md#h19-may-a-run-go-on-without-a-part-that-did-not-start) | An add-on gates only the points its entry lists in `gates`, one an add-on loads only what its loader may; and every load shows the gates the loads that led to it | `corduroy-core` (`add_on::undeclared`, `Load`), `corduroy-wasm` (`WasmRuntime::with_declared_guards`), `corduroy-cli` (`experimental`, the default agent) |
+| [X40](#x40-the-harness-in-a-web-page) | [P14](open-questions.md#p14-how-does-it-reach-people), [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives), [F7](open-questions.md#f7-is-the-contract-of-every-add-on-host-written-in-the-core) | The core and the loop built for `wasm32-unknown-unknown` and bound to JavaScript, a web page as the host, and the shipped add-ons on the browser's own WebAssembly engine | `crates/corduroy-web`, `web/`, `scripts/web.sh`, `.github/workflows/web.yml` |
 
 [What is missing](#what-is-missing) gathers, in one list to work from, what X10 to X12,
 X20, X21 and X25 to X27 found the core and the loop do not give yet.
@@ -86,7 +90,7 @@ trim_results = 4              # X16: tool results older than the last steps are 
 tool_descriptions = "short"   # X16: each tool is described to the model in a sentence
 go_on = 2                     # X17: a cut-off answer is asked to go on, twice at most
 fallback = "other/model"      # X18: another provider's model answers when the loop's cannot
-queue = "after"               # X14: a message for a working session waits ("after" or "steer")
+queue = "steer"               # X14: a message for a working session is said before the next request
 store = "folder"              # X11: the log as a folder, a file for each session
 loop = "default"              # X19: the loop that takes each step, by name
 
@@ -95,14 +99,18 @@ command = "corduroy"
 args = ["--workspace", "/other/work", "acp"]
 cwd = "/other/work"
 
-[experimental.tool_names]         # X24: add-ons' tools are `<add-on>__<tool>`, but for these
-read = "pi-tools"
-bash = "pi-tools"
-
 [experimental]
 packages = true               # X26: the agent writes add-ons of its own, which you allow
 scheduler = true              # X27: a tool call, the model's or an add-on's, waits for a time
 shaping = true                # X28: the add-on that provides `shaping` shapes each request
+prompt_order = "steady-first" # X30: prompt parts that vary are sent after those that do not
+calls = "together"            # X31: a step's read-only tool calls are made side by side
+tool_progress = true          # X33: a running tool's reports are shown and checkpointed
+ask_again = 1                 # X34: an answer calling a tool not offered is set aside, once
+js_add_ons = true             # X36: an add-on in JavaScript, by `runtime = "x-js"`
+hearing = "granted"           # X37: an add-on hears only what its `log-read` grant reaches
+replace_add_ons = true        # X38: an add-on whose code changed is replaced before the next run
+guards = "declared"           # X39: an add-on gates only the points its entry lists in `gates`
 ```
 
 ```bash
@@ -121,7 +129,7 @@ Five more are commands and not switches: `corduroy sessions branch` (X8),
 `corduroy run --attach` (X19), `corduroy secrets set --hosts` (X1), `corduroy acp` (X20)
 and `corduroy init --url … --model …` (X22).
 
-[Built from decisions](#built-from-decisions-and-what-that-left-open) lists three things
+[Built from decisions](#built-from-decisions-and-what-that-left-open) lists the things
 that were decided and are now built, each of which made a choice an open question still has
 to confirm. [What waits on a decision](#what-waits-on-a-decision) says what has to be
 chosen before the next question can be tried.
@@ -813,7 +821,8 @@ marked "as it stands", which fails on the day the surface changes.
 8. *The loop's model is not one an extension can ask.* A provider handed to
    `Harness::resume` is in `Providers` and not in `Models`, so a tool that wants a
    model's judgement has nothing to ask unless the host also loaded the `provider` plugin.
-   Two ways in, and the simpler one gives half.
+   Two ways in, and the simpler one gives half. *Built since:* there is one registry of
+   models, and the loop's is in it.
 9. *A span is from one commit to another.* An event has the time it was stored and no
    duration, so what a tool took and what storing its result took are one figure, and a
    listener's own time is in the next span (G22).
@@ -951,6 +960,7 @@ alone and has no test framework in it, so it runs inside the implementer's own t
 | --- | --- |
 | `Log` | what was committed is read back byte for byte by a stream opened afterwards; numbering carries on after the last event stored; times do not run backwards across an opening; a read is complete, in order and paged, for a session, for topics and with a filter; a commit of nothing stores nothing; a second opening is refused |
 | `HttpClient` | a redirect is returned and not followed; the request is sent as given; an error status is a response; it stops waiting at the timeout |
+| `AddOnHost` | what the probe's code asks for is said when it is loaded; not granted it, the probe does not start; its tool is `<add-on>__<tool>`, or the bare name it is given; a read within the grant is made; one beyond it, or of a protected path, is refused and recorded as `capability/denied` (`add_on::check`, added for [X36](#x36-an-add-on-host-that-is-not-webassembly), with a probe add-on in the add-on host's own form: `add-ons/probe` for the reference one) |
 | `Kernel` | what one cell sets is there for the next; a failing cell is a status; `reset` throws the state away; a cell past its timeout ends as timed out and the next cell runs; a cell ends when its run is asked to stop |
 
 **Try it.**
@@ -1149,6 +1159,23 @@ waited, in a run of its own; with `steer` it answered both in one reply.
    source, are decided and not built, so `message/waiting` has one source.
 7. *A session that waits for an answer takes the message too,* and it is said when that run
    has ended. Somebody who meant the message as the answer to the question gets neither.
+
+*Built since (6 December 2026).* What the decision below asked of the queue itself: the
+command keeps such a message with no switch (`queue = "steer"` is what is left of it), and
+`run` keeps its prompt for a session whose run waits; a steered message carries the run's
+turn on, as does any message a step records as the person's (`Session::turn`); taking a
+session on after a stop begins nothing. Building it found a race this prototype had: a
+message kept while the run was ending, after the driver last looked and before it let the
+session go, was taken on by nobody. The driver now looks again once nothing is being
+recorded. Still to build: the part an extension steers with, and the interrupt.
+
+*Decided since (6 December 2026).* The form the comparison of 4 December pointed to
+([G24](open-questions.md#g24-what-form-does-the-queue-take)): a message waits for the run to
+end by default; a step takes what waits at a place of the loop after a step's tool results
+and before the next request, beside the shapers, which answers (1); a steered message is the
+same run going on and the turn's counts carry on, against (2); `corduroy run` for a busy
+session keeps its prompt; and the interrupt comes after. What a stop does to what waits (3)
+was decided on 1 December: it stays waiting and begins nothing.
 
 **Still to decide.** Whether steering is in, and if so as what an extension builds (1).
 What a stop does to what waits (3). The topic's name and the `message`'s `cause`. Whether
@@ -1388,7 +1415,8 @@ a hosted one behind it, then stop the local server.
    The second may hold a quarter of that, and is then sent a request it cannot read, by a
    fallback that was meant to help.
 3. *An add-on's model call does not fall back.* `llm` asks the `Models` registry by
-   `<provider>/<model>`, and the fallback is in `Providers` under a name of its own.
+   `<provider>/<model>`, and the fallback was in `Providers` under a name of its own.
+   *Since:* there is one registry, so an add-on granted `<fallback>/<model>` asks it.
 4. *The loop's provider is then a name nobody wrote.* The agent file says `main`, and the
    record says `main+fallback` asked. `corduroy check` shows it among the providers.
 5. *Which failures should fall back is a guess.* A bad key falls back as an unreachable
@@ -1895,162 +1923,6 @@ process to signal, from the refusal or from the log, which it reads alongside.
 **Still to decide.** Everything H17 asks; whether the id belongs in the log at all, or
 beside it.
 
-## X24. Tools named by the add-on that offers them
-
-*For:* [B26](open-questions.md#b26-how-are-tool-names-kept-apart). Decided for every other
-name: what a plugin makes is under the plugin's name, and a bare name is the harness's
-([What an extension can reach](design.md#what-an-extension-can-reach)). For tools the
-person gave a direction to look into (2 December 2026): a tool is known under its plugin's
-name and holds a bare one only where the agent file says so, so that a clash is found when
-the file is checked and never by the order of loading. This is that direction, built to
-see what it costs.
-
-*Decided since (2 December 2026).* Tools follow the rule, in the form tried here: one
-name for a tool, and every bare name written in the agent file, which `init` writes to
-begin with ([What an extension can reach](design.md#what-an-extension-can-reach)). A swap
-is the line changed, and the tool that held the name stays under its full one. The code
-is not yet made to match: the key is still a switch, `init` writes nothing, and
-`replaces` is still there for an agent without the switch. One table for the whole agent
-is decided, as here, and so is finding 4: the shipped tools are renamed when this is
-built. Findings 2, 3, 6, 8 and 9 are what is left of B26.
-
-**The form tried.** Two additions to the add-on host and one switch.
-
-- `WasmRuntime::naming_tools_by_add_on`: every add-on the runtime loads registers its
-  tools as `<add-on>__<tool>`, the form an MCP server's tools and a connected harness's
-  already have. The add-on is still called with its own name for the tool.
-- `WasmAddOn::bare`: the tools of that add-on which keep their own bare names.
-- `[experimental.tool_names]` in the agent file, a table from a bare name to the add-on
-  that holds it (`true` for no bare names at all, `false` for off):
-
-  ```toml
-  [experimental.tool_names]
-  read = "pi-tools"
-  edit = "pi-tools"
-  bash = "lean-shell"
-  ```
-
-A tool has one name, the bare one where the table gives it and its full one otherwise.
-The model is offered that name, and the gates, the grants and the log see the same one.
-
-**Try it.** [T20](trials.md#t20-tools-under-their-add-ons-name-or-bare). The tests are
-`tools_named_by_add_on_hold_a_bare_name_only_where_that_is_said` and the four after it in
-`crates/corduroy-wasm/tests/loading.rs`, and
-`tools_are_named_by_add_on_but_for_the_bare_names_the_table_gives` in
-`crates/corduroy-cli/tests/experimental.rs`.
-
-**What building it answered.**
-
-- *The form holds.* The default agent starts and runs with it. Two add-ons that offer the
-  same tools load side by side, in either order, and neither is refused
-  (`one__read`, `two__read`). An add-on that an add-on loads is given no bare name, since
-  nobody wrote one down for it, so what the agent builds for itself never takes `read`.
-- *A clash is found when the file is read.* The bare names are the keys of one table, and
-  a key written twice is a file TOML itself refuses. A name given to an add-on the file
-  does not load is refused by `corduroy check`, before anything starts.
-- *`replaces` is not needed with it.* `bash = "lean-shell"` says what
-  `replaces = ["bash"]` on the entry said. The switch refuses an entry that still says
-  `replaces`, and names the line to write.
-- *What it costs the model is small.* The default agent's seventeen tools, four of them
-  kept bare, come to about a hundred characters more in the names a request carries.
-
-**What it found.**
-
-1. *A tool can have only one name.* The person asked that the full name always work
-   beside a bare one. Whatever decides by name would then decide twice: `approval`'s
-   `deny` list names `bash`, and a call to `pi-tools__bash` would pass it. So either a
-   tool has one name, as here, or every name is turned into one before the gates are
-   asked, which is the core's to do and not an add-on host's.
-2. *A list of tool names that matches nothing says nothing.* With the switch on, the
-   default agent's `approval` still has `allow = ["todo_write", "memory_save", …]`, which
-   now name no tool, and nothing reports it. An `allow` list fails towards asking. A
-   `deny` list fails the other way: a tool that is renamed is no longer denied. This is
-   read from `add-ons/approval/src/policy.rs`; no test holds it. It is the strongest
-   reason to keep a bare name for a tool once it has one, and to have `check` say when a
-   gate's list names a tool that does not exist, which it cannot today: a gate's
-   configuration is its own.
-3. *An add-on does not know what its tools are called.* `todo` tells the model to "keep
-   it current with todo_write", and `memory` ends a long result with "use
-   memory_recall". Named by add-on those tools are `todo__todo_write` and
-   `memory__memory_recall`, and the text names tools the model was not offered. An add-on
-   would have to be told the names its tools go by, which the world has no way to say.
-4. *Add-ons already put their name in by hand.* `memory_save`, `todo_write`,
-   `skill_view` and `recall_search` are that, done because the one set of names made
-   them. Under the rule they stutter (`memory__memory_save`), and the tools would be
-   renamed `save`, `write` and `view`: a change to every shipped add-on's tools, which
-   their reference page and every log name.
-5. *The bare names are still first come, first served beneath the table.* Two add-ons
-   each told to hold `read` are a refusal for the second, by order, as before. The table
-   is what keeps it from happening, so only the command is safe from it, and a host that
-   builds its own agent has to keep its own table.
-6. *It reaches add-ons only.* An extension names its tools in its own code, so the rule
-   cannot be held to there from outside: an MCP server's and a connected harness's follow
-   it because they were written so. Holding every plugin to it is the core's
-   `Tools::register` knowing which plugin registers, which it does not record
-   ([B11](open-questions.md#b11-are-tools-one-flat-global-set)). And the table cannot give
-   an MCP server's tool a bare name.
-7. *Two limits come from the model's side.* A name the model is sent holds letters,
-   digits, `_` and `-`, and 64 characters. So an add-on named `my.files` cannot be a
-   prefix, and a long add-on name with a long tool name does not fit. Both are refused
-   when the add-on starts, with what to change. `__` in an add-on's own name is refused
-   too, so that a name divides one way.
-8. *A log written before does not match.* A session whose calls say `tree` would be
-   continued by an agent where that tool is `pi-tools__tree`: the conversation names a
-   tool the agent no longer has. Not tried. The names in a log are the ones of the day.
-9. *Nothing compares the tool that takes a bare name over with the one that had it.*
-   `replaces` held the newcomer to the same input schema. A line of the table moved from
-   one add-on to another is checked against nothing.
-
-**What is left to build.** Written down on 2 December 2026 so that the work can be picked
-up from here. The decision is in
-[What an extension can reach](design.md#what-an-extension-can-reach); the switch and this
-entry go when the code matches it.
-
-One thing to ask the person first, proposed and not yet answered: what a line of the
-table holds. The add-on's name alone (`read = "pi-tools"`) makes the bare name the tool's
-own. The tool's full name (`todo_write = "todo__write"`) lets the two differ, so that the
-default agent keeps every bare name a model and a gate's list already know while the
-tools beneath are renamed. The second is what was proposed. The table's key (`[tools]`
-was proposed) is to confirm with it.
-
-1. *The agent file.* The table outside `[experimental]`, read and checked as
-   `Experimental::check_names` checks the switch's: a line names a tool of an add-on the
-   file loads, and a bare name holds what a model can be sent. `replaces` on an entry is
-   refused with the line to write in its place, as the word the keyring had is refused.
-   The switch `tool_names`, its row in the reference and trial T20 go.
-2. *The add-on host.* Tools are named by add-on always:
-   `WasmRuntime::naming_tools_by_add_on` goes, `WasmAddOn::bare` takes each tool's own
-   name with the bare one it goes by, and `WasmAddOn::replacing` goes. Whether the core's
-   `Tools::stand_in` stays, for an extension, is the person's to say.
-3. *`init` and the agents that ship.* The templates in `crates/corduroy-cli/src/agent.rs`
-   (the vendors' and `Served`), the agent used when there is no file, and the agent files
-   under `examples/` each write the table.
-4. *The shipped tools.* `memory`: `save`, `recall`, `forget`. `todo`: `read`, `write`.
-   `skills`: `list`, `view`, `manage`. `recall`: `search`, `sessions`. The table of the
-   default agent gives each the bare name it has today (`todo_write`), so what the model
-   is offered does not change. What those add-ons tell the model names the bare ones
-   (`todo`: "keep it current with todo_write"), which is right only while they hold them
-   (finding 3).
-5. *Everything that names a tool.* About 127 places load an add-on, in 23 files of tests
-   and examples, and the names above are written about 100 times in code, examples and
-   pages. `tests/replacement.rs` becomes one tool taking another's place by the table.
-   The guest SDKs' tests, `scripts/model-bench` and the evals name tools too.
-6. *The pages.* The agent file's reference, the shipped add-ons' reference, the tutorials
-   and how-to pages that show an agent file, the glossary (`stand-in` goes), and the two
-   rules of `CLAUDE.md` that speak of `replaces`.
-
-Not part of it, and still open in B26: what tells the person that a bare name has changed
-hands, how an extension's tools are held to the rule, and how an add-on learns what its
-tools go by.
-
-**Still to decide.** Written before the decision above, and kept for what it weighed.
-Whether tools follow the rule at all, given 2 to 4: it buys no clash
-and nothing taken by the order of loading, and it costs every list that names a tool, the
-text add-ons write for the model and the shipped tools' names. If they do: whether the
-shipped tools are renamed first; how an add-on learns its tools' names; whether the bare
-names are a table of their own, as here, or a key on each entry; and whether the core
-holds extensions to it.
-
 ## X25. The page's reads as JSON, for another front end
 
 *For:* [P14](open-questions.md#p14-how-does-it-reach-people). [How people meet
@@ -2383,6 +2255,841 @@ and its next request carries the package's system prompt and leaves `bash` out, 
 **Still to decide.** Everything G19 leaves; whether the harness names the service, and
 under what (E18); what of the session an add-on is handed beyond the request.
 
+## X29. The confined shell
+
+*For:* the proof [the freeze waits on](design.md#what-the-freeze-waits-on) that a kernel can
+be held as an add-on is, and [H10](open-questions.md#h10-which-platforms-does-10-promise).
+Decided, 6 December 2026: Landlock first, with Seatbelt beside it; reads listed by folder;
+Linux 6.2 for files and 6.7 for the network; Windows refused; the workspace's own files
+accepted as a gap and said; host names in the prototype
+([What is safe by default](design.md#what-is-safe-by-default)). Not a switch: the
+decided form, built, and the default agent's shell on Linux and macOS.
+
+**The form built.** A kernel kind of the standard set, `confined` (`[kernels.<name>]` with
+`kind = "confined"`), over `corduroy_shell::Confinement`:
+
+- *Files.* `read` and `write` list folders, read beneath and read and written beneath
+  (`write` is the workspace by default); the system's program and library folders are read
+  as well. `read_only` lists paths read and not written even inside a folder that is
+  written: the agent file and `{data}` by default.
+- *Host names.* `hosts` lists them, none by default. The shell may connect to one port of
+  loopback, where a proxy of the kernel's takes `CONNECT` and plain HTTP and connects on
+  only for a host name the list allows, and is told of it by `HTTPS_PROXY` and the rest.
+  What it refuses is kept (`Confined::refused_hosts`).
+- *A temporary folder of its own*, named by `TMPDIR`, since the system's is not given;
+  removed with the kernel.
+- *On Linux*, Landlock: the shell is started from a thread of its own that restricts itself
+  first (Landlock holds a thread and what it starts), so no code runs between `fork` and
+  `exec` and nothing is `unsafe`. Version 3 (6.2) holds files, version 4 (6.7)
+  connections. *On macOS*, Seatbelt: `sandbox-exec` with a profile that denies everything
+  and then allows what is listed, put before the shell as the kernel's launcher.
+- *No silent downgrade.* Where the system cannot hold what is listed, the kernel does not
+  start, and the error says why and names the change. Where Landlock holds files and not
+  connections, `network = "unconfined"` starts it all the same.
+- *What it does not hold is said.* The core's `Kernel` gained `unheld` (a default of
+  nothing): what a kernel was asked to hold and does not, a sentence each. The command says
+  each one at every start (`! kernel shell holds less than it was given: …`), and `check`
+  lists them (`unheld    …`).
+
+`init` writes it as the agent's shell on Linux and macOS, with `read_only` naming the agent
+file and `{data}`, and `read`, `hosts` and `network` as lines to take the `#` off. On Windows
+it writes the plain PowerShell, as before.
+
+**Try it.** `crates/corduroy-shell/tests/confined.rs` (writes, reads, connections around the
+proxy and through it, a process the kernel spawns, the temporary folder) and
+`the_confined_shell_writes_the_workspace_and_says_what_it_does_not_hold` in
+`crates/corduroy-cli/tests/cli.rs`, the agent's own `bash` refused a write outside the
+workspace. CI runs them where they must not skip (`CORDUROY_REQUIRE_CONFINEMENT`): on Linux,
+and on the macOS runner, which is the only place the Seatbelt profile is tried.
+
+**What building it answered.**
+
+- *A kernel can be held without `unsafe`*, on Linux, by restricting a thread that does
+  nothing but start the process.
+- *Host names can be held where the system holds only ports*, for whatever honours a proxy
+  variable, and what does not reaches nothing.
+- *The kernel can say what it does not hold* through the core, by adding a method with a
+  default, and the command says it without knowing which kernel it is.
+
+**What it found.**
+
+1. *Landlock grants a folder with all beneath it, and nothing of a folder alone.* `/`
+   cannot be listed without granting everything, so `ls /` fails; so does whatever walks
+   up from the workspace to look for a file above it (a `.git` in a parent folder, a
+   toolchain's configuration). The agent file and `{data}` inside the workspace stay
+   writable on Linux, as decided, and said at every start. A mount namespace closes it.
+2. *The port is held, not the address.* Landlock lets the shell connect to the proxy's port
+   on any address, not only loopback's; and UDP is not held at all, so a name can be looked
+   up and a datagram sent anywhere. Seatbelt holds both. A network namespace closes it on
+   Linux.
+3. *Not every program honours a proxy variable.* Those that do not reach nothing, which is
+   safe and is a confusing failure: the error is the program's own (a refused connection),
+   not one that says the shell is confined.
+4. *A host refused is kept and not yet asked about.* The design has the list grow by the
+   person's answers; that wants a decision point (a gate asked when the proxy refuses) and
+   a way to add to the running proxy's list. Neither is built.
+5. *The home folder is not read*, so a toolchain installed there (`~/.cargo`,
+   `~/.rustup`, `~/.nvm`) is a `read` line the person adds; `init` writes one for Rust,
+   commented out. Programs that write their caches there fail, or fall back.
+6. *`/tmp` is not the shell's.* Programs that honour `TMPDIR` use the shell's own folder;
+   one that names `/tmp` itself is refused. On macOS more are refused than on Linux: the
+   system's own programs ask it for the person's temporary folder (`mktemp` with no
+   template does), not `TMPDIR`, and Seatbelt refuses that folder. Allowing it would let
+   the shell write where every program of the person's keeps its temporary files.
+7. *Every kernel built at start starts the proxy*, a thread and a socket, even for `check`.
+8. *`keep` was already a word of the agent file* (where a sign-in is kept), so the key for
+   paths not to be written is `read_only`.
+9. *The `landlock` crate brings a second version of `syn`*, so `corduroy-shell` carries the
+   standing `multiple_crate_versions` exception.
+10. *The kernel trait alone could not say what is not held*, which the command has to say
+    at every start. The core gained `Kernel::unheld`, a method with a default: the one
+    change to the core this proof made. Confining what a kernel starts needed none:
+    `Kernel::spawn` goes through the same launcher and the same thread as the shell.
+
+**Still to decide.** What H10 leaves for Windows; whether a mount and a network namespace
+come next on Linux (and through bubblewrap or the kernel's own code); how a refused host is
+put to the person; whether the system's folders read (`SYSTEM` in `confine.rs`) are the
+right list on each system.
+
+## X30. Prompt parts that vary, sent last
+
+*For:* [B10](open-questions.md#b10-in-what-order-are-prompt-parts-rendered). Decided: name
+order stays, and a part may say where it belongs, by a method with a default. Open: what a
+part may say. Tried because the comparison of harnesses put a prefix that stays the same
+first among the ways to keep a context within budget, and a provider's cache is the
+measure of it.
+
+**The form tried.** A method of the core's `PromptPart`, `varies` (a default of no): its
+text may differ from one request to the next. The loop's `PromptOrder` (`src/prompt_order.rs`),
+`Names` by default, or `SteadyFirst`, set by `Harness::with_prompt_order` and the switch
+`prompt_order = "steady-first"`: after the host's text, the parts that stay the same by
+name, then those that vary by name. A part varies if it says so, or once the harness has
+seen it change between two requests of one session, its text or whether it says anything;
+once seen it is sent last from then on, in every session. What was seen is kept in memory,
+not on the stream.
+
+**Try it.** [T25](trials.md#t25-prompt-parts-that-vary-sent-last). The tests are in
+`tests/prompt_order.rs`: one agent, with a clock that says it varies early in the
+alphabet, a long guide, notes that appear when the model saves one, and skills, run both
+ways. The measure is how many characters of each request's system prompt are what the
+request before began with.
+
+**What building it answered.**
+
+- *The method can be added with a default,* and the core and every part that exists
+  stay as they were; it is one way to settle what B10 leaves.
+- *By name, a part that varies early takes everything after it:* 37 characters of about
+  1,500 were kept from one request to the next, the host's text and the clock's first
+  words. Steady first, 1,461 were, on every request.
+
+**What it found.**
+
+1. *What a part says is not enough.* An add-on cannot say it (the world has no word for
+   it, and a prototype does not change the world), and the shipped parts that vary most
+   do not know it: `memory` changes when the agent saves something, `todo` when it writes
+   its list, `skills` when a skill is saved, `today` once a day. Seeing a part change is
+   what moved them, and it costs the cache once, at the move.
+2. *A part that comes and goes moves what follows it* as much as one that changes: `todo`
+   says nothing until there is a list. The harness counts both as change.
+3. *The system prompt is not the end of the prefix.* A provider caches tools, then the
+   system prompt, then the messages, so any part that changes loses the whole
+   conversation's cache, wherever it is in the system prompt. Steady first keeps the
+   steady parts only. What would keep the conversation is sending what varies after it,
+   as a note at the end of the request, which is a shaper's work
+   ([G19](open-questions.md#g19-who-decides-what-the-model-sees)) and a question of what
+   is recorded. Found by reading the providers' rules; not measured against one.
+4. *What was seen is the harness's memory, kept per session and never let go.* A host
+   that restarts sees each part change again, and a host with many sessions keeps each
+   one's last parts. Neither matters to a prototype; a decided form would keep a part's
+   word, not the harness's guess.
+
+**Still to decide.** Whether `varies` is the word, or a part says where it belongs
+instead (first, last); whether an add-on can say it (a function under its `prompt` grant,
+or a field of what it exports, which the world does not have); whether what varies moves
+out of the system prompt altogether (3).
+
+## X31. Read-only calls side by side
+
+*For:* [G25](open-questions.md#g25-may-a-loop-run-the-calls-of-one-step-side-by-side).
+Decided: whether calls run in order or together is a loop's choice or a tool's, and
+`StandardLoop` stays in order; `Run` is to gain a single tool call that leaves its whole
+trail. Open: the shape of that part, and what says a tool may run beside another.
+
+**The form tried.** Two parts of `Run`, as G25's direction has them:
+
+- `Run::call_tool` makes one call and leaves its whole trail (`tool/start`, then
+  `tool/result`, or `tool/wait`), and returns a `Called`, its result and the bound it is
+  held to, which no message carries yet. A call asked once the run is asked to stop is
+  answered as not run, as today. `PluginTools` makes every call through it, so the
+  standard loop's calls are the same code.
+- `Run::record_results` records a step's `Called` as one message, in the order given, held
+  to each call's bound and to the step's together: what `call_tools` did at its end.
+
+And a loop built from them, `x-together` (`crates/corduroy-std/src/experimental/together.rs`),
+switched on with `calls = "together"`: the standard step, but each run of calls next to
+one another whose tools say they are `read_only` is made together, and any other call
+alone, in the model's order; the results go to the model in the order it asked. A
+write is never beside anything, so the order of what changes is the model's.
+
+**Try it.** [T26](trials.md#t26-read-only-calls-side-by-side). The tests are in
+`crates/corduroy-std/tests/together.rs`.
+
+**What building it answered.**
+
+- *The single call is enough to write the loop G25 found by accident,* without the two
+  faults it had: the results are one message in the model's order, and the step's bound
+  is held over all of them. Three read-only calls of 300, 150 and 150 ms took over 0.6 s
+  in order and under 0.5 s together; the model was sent the same message both ways.
+- *The trails interleave and the log reads them:* a call's `tool/start` can come between
+  another's `tool/start` and `tool/result`, and the session, the bound and the run's end
+  are as they would be.
+- *`read_only` is enough to say a call may go beside another,* for a first form, and it is
+  already in the world: the shipped tools that only look say it (`pi-tools`' `read` and
+  `tree`, `search`, `memory`'s reads), and a gate already trusts it.
+
+**What it found.**
+
+1. *Calls to one add-on do not overlap.* An add-on has one instance, and it takes one call
+   at a time: the second waits, holding a thread of tokio's blocking pool, for as long as
+   the first takes. Two `read`s of `pi-tools` both answer, one after the other. Only calls
+   to different add-ons, or to native tools, run together. A second instance for a session
+   is decided against at 1.0 ([What an extension can reach](design.md#what-an-extension-can-reach)),
+   so a tool's `read_only` says what it does, and not that its add-on can take two calls.
+2. *Grouping by the model's order keeps fewer together than it could.* `read, write, read`
+   is three steps of one call each, though the two reads might not care about the write.
+   Only the model knows whether they do; the order it gave is the only word on it.
+3. *A step's calls are no longer one commit each in turn,* but nothing read that they were:
+   a crash with two calls started reads as two calls that were running, each told so on
+   `continue_run`, which is what a single one gets.
+4. *The step repeats the operations when it has no calls of its own:* it asks them, finds
+   no calls, and hands the step to `StandardLoop`, which asks them again. An operation
+   only reads, so that is waste and not harm; a loop built from parts would want the
+   standard step's tail as a part of its own.
+
+**Still to decide.** Whether `read_only` is the word or a tool says more (that it may run
+beside others, or beside itself); whether each `tool/start` stays a commit of its own;
+what two calls to one kernel do; and whether `Run::call_tool` and `Run::record_results`
+are the shape of the single call the decision asks for.
+
+## X32. Told of a stop, not only asking
+
+*For:* [B19](open-questions.md#b19-is-polling-the-only-way-to-learn-of-a-stop). Open:
+whether looking now and then (`call::stopping`) is the only way work learns of a stop.
+The direction is to confirm it, and that a notification can be added. Tried to show
+that it can, and what it costs.
+
+**The form tried.** Two functions of the core's `call` module, beside `stopping`:
+
+- `call::on_stop(notify)`: while serving a call that can be stopped, have `notify` called
+  once when the run is asked to stop, on the thread that asks; at once if it was asked
+  already. It returns an `OnStop`, which takes the notification back when dropped, so
+  work that finished first is not told. A call made for an outer call is told when
+  either is asked. `None` where nothing that can be stopped is served.
+- `call::stop(flag)`: set a stop flag and give every notification waiting on it.
+
+The notifications are kept in one table of the core's, by the flag's address, so
+`Serve::stopped_by` still takes the flag it took. The loop sets its flags through
+`call::stop`: a person's stop, and a tool call's time running out
+([X13](#x13-a-bound-on-a-tool-call)). No switch: nothing changes for work that does not
+ask, as with [B17's handle](open-questions.md#b17-does-the-current-call-follow-work-to-another-thread).
+
+One user: an MCP server's tool call (`corduroy-mcp`) waited for its answer until the
+plugin's timeout whatever happened to the run. It now ends as soon as the run is stopped,
+answered `stopped: the run was asked to stop before the MCP server answered`.
+
+**Try it.** `tests/on_stop.rs`: a tool blocked on a read with no timeout is told, and the
+run ends at once; the same tool not told waits out its read before the run's end is seen.
+`a_call_the_server_does_not_answer_ends_when_the_run_is_stopped` in
+`crates/corduroy-mcp/tests/stdio.rs`, against the fixture's `hang`, which never answers.
+The core's own tests cover a notification taken back, given once for two stops, given at
+once after a stop, and given for an outer call's stop.
+
+**What building it answered.**
+
+- *A notification can be added without changing anything that exists:* two functions and
+  a type, and the flag `Serve` is handed stays an `AtomicBool`. Work that looks now and
+  then is as it was.
+- *It reaches work polling cannot:* a read with no timeout ended in under a second where
+  the same read not told ran its full two seconds, and an MCP call that would have waited
+  ten seconds ended at once.
+
+**What it found.**
+
+1. *Whoever sets a stop flag has to say so.* A flag set with `store` stops the work that
+   looks and tells nobody. The loop sets its two through `call::stop`; anything else that
+   makes a flag (a host of its own, a test) has to as well. A decided form would hand
+   `Serve` a stop of the core's own type, holding the flag and what waits on it, so that
+   there is no other way to set it; that changes `stopped_by`, so it is to be decided
+   before the freeze.
+2. *The notification runs on the thread that stops the run,* which may be the loop's or a
+   front end's: it must only tell (a channel, a waker), never wait. The MCP client sends
+   on the channel its call already waits on, which is the whole of what it needed.
+3. *Ending the wait is not ending the work.* The MCP server is not told: its answer, if it
+   comes, goes to nobody. MCP has a cancellation notice, and sending it is the client's
+   work, not the core's. The same holds for a shell cell: the shell kernel still looks
+   every 100 ms, and could be told instead, but ending the cell is still its own work.
+4. *A table by address can outlive its flag* only where an `OnStop` is leaked
+   (`mem::forget`): its entry stays, and a later flag at the same address would give it.
+   A stop type of its own (1) has no such table.
+
+**Still to decide.** Whether the notification is in 1.0, and as these functions or as a
+type `Serve` is handed (1); whether the shell kernel and an add-on's host calls (`http`,
+`llm`, which wait up to `Limits::outbound_wait`) are told rather than looking; whether an
+add-on can be told at all, which would be an event or a function on an interface it is
+granted (E14 has the same shape).
+
+## X33. A tool call that reports how far it has got
+
+*For:* [E14](open-questions.md#e14-can-a-running-tool-report-progress). Open: the shape of
+a report (what it holds, how often one may be made, what a grant would scope), which was
+waiting on the live channel and checkpoints. Tried, now that both are built, by giving a
+report the same path a model's pieces take.
+
+**The form tried.** One function of the core's `call` module, beside `stopping` and
+`budget`: `call::progress(text)` tells the current call's taker what the work has got to,
+and goes nowhere where nothing takes it. A taker is a `call::Progress` (one method,
+`report`), handed to `Serve::progress`; a call served inside another reports to the
+innermost that takes it. The loop hands each tool call a taker where the host asked for
+it (`Harness::with_tool_progress`), which:
+
+- shows each report to whoever watches the session, as `Seen::Progress { call, text }` on
+  the live channel, joined with the call's report before it while nobody has read it;
+- keeps what was reported since the last checkpoint and commits it as
+  `tool/progress {"id", "text"}` when due, at the grain of the model's checkpoints (every
+  five seconds by default, the first report starting the clock; without `std`, every
+  8 KiB). The model is shown the call's result and nothing of its reports.
+
+The shell kernel reports each line a cell writes as it reads it. The terminal shows the
+reports under the call, `  │ <line>`, where it shows the model's text live. The switch is
+`tool_progress = true`.
+
+**Try it.** `tests/tool_progress.rs`: a native tool's reports shown and checkpointed, and
+never in what the model is sent; a coarser grain keeping what came since the last
+checkpoint; nothing with the switch off. The same file runs the shipped `bash`
+(`pi-tools`, an add-on) through the shell kernel and finds its lines as `tool/progress`,
+between `tool/start` and `tool/result`. `a_cells_lines_are_reported_while_it_runs` in
+`corduroy-shell`, the terminal's `what_a_running_tool_reports_is_shown_under_its_call`, and
+`a_commands_lines_are_kept_as_it_runs_where_the_switch_says` in `corduroy-cli`'s
+`tests/cli.rs` (the binary, five seconds of `sleep`). [T27](trials.md#t27-a-tool-call-that-reports-how-far-it-has-got).
+
+**What building it answered.**
+
+- *The shipped `bash` reports with no interface of its own.* E14 says an add-on's report
+  needs a new import, outside any grant `session` gives. But `bash`'s long work is not
+  the add-on's: it is the kernel's, reached by a host call that runs on the thread serving
+  the tool call, so the kernel reports to it. The case E14 names as wanting reports most
+  is met without touching the world. What still needs an interface is an add-on whose own
+  code runs long (a loop of `http` calls, a search over many files).
+- *The live channel and checkpoints took a second kind of thing* with one variant and one
+  topic: nothing about them was the model's alone. The channel's bound counts reports as
+  it counts pieces, so a tool that reports too much loses the oldest, and the watcher is
+  told so.
+
+**What it found.**
+
+1. *A report is what the work knows, framing included.* The shell kernel ends a cell with
+   a newline of its own before its marker, and reported it as a blank line until the
+   kernel held a blank line back until another followed. Only the code that knows the
+   framing can report cleanly, which argues for reports where the work is (a kernel, a
+   tool), not read off its output by the harness.
+2. *The same text is kept twice* for `bash`: once in the checkpoints, once in the result.
+   The grain bounds it (one checkpoint each five seconds), but a long build's log is
+   up to twice its output. A report that is not the result (a percentage, "file 3 of
+   40") has no such cost; the shape could say which a report is.
+3. *What came after the last checkpoint is not kept apart.* The result follows at once
+   and, for `bash`, holds it. For a tool whose reports are not in its result, the tail is
+   only shown. The model's checkpoints have `model/partial` for the case where no answer
+   comes; a call that never returns (a crash) has its last checkpoint and nothing after.
+4. *A quick call leaves no checkpoint,* as a quick answer does: the first report starts
+   the clock. Only a call that runs longer than the interval leaves anything in the log,
+   which is what a log read after a crash needs, and no more.
+5. *Calls made side by side ([X31](#x31-read-only-calls-side-by-side)) report apart:*
+   each report names its call, so a front end can put each under its own.
+6. *The page and the Agent Client Protocol do not show them yet.* Both read the live
+   channel; ACP has a place for it (a `tool_call_update` with content) and the page has
+   the call's row. Neither is built.
+
+**Still to decide.** Whether `call::progress` is in 1.0 as text, or as a type that says
+whether a report is part of the result (2); whether the grain is the model's or a
+setting of its own; and whether an add-on's own code gets an interface (E14's decided
+direction), now that the case it was for is met without one.
+
+## X34. An answer looked at before it is recorded
+
+*For:* [G28](open-questions.md#g28-can-a-loop-ask-the-model-and-look-before-the-answer-is-recorded).
+Open: the part of `Run` that asks and returns the reply, the topic an answer not kept is
+recorded under, how a loop records the one it keeps, and whether asking again is a retry.
+Tried by building the part and one loop that needs it.
+
+**The form tried.** `Run::ask_model` split in two, with a third part beside them:
+
+- `Run::ask_aside(shaped)`: asks as `ask_model` does (the request recorded, the run's time,
+  output limit and stop holding, what the model writes shown and checkpointed) and returns
+  the reply unrecorded, or the step that ends the run (a stop, a limit, a model that failed),
+  recorded already. The reply names the model that answered.
+- `Run::keep(reply)`: records it as `ask_model` would, the `message` and its `usage` as one
+  commit. `ask_model` is now these two.
+- `Run::set_aside(reply, why)`: records it as `model/aside` (the message as a `message`
+  event holds it, and `why`), with its `usage`, as one commit (a new `Effect::SetAside`).
+  Outside the conversation; what it wrote counts toward the run's output limit and its
+  totals.
+
+One loop uses them, `x-ask-again` (the switch `ask_again = <times>`): the standard loop,
+but where a step asks the model, an answer that calls a tool the request did not offer, or
+with an input that is not a JSON object, is set aside, and the same request is made again
+with a note after the conversation that says what was wrong (recorded as shaped by
+`ask-again`). The last answer it may ask for is kept whatever it holds.
+
+**Try it.** `crates/corduroy-std/tests/ask_again.rs`: a call to a tool not offered is set
+aside and the conversation holds only the kept answer, with three requests and three costs
+in the log; the last answer is kept when the times are used up; an input that is not an
+object is asked for again; two answers set aside use up an output limit and the model is
+not asked a third time. Every other test of the loop runs through the split `ask_model`.
+[T28](trials.md#t28-an-answer-looked-at-before-it-is-recorded).
+
+**What building it answered.**
+
+- *The part is an addition.* `ask_model` became `ask_aside` then `keep` without a change
+  any test saw, and the limits, the stop, the live channel and the checkpoints hold for an
+  answer asked for aside because they were already the request's, not the record's.
+- *The topic:* `model/aside`, source `agent` (the words are the model's), whole, beside
+  `model/partial` (what a request that never answered had written). Its cost goes in the
+  ordinary `usage` event of the same commit, so totals and the output limit needed nothing.
+- *Asking again is not a retry.* A retry ([G21](open-questions.md#g21-who-retries-and-who-falls-back))
+  makes the same request after it failed; this makes another after an answer, and it is
+  recorded as its own `model/request`, with `shaped` saying who changed it. Telling it as
+  a retry would say the first request failed, which it did not.
+
+**What it found.**
+
+1. *A loop cannot replace only the ask.* To ask its own way, the loop had to say again
+   when the standard loop asks (no call pending, nothing waited for, no answer yet, the
+   turn limit not reached), because `StandardLoop::step` decides and asks in one. A part
+   that says what the standard step would do (`Run::next`: call these, wait, end, or ask
+   this request) would let a loop take one of them and leave the rest. The same is why
+   `ask_again` and `calls = "together"` cannot both be on: loops do not compose, and each
+   prototype of a loop has been a copy of the standard one with one part changed.
+   *Since:* [X35](#x35-loops-that-take-one-part-of-the-step) built that part (`Run::due`),
+   and the two are now layered.
+2. *Why the model stopped is the last answer's, kept or not.* The projection takes it from
+   the last `usage`, so a run that ends at a limit just after an answer was set aside says
+   that answer's reason. A decided form would keep a set-aside answer's cost out of it.
+3. *The turn limit does not count an answer set aside;* the output limit and the time do.
+   A loop asking again without a bound of its own is held only by those two.
+4. *The note is a second message from the person after the conversation,* which can follow
+   another (the prompt, or tool results). The scripted model takes it; a provider that
+   wants turns to alternate is not tried.
+5. *Nothing yet measures what it is for:* whether a small model's runs end better when a
+   bad call never reaches the conversation. The evals can say, with the switch on and off.
+
+**Still to decide.** Whether the three parts are in 1.0 as they are (`ask_aside` returning
+the ending as an `Err` is the shape most open to change); whether a set-aside answer is an
+`Effect` or a part of `Run` alone; and whether a loop should be able to take one part of
+the standard step instead of all of it (1).
+
+## X35. Loops that take one part of the step
+
+*For:* [G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set), whose
+direction asks for "the actions an add-on's loop may answer with, which are `Run`'s
+parts", and for the finding of [X34](#x34-an-answer-looked-at-before-it-is-recorded) that
+a loop cannot replace only one part of the standard step, so that the prototypes of loops
+([X31](#x31-read-only-calls-side-by-side), X34) could not be on together.
+
+**The form tried.** The standard step split in two, and a defaulted method on `Loop`:
+
+- `Run::due()` works out what the standard step would do now and does nothing else but
+  the operations: `Due::Done(step)` (an operation did something, recorded already),
+  `Due::Calls(calls)`, `Due::Wait`, `Due::End(end)`, or `Due::Ask(shaped)`.
+- `Run::perform(due)` does it as the standard step does. `StandardLoop` is now these two.
+- `Loop::take(run, due)` does what is due this loop's own way (`Taken::Step`), or leaves
+  it, as it was or changed (`Taken::Left`). Its default leaves everything, so every loop
+  that exists is unchanged.
+- `Run::take_with(layers)` offers what is due to each layer in turn; the first that takes
+  it makes the step, and what none takes is performed.
+
+`x-together` now takes `Due::Calls` and `x-ask-again` takes `Due::Ask`, each leaving the
+rest. A loop of the `Standard`, `x-layers` (`layers = [names]`), takes each step with the
+loops it names, looked up by name at every step. The command layers `calls = "together"`
+and `ask_again` with it when both are on, where it refused them before; there is no
+switch of its own.
+
+**Try it.** `crates/corduroy-std/tests/layers.rs`: both on, an answer set aside and two
+calls made side by side in one run; no layers is the standard step; a layer not
+registered fails the run and says which; a layer that changes the request and leaves it,
+which the standard step then asks (recorded as shaped by it), and another that takes the
+end. The tests of `x-together`, `x-ask-again` and every loop test run through the split
+step. [T28](trials.md#t28-an-answer-looked-at-before-it-is-recorded) with `calls =
+"together"` added.
+
+**What building it answered.**
+
+- *The actions a loop answers with are five,* and `Due` names them: G5's list. A loop that
+  does something none of them is (asks two models, runs a step of its own) still writes
+  `step`; one that changes how one of them is done writes `take`.
+- *It is an addition.* One defaulted method, two types and three parts of `Run`; the
+  standard step's behaviour, and every test of it, unchanged.
+- *The two loop prototypes needed no change but their entry point:* each had copied the
+  standard step and changed one branch, and each became that branch. `x-ask-again` lost
+  its copy of "when the standard loop asks", the 15 lines X34 found it had to repeat.
+
+**What it found.**
+
+1. *Operations are done before anything is offered.* `due` runs them, since one that does
+   something is the step, so a layer cannot change or skip an operation (the gates among
+   them). That keeps the gates out of a loop's reach, which is what they are for; it also
+   means compaction, a nudge or a step of an extension cannot be layered this way, only
+   ordered in `Operations`.
+2. *The first layer to take a part has it alone.* Two layers that both take `Due::Ask`
+   (one that sets answers aside, one that asks a smaller model first) cannot both act:
+   the second sees nothing. A layer can change what is due and leave it, which composes;
+   one that *takes* closes the part. Wrapping (a layer that asks the next to do the part
+   and looks at what came of it) would need `take` to be handed the rest of the layers.
+3. *Order matters only where two take the same part,* and nothing says which parts a layer
+   takes: `x-layers` cannot warn that a second layer will never be reached.
+4. *A layer is a loop.* Each layer is registered in `Loops` and can be chosen alone by
+   `loop`, so `x-together` and `x-ask-again` keep working as they were. A layer meant only
+   to be layered would still be offered as a whole loop.
+
+**Still to decide.** Whether `Due` and `take` are the shape G5 lists (the names, and
+whether `Done` belongs, since nothing is left to take); whether composing is the
+harness's, as a list of loops given to `with_loop`, or a loop's, as here; and whether
+wrapping (2) is needed before the freeze.
+
+## X36. An add-on host that is not WebAssembly
+
+*For:* [F7](open-questions.md#f7-is-the-contract-of-every-add-on-host-written-in-the-core),
+whose order of work ends with "a prototype add-on host that is not WebAssembly … built from
+the contract in the core alone", as the proof that the contract was moved whole.
+
+**The form tried.** `crates/corduroy-js`: `JsHost`, an `AddOnHost` that loads a JavaScript
+file setting a global `addOn` (`requires`, `activate(config)`, `callTool(name, input)`) and
+runs it on QuickJS (`rquickjs`). It depends on `corduroy-core` and nothing of ours besides;
+every rule it keeps it takes from `corduroy_core::add_on` (naming, `missing`, `resolve`,
+`protects`, the topics). One thread owns each instance and takes one call at a time;
+what a call raises is committed once it returns, for the session the call served, and the
+current call is carried to that thread, so a stop ends a call. A call is bounded by
+QuickJS's interrupt and a memory limit (`Limits`: `call`, `memory_bytes`, `restarts`); past
+either, the instance is ended and started again at the next call (`add-on/trapped`,
+`add-on/restarted`), and stopped after its restarts (`add-on/stopped`). Only `fs-read` is
+built, as `host.fsRead.read(path)`. The switch `js_add_ons` adds it to the command's
+`Standard` as the kind `x-js`, for an `[[add-ons]]` entry with `runtime = "x-js"`.
+
+The checks it was held to came first: `corduroy-conformance`'s `add_on::check`, which the
+reference add-on host keeps with `add-ons/probe`, a component that imports `fs-read` alone.
+
+**Try it.** `cargo nextest run -p corduroy-js -p corduroy-conformance`, and
+[T29](trials.md#t29-an-add-on-in-javascript).
+
+**What building it answered.**
+
+- *The contract is whole for what was built.* `JsHost` keeps every rule the check holds an
+  add-on host to, with nothing taken from `corduroy-wasm`, in about 800 lines.
+- *The `Limits` every add-on host shares are three:* how long a call may run, how much
+  memory an instance may hold, and how many times it is started again. Fuel, table sizes,
+  instances and the cache are WebAssembly's ways of keeping the first two.
+- *A load picks its add-on host by `runtime` and nothing else*, and a command with the
+  switch off says which add-on hosts it has.
+
+**What it found.**
+
+1. *An engine's own globals reach outside.* QuickJS's intrinsics have no file, process or
+   network, but `Date` reads the clock and `Math.random` is randomness, both capabilities
+   (`clock`, `random`). They had to be taken away by hand, and the check cannot see that
+   they were: it tries `fs-read` only. What an engine gives for nothing is each add-on
+   host's to list, and the kit has no rule for it yet.
+2. *A load from an add-on cannot cross to another add-on host.* The world's `load-request`
+   has no `runtime`, so `add-ons.load` goes to the loader's own add-on host
+   (`AddOnHost::load` on it). The field is a change to a record, which the world allows
+   only as a new function or interface.
+3. *Several rules are still written once, in `corduroy-wasm`:* handing a tool between a bare
+   name and its full one (`tool/named`); this add-on host registers a bare name and records
+   no move. The `state` store rebuilt from `state/*` events, secrets as handles and the
+   `add-on/missed` queue were not needed for `fs-read` and were not written again; a second
+   add-on host that offered `state` would write a JSON reader of its own, since the core
+   has none.
+4. *The current call has to be carried.* An engine that is not `Send` runs on a thread of
+   its own, where `call::stopping` and the session are not seen unless the caller's call is
+   carried there (`call::carry`, [X6](#x6-the-current-call-carried-to-another-thread)).
+   Nothing makes an add-on host do it, and the check does not try a stop.
+5. *A trap is the add-on host's to define.* Here it is a call past its time or out of
+   memory, and a stop is not one. The events are the same as the reference add-on host's,
+   and their payloads (`reason`, `attempt`, `traps`) were matched by reading its code.
+
+**Still to decide.** Whether the conformance kit holds an add-on host to what its engine
+gives for nothing (1), and how: a probe that tries each capability it was not granted;
+whether `load-request` gains a `runtime` before the freeze (2); and whether the rules in (3)
+move to the core before a second add-on host ships.
+
+## X37. What an add-on hears, held to its grant
+
+*For:* [D13](open-questions.md#d13-is-what-an-add-on-hears-granted), whose direction is that
+what an add-on may hear is what it may read, and which decided that a subscription the grant
+does not reach refuses the add-on as it starts.
+
+**The form tried.** `WasmRuntime::with_granted_hearing` (`crates/corduroy-wasm`, the module
+`add_on/hearing`). When it is on, `WasmAddOn::apply` looks at each topic glob the add-on
+subscribes to before anything is registered: one under its own name (`<add-on>/…`) or under
+`tool/` is let through, and any other is refused unless a pattern of its `log-read` grant
+names a topic that overlaps it (either glob matching the other). Each event is then checked
+as it is delivered, against the same `<session>:<topic>` resource `log-read.read` checks, so
+a grant of `main:message` hears the messages of `main` and of no other session. The add-on's
+own topics, and the `tool/*` events whose `tool` is one of its own tools, are heard without
+a grant. The switch `hearing = "granted"` puts the runtime in the place of the reference
+add-on host in the command's `Standard`, and in the one packages are loaded by
+([X26](#x26-packages-the-agent-writes)); the default agent's `inspect` and `skills` are
+given `log-read = ["*:tool/result", "*:run/end"]`, which changes nothing while the switch is
+off, since neither imports `log-read`.
+
+**Try it.** `cargo nextest run -p corduroy-wasm hear`,
+`cargo nextest run -p corduroy-cli --test read_again listeners`, and
+[T30](trials.md#t30-what-an-add-on-hears).
+
+**What building it answered.**
+
+- *No interface was needed.* The grant exists, the export is unchanged, and the check is the
+  one `log-read.read` already makes; only the moment differs.
+- *The shipped add-ons fit.* Two of the three that listen needed one line each; `viewer`
+  already held `log-read = "*"`.
+- *Refusing at start is the rule an import already follows*: the add-on is `plugin/failed`
+  with a reason that names the topic and the line to add.
+
+**What it found.**
+
+1. *A grant cannot carry a capability the add-on does not import, and still means
+   something.* `inspect` and `skills` hold `log-read` only to say what they hear. The
+   agent file does not say that a grant of an unimported capability is unused, and the
+   person cannot tell this one is read by the add-on host and not by the add-on.
+2. *"Reaches nothing of it" is a guess at start.* Two globs overlap or not in ways the
+   check only approximates (each matched against the other); delivery is exact. A grant
+   of `a*:message` and a subscription to `message` start; whether anything is ever heard
+   depends on the sessions.
+3. *`tool/` is let through whole at start.* An add-on that hears only its own tools' calls
+   needs no grant, so `tool/*` cannot be refused at start: an add-on that wanted every
+   call's input starts, and hears only its own.
+4. *Gates are not held.* A gate at `tool/call` still sees every call's input with no
+   grant; nothing in the grant table names a decision point.
+5. *`corduroy check` does not list what an add-on hears.* The subscriptions are handed to
+   the stream and kept nowhere a command can read them.
+
+**Still to decide.** Whether hearing takes `log-read` or a capability of its own that
+needs no import (1); the grant a gate needs (4); and where what each add-on hears is kept
+for `check` to list (5).
+
+## X38. An add-on replaced while the agent runs
+
+*For:* [F8](open-questions.md#f8-can-an-add-on-be-replaced-while-the-agent-runs), whose
+direction is one change in the plugin tree that puts new code in the old one's place.
+
+**The form tried.** `App::replace(id, plugin)` in `corduroy-core`: the old plugin is
+suspended (its effects reverted, its children disposed, whoever injects what it provides
+suspended), the new one is put in the same fiber and applied, and `plugin/replaced` is
+recorded. It keeps the name: a plugin of another name is refused before anything changes.
+Where the new one does not start, the old one is put back and applied again, and what is
+returned says why. In the command, `Agent::read_again` (before each run of a command that
+stays up) keeps a fingerprint of each add-on's file; with `replace_add_ons = true`, an
+add-on whose file changed and whose entry did not is built again from the same entry, so
+with the same grants and bare names, and replaced. Its `state` is read back from the log as
+at any start. The command says `new code in place for …`, or why the new code did not
+start and that the old goes on.
+
+**Try it.** `cargo nextest run -p corduroy-core replacement`,
+`cargo nextest run -p corduroy-cli --test read_again replace`, and
+[T31](trials.md#t31-new-code-for-an-add-on-without-a-restart).
+
+**What building it answered.**
+
+- *The tree had nearly all of it.* Suspend, apply and the dependents following were there
+  for `reload`; what was missing was putting another plugin in the fiber, and putting the
+  old one back.
+- *Keeping the grants is keeping the entry.* The command builds the new code from the same
+  `[[add-ons]]` entry, so nothing has to carry grants across, and new code that asks for an
+  import the entry does not grant is refused at start, as the direction says, with the old
+  code still running.
+- *The state carries over unchanged*, since it is rebuilt from `state/*` events at every
+  start.
+
+**What it found.**
+
+1. *A replacement is not between steps unless its caller makes it so.* The command calls it
+   between runs; `App::replace` itself takes the tree when it is called. `Requests` has no
+   `replace`, so an extension or an add-on cannot ask for one to be applied at the next
+   settle.
+2. *A call running on the old instance is not waited for.* It holds the old instance and
+   finishes on the old code; events queued for that instance go with it.
+3. *Its children go.* An add-on that loaded others (`add-on-manager`) loses them, as on
+   any suspend; nothing loads them again.
+4. *The old code briefly is not there.* Between the old one's effects reverted and the new
+   one applied, its tools and services are not registered; a thread outside the tree's lock
+   that looks then finds none.
+5. *Nothing says the new version is newer.* The fingerprint tells changed from unchanged,
+   and a file put back to an older version is replaced as readily.
+
+**Still to decide.** Whether `Requests` gains `replace` (1); whether a replacement waits,
+bounded, for calls on the old instance and hands over what it queued (2); what becomes of
+children (3); and whether the command watches files or replaces only when asked.
+
+## X39. A guard declared before it starts
+
+*For:* [D13](open-questions.md#d13-is-what-an-add-on-hears-granted), which decided that a
+gate the add-on's grant does not reach refuses it at activation, and
+[H19](open-questions.md#h19-may-a-run-go-on-without-a-part-that-did-not-start), which decided
+that a guard is said by a `gates` key on its entry. Found by `tests/plugin_depth.rs`: an
+add-on that may load one other and pass on nothing loaded `approval` and refused every tool
+call of the agent, in every session (*What is missing*, 34).
+
+**The form tried.** `WasmRuntime::with_declared_guards` (`crates/corduroy-wasm`). When it is
+on, each add-on carries the points it was declared to guard (`WasmAddOn::guarding`, from
+`Load::guards`), and `register_gate` refuses one that answers for any other point as it
+starts, with `corduroy_core::add_on::undeclared`, beside the check that a gate does not hold
+what it decides. An add-on never declared may guard nothing. One loaded by an add-on is
+declared to guard what its loader may and no more, and the `add-on/load` request shows the
+gates that list as `guards` before anything is loaded. An `[[add-ons]]` entry says it with
+`gates = ["tool/call"]`, the name H7 chose; the switch `guards = "declared"` puts the
+runtime in the place of the reference add-on host, and in the one packages are loaded by.
+The default agent's `approval` and `inspect` list `tool/call`, which changes nothing while
+the switch is off.
+
+Beside it, with no switch, every `add-on/load` request (and `add-on/requested`) names the
+loads that led to it, top first, as `loaders` (`Load::loaders`), so that a gate can bound
+how deep loads go with nothing kept of its own (*What is missing*, 35).
+
+**Try it.** `cargo nextest run --test plugin_depth guard`,
+`cargo nextest run -p corduroy-cli --test read_again guards`, and
+[T32](trials.md#t32-a-guard-declared-before-it-starts).
+
+**What building it answered.**
+
+- *No interface was needed.* The world is unchanged: the points an add-on answers with at
+  `activate` are checked against what the host was told, at the moment an import without a
+  grant and a gate at an undeclared point are already refused.
+- *The shipped guards fit.* Two lines in the default agent, one for each.
+- *A load an add-on makes is shown for what it may become.* The gates see `guards` before
+  the load, so a gate can refuse a load that would guard, which it could not tell before.
+- *The chain is the loaders' own.* Each add-on host knows the loads that led to what it
+  loads, so `loaders` costs a field, and the gate that bounded depth by keeping each load's
+  depth itself now keeps nothing.
+
+**What it found.**
+
+1. *A loader can pass on what it may guard, or nothing, and not a part of it.* The world's
+   `load-request` has no field for points, so a child is declared exactly its loader's list.
+   Narrowing it needs a field, which is a new function of `add-ons` (a record does not
+   grow). And a loader that may pass a guard on is itself a guard, which may not import the
+   capability its point decides: one declared for `tool/call` cannot also call tools.
+2. *A package may guard nothing.* The manifest of [X26](#x26-packages-the-agent-writes) has
+   no word for points, and the design's rule that a package that guards is asked about
+   again when its code changes has nowhere to start.
+3. *Guarding was one of four contributions no grant holds.* A prompt part reaches every
+   session's prompt, a service name is taken by whoever registers it first, and what an
+   add-on hears is [X37](#x37-what-an-add-on-hears-held-to-its-grant)'s. An add-on loaded by
+   one with no authority can still put text in every session's system prompt.
+4. *Without the switch the key says nothing,* and nothing says so. `corduroy check` does not
+   list what each add-on guards, which D13 decided it should.
+5. *Depth has no bound but a gate's.* `loaders` makes one easy to write; whether the add-on
+   host has a limit of its own, as it has for a cascade of events, is not asked anywhere yet.
+
+**Still to decide.** Whether a loader can name the points a child guards (1), and so whether
+`add-ons` gains a function ([E19](open-questions.md#e19-can-a-loader-say-what-an-add-on-it-loads-may-guard));
+the manifest's word for a package's points (2, [H7](open-questions.md#h7-which-names-are-still-to-choose));
+whether prompt parts and services are granted as gates now are
+(3, [D14](open-questions.md#d14-are-prompt-parts-and-service-names-granted)); and a bound on
+depth (5, [F9](open-questions.md#f9-is-how-deep-add-ons-load-add-ons-bounded)).
+
+## X40. The harness in a web page
+
+*For:* [P14](open-questions.md#p14-how-does-it-reach-people), where a page in a browser is
+the next way to reach people; [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives),
+since a browser is the runtime that gives the loop least; and
+[F7](open-questions.md#f7-is-the-contract-of-every-add-on-host-written-in-the-core), since
+wasmtime does not run in a browser and the add-ons need another add-on host there. The use
+it was built for is teaching: a web page that runs a whole harness, offline once loaded,
+where every step can be watched as an event.
+
+**The form tried.** Three parts, none of them in the command or the `Standard`:
+
+- `crates/corduroy-web`: the core and the loop **without the standard library** (the
+  `critical-section` feature, its implementation the one thread a web page has), built for
+  `wasm32-unknown-unknown` and bound to JavaScript by wasm-bindgen as `Agent`. The web page
+  is the host, and hands in what an operating system gave: the model (an object whose
+  `complete` takes the chat-completions shape, converted at the boundary in `chat`), the
+  clock (`EventStream::with_clock` over `Date.now`), the log's store (`commit`), and
+  extensions written in JavaScript (tools, prompt parts, gates; `Agent::extension`). A tool
+  that answers with a promise **waits for a signal** (`call::wait_for`) named
+  `<extension>/<call id>`: the run waits in the log, and once the promise settles the agent
+  brings the signal and the run goes on, so nothing in the loop blocks the web page.
+  Secrets are registered in the core's `Secrets` and handed out by `secretFor(name, url)`
+  only after `Secrets::may_go`. JavaScript values stay on the web page's thread, held by
+  number (`bridge`), so the harness's `Send + Sync` traits hold no JavaScript value.
+- `web/`, the JavaScript side (`@corduroy/web`): a workspace in memory that is read both
+  synchronously and through just-bash's `IFileSystem`, so `bash` (just-bash), the web
+  page's file tools and the add-ons see one set of files; secrets in `sessionStorage`; the
+  log in a `Storage`, which a reload opens the agent over; models (`webllm`,
+  `transformersJs` and `textModel`, which offers tools in the prompt and reads
+  `<tool_call>` back, `chatEndpoint`, and `simulatedEndpoint`, an API simulated inside the
+  web page that wants a key); and `AddOnHost`, an add-on host on the browser's own
+  WebAssembly engine. `scripts/web.sh` wraps each shipped add-on's `.wasm` in a component
+  and has jco transpile it, so the add-on is the same file the command loads and nothing is
+  recompiled. The host links only what was granted, checks every host call by the core's
+  rule (`denied`, exported from the Rust side), records `capability/denied`, `state/set`,
+  `plugin/log`, `add-on/trapped` and the rest as the reference one does, commits a call's
+  writes once it returns, and never calls an add-on back while it runs.
+- `web/demo/`, a page to see it: the conversation, the event stream, the workspace, a gate
+  that asks before a write, and a model picker (a scripted tour with no download, or a model
+  on WebGPU through WebLLM: Qwen3.5 0.8B, Qwen3 0.6B, LFM2.5 1.2B).
+
+**Try it.** `scripts/web.sh`, then `cd web && npm test` (the WebAssembly and the
+JavaScript in Node) and `node test/browser.mjs` (the demo in Chromium); serve `web/` and
+open `demo/index.html`. The `Web` workflow does the same on every change and keeps
+`corduroy-web.tar.gz` as an artifact; each commit's release on main carries it.
+
+**What building it answered.**
+
+- *The core and the loop run in a browser unchanged.* Not one line of either was changed:
+  the build without `std` that a microcontroller uses is the one a browser needs, since on
+  `wasm32-unknown-unknown` the standard library's clock and threads compile and then panic.
+- *A tool that answers later needs nothing new.* The signal a child session's tool waits
+  for carries a promise as well: each `bash` command is a `tool/wait` and a `signal` in the
+  log, and a reload in the middle of one would leave a run that waits, as a crash does.
+- *Grants, gates, secrets held to host names and the record work as on a desktop,* checked
+  by the core's own code: the same `capability/denied` for a path outside a grant, the same
+  ask and answer, the same refusal of a key for another host name.
+- *The shipped add-ons run on the browser's engine as they are.* `search`, `todo`, `today`
+  and `pi_tools`' file tools were driven through the loop; `todo`'s list, kept as
+  `state/set` events, was read back by an instance started afresh over the same log.
+
+**What it found.**
+
+1. *The contract of an add-on host is behind `std`.* `AddOnHost`, `Load`, `Loaded`,
+   `resolve`, `protects` and `scope_key` use `PathBuf` and threads, so a build without the
+   standard library cannot implement the trait or call the path rules. The web page's add-on
+   host plugs its add-ons in as an extension's parts and writes the rest again in
+   JavaScript: naming, the `state` store rebuilt from events, the queue of what an add-on
+   hears, traps and restarts. Only the grant check is the core's.
+2. *A synchronous host call cannot reach what answers with a promise.* `kernel` is linked
+   and answers `unavailable`, so `pi_tools`' `bash` and `lean_shell` do not work, while
+   `bash` as a tool of the web page's does, by waiting for a signal. A kernel cell that could
+   wait, or the browser's JavaScript Promise Integration (not in every browser), would close
+   it. The same holds for `llm` and `http`, not offered here.
+3. *Without `std` the loop has no timer.* A run's time limit and the bound on a tool call
+   are not kept, and work that blocks runs in place, on the web page's one thread; a tool of
+   the web page's that is slow and synchronous freezes it. This is G26's trait, met.
+4. *Small models in a browser speak tools as text.* WebLLM offers function calling for few
+   models, so tools are offered in the system prompt in the form Qwen's and Hermes' chat
+   templates teach and read back from `<tool_call>` blocks and `<think>`. That is the
+   provider's business, at the boundary, and needed nothing of the loop.
+5. *The web page records an add-on's events through the host.* `Agent::record` commits
+   events as any plugin the web page names, which a trusted web page may do and an
+   untrusted one should not ([C8](open-questions.md#c8-who-may-emit-which-topics)).
+6. *What a web page must hold is large.* The harness is 1.3 MB of WebAssembly before
+   `wasm-opt`, the shipped add-ons 6 MB transpiled, just-bash 1.2 MB, WebLLM 6.8 MB (fetched
+   only for a model on WebGPU), and a model of 0.6 to 1.2 billion parameters about half to
+   one gigabyte, kept in the browser's cache after the first load.
+
+**Still to decide.** Whether a browser is a platform 1.0 says anything of
+([H10](open-questions.md#h10-which-platforms-does-10-promise)); whether the contract of an
+add-on host moves out from behind `std` (1); whether a kernel cell may wait (2); and the
+trait G26 asks for (3).
+
 ## What is missing
 
 What [X10](#x10-an-agent-built-from-the-core-and-the-loop-alone),
@@ -2390,7 +3097,7 @@ What [X10](#x10-an-agent-built-from-the-core-and-the-loop-alone),
 [X20](#x20-the-agent-driven-over-the-agent-client-protocol),
 [X21](#x21-another-harness-connected-as-a-plugin),
 [X25](#x25-the-pages-reads-as-json-for-another-front-end), [X26](#x26-packages-the-agent-writes)
-and [X27](#x27-a-tool-call-that-waits-for-a-time) found the core and the loop do not give
+[X27](#x27-a-tool-call-that-waits-for-a-time) and [X40](#x40-the-harness-in-a-web-page) found the core and the loop do not give
 yet, gathered to be worked from. The surface was
 enough to build a second kind of agent and a second store; these are the gaps that
 building them met. Each is still a question or a piece of work, not a decision, and an
@@ -2410,7 +3117,6 @@ what an embedder meets early, then what is only untidy.
 | 6 | **A loop cannot say something to the model as itself.** What it adds is recorded as the person's. Nor can it run a tool call of its own. | `a_loop_of_ones_own_sends_an_answer_back_before_the_run_ends` | Decided, not built: [Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks); [What waits on a decision](#what-waits-on-a-decision) |
 | 7 | **A tool's input is not held to its schema.** | `as_it_stands_a_tools_input_is_not_held_to_its_schema` | Decided: it is the tool's, and stays so in the loop ([B25](open-questions.md#b25-whose-job-is-a-tools-input)). An extension that holds it for a model that needs it can be turned on ([X15](#x15-a-tools-input-held-to-its-schema)), so the test stands and is no longer a gap to close |
 | 9 | **A person's message is text.** A picture reaches the model only through the journal and `take_on`. | `as_it_stands_a_picture_reaches_the_model_only_by_the_journal` | [G13](open-questions.md#g13-can-a-person-send-more-than-text). *Tried:* `Harness::run_message_in` and `corduroy run --attach` ([X19](#x19-prototypes-switched-on-from-the-agent-file)); the journal's route still works, so the test stands |
-| 10 | **The loop's model is not one an extension can ask.** A provider handed to `Harness::resume` is in `Providers` and not in `Models`. | `as_it_stands_the_loops_model_is_not_one_an_extension_can_ask` | no open question yet |
 | 11 | **A store has nowhere to refuse a session id** but in a commit, which closes the stream. | `a_sessions_file_is_named_so_that_any_id_is_a_safe_name` (`crates/corduroy-folder/tests/folder.rs`) | Decided, not built: an id has a grammar, held to where a session is named ([What the record promises](design.md#what-the-record-promises)); its length is left ([C13](open-questions.md#c13-what-may-a-session-id-contain)) |
 | 12 | **A store has to know two of the loop's topics, and check who wrote an event,** to keep the list of sessions and finish a removal. | `removing_a_session_deletes_its_file_and_keeps_one_started_again` | [C8](open-questions.md#c8-who-may-emit-which-topics); decided: the topics a store may be written against are those marked as contract ([What the record promises](design.md#what-the-record-promises)) |
 | 13 | **An event has no duration,** so a span of a trace is from one commit to another. | `a_trace_is_built_from_the_events_alone` | [G22](open-questions.md#g22-is-the-event-stream-the-only-way-to-observe-a-run) |
@@ -2418,7 +3124,6 @@ what an embedder meets early, then what is only untidy.
 | 15 | **The types an embedder names are not all in the stable set,** and four shapes it depends on are JSON text no type describes. | the `use` lines of `tests/embedder.rs` | Decided for the types: what only a host touches is not promised at 1.0 ([G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set)). The shapes are still [D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract) and [E18](open-questions.md#e18-which-service-names-are-the-harnesss) |
 | 16 | **A signal that arrives before its wait is recorded is dropped.** Whoever raises one has to hear the `tool/wait` first. | nothing: the connected harness waits to hear it, so that none can | Decided, not built: such a signal is kept ([What an extension can reach](design.md#what-an-extension-can-reach)). Two narrower forms of it were faults, and are mended ([X21](#x21-another-harness-connected-as-a-plugin), 1) |
 | 17 | **Nothing tells an extension that runs are about to be driven** but a front end's opening, so one that is no front end registers as one. | `a_wait_an_earlier_process_left_is_answered_as_lost_when_runs_are_next_driven` (`crates/corduroy-acp/tests/connected.rs`) | no open question yet |
-| 18 | **A result a signal brings is text, and says it succeeded,** whatever became of what was waited for. | `another_side_that_goes_or_cannot_be_started_is_the_calls_result_and_the_run_goes_on` (same file) | [E6](open-questions.md#e6-can-an-add-ons-tool-call-wait-for-a-signal), whose shape is open |
 | 19 | **A decision point belongs to the one plugin that declared it,** so two extensions of a kind cannot both stand behind one. | nothing | [D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract) |
 | 20 | **A process a kernel starts has no error stream,** so what it says when it cannot start is lost. | nothing | [B6](open-questions.md#b6-what-does-a-cell-return-and-what-can-a-spawned-process-be-given) |
 | 21 | **A tool says of itself only whether it reads,** and an answer to a gate cannot say that it lasts: both are things a protocol other harnesses speak has words for. | `only_the_option_that_allows_is_a_yes`, `a_title_is_one_short_line_…` (`crates/corduroy-acp`) | [B26](open-questions.md#b26-how-are-tool-names-kept-apart), [G6](open-questions.md#g6-what-can-a-person-answer-to-an-ask) |
@@ -2429,11 +3134,33 @@ what an embedder meets early, then what is only untidy.
 | 26 | **When two gates ask, the person hears one,** the first by name, so a gate that knows what is at stake can be spoken over by one that does not. | nothing | [B1](open-questions.md#b1-which-public-types-are-closed-on-purpose) (`Decision`) ([X26](#x26-packages-the-agent-writes), 1) |
 | 27 | **The call a person allowed is not handed what the gate asked them,** so a yes given in another process is to a question the call cannot see. | nothing | [C15](open-questions.md#c15-can-a-person-answer-an-ask-at-add-onload), [D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract) ([X26](#x26-packages-the-agent-writes), 2) |
 | 28 | **What a call returns once it has said it waits is dropped, an error included,** and a second wait of one call is dropped without a word. | nothing | [E6](open-questions.md#e6-can-an-add-ons-tool-call-wait-for-a-signal) ([X27](#x27-a-tool-call-that-waits-for-a-time), 1) |
+| 30 | **A tool reached through another is asked of no gate and leaves no trail** when an extension makes the call through the `Tools` registry; through `Reach` it is asked and recorded, as an add-on's is (decided, built: [G31](open-questions.md#g31-can-a-plugin-make-a-tool-call-that-is-gated-and-recorded)) (the add-on host's `tools.call` asks the gates, with the session, and records `tool/call` and `tool/result`). So a gate is a choke point for the model's calls, not for what tools are made of. | `as_it_stands_a_nested_call_is_asked_of_no_gate_and_leaves_no_trail` (`tests/composition.rs`) | [G31](open-questions.md#g31-can-a-plugin-make-a-tool-call-that-is-gated-and-recorded) |
+| 31 | **An operation cannot make a run wait.** `Next::Wait` waits only where a call already waits, and no `Effect` records a wait, so a step cannot hold a run for a person's look at a plan, a rate limit or a time without a tool call to hang it on. | `as_it_stands_an_operation_cannot_make_a_run_wait` (same file) | [G32](open-questions.md#g32-can-a-step-make-a-run-wait) |
+| 32 | **A run's steps have no bound,** only its model turns and its time: an operation that does something on every step keeps a run going under any `max_turns`, and with no `max_seconds` for ever. | `as_it_stands_steps_that_never_ask_the_model_are_not_bounded_by_the_turn_limit` (same file) | [G33](open-questions.md#g33-what-bounds-a-runs-steps) |
+| 33 | **A kernel is one for the whole agent,** so two sessions that use it share its state, as one shell's working directory. | `as_it_stands_sessions_share_one_kernel_and_its_state` (same file) | Decided, not built: [a kernel serves sessions](design.md#what-an-extension-can-reach) |
+| 34 | **Guarding is not granted.** An add-on that may load one other and pass on nothing can load a gate over every tool call of the agent, in every session: what an add-on contributes (gates, prompt parts, services, subscriptions) is not held to its loader's grants, only what it reaches is, and nothing the gates are shown at `add-on/load` says the add-on will guard ([D14](open-questions.md#d14-are-prompt-parts-and-service-names-granted) for prompt parts and services). | `as_it_stands_an_add_on_holding_no_authority_can_load_a_guard_over_every_tool_call` (`tests/plugin_depth.rs`) | Decided, not built: a guard is said up front and one that answers for a point it did not list is refused ([Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks)); [D13](open-questions.md#d13-is-what-an-add-on-hears-granted) for subscriptions. *Tried:* guards held to the entry's `gates` ([X39](#x39-a-guard-declared-before-it-starts)), off unless switched on; prompt parts and services are still not held |
+| 35 | **Nothing bounds how deep add-ons load add-ons** but the names an `add-ons` grant reaches: one granted `*` passes on `*`, and a chain twelve deep loads. A gate can bound it: every `add-on/load` request names the loads that led to it as `loaders` ([X39](#x39-a-guard-declared-before-it-starts)), and `a_gate_can_bound_how_deep_loads_go_from_the_loaders_it_is_shown` does. | `as_it_stands_nothing_but_the_names_granted_bounds_how_deep_loads_go` (same file) | [F9](open-questions.md#f9-is-how-deep-add-ons-load-add-ons-bounded) |
+| 36 | **A loader is not told when what it loaded goes** another way (the host disposes it, or it fails to start): it still lists it, and refuses to load the name again until it unloads it. | `as_it_stands_a_loader_still_lists_a_child_the_host_unloaded` (same file) | [F4](open-questions.md#f4-does-the-plugin-tree-know-an-add-on-has-stopped) ([24](#what-is-missing)) |
+| 37 | **A running add-on's grants change only by replacing it,** and a replaced or suspended loader loses what it loaded, for good: the add-ons below it are disposed and nothing loads them again, so withdrawing an extension an add-on injects takes its whole subtree. | `as_it_stands_a_loader_replaced_with_narrower_grants_loses_the_add_ons_it_loaded` (same file) | [F8](open-questions.md#f8-can-an-add-on-be-replaced-while-the-agent-runs) ([X38](#x38-an-add-on-replaced-while-the-agent-runs), 3), [E16](open-questions.md#e16-are-loads-by-an-add-on-durable) |
+| 38 | **The contract of an add-on host needs the standard library.** `AddOnHost`, `Load` and the path rules (`resolve`, `protects`, `scope_key`) are behind `std`, so an add-on host in a build without it cannot implement the trait, and writes the rules again. | nothing | [F7](open-questions.md#f7-is-the-contract-of-every-add-on-host-written-in-the-core) ([X40](#x40-the-harness-in-a-web-page)) |
+| 39 | **A kernel cell cannot wait,** so an add-on's `kernel` cannot reach a shell that answers later (a web page's), and `pi_tools`' `bash` does not work there. A tool of the host's that waits for a signal does. | nothing | [B6](open-questions.md#b6-what-does-a-cell-return-and-what-can-a-spawned-process-be-given), [E6](open-questions.md#e6-can-an-add-ons-tool-call-wait-for-a-signal) ([X40](#x40-the-harness-in-a-web-page)) |
+| 40 | **Without the standard library no limit of time is kept,** neither a run's nor a tool call's bound, and work that blocks runs where the loop runs. | nothing | [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives) ([X40](#x40-the-harness-in-a-web-page)) |
 
-Two of these have no open question of their own (10 and 17) and are kept here until one
-is written or they are built. A line keeps its number, so a gap is one that was built: 8, a reply that did
+One of these has no open question of its own (17) and is kept here until one is written
+or it is built. Lines 29 to 33 were found by `tests/composition.rs`,
+which puts the primitives together two and three at a time with plugins written for the
+test; the seams it found to compose are held there too. Lines 34 to 37 were found by
+`tests/plugin_depth.rs`, which builds the plugin tree as deep as it goes (extensions on
+extensions, one loading an add-on, add-ons loading add-ons four and twelve deep) and
+changes it while the agent runs. Lines 38 to 40 were found by
+[X40](#x40-the-harness-in-a-web-page), the harness in a web page. A line keeps its number, so a gap is one that was built: 8, a reply that did
 not say which model wrote it, which it now may
-([X18](#x18-a-second-model-when-the-first-cannot-answer)). Where a line says *Tried*, a
+([X18](#x18-a-second-model-when-the-first-cannot-answer)); 10, the loop's model, which was
+not one an extension could ask, and is now an entry of the one registry of models
+(`the_loops_model_is_one_an_extension_can_ask`); and 29, a tool called by
+another, whose wait took over the outer call and dropped its answer: a call inside a call
+now cannot wait (`call::nested`), and the question of what more it should be is
+[B30](open-questions.md#b30-is-a-call-made-inside-a-call-a-call-of-its-own). Where a line says *Tried*, a
 prototype of one answer can be [switched on](#switching-them-on); the gap is still there
 for an agent that does not, and the test that holds it down still passes. Not tried by any
 of them, and so not on the list: a budget
@@ -2442,7 +3169,7 @@ and two of the proofs the freeze waits on: a confined kernel, and the test-drive
 
 ## Built from decisions, and what that left open
 
-Four things were decided and are now built. Building each meant choosing something an
+Five things were decided and are now built. Building each meant choosing something an
 open question has not settled; the choices are listed so that they are confirmed or changed
 on purpose and not inherited.
 
@@ -2508,6 +3235,71 @@ possible.
   asked for ever. And an operation that stops a run to wait answers `Next::Wait`, which
   never ends the run, where `Next::Stop` ends one that nothing waits in.
 
+**Tools are named by the add-on that offers them** (decided in
+[What an extension can reach](design.md#what-an-extension-can-reach); the rest of
+[B26](open-questions.md#b26-how-are-tool-names-kept-apart) is open). It was tried first as
+the switch `tool_names` (X24, now gone). Built in the add-on host and the command: every
+add-on's tool is registered as `<add-on>__<tool>`, and holds a bare name only where the
+agent file's `[tools]` table gives it one (`todo_write = "todo__write"`), which `init`
+writes for every shipped tool. A tool has one name, the bare one where it is given and its
+full one otherwise, and the model, the gates, the grants and the log all see that one.
+`replaces`, `WasmAddOn::replacing`, `Tools::stand_in` and the core's `Registry::replace`
+went: the table is the one way a tool takes another's name, and the tool that held the
+name stays, under its full one. The shipped tools lost the names they put in by hand
+(`memory__save`, `todo__write`, `skills__view`, `recall__search`, `add-on-manager__load`),
+and the table gives each the bare name it had (`memory_save`), so what a model is offered
+and what a gate's list names did not change.
+
+- *A swap offers both tools,* as decided: `bash = "lean-shell__bash"` leaves
+  `pi-tools__bash` on offer, so the name can be moved back, unless `pi-tools`' own `tools`
+  list leaves `bash` out. `init`'s comment on `lean-shell` says to; nothing checks it.
+
+What was left of it was decided on 6 December and is built:
+
+- *A moved name is recorded and said.* The add-on host records `tool/named` where the log
+  has no record of a bare name or names another tool for it, with `was` where it moved,
+  as the add-on taking it starts; the command says each move. Found: the record is the
+  add-on host's, since it is what gives bare names, so it is written as the add-on applies
+  and not by the command; an add-on that a reload takes out and loads again finds its own
+  record and writes nothing.
+- *The file is read again.* `Agent::read_again` puts in place what changed of `[[add-ons]]`
+  and `[tools]`: every add-on whose entry or bare names changed is taken out first, so a
+  name can pass from one to another, then loaded in the file's order. The command calls it
+  before each run it drives while it stays up (`chat`, and `corduroy acp`'s runs), never
+  inside one, and says what else changed and waits for a restart. Found: comparing an
+  entry needs the file's types to compare (`PartialEq` on each entry); an add-on that did
+  not start is tried again on every reading, which is what brings back one refused at
+  `tool/name` once its gate allows.
+- *The input is compared.* Where a name moves, the input schema the model was last shown
+  under it (the `model/shown` of the latest `model/request` that carried it; else the
+  schema of the tool that held it, if it is loaded) is compared by shape with the new
+  tool's. Where they differ, the core's new point `tool/name` is asked; unlike every other
+  point, no answer is a refusal, so the add-on does not start. Found: a point whose default
+  is to refuse does not fit "the strictest verdict wins", which lets gates only take away;
+  it is the first, and how a gate's ask there reaches a person in the command is not done.
+- *An add-on is told its names* by `names.tool`, a new interface of the world that is not a
+  capability: it says nothing of anything but the add-on itself, so it is linked with no
+  grant, and agent files that exist need no new grant for the shipped add-ons that use it
+  (`todo`, `memory`, `skills`). The JavaScript and Python SDKs accept it in their lists.
+  Found: an add-on that an add-on loads gets no bare names, so it now names its tools by
+  their full names, which are the ones offered.
+- *A list that names nothing is said.* The command checks the shipped approval gate's
+  `allow` and `deny` against the tools registered, as the agent is put together and as its
+  file is read again; a `deny` entry that names no tool keeps it from driving a run, an
+  `allow` one is a warning. Found: the gate is known by its component, `approval.wasm`,
+  since nothing in the world says which configuration of a gate names tools.
+- *It reaches add-ons only.* An MCP server's and a connected harness's tools follow the
+  rule because they were written so; an extension's are bare unless it names them, and the
+  table cannot give one a bare name. The core's `Tools::register` does not know which plugin
+  registers.
+- *A log written before names the tools of its day.* A session whose calls say `tree` is
+  continued by an agent where that tool is `tree` only if the table still says so. Not
+  tried.
+- *Limits the model sets.* A bare name holds letters, digits, `-` and single `_`, 64 at
+  most, and so does `<add-on>__<tool>`: an add-on named `my.files`, or one with `__` in its
+  name, is refused when it starts, and a line of `[tools]` that breaks it when the file is
+  read.
+
 ## What waits on a decision
 
 **A loop from an add-on** waited on three decisions, and all three are made. It is a
@@ -2520,5 +3312,5 @@ So it is to be built, and not tried: the test-driven loop first, as the service'
 user. The pair itself, two agents that differ in loop, tools and view, still waits on a
 session being started with those.
 
-**[E1](open-questions.md#e1-what-can-a-host-call-fail-with)** needs no prototype: it is a
-decision, and its cost is known (every guest rebuilt, in three languages).
+E1 (what a host call can fail with) needed no prototype: it was a decision, and is built
+([How the add-on world grows](design.md#how-the-add-on-world-grows)).

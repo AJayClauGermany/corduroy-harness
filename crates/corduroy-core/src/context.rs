@@ -471,6 +471,73 @@ impl App {
         Ok(())
     }
 
+    /// Put `plugin` in the place of the plugin `id`, as a new version of it: the same
+    /// fiber, so the same name and the same place in the tree. The old plugin's effects are
+    /// reverted (its children disposed, whoever injects what it provides suspended) and
+    /// `plugin` applied; `plugin/replaced` says so. Where `plugin` does not start, the old one
+    /// is applied again and goes on, and what this returns says why the new one did not.
+    ///
+    /// Returns `None` once `plugin` is in place, and `Some(reason)` where the old plugin was
+    /// kept: `plugin` goes by another name, it did not start, or it injects what nothing
+    /// provides.
+    ///
+    /// **A prototype** of the direction of F8 in `docs/open-questions.md` (X38 in
+    /// `docs/prototypes.md`): what a replacement keeps, and what becomes of a call still
+    /// running on the old one, are not settled.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ContextError::UnknownFiber`] if `id` is not loaded.
+    pub fn replace(
+        &mut self,
+        id: FiberId,
+        plugin: impl Plugin + 'static,
+    ) -> Result<Option<String>, ContextError> {
+        let fiber = self.fiber(id)?;
+        if plugin.name() != fiber.name {
+            return Ok(Some(format!(
+                "a replacement keeps the name, and `{}` is not `{}`",
+                plugin.name(),
+                fiber.name
+            )));
+        }
+        let ready = plugin
+            .inject()
+            .iter()
+            .all(|provision| self.provisions.contains_key(provision));
+        if !ready {
+            return Ok(Some(format!(
+                "the new `{}` injects what nothing provides",
+                fiber.name
+            )));
+        }
+        self.unload(id, Unload::Suspend);
+        let old = self.swap(id, Box::new(plugin));
+        self.activate(id);
+        let refused = match self.state(id) {
+            Some(FiberState::Failed(reason)) => Some(reason.clone()),
+            _ => None,
+        };
+        if refused.is_some() {
+            // The new plugin left nothing behind; the old one goes on as it was.
+            if let Some(old) = old {
+                self.swap(id, old);
+            }
+        } else {
+            self.announce("plugin/replaced", id, None);
+        }
+        self.settle();
+        Ok(refused)
+    }
+
+    /// Put `plugin` in the fiber `id`, pending, and return the plugin it held.
+    fn swap(&mut self, id: FiberId, plugin: Box<dyn Plugin>) -> Option<Box<dyn Plugin>> {
+        let fiber = self.fibers.get_mut(&id)?;
+        fiber.inject = plugin.inject();
+        fiber.state = FiberState::Pending;
+        fiber.plugin.replace(plugin)
+    }
+
     /// The lifecycle state of a fiber, or `None` once its plugin has been disposed.
     #[must_use]
     pub fn state(&self, id: FiberId) -> Option<&FiberState> {
@@ -1148,6 +1215,92 @@ mod tests {
 
         assert_eq!(app.state(id), Some(&FiberState::Active));
         assert!(app.provided::<()>("flaky").is_ok());
+    }
+
+    /// A plugin named `db` that provides `db` as `version`, noting when it comes and goes.
+    fn versioned(version: u32, log: &Journal) -> impl Plugin + 'static {
+        let log = Arc::clone(log);
+        plugin_fn("db", &[], move |ctx| {
+            ctx.provide("db", Arc::new(version))?;
+            note(&log, &format!("+db{version}"));
+            let log = Arc::clone(&log);
+            ctx.effect(move || note(&log, &format!("-db{version}")));
+            Ok(())
+        })
+    }
+
+    fn topics(app: &App, plugin: &str) -> Vec<String> {
+        app.events()
+            .matching(&Pattern::new("plugin/*"))
+            .into_iter()
+            .filter(|event| event.payload.contains(&format!("\"{plugin}\"")))
+            .map(|event| event.topic)
+            .collect()
+    }
+
+    #[test]
+    fn a_replacement_takes_the_fiber_and_its_dependents_follow() {
+        let log = journal();
+        let mut app = App::new();
+        let db = app.plugin(versioned(1, &log));
+        let client = app.plugin(tracked("client", &["db"], &log));
+
+        let refused = app.replace(db, versioned(2, &log)).unwrap();
+
+        assert_eq!(refused, None);
+        assert_eq!(app.state(db), Some(&FiberState::Active));
+        assert_eq!(app.state(client), Some(&FiberState::Active));
+        assert_eq!(*app.provided::<u32>("db").unwrap(), 2);
+        assert_eq!(app.fibers().len(), 2);
+        assert_eq!(
+            entries(&log),
+            ["+db1", "+client", "-client", "-db1", "+db2", "+client"]
+        );
+        assert_eq!(
+            topics(&app, "db"),
+            [
+                "plugin/activated",
+                "plugin/suspended",
+                "plugin/activated",
+                "plugin/replaced"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_replacement_that_does_not_start_leaves_the_old_one_in_place() {
+        let log = journal();
+        let mut app = App::new();
+        let db = app.plugin(versioned(1, &log));
+        let broken = plugin_fn("db", &[], |ctx| {
+            ctx.provide("db", Arc::new(2_u32))?;
+            Err(PluginError::new("broken"))
+        });
+
+        let refused = app.replace(db, broken).unwrap();
+
+        assert_eq!(refused.as_deref(), Some("broken"));
+        assert_eq!(app.state(db), Some(&FiberState::Active));
+        assert_eq!(*app.provided::<u32>("db").unwrap(), 1);
+        assert_eq!(entries(&log), ["+db1", "-db1", "+db1"]);
+        assert!(!topics(&app, "db").contains(&"plugin/replaced".to_owned()));
+    }
+
+    #[test]
+    fn a_replacement_keeps_the_name() {
+        let log = journal();
+        let mut app = App::new();
+        let db = app.plugin(versioned(1, &log));
+
+        let refused = app.replace(db, tracked("other", &[], &log)).unwrap();
+
+        assert!(refused.is_some_and(|reason| reason.contains("keeps the name")));
+        assert_eq!(entries(&log), ["+db1"]);
+        let gone = FiberId(99);
+        assert_eq!(
+            app.replace(gone, versioned(2, &log)),
+            Err(ContextError::UnknownFiber(gone))
+        );
     }
 
     #[test]

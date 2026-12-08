@@ -13,12 +13,12 @@
 //! | Models | [`providers`] | Anthropic, OpenAI-compatible, Ollama and others |
 //! | MCP | [`mcp`] | MCP servers' tools, over standard input and output or HTTP |
 //! | Secrets | [`extension::KEYRING_SECRET`], [`extension::ENV_SECRET`], [`extension::CHATGPT_SECRET`] | credentials kept in the system's keyring ([`keyring`], put there with a [`Keep`]), read from the environment, or a `ChatGPT` plan signed in to through the browser ([`chatgpt`], [`sign_in`]); never handed to a plugin |
-//! | Add-ons | [`wasm`] | WebAssembly components plugged in as files, each holding only the capabilities it was granted |
+//! | Add-ons | [`wasm`], by [`add_on_host`] | WebAssembly components plugged in as files, each holding only the capabilities it was granted: the reference add-on host, the kind `wasm` |
 //!
 //! [`Standard`] is that set as one value, made of parts that can each be swapped: the
 //! extension kinds an agent file can ask for (kernels among them), the extensions every agent
-//! gets, how the event log is stored, the keyring secrets are kept in, and whether add-ons
-//! are loaded at all. A command for
+//! gets, how the event log is stored, the keyring secrets are kept in, and the add-on hosts
+//! add-ons are loaded by (none, and add-ons are not loaded at all). A command for
 //! another kind of machine starts from [`Standard::new`] and changes the parts that do not fit,
 //! or leaves this crate out and brings its own, over the same core and loop.
 //!
@@ -30,7 +30,10 @@
 //!     &Extensions::none().kind("sandbox-kernel", |_asked| Err("not built here".into())),
 //! );
 //! assert!(!standard.add_ons());
-//! assert_eq!(standard.kinds().kernel_kinds(), ["powershell", "sandbox", "shell"]);
+//! assert_eq!(
+//!     standard.kinds().kernel_kinds(),
+//!     ["confined", "powershell", "sandbox", "shell"]
+//! );
 //! ```
 
 #![expect(
@@ -38,6 +41,7 @@
     reason = "the wasmtime and oi-kit dependency trees each pull several versions of shared crates"
 )]
 
+pub mod add_on_host;
 pub mod experimental;
 pub mod extension;
 pub mod nudges;
@@ -50,6 +54,7 @@ use std::fmt;
 use std::path::Path;
 use std::sync::Arc;
 
+use add_on_host::MakeHost;
 pub use corduroy_acp as acp;
 pub use corduroy_chatgpt as chatgpt;
 use corduroy_harness::core::{Event, EventStream, LogError, SessionId};
@@ -91,7 +96,7 @@ pub struct Standard {
     keeps: BTreeMap<String, Arc<dyn Keep>>,
     states: BTreeMap<String, Arc<secrets::Stand>>,
     keyring: Arc<dyn Keyring>,
-    add_ons: bool,
+    add_on_hosts: BTreeMap<String, Arc<MakeHost>>,
 }
 
 impl fmt::Debug for Standard {
@@ -100,7 +105,10 @@ impl fmt::Debug for Standard {
             .field("kinds", &self.kinds)
             .field("defaults", &self.defaults)
             .field("keyring", &self.keyring.name())
-            .field("add_ons", &self.add_ons)
+            .field(
+                "add_on_hosts",
+                &self.add_on_hosts.keys().collect::<Vec<_>>(),
+            )
             .finish_non_exhaustive()
     }
 }
@@ -113,7 +121,8 @@ impl Default for Standard {
 
 impl Standard {
     /// The standard set: the [built-in kinds](Extensions::builtin), the HTTP client for
-    /// every agent, the event log in a JSON Lines file, the system's keyring, and add-ons.
+    /// every agent, the event log in a JSON Lines file, the system's keyring, and add-ons by
+    /// the reference add-on host ([`add_on_host::WASM`]).
     #[must_use]
     pub fn new() -> Self {
         let env: Arc<secrets::Stand> = Arc::new(secrets::env_state);
@@ -136,10 +145,11 @@ impl Standard {
             keeps: BTreeMap::new(),
             states: BTreeMap::from([(ENV_SECRET.to_owned(), env)]),
             keyring: Arc::new(keyring::Missing::new("none was named")),
-            add_ons: true,
+            add_on_hosts: BTreeMap::new(),
         };
         bare.with_kinds(&Extensions::builtin())
             .with_keyring(keyring::Os::new())
+            .with_add_on_host(add_on_host::WASM, add_on_host::wasm_host)
     }
 
     /// Keep secrets in `keyring`, not in the system's own: the values of
@@ -290,11 +300,49 @@ impl Standard {
         self
     }
 
-    /// Load no add-ons: an agent file that lists an enabled `[[add-ons]]` entry is refused.
+    /// Load no add-ons: no add-on host at all, so an agent file that lists an enabled
+    /// `[[add-ons]]` entry is refused.
     #[must_use]
-    pub const fn without_add_ons(mut self) -> Self {
-        self.add_ons = false;
+    pub fn without_add_ons(mut self) -> Self {
+        self.add_on_hosts.clear();
         self
+    }
+
+    /// Load add-ons whose entry says `runtime = "<kind>"` with the add-on host `make` makes,
+    /// in place of the one of that kind, if there was one. The kind [`add_on_host::WASM`] is
+    /// what an entry with no `runtime` is loaded by.
+    #[must_use]
+    pub fn with_add_on_host(
+        mut self,
+        kind: impl Into<String>,
+        make: impl Fn(&add_on_host::Setup) -> add_on_host::Made + Send + Sync + 'static,
+    ) -> Self {
+        self.add_on_hosts.insert(kind.into(), Arc::new(make));
+        self
+    }
+
+    /// Without the add-on host of the kind `kind`.
+    #[must_use]
+    pub fn without_add_on_host(mut self, kind: &str) -> Self {
+        self.add_on_hosts.remove(kind);
+        self
+    }
+
+    /// The kinds of add-on host an entry's `runtime` may name, in order.
+    #[must_use]
+    pub fn add_on_hosts(&self) -> Vec<&str> {
+        self.add_on_hosts.keys().map(String::as_str).collect()
+    }
+
+    /// Make the add-on host of the kind `kind`, as `setup` says. `None` if this set has no
+    /// add-on host of that kind.
+    ///
+    /// # Errors
+    ///
+    /// Why the add-on host could not be made.
+    #[must_use]
+    pub fn add_on_host(&self, kind: &str, setup: &add_on_host::Setup) -> Option<add_on_host::Made> {
+        self.add_on_hosts.get(kind).map(|make| make(setup))
     }
 
     /// The extension kinds an agent file can ask for.
@@ -309,10 +357,10 @@ impl Standard {
         &self.defaults
     }
 
-    /// Whether add-ons are loaded.
+    /// Whether add-ons are loaded: whether there is an add-on host at all.
     #[must_use]
-    pub const fn add_ons(&self) -> bool {
-        self.add_ons
+    pub fn add_ons(&self) -> bool {
+        !self.add_on_hosts.is_empty()
     }
 
     /// Open the event log at `path`.

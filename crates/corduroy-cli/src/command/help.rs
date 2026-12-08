@@ -243,6 +243,8 @@ const OPTIONS: &str = "options:
   --provider NAME           ask this one of the file's [providers.*] instead
   --progress stdout|stderr  where progress goes while runs are driven
   --attach IMAGE            with run: a picture sent with the prompt (a prototype)
+  --id ID                   with run: the prompt's id; given again, it is not run again
+                            (a prototype)
   -h, --help                this
   -V, --version             the version";
 

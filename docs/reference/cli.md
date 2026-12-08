@@ -44,6 +44,7 @@ already ends in `--`). Source:
 | `--provider <name>` | the file's `provider` | Ask this provider instead; it must be one of the file's `[providers.*]`, and a name that is not is refused with those it has. Give `--model` with it: each provider has its own names for its models. |
 | `--progress stdout\|stderr` | `stdout` at a terminal, `stderr` when standard output is piped or a file | Where [progress](#what-is-shown-while-a-run-goes) is written while runs are driven (`run`, `continue`, the conversation). The agent's answers always go to standard output. |
 | `--attach <picture>` | none | With `run`: a picture (`.png`, `.jpg`, `.gif` or `.webp`) sent with the prompt. May be given more than once. A model is sent it only if it [takes images](agent-file.md#providersnamemodelsmodel). A [prototype](../prototypes.md#x19-prototypes-switched-on-from-the-agent-file): the option's name and form are not promised. |
+| `--id <id>` | none | With `run`: the prompt's message id. A prompt given again with an id the session already holds is not run again: the command says which event holds it, records `message/repeated`, and exits 0. For a program that may send the same prompt twice, after a timeout say. |
 | `-h`, `--help` | | Print the [help](#commands), or with a command (`run --help`, `--help run`) that command's part of it. |
 | `-V`, `--version` | | Print the version, and the commit a [ready-made build](../how-to/install-a-build.md) was made from. |
 
@@ -56,6 +57,12 @@ so the command says which did not start and exits 1 without asking the model. A 
 the loop does not ask is the one exception: the agent can do without it, and `check` lists
 it. `check` says why each did not start.
 
+Every command that loads the agent says, before anything else, what a kernel was asked to
+hold and does not, a line each beginning `! kernel <name> holds less than it was given`:
+on Linux, that a [confined shell](agent-file.md#kernelsname) cannot keep its `read_only`
+paths from being written, and its network, where `network = "unconfined"` let it start
+unconfined.
+
 **(none)** Talk to the agent. First finishes the session's run if one was left unfinished,
 then reads prompts until end of input or `/exit`. Typed commands:
 
@@ -67,11 +74,18 @@ then reads prompts until end of input or `/exit`. Typed commands:
 | `/session <name>` | switch to a session, starting it (as a child of the current one) if it is new |
 | `/exit`, `/quit`, Ctrl-D | leave |
 
+Before each run it reads the agent file again (so does `acp`): a changed add-on entry or
+`[tools]` line is put in place, other changes are said to wait until the agent starts again,
+and a bare name that moved to another tool is shown with a `!` line
+([how-to](../how-to/replace-a-shipped-tool.md#what-is-checked)).
+
 **`run <prompt>`** Run one prompt to its end. The words after `run` are the prompt. If the
 session has an unfinished run, that is finished first. If that run still waits for an
-answer once standard input has given what it has, the prompt is not run: the command says
-`! the prompt was not run: …` and exits 7, and the prompt is not in the log. `continue` or
-`stop` the run that waits, then give the prompt again.
+answer once standard input has given what it has, the prompt is kept: it is recorded as a
+`message/waiting`, the command says `! the prompt is kept: …` and exits 7, and the prompt
+begins the next run when that one ends (`continue` takes it on). A run that is
+[stopped](#commands) begins nothing: the kept prompt then waits until the session is
+spoken to again.
 
 A run that waits for a signal a plugin of the agent will bring (a task handed to a
 [connected harness](agent-file.md#experimental), a prototype) is stayed with: `run`,
@@ -94,8 +108,9 @@ which records the stop and exits 130. The error says so.
 model, log, providers, kernels, gates, decision points, front ends, extra loop steps and
 tools, without calling a model. An agent that has prototypes switched on says so, a line
 beginning `trying` for each ([`[experimental]`](agent-file.md#experimental)), with a
-`shapers` line for what changes a request before it is sent. Lists plugins that did not start, and exits non-zero if any
-did not.
+`shapers` line for what changes a request before it is sent, and an `unheld` line for
+each thing a kernel does not hold. Lists plugins that did not start, and exits non-zero if
+any did not.
 
 - `agent` is the file that was read, or says that there is none and this is the default
   agent. With more than one agent file about, this is the line that says which one a
@@ -103,9 +118,9 @@ did not.
 - `fronts` is what you reach the agent through besides the terminal: `page` where the
   [`page`](agent-file.md#extensionsname) extension is turned on, `none` where it is not.
   `check` serves nothing; the page opens when a run is about to go.
-- `tool` lists each tool by name, with `(read-only)` for one that only looks and
-  `(replaces another add-on's)` for one an add-on offers in another's place
-  ([`replaces`](agent-file.md#add-ons)).
+- `tool` lists each tool by the name the model is offered, with `(read-only)` for one that
+  only looks and, for a bare name the agent file gives, the tool it is
+  (`(= pi-tools__read)`; [`[tools]`](agent-file.md#tools)).
 
 **`sessions`** List the sessions in the log, each with the session it was started from. Like
 `log` and `report`, it reads the log [alongside](#reading-the-log-alongside-a-run) whatever
@@ -340,7 +355,7 @@ whole, once it is finished.
 | `  ! plugin <name> failed: reason` | a plugin could not start |
 | `  ! add-on <name> stopped: it trapped too often` | an add-on trapped more often than it is restarted, and is stopped until reloaded |
 | `  ↻ picking up a run that was cut short` | a restart |
-| `! the prompt was not run: …` | `run` was given a prompt for a session whose run still waits for an answer: the prompt was not run, and is not in the log |
+| `! the prompt is kept: …` | `run` was given a prompt for a session whose run still waits for an answer: the prompt is in the log as a `message/waiting`, and begins the next run when that one ends |
 | `  [<session>] …` | a line from a sub-agent's session |
 | `no corduroy.toml here: this is the default agent, …` | before a run, when there is no agent file: the model is one Ollama serves on this machine, no key is read, and `corduroy init` writes an agent for another |
 | `Using ChatGPT plan. Manage usage: <address>` | before a run, when the model's provider is paid by a [ChatGPT sign-in](agent-file.md#secretsname): whose account the run is on, and where to see and limit what it uses |

@@ -30,7 +30,7 @@ Every string in the file (paths, grants, configuration) may use:
 | `model` | string | required | The model to ask that provider for. `--model` overrides it. |
 | `system` | string | none | The start of every system prompt. Plugins' prompt parts follow it. |
 | `max_turns` | integer | 25 (the default agent sets 50) | Model turns a run may take before it ends as `turn-limit`. |
-| `max_seconds` | integer | none: no limit | How long a run may go on before it ends as `time-limit`. Looked at before each request to the model, and a request still being answered when the time is up is dropped; a tool call under way is not cut short. Counted from when the command takes the run on, the sub-agents it runs included: time spent waiting for your answer is not counted, and `continue` gives a run its whole time again. |
+| `max_seconds` | integer | none: no limit | How long a run may go on before it ends as `time-limit`. Looked at before each step of the run, so a run ends at its time whatever is taking its steps, and a request still being answered when the time is up is dropped; a tool call under way is not cut short. Counted from when the command takes the run on, the sub-agents it runs included: time spent waiting for your answer is not counted, and `continue` gives a run its whole time again. |
 | `max_output_tokens` | integer | none: no limit | How many tokens the model may write in a run, thinking included, before it ends as `output-limit`. Looked at before each request, so the request that passes it is answered whole and its tools are called. Counted from your last prompt, as the provider reports them, so `continue` goes on from what the run had written. Not the same as a provider's [`max_tokens`](#providersname), which is the most *one answer* may take. |
 
 A run that reaches one of the three is not a failed run: what it did is done and recorded,
@@ -93,12 +93,30 @@ name is what a `kernel` grant and an add-on's configuration refer to.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `kind` | string | `shell` (a persistent POSIX shell) or `powershell`, or a kernel kind a command of your own adds. `<kind>` builds the extension kind `<kind>-kernel`. |
+| `kind` | string | `confined` (a persistent POSIX shell the system holds to what is listed: below), `shell` (the same, held to nothing) or `powershell`, or a kernel kind a command of your own adds. `<kind>` builds the extension kind `<kind>-kernel`. |
 | `dir` | string | Where it starts. Default `{workspace}`. |
 | `program` | string | The shell to run. `shell`: `sh` by default, any POSIX shell such as `bash`. `powershell`: `powershell` on Windows, `pwsh` elsewhere. |
 | `prefix` | list of strings | Optional trusted executable and arguments prepended to the shell and to every subprocess started through the kernel (including stdio MCP). The original program and its arguments follow as separate arguments. An empty list uses no launcher. |
 | `env` | table | Environment variables to set for the shell and for what the kernel starts, such as `env = { CARGO_TERM_COLOR = "never" }`. |
 | `pass` | list of strings | Variables of your own environment to hand through by name, such as `pass = ["CARGO_HOME", "HTTPS_PROXY"]`. One that is not set is left out. |
+
+`confined` takes `dir`, `program`, `env` and `pass` as `shell` does (not `prefix`), and these:
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `read` | list of strings | Folders it reads beneath, and runs programs from, besides the system's own (`/usr`, `/bin`, `/etc` and their like). Nothing of the home folder unless listed: `read = ["{home}/.cargo", "{home}/.rustup"]`. |
+| `write` | list of strings | Folders it reads and writes beneath. Default: `dir`, the workspace. |
+| `read_only` | list of strings | Paths it reads and does not write, even inside a folder it writes. Default: the agent file and `{data}`. Seatbelt holds this; Landlock cannot, and `corduroy` says so each time it starts. |
+| `hosts` | list of strings | Host names it reaches, or patterns over them (`*.crates.io`), through a proxy of its own that `HTTPS_PROXY` and the rest name. Default: none. A program that ignores those variables reaches nothing. |
+| `network` | string | `held` (the default) or `unconfined`: start where the system can hold files and not connections (Linux 6.2 to 6.6), with the network unconfined, which `corduroy` says each time it starts. |
+
+A relative path is the workspace's. The shell has a temporary folder of its own, which
+`TMPDIR` names and which is removed when `corduroy` exits. On Linux it is held by Landlock
+and needs Linux 6.2, and 6.7 for its connections to be held; on macOS by Seatbelt
+(`sandbox-exec`). Where what is listed cannot be held, the kernel does not start, and no
+run is driven until the entry is changed: to `network = "unconfined"`, or to `kind =
+"shell"`, the plain shell, which is your choice alone. On Windows nothing confines a shell
+yet.
 
 **The environment.** A kernel's shell, and an MCP server it starts, begin from an empty
 environment and not from the one `corduroy` runs in, which is where a provider's API key
@@ -108,9 +126,9 @@ as you have it, and beyond those only what `env` sets and `pass` names. Whatever
 this way is in the open: a command can print it, and what it prints is in the log. So
 `pass` a credential only when a command needs the value itself.
 
-A shell kernel without a sandbox launcher can do whatever the account running `corduroy`
-can. `prefix` can put its processes under an OS sandbox; it does not constrain the host or
-its provider clients. See [Security model](../explanation/security-model.md).
+A `shell` or `powershell` kernel without a sandbox launcher can do whatever the account
+running `corduroy` can. `prefix` can put its processes under an OS sandbox; it does not
+constrain the host or its provider clients. See [Security model](../explanation/security-model.md).
 
 ## `[secrets.<name>]`
 
@@ -211,18 +229,22 @@ them for part of this format, and the table and that command are the way to turn
 
 ## `[[add-ons]]`
 
-An add-on: a WebAssembly component with its grants. Add-ons are loaded in the order listed,
-after every extension above.
+An add-on: code loaded by an add-on host, with its grants. The shipped command has one
+add-on host, `wasm`, which loads a WebAssembly component; a command of one's own may add
+others (`Standard::with_add_on_host`). Add-ons are loaded in the order listed, after every
+extension above.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `name` | string | required | The name it is loaded under. It owns its events, its state and its place as a caller under this name; no two plugins can share one. |
-| `path` | string | required | The `.wasm` file: absolute, or found on the add-on path (below). |
+| `path` | string | required | The add-on's code (for `wasm`, the `.wasm` file): absolute, or found on the add-on path (below). |
+| `runtime` | string | `"wasm"` | The add-on host it is loaded by, by kind. Never guessed from `path`'s extension. One the command does not have is refused, with the kinds it has; a command with none loads no add-ons. |
 | `config` | any TOML value | none | Its configuration, handed to its `activate` as JSON. |
 | `grants` | table | none | Each capability it is granted, with its scope (below). |
-| `replaces` | list of strings | none | The tools it offers in the place of tools an add-on listed before it registered, by name. Without it, the second add-on to offer a name does not start. With it, each tool named takes the name over, and only if it can be taken for the tool it replaces: the same input schema (as JSON, spacing aside) and the same word on whether a call may be made again after a crash. A tool that differs, a name nothing has registered, or a name this add-on does not offer stops the add-on from starting, and says which. What it replaced is called again once this add-on is unloaded. See [Replace a shipped tool](../how-to/replace-a-shipped-tool.md). |
+| `replaces` | | | Refused, with the line of [`[tools]`](#tools) to write in its place. |
 | `wait_seconds` | integer | `120` | How long each of its `llm` and `http` calls waits for an answer before the call fails. Raise it for an add-on that asks a slow model, such as `summarize` or `compact` asking one served on the same machine: the provider's own `timeout_seconds` does not apply to an add-on's request, and the shorter of the two ends it. 0 is refused. An add-on this one loads waits the usual time. |
 | `enabled` | boolean | `true` | `false` keeps the entry without loading it. |
+| `gates` | array of strings | none | The decision points the add-on guards, such as `["tool/call"]`. Only [`guards = "declared"`](#experimental) (a prototype) holds it to them: an add-on that gates a point not listed is then refused as it starts, and an add-on it loads may guard only what it may. Without the switch the key changes nothing. ([X39](../prototypes.md#x39-a-guard-declared-before-it-starts)) |
 
 **The add-on path.** A relative `path` is looked for, in order, in each directory in
 `CORDUROY_ADD_ON_PATH`, the `add-ons` directory beside the `corduroy` program (symbolic
@@ -259,6 +281,57 @@ error.
 Whatever a grant says, the agent file, the log and the compiled-code cache cannot be read or
 written through `fs-read` and `fs-write`.
 
+## `[tools]`
+
+The names the model knows the tools by. Each tool of an add-on is named
+`<add-on>__<tool>` (`pi-tools__read`), and an MCP server's `<server>__<tool>`. A line here
+gives an add-on's tool a bare name, which it goes by in place of its full one: the key is
+the bare name, the value the tool's full name.
+
+```toml
+[tools]
+read = "pi-tools__read"
+bash = "pi-tools__bash"
+todo_write = "todo__write"
+```
+
+- **A tool has one name.** One given a bare name goes by it alone: the model is offered it,
+  a gate's list and a grant name it, the log records it. One without a line keeps its full
+  name.
+- **A bare name belongs to one tool.** It is a key of the table, so it is written once. It
+  holds letters, digits, `-` and single `_`, 64 characters at most. The value names an add-on
+  this file lists and one of its tools; an add-on that offers no tool of that name does not
+  start, and says why.
+- **One tool takes another's place by its line.** `bash = "lean-shell__bash"` gives the name
+  to `lean-shell`'s `bash`; `pi-tools`' stays, as `pi-tools__bash`, unless `pi-tools`'
+  configuration leaves it out, so the name can be moved back. The log records where each
+  name goes (`tool/named`), and the command says when one moved. See
+  [Replace a shipped tool](../how-to/replace-a-shipped-tool.md).
+- **A name goes only to a tool that takes what the model was told.** Where the tool taking
+  a name has an input schema not the same in shape as the one the model was last shown
+  under it, the name moves only if a gate at [`tool/name`](capabilities.md#decision-points)
+  allows it; with no gate's answer, the add-on taking it does not start.
+- **The approval gate's lists name tools by what they go by here.** A name on its `deny`
+  list that no tool goes by (a line taken out, a tool renamed) stops any run from being
+  driven, since it would refuse nothing; one on its `allow` list is warned about.
+- **What an add-on loads holds no bare name,** nor does a package the agent writes: their
+  tools go by their full names.
+
+`corduroy init` writes a line for each tool of the add-ons it lists, each the name the tool
+had before tools were named by add-on (`memory_save = "memory__save"`), so the names the
+add-ons' own instructions and `approval`'s lists use are the ones the model is offered.
+`corduroy check` shows a bare name with the tool it is: `tool      read (read-only) (=
+pi-tools__read)`.
+
+**While the agent is up, the file is read again.** Before each run that the command drives
+while it stays up (each prompt typed to `corduroy`, each run a front end such as `corduroy
+acp` hands it), it reads the agent file again. What changed of its `[[add-ons]]` and
+`[tools]` is put in place: an add-on whose entry or bare names changed is loaded again, one
+taken out of the file is unloaded, one added is loaded, and one that did not start is tried
+again. A change to anything else (`model`, a provider, a kernel, an extension, `[experimental]`)
+is said, and put in place when corduroy starts again. A file that cannot be read leaves
+everything as it is. Nothing changes in the middle of a run.
+
 ## `[experimental]`
 
 Prototypes switched on, a key each. **Nothing in this table is promised**: where the rest
@@ -280,15 +353,22 @@ line beginning `trying` for each that is.
 | `tool_descriptions` | string | `"full"`, or left out | `"short"`: each tool is described to the model by the first sentence of its description. Its parameters are sent as they are. Adds the shaper `short-tools`. ([X16](../prototypes.md#x16-two-shapers-to-turn-on)) |
 | `go_on` | integer | `0`, or left out | A model whose answer was cut off at the most it may write is asked to go on from where it stopped, this many times in a row at most; the run then ends as `cut-off`, as it would have. Adds the loop step `go-on/cut-off`. ([X17](../prototypes.md#x17-going-on-after-an-answer-that-was-cut-off)) |
 | `fallback` | string | `""`, or left out | A model, as `<provider>/<model>`, of another `[providers.<name>]` entry of the file. When the loop's provider cannot answer (for any reason but a request too large for its model), that model is asked, a `model/retry` says so, and the `usage` names the model that answered. The loop then asks a provider called `<provider>+fallback`, which `check` lists. ([X18](../prototypes.md#x18-a-second-model-when-the-first-cannot-answer)) |
-| `queue` | string | `"off"`, or left out | What becomes of a message for a session that is working or waiting, typed on the [page](#extensionsname): `"after"` keeps it in the log and begins the next run with it when this one has ended; `"steer"` says it before the model's next request, in the run under way. Off, it is refused. ([X14](../prototypes.md#x14-a-message-for-a-session-that-is-working)) |
+| `queue` | string | `"off"`, `"after"`, or left out | What becomes of a message for a session that is working or waiting, typed on the [page](#extensionsname): `"steer"` says it before the model's next request, in the run under way, and the run's turn counts carry on. Without it (or with `"after"` or `"off"`) it is kept in the log and begins the next run when this one has ended, as decided; a run that was stopped begins nothing. ([X14](../prototypes.md#x14-a-message-for-a-session-that-is-working)) |
 | `store` | string | `"file"`, or left out | `"folder"`: the log is kept as a folder, `{data}/log` unless `log` names another, with a file for each session. Each store keeps a log of its own, so changing this begins an empty one and changing it back finds the old one. ([X11](../prototypes.md#x11-the-log-as-a-folder)) |
 | `loop` | string | `""`, or left out | The loop that takes each step, by the name an extension registered it under. `"default"` is the standard loop. A name nothing registered is an error when the agent is put together. ([X19](../prototypes.md#x19-prototypes-switched-on-from-the-agent-file)) |
 | `harnesses` | a table for each, `[experimental.harnesses.<name>]` | none, or left out | Another agent harness that speaks the Agent Client Protocol as the agent, connected under `<name>`. The model is offered the tool `<name>__prompt`, which hands it a task (`prompt`, and to go on in an earlier conversation the `session` its answer named) and waits for its answer; the run waits, in the log, and the command stays until the answer comes. The other harness is started when a task is first handed to it. What it does is recorded as [`connected/…` events](events.md#a-connected-harness), and stopping the run stops it. ([X21](../prototypes.md#x21-another-harness-connected-as-a-plugin)) |
-| `tool_names` | a table, `[experimental.tool_names]`, or `true` | `false`, or left out | Each add-on's tools are named `<add-on>__<tool>`, as an MCP server's are, so that two add-ons never clash over a name. The table gives the bare names there are: `read = "pi-tools"` lets the `read` of the add-on `pi-tools` go by `read`. `true` gives none. A bare name is given to an add-on this file loads, and no entry may say `replaces` beside it. ([X24](../prototypes.md#x24-tools-named-by-the-add-on-that-offers-them)) |
 | `packages` | boolean | `false`, or left out | The agent writes add-ons of its own as packages: a folder in `{data}/packages` holding a manifest (`add-on.toml`, or `corduroy-add-on.toml`) and a script the script host runs or a component. The model is offered `packages__list`, `packages__load`, `packages__unload` and `packages__guide`, and its instructions name each package and how it stands. A load of a package that asks for what you have not allowed it is asked of you, through the gates, naming only what is new; your yes is kept in your own directory (`packages.json` there), for this workspace, and from then on the package is loaded at every start, and again after the agent changes it, while it asks for no more. Add-ons reach the same through the service `packages`, and are refused a load you have not allowed. Packages load after this file's add-ons, and one that does not start keeps nothing else from starting. ([X26](../prototypes.md#x26-packages-the-agent-writes)) |
 | `scheduler` | boolean | `false`, or left out | A tool call can wait for a time. The model is offered `scheduler__wait` (`seconds`, an hour at most); an add-on's tool call waits through the service `scheduler`, method `wait`, with `{"seconds"}`. The run waits in the log as for any signal, the command stays with it, and when the time comes the call's result says the wait is over. A wait left by a process that ended is taken up by the next one that drives runs, and is over at once if its time has passed. ([X27](../prototypes.md#x27-a-tool-call-that-waits-for-a-time)) |
 | `shaping` | boolean | `false`, or left out | Before each request, the add-on that provides the service `shaping` (method `shape`), a package the agent wrote among them, is handed `{"session", "system", "messages", "tools"}` and may answer with a `system` and `messages` to send in their place and the `tools` to keep, of those it was handed. The log keeps what happened whole, and a `model/request` names the step that shaped it, `add-on-shaping`. An answer that cannot be read, or a call that fails, changes nothing, and a `plugin/log` line says why. ([X28](../prototypes.md#x28-an-add-on-that-shapes-what-the-model-is-sent)) |
 | `page_json` | boolean | `false`, or left out | The [page](#extensionsname) serves what it reads as JSON as well, under its address: `agent.json`, `events.json`, `asks.json`, `live.json` and `index.json`, for a front end that is not the page (a desktop shell, a script, a client on another device). [The page's address](page.md) lists them. The page shows the same either way. Without a page in the file it does nothing. ([X25](../prototypes.md#x25-the-pages-reads-as-json-for-another-front-end)) |
+| `prompt_order` | string | `"names"`, or left out | `"steady-first"`: the [prompt parts](../glossary/plugins.md#prompt-part) that stay the same are sent first, by name, and those that vary after them, by name. A part varies if it says so, or once it is seen to change between two requests of a session (its text, or whether it says anything), which is the only way an add-on's part can. A provider's cache holds a prompt up to the first thing that changed, so more of each request is held. ([X30](../prototypes.md#x30-prompt-parts-that-vary-sent-last)) |
+| `tool_progress` | boolean | `false`, or left out | `true`: what a running tool call [reports](../glossary/tools.md#progress-report) of how far it has got is shown as it comes, under the call, and checkpointed in the log as `tool/progress` every five seconds. The shell kernel reports each line a command writes, so the shipped `bash` does. The model is shown the call's result, as without it. ([X33](../prototypes.md#x33-a-tool-call-that-reports-how-far-it-has-got)) |
+| `ask_again` | integer | `0`, or left out | How many times in one step the model is asked again when its answer calls a tool it was not offered, or with an input that is not a JSON object. Each such answer is [set aside](../glossary/loop.md#answer-set-aside) (`model/aside`, outside the conversation, its cost counted) and the request made again with a note after the conversation that says what was wrong; the last answer it may ask for is kept whatever it holds, and the tool's error tells the model as it would. It is a loop of its own, so it cannot be on with `loop`; on with `calls = "together"`, the two are layered, each taking its own part of the step ([X35](../prototypes.md#x35-loops-that-take-one-part-of-the-step)). ([X34](../prototypes.md#x34-an-answer-looked-at-before-it-is-recorded)) |
+| `calls` | string | `"in-order"`, or left out | `"together"`: the tool calls of one step whose tools say they are read-only, next to one another in the order the model asked, are made side by side; a call to any other tool is made alone, after those before it. Each call keeps its own trail and the results are sent in the model's order. Calls to one add-on still run one at a time. It is a loop of its own, so it cannot be on with `loop`; with `ask_again`, the two are layered. ([X31](../prototypes.md#x31-read-only-calls-side-by-side)) |
+| `js_add_ons` | boolean | `false`, or left out | An [`[[add-ons]]`](#add-ons) entry with `runtime = "x-js"` is a JavaScript file run on QuickJS, which sets a global `addOn` (`requires`, `activate(config)`, `callTool(name, input)`). It is held to its grants as a component is, and may ask for `fs-read` alone (`host.fsRead.read(path)`); an add-on that asks for another capability is refused when it is loaded. ([X36](../prototypes.md#x36-an-add-on-host-that-is-not-webassembly)) |
+| `hearing` | string | `"open"`, or left out | `"granted"`: a WebAssembly add-on hears only what its `log-read` grant reaches, as `log-read.read` would return it, in the sessions and topics the grant names. A subscription the grant reaches nothing of refuses the add-on as it starts, saying which. Without a grant an add-on hears its own topics (`<add-on>/…`) and the `tool/*` events of its own tools. The default agent's `inspect` and `skills` hold the grant they need. ([X37](../prototypes.md#x37-what-an-add-on-hears-held-to-its-grant)) |
+| `guards` | string | `"open"`, or left out | `"declared"`: a WebAssembly add-on gates only the decision points its [`[[add-ons]]`](#add-ons) entry lists in `gates`; one that answers for another point as it starts is refused, saying which and the line to add. An add-on loaded by an add-on may guard only what its loader may, which is nothing unless the loader's own entry lists it, and a package may guard nothing. The `add-on/load` request shows the gates what the add-on may guard, as `guards`. The default agent's `approval` and `inspect` list `tool/call`. ([X39](../prototypes.md#x39-a-guard-declared-before-it-starts)) |
+| `replace_add_ons` | boolean | `false`, or left out | Before each run of a command that stays up, where the agent file is read again, an add-on whose code file changed and whose entry did not is replaced in place: the same name, grants and bare names, its `state` read back from the log, and `plugin/replaced` recorded. Where the new code does not start (it asks for what the entry does not grant, say), the old code goes on and the command says why. Without it, new code behind the same entry waits for a restart. ([X38](../prototypes.md#x38-an-add-on-replaced-while-the-agent-runs)) |
 
 An entry of `harnesses` has these keys, and refuses any other:
 
@@ -334,10 +414,16 @@ env = "GITHUB_TOKEN"
 command = "uvx"
 args = ["mcp-server-fetch"]
 
+[tools]
+read = "pi-tools__read"
+write = "pi-tools__write"
+edit = "pi-tools__edit"
+bash = "pi-tools__bash"
+
 [[add-ons]]
 name = "pi-tools"
 path = "pi_tools.wasm"
-config = { kernel = "shell" }
+config = { kernel = "shell", tools = ["read", "write", "edit", "bash"] }
 [add-ons.grants]
 fs-read = ["{workspace}", "{workspace}/*"]
 fs-write = { allow = ["{workspace}", "{workspace}/*"], deny = ["{workspace}/.git/*"] }
@@ -346,7 +432,7 @@ kernel = "shell"
 [[add-ons]]
 name = "approval"
 path = "approval.wasm"
-config = { mode = "smart", allow = ["todo_write"] }
+config = { mode = "smart", allow = ["fetch__fetch"] }
 ```
 
 `corduroy init` writes the full default agent, with a comment on each entry; it is the best

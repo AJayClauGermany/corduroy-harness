@@ -68,8 +68,8 @@ pub mod bindings {
 /// import it, and the add-on host instantiates the add-on only if it granted that capability.
 pub use bindings::corduroy::add_on as host;
 pub use bindings::corduroy::add_on::types::{
-    AddOnInfo, CallError, Content, Credential, Event, HostError, Image, NamedValue, ServiceCall,
-    ToolError, ToolSpec, Verdict,
+    AddOnInfo, Ask, CallError, Content, Credential, Event, HostError, Image, NamedValue,
+    ServiceCall, ToolError, ToolSpec, Verdict,
 };
 
 /// An add-on: the exports of the add-on world. Only [`activate`](Self::activate) has no
@@ -352,11 +352,33 @@ pub fn text_of(blocks: &[Content]) -> String {
     lines.join("\n")
 }
 
+impl HostError {
+    /// What happened, in words: the text every case carries (for [`HostError::Asked`], why
+    /// the person was asked, which names the ask).
+    #[must_use]
+    pub fn said(&self) -> &str {
+        match self {
+            Self::Asked(ask) => &ask.why,
+            Self::Denied(text)
+            | Self::NotFound(text)
+            | Self::Exists(text)
+            | Self::Invalid(text)
+            | Self::TimedOut(text)
+            | Self::Unavailable(text)
+            | Self::Limit(text)
+            | Self::Stopped(text)
+            | Self::Failed(text) => text,
+        }
+    }
+}
+
+/// A host call's refusal is the tool's: what the grant or a person refused is
+/// [`ToolError::Denied`], and anything else [`ToolError::Failed`], in the host's words.
 impl From<HostError> for ToolError {
     fn from(error: HostError) -> Self {
         match error {
             HostError::Denied(reason) => Self::Denied(reason),
-            HostError::Failed(reason) => Self::Failed(reason),
+            other => Self::Failed(other.said().to_owned()),
         }
     }
 }

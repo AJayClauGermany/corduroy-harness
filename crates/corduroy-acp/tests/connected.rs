@@ -470,6 +470,9 @@ async fn another_side_that_goes_or_cannot_be_started_is_the_calls_result_and_the
         let output = result["output"].as_str().unwrap();
         let said = output.contains(why) || output.contains("cannot start `corduroy`");
         assert!(said, "{output}");
+        // It is a failure, as the signal that brought it says.
+        assert_eq!(result["ok"], false);
+        assert_eq!(recorded(&harness, "signal")[0]["brought"], "failed");
         assert_eq!(recorded(&harness, END)[0]["stop"], "lost");
     }
 }

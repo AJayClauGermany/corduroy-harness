@@ -18,6 +18,7 @@
 use alloc::borrow::ToOwned;
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::any::Any;
 use core::error::Error;
 use core::fmt;
 use core::time::Duration;
@@ -401,6 +402,17 @@ pub trait Model: Send + Sync {
     fn describe(&self, model: &str) -> ModelInfo {
         let _: &str = model;
         ModelInfo::unknown()
+    }
+
+    /// The implementation itself, for a caller that knows a fuller way to ask it than
+    /// [`complete`](Self::complete). `None` by default.
+    ///
+    /// There is one registry of models, and the loop asks it as plugins do. A model the
+    /// loop's own crate put there is asynchronous and streams its answer, and the loop finds
+    /// it again through this, to ask it that way; any other model it asks through
+    /// `complete`, on a thread of its own. Nothing else needs it.
+    fn native(&self) -> Option<&(dyn Any + Send + Sync)> {
+        None
     }
 }
 

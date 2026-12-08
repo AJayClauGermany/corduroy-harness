@@ -70,6 +70,10 @@ class Credentials(unittest.TestCase):
         names = [add_on["name"] for add_on in tomllib.loads(trial.agent_text)["add-ons"]]
         self.assertEqual(names, ["pi-tools", "search", "approval", "compact", "today"])
         self.assertEqual(bench.extra_add_ons(""), bench.EXTRA_ADD_ONS)
+        # The add-on added keeps the bare name `init` gives its tool, beside the file's own.
+        tools = tomllib.loads(trial.agent_text)["tools"]
+        self.assertEqual(tools["now"], "today__now")
+        self.assertEqual(tools["grep"], "search__grep")
 
     def test_staging_again_puts_a_new_file_in_the_command_s_place(self):
         with tempfile.TemporaryDirectory() as scratch:

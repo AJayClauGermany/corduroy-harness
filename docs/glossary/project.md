@@ -161,8 +161,10 @@ no credential's value reaches an add-on. Most are built in part:
 ### trusted base
 
 The code that enforces the rules whatever the plugins become: the core tier
-([core](../../GLOSSARY.md#the-whole), second sense). Its size is to be kept to a *budget* of
-lines and dependencies, which `scripts/trusted-base.sh` measures (a prototype, X4).
+([core](../../GLOSSARY.md#the-whole), second sense) and the add-on hosts. Its size is to be kept to a *budget* of
+lines and dependencies, which `scripts/trusted-base.sh` measures (a prototype, X4), with the
+[add-on hosts](capabilities.md#add-on-host) a command loads: an add-on host enforces the
+sandbox from outside the core tier. The script counts the reference one, `corduroy-wasm`.
 
 ### tier
 
@@ -231,6 +233,15 @@ To use the harness as a library in a program of one's own, which is then the
 prototype of one (X10). Embedding works and is not promised at 1.0: what only a host
 touches may still move, and the promised way to a different agent is a command built from
 a `Standard` with parts swapped.
+
+### web page (a host in a browser)
+
+A web page that embeds the harness, built for `wasm32-unknown-unknown` (`corduroy-web`, and
+`web/` for its JavaScript), and is then the [host](../../GLOSSARY.md#the-whole): it hands in
+the model, the clock, the log's store, the workspace (in memory) and extensions written in
+JavaScript, and runs an add-on host on the browser's own WebAssembly engine. A prototype
+(X40). **Not** the [page](front-ends.md#page), the extension that serves an agent's page to
+a browser from a command that runs elsewhere.
 
 ### eval
 

@@ -495,6 +495,7 @@ version = "0.1.0"
 dependencies = [
  "corduroy-folder",
  "corduroy-harness",
+ "corduroy-js",
  "corduroy-providers",
  "corduroy-std",
  "corduroy-test-support",
@@ -515,6 +516,7 @@ dependencies = [
  "corduroy-jsonl",
  "corduroy-shell",
  "corduroy-test-support",
+ "corduroy-wasm",
 ]
 
 [[package]]
@@ -558,6 +560,18 @@ version = "0.1.0"
 dependencies = [
  "corduroy-core",
  "ureq",
+]
+
+[[package]]
+name = "corduroy-js"
+version = "0.1.0"
+dependencies = [
+ "corduroy-conformance",
+ "corduroy-core",
+ "corduroy-test-support",
+ "rquickjs",
+ "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]
@@ -628,6 +642,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "corduroy-core",
+ "landlock",
 ]
 
 [[package]]
@@ -672,6 +687,21 @@ dependencies = [
  "wasmtime",
  "wit-component",
  "wit-parser",
+]
+
+[[package]]
+name = "corduroy-web"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.23.1",
+ "corduroy-core",
+ "corduroy-harness",
+ "critical-section",
+ "js-sys",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
 ]
 
 [[package]]
@@ -1364,6 +1394,8 @@ version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
 dependencies = [
+ "allocator-api2",
+ "equivalent",
  "foldhash",
  "serde",
  "serde_core",
@@ -1790,6 +1822,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "281c851dbae0de36d405299dd463126df4826dc32665c1314e931696b8cdee77"
 dependencies = [
  "log",
+]
+
+[[package]]
+name = "landlock"
+version = "0.4.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "03795bb5dba9d001e861618f7301289e3ad0bb146d0a8192ff5fd8b06d069087"
+dependencies = [
+ "enumflags2",
+ "libc",
+ "thiserror",
 ]
 
 [[package]]
@@ -2511,6 +2554,34 @@ dependencies = [
  "libc",
  "rtoolbox",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "rquickjs"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7a4dcc7db1e888829a16605ecec1c3a9a77aced8f768f2edd8206aabfeeef5eb"
+dependencies = [
+ "rquickjs-core",
+]
+
+[[package]]
+name = "rquickjs-core"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4e1d41096cc0f517c0549e590c4aeca7ddde905b5e8db4a30b184210378f5bc5"
+dependencies = [
+ "hashbrown 0.17.1",
+ "rquickjs-sys",
+]
+
+[[package]]
+name = "rquickjs-sys"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a0204d8d85764c3e52c58764a91cfcd962d4f3eeb7cba6f37f570e86d4c3a940"
+dependencies = [
+ "cc",
 ]
 
 [[package]]

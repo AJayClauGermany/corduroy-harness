@@ -15,10 +15,11 @@ use std::sync::{Arc, Mutex, PoisonError, Weak, mpsc};
 use std::thread;
 use std::time::Duration;
 
-use corduroy_harness::core::{Event, ListenerId, Pattern, SessionId, Source};
+use corduroy_harness::core::{Event, EventId, ListenerId, Pattern, SessionId, Source};
 use corduroy_harness::message::decode;
 use corduroy_harness::{
-    Answer, Arrivals, Ask, Harness, HarnessError, Outcome, Piece, Seen, Status, Watch as Pieces,
+    Answer, Arrivals, Ask, Harness, HarnessError, Once, Outcome, Piece, Seen, Status,
+    Watch as Pieces,
 };
 use serde_json::Value;
 use tokio::sync::Notify;
@@ -352,8 +353,21 @@ impl Streamed {
                 }
                 Seen::Restarted => self.start_over(line),
                 Seen::Missed => line.text = Told::Some,
+                // What a running tool reports, under the call it is of. A prototype (X33).
+                Seen::Progress { text, .. } => {
+                    self.end(line);
+                    self.reported(&text);
+                }
                 _ => {}
             }
+        }
+    }
+
+    /// Show what a running tool reported, a line at a time under the call it is of. A
+    /// prototype (X33).
+    fn reported(&self, text: &str) {
+        for reported in text.lines() {
+            say(&self.out, &format!("  │ {reported}"));
         }
     }
 
@@ -703,11 +717,11 @@ async fn ask_each(
 ///
 /// What `run` returns, [`HarnessError::Log`] if the stop could not be recorded, or
 /// [`HarnessError::Run`] after a second Ctrl-C.
-pub async fn stoppable(
+pub async fn stoppable<T>(
     harness: &Harness,
     session: &SessionId,
-    run: impl Future<Output = Result<Outcome, HarnessError>>,
-) -> Result<Outcome, HarnessError> {
+    run: impl Future<Output = Result<T, HarnessError>>,
+) -> Result<T, HarnessError> {
     let mut run = std::pin::pin!(run);
     let mut asked = false;
     loop {
@@ -762,22 +776,87 @@ pub async fn prompt_with(
     out: &Out,
 ) -> Result<Outcome, HarnessError> {
     let outcome = resume(harness, session, input, out).await?;
-    // The run before it still waits, so the prompt is not run, and says so: a program that
-    // gave it would otherwise take the wait for the prompt's own.
-    if matches!(outcome.status, Status::Waiting { .. }) {
-        say(
-            out,
-            &format!(
-                "! the prompt was not run: `{session}` has a run that still waits. \
-                 `corduroy continue` takes that run on and `corduroy stop` ends it; then give \
-                 the prompt again"
-            ),
-        );
+    if still_waits(&outcome, session, out) {
+        harness.journal(session)?.queue(&said, None)?;
         return Ok(outcome);
     }
     let run = harness.run_message_in(session, said);
     let outcome = stoppable(harness, session, run).await?;
     settle(harness, outcome, input, out).await
+}
+
+/// As [`prompt_with`], for a prompt given with the message id `id` (`corduroy run --id`).
+///
+/// If the session already holds a prompt given with that id, it is not run again, the
+/// command says which event holds it, and `None` is returned. A prototype, as
+/// [`Harness::run_message_with_id`] is (G30 in `docs/open-questions.md`).
+///
+/// # Errors
+///
+/// As [`Harness::run_message_with_id`].
+#[expect(
+    clippy::too_many_arguments,
+    reason = "prompt_with's arguments and the id; the id is not part of the message"
+)]
+pub async fn prompt_once(
+    harness: &Harness,
+    session: &SessionId,
+    said: corduroy_harness::core::Message,
+    id: &str,
+    input: &mut Lines,
+    out: &Out,
+) -> Result<Option<Outcome>, HarnessError> {
+    // Checked before anything is taken on: a prompt given again is the same prompt, and
+    // the run it began is the one already in the log.
+    if let Some(recorded) = harness.repeated(session, id)? {
+        say(out, &repeat(session, id, recorded));
+        return Ok(None);
+    }
+    let outcome = resume(harness, session, input, out).await?;
+    if still_waits(&outcome, session, out) {
+        harness
+            .journal(session)?
+            .queue_given(&said, None, Some(id))?;
+        return Ok(Some(outcome));
+    }
+    let run = harness.run_message_with_id(session, said, id);
+    let outcome = match stoppable(harness, session, run).await? {
+        Once::Ran(outcome) => outcome,
+        Once::Repeated(recorded) => {
+            say(out, &repeat(session, id, recorded));
+            return Ok(None);
+        }
+        _ => return Ok(None),
+    };
+    settle(harness, outcome, input, out).await.map(Some)
+}
+
+/// What the command says of a prompt given again with the id `id`, first recorded as
+/// `recorded`.
+fn repeat(session: &SessionId, id: &str, recorded: EventId) -> String {
+    format!(
+        "the prompt `{id}` was given to `{session}` before (event {}); it is not run again",
+        recorded.get()
+    )
+}
+
+/// Whether the run before the prompt still waits, saying so: then the prompt is kept in the
+/// log, to begin the next run when that one ends (decided 6 December 2026, G24), and a
+/// program that gave it is told the wait is not the prompt's own.
+fn still_waits(outcome: &Outcome, session: &SessionId, out: &Out) -> bool {
+    if !matches!(outcome.status, Status::Waiting { .. }) {
+        return false;
+    }
+    say(
+        out,
+        &format!(
+            "! the prompt is kept: `{session}` has a run that still waits, and the prompt \
+             begins the next run when that one ends. `corduroy continue` takes that run on; \
+             `corduroy stop` ends it, and then the prompt waits for the session to be spoken \
+             to again"
+        ),
+    );
+    true
 }
 
 /// Something said to a session at a front end.
@@ -1137,6 +1216,49 @@ mod tests {
         );
         assert_eq!(lines.get(3..), Some(&["one two", "three"][..]), "{text}");
         assert!(text.ends_with("three\n"), "{text:?}");
+    }
+
+    /// A tool that reports two lines and returns.
+    fn counted() -> &'static str {
+        corduroy_harness::core::call::progress("one\n");
+        corduroy_harness::core::call::progress("two\n");
+        "2"
+    }
+
+    #[tokio::test]
+    async fn what_a_running_tool_reports_is_shown_under_its_call() {
+        use corduroy_harness::core::{TOOLS, ToolError, ToolSpec, Tools, plugin_fn, tool_fn};
+        use corduroy_harness::scripted::{ScriptedProvider, call, say as answer};
+        let model = ScriptedProvider::new([
+            call("c1", "count", &serde_json::json!({})),
+            answer("Counted."),
+        ]);
+        let harness = Harness::new(Arc::new(model))
+            .unwrap()
+            .with_tool_progress(true);
+        harness.plugin(plugin_fn("counter", &[TOOLS], |ctx| {
+            let spec = ToolSpec::new("count", "Count.", r#"{"type":"object"}"#);
+            let tool = tool_fn(spec, |_input| Ok::<_, ToolError>(counted()));
+            ctx.injected::<Tools>(TOOLS)?
+                .register(ctx, "count", Arc::new(tool))?;
+            Ok(())
+        }));
+
+        let (status, text) = written_live(&harness, "count").await;
+
+        assert!(matches!(status, Status::Finished { .. }), "{status:?}");
+        let lines: Vec<&str> = text.lines().collect();
+        assert!(
+            lines
+                .first()
+                .is_some_and(|line| line.starts_with("▸ count")),
+            "{text}"
+        );
+        assert_eq!(lines.get(1..3), Some(&["  │ one", "  │ two"][..]), "{text}");
+        assert!(
+            lines.get(3).is_some_and(|line| line.starts_with("  ✓ 2")),
+            "{text}"
+        );
     }
 
     #[tokio::test]

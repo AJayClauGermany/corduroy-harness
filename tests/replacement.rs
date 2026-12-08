@@ -1,8 +1,9 @@
 //! One add-on in another's place: `lean-shell` offering `bash` instead of `pi-tools`, through
 //! the loop with a scripted model and a real shell. The same conversation is run against
-//! each, and the model, the gates and the log are shown not to tell them apart. The
-//! replacement is said (`replacing`) and checked: a tool that could not be taken for the
-//! one it replaces is refused, and the name goes back when the replacement is unloaded.
+//! each, and the model, the gates and the log are shown not to tell them apart. Every
+//! add-on's tool is named `<add-on>__<tool>`, and a bare name such as `bash` is given to one
+//! of them by the agent file's `[tools]` table (`WasmAddOn::bare` here): the replacement is
+//! the tool the bare name is given to, and the one it replaces keeps its full name.
 //! Build the add-ons first with `cargo add-ons`. No network or LLM.
 #![cfg(unix)]
 
@@ -16,6 +17,7 @@ use corduroy_harness::core::{
     FiberId, Message, Scope, SessionId, TOOLS, ToolSpec, Tools, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
+use corduroy_harness::wasm::WasmAddOn;
 use corduroy_harness::wasm::WasmRuntime;
 use corduroy_harness::{Answer, Harness, MAIN, Status};
 use corduroy_shell::shell_kernel;
@@ -27,11 +29,12 @@ use serde_json::{Value, json};
 enum Shell {
     /// `pi-tools`, as shipped.
     Shipped,
-    /// `lean-shell`, said to replace `pi-tools`' `bash`.
+    /// `lean-shell`, given the bare name `bash`; `pi-tools`' is still offered, by its full
+    /// name.
     Replaced,
-    /// `lean-shell`, with `pi-tools` configured without `bash`: nothing to replace.
+    /// `lean-shell`, with `pi-tools` configured without `bash`.
     Left,
-    /// Both, neither giving way.
+    /// Both, each given the bare name `bash`.
     Both,
 }
 
@@ -95,12 +98,13 @@ fn agent_with(
         .grant("fs-read", workspace.clone())
         .grant("fs-write", workspace)
         .grant("kernel", kernel.clone());
-    harness.plugin(match shell {
-        Shell::Shipped | Shell::Replaced | Shell::Both => files,
-        Shell::Left => {
-            files.config(json!({"tools": ["read", "write", "edit", "tree"]}).to_string())
-        }
-    });
+    let files = match shell {
+        Shell::Shipped | Shell::Both => named(files, &["read", "write", "edit", "bash", "tree"]),
+        Shell::Replaced => named(files, &["read", "write", "edit", "tree"]),
+        Shell::Left => named(files, &["read", "write", "edit", "tree"])
+            .config(json!({"tools": ["read", "write", "edit", "tree"]}).to_string()),
+    };
+    harness.plugin(files);
     if matches!(shell, Shell::Shipped) {
         return Ok((harness, None));
     }
@@ -108,16 +112,19 @@ fn agent_with(
         .load(add_on("lean-shell"))?
         .grant("kernel", kernel)
         .config(json!({"prefix": place.program}).to_string());
-    let lean = harness.plugin(match shell {
-        Shell::Replaced => lean.replacing(["bash"]),
-        _ => lean,
-    });
+    let lean = harness.plugin(named(lean, &["bash"]));
     Ok((harness, Some(lean)))
 }
 
+/// `add_on` with each of `tools` given its own bare name, as a `[tools]` line would.
+fn named(add_on: WasmAddOn, tools: &[&str]) -> WasmAddOn {
+    add_on.bare(tools.iter().map(|tool| (*tool, *tool)))
+}
+
 /// `trail` without what an add-on in another's place may say differently: its own words
-/// for the tool, which the request names by hash and counts by size, and how much of a
-/// result it keeps.
+/// for the tool, which the request names by hash and counts by size, how many tools are
+/// offered (the original's is still there, by its full name, unless configured away) and
+/// how much of a result it keeps.
 fn alike(trail: &[(String, Value)]) -> Vec<(String, Value)> {
     let mut trail = trail.to_vec();
     for (topic, payload) in &mut trail {
@@ -125,7 +132,7 @@ fn alike(trail: &[(String, Value)]) -> Vec<(String, Value)> {
             continue;
         };
         let own: &[&str] = match topic.as_str() {
-            "model/request" => &["tools_hash", "estimated_tokens"],
+            "model/request" => &["tools", "tools_hash", "estimated_tokens"],
             "tool/result" => &["budget", "cut"],
             _ => &[],
         };
@@ -240,30 +247,27 @@ async fn a_replacement_leaves_the_trail_its_original_would() {
             "it's {here}"
         ]
     );
-    // Not one event differs but in what is the add-on's own to say: the same five tools
-    // offered, the same calls started, the same results recorded.
+    // Not one event differs but in what is the add-on's own to say and the original's
+    // `pi-tools__bash`: the same calls started, the same results recorded.
     assert_eq!(alike(shipped), alike(replaced));
-    // And it is the same whether the name was taken over or left free for it.
-    assert_eq!(replaced, left);
+    // And it is the same whether the original is still offered by its full name or left out.
+    assert_eq!(alike(replaced), alike(left));
     // What differs is said in the log: the two were shown as different sets of tools.
     assert_ne!(shipped[1].1["tools_hash"], replaced[1].1["tools_hash"]);
 }
 
-/// The names of the tools on offer, and which of them stand in for another's.
-fn offered(harness: &Harness) -> Vec<(String, bool)> {
+/// The names of the tools on offer.
+fn offered(harness: &Harness) -> Vec<String> {
     harness
         .tools()
         .specs()
         .into_iter()
-        .map(|spec| {
-            let replaced = harness.tools().replaced(&spec.name);
-            (spec.name, replaced)
-        })
+        .map(|spec| spec.name)
         .collect()
 }
 
 #[tokio::test]
-async fn a_replacement_gives_the_name_back_when_it_is_unloaded() {
+async fn a_bare_name_goes_with_the_add_on_it_was_given_to() {
     let place = place("replacement-back").unwrap();
     let (harness, lean) = agent_with(
         &place,
@@ -278,22 +282,23 @@ async fn a_replacement_gives_the_name_back_when_it_is_unloaded() {
     .unwrap();
 
     harness.run("go").await.unwrap();
-    let names = |replaced: bool| {
-        ["bash", "edit", "read", "tree", "write"]
-            .map(|name| (name.to_owned(), replaced && name == "bash"))
-    };
-    assert_eq!(offered(&harness), names(true));
+    assert_eq!(
+        offered(&harness),
+        ["bash", "edit", "pi_tools__bash", "read", "tree", "write"]
+    );
     assert_eq!(fs::read_to_string(&place.asked).unwrap(), "echo one\n");
 
-    // Without it, `bash` is the one it stood in for, which was there all along.
+    // Without it, nothing holds `bash`: no other tool takes the name by itself.
     harness.app().dispose(lean.unwrap()).unwrap();
-    assert_eq!(offered(&harness), names(false));
+    assert_eq!(
+        offered(&harness),
+        ["edit", "pi_tools__bash", "read", "tree", "write"]
+    );
     harness.run("again").await.unwrap();
     assert_eq!(fs::read_to_string(&place.asked).unwrap(), "echo one\n");
-    assert_eq!(
-        outputs_of(&trail(&harness, &["tool/result"])),
-        ["one\n", "two\n"]
-    );
+    let results = trail(&harness, &["tool/result"]);
+    assert_eq!(results.len(), 2, "{results:?}");
+    assert_eq!(results[1].1["ok"], false);
 }
 
 /// Each plugin that did not start, with why.
@@ -308,33 +313,25 @@ fn failures(harness: &Harness) -> Vec<(String, String)> {
 }
 
 #[tokio::test]
-async fn a_tool_that_cannot_be_taken_for_the_one_it_replaces_is_refused() {
-    let place = place("replacement-differs").unwrap();
+async fn a_name_already_held_or_a_tool_not_offered_is_refused() {
+    let place = place("replacement-refused").unwrap();
     let harness = agent(&place, Shell::Shipped, [say("done")]).unwrap();
-    // One that takes something else, and one that says a call may be made again.
-    let stand_in = |name: &'static str, spec: ToolSpec| {
-        plugin_fn(name, &[TOOLS], move |ctx| {
-            let tools = ctx.injected::<Tools>(TOOLS)?;
-            tools.stand_in(ctx, Arc::new(tool_fn(spec.clone(), |_| Ok("mine"))))?;
-            Ok(())
-        })
-    };
+    // A plugin of its own offering `bash`, which `pi-tools` holds.
     let used = harness.tools().get("bash").unwrap().spec();
-    let other = ToolSpec::new("bash", "Runs it.", r#"{"type":"object","properties":{}}"#);
-    let repeated = ToolSpec::new("bash", "Runs it.", used.input_schema.clone()).replay_safe(true);
-    let nothing = ToolSpec::new("zsh", "Runs it.", used.input_schema.clone());
-    harness.plugin(stand_in("other-schema", other));
-    harness.plugin(stand_in("other-word", repeated));
-    harness.plugin(stand_in("nothing-there", nothing));
-    // An add-on told to replace a tool it does not offer, and one with nothing to replace.
+    let same = ToolSpec::new("bash", "Runs it.", used.input_schema.clone());
+    harness.plugin(plugin_fn("own-shell", &[TOOLS], move |ctx| {
+        let tools = ctx.injected::<Tools>(TOOLS)?;
+        tools.register(ctx, "bash", Arc::new(tool_fn(same.clone(), |_| Ok("mine"))))?;
+        Ok(())
+    }));
+    // An add-on given a bare name for a tool it does not offer.
     let runtime = WasmRuntime::new().unwrap().with_root(&place.work);
-    let lean = || {
-        runtime
-            .load(add_on("lean-shell"))
-            .unwrap()
-            .grant("kernel", Scope::none().allow("shell"))
-    };
-    harness.plugin(lean().named("no-such-tool").replacing(["bash", "read"]));
+    let lean = runtime
+        .load(add_on("lean-shell"))
+        .unwrap()
+        .grant("kernel", Scope::none().allow("shell"))
+        .named("no-such-tool");
+    harness.plugin(named(lean, &["read"]));
 
     harness.run("go").await.unwrap();
 
@@ -342,33 +339,20 @@ async fn a_tool_that_cannot_be_taken_for_the_one_it_replaces_is_refused() {
         failures(&harness),
         [
             (
-                "other-schema".to_owned(),
-                "`bash` cannot be replaced by this one: its input schema is not the same as \
-                 that of the tool it replaces"
-                    .to_owned()
-            ),
-            (
-                "other-word".to_owned(),
-                "`bash` cannot be replaced by this one: it says a call may be made again \
-                 after a crash (replay-safe), and the tool it replaces does not"
-                    .to_owned()
-            ),
-            (
-                "nothing-there".to_owned(),
-                "`zsh` is not registered, so it cannot be replaced: what offers it comes first"
-                    .to_owned()
+                "own-shell".to_owned(),
+                "`bash` is already registered".to_owned()
             ),
             (
                 "no-such-tool".to_owned(),
-                "add-on `no-such-tool` is to replace the tool `read`, and offers no tool of \
-                 that name"
+                "add-on `no-such-tool` is to give its tool `read` a bare name, and offers no \
+                 tool of that name"
                     .to_owned()
             ),
         ]
     );
-    // Nothing was taken over, not even by the add-on whose `bash` would have passed.
-    assert!(offered(&harness).iter().all(|(_, replaced)| !replaced));
+    // Nothing was taken over.
     assert_eq!(harness.tools().get("bash").unwrap().spec(), used);
+    assert!(harness.tools().get("no-such-tool__bash").is_none());
 }
 
 #[tokio::test]
@@ -435,7 +419,7 @@ async fn a_gate_asks_and_refuses_a_replacement_as_it_would_the_original() {
 }
 
 #[tokio::test]
-async fn the_second_add_on_to_offer_a_tool_without_saying_it_replaces_it_is_refused_whole() {
+async fn the_second_add_on_given_a_bare_name_already_held_is_refused_whole() {
     let place = place("replacement-both").unwrap();
     let harness = agent(
         &place,
@@ -487,7 +471,7 @@ async fn a_tool_left_to_another_add_on_is_not_offered_and_an_unknown_one_is_refu
         .into_iter()
         .map(|spec| spec.name)
         .collect();
-    assert_eq!(offered, ["read", "tree"]);
+    assert_eq!(offered, ["some__read", "some__tree"]);
     let failed = trail(&harness, &["plugin/failed"]);
     assert_eq!(failed.len(), 1, "{failed:?}");
     assert_eq!(failed[0].1["plugin"], "wrong");

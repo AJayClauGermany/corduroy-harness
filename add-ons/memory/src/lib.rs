@@ -5,15 +5,18 @@
 //! entry per paragraph, so a person can read and edit them too. What is saved is put in the
 //! system prompt (within a bound), so the next session starts knowing it.
 //!
-//! Tools: `memory_save`, `memory_recall` and `memory_forget`. Needs `fs-read` and `fs-write`
-//! on its directory, `dir` in the configuration (`memory` in the workspace by default).
+//! Tools: `save`, `recall` and `forget`, which the agent `init` writes names `memory_save`,
+//! `memory_recall` and `memory_forget`. Its prompt names them as the model knows them, which
+//! the `names` interface says. Needs `fs-read` and
+//! `fs-write` on its directory, `dir` in the configuration (`memory` in the workspace by
+//! default).
 
 mod entries;
 
 use std::fmt::Write as _;
 use std::sync::OnceLock;
 
-use corduroy_guest::host::{fs_read, fs_write};
+use corduroy_guest::host::{fs_read, fs_write, names};
 use corduroy_guest::{AddOn, AddOnInfo, HostError, ToolError, ToolSpec, parse};
 use entries::{Entry, category_name};
 use serde::Deserialize;
@@ -69,7 +72,7 @@ fn path(category: &str) -> String {
 fn load(category: &str) -> Result<Vec<Entry>, ToolError> {
     match fs_read::read(&path(category)) {
         Ok(text) => Ok(entries::parse(&text)),
-        Err(HostError::Failed(_)) => Ok(Vec::new()),
+        Err(HostError::NotFound(_)) => Ok(Vec::new()),
         Err(denied) => Err(denied.into()),
     }
 }
@@ -77,7 +80,7 @@ fn load(category: &str) -> Result<Vec<Entry>, ToolError> {
 fn store(category: &str, entries: &[Entry]) -> Result<(), ToolError> {
     if entries.is_empty() {
         return match fs_write::remove(&path(category)) {
-            Ok(()) | Err(HostError::Failed(_)) => Ok(()),
+            Ok(()) | Err(HostError::NotFound(_)) => Ok(()),
             Err(denied) => Err(denied.into()),
         };
     }
@@ -170,7 +173,7 @@ impl AddOn for Memory {
         Ok(AddOnInfo::new("memory", env!("CARGO_PKG_VERSION"))
             .tool(
                 ToolSpec::new(
-                    "memory_save",
+                    "save",
                     "Remember something for later sessions: a preference the user stated, a \
                      fact about the project, a command that worked. Filed under a category.",
                     &format!(
@@ -182,7 +185,7 @@ impl AddOn for Memory {
             )
             .tool(
                 ToolSpec::new(
-                    "memory_recall",
+                    "recall",
                     "Read what was remembered, in one category or in all of them.",
                     &format!(r#"{{"type":"object","properties":{{{category}}}}}"#),
                 )
@@ -190,7 +193,7 @@ impl AddOn for Memory {
                 .replay_safe(),
             )
             .tool(ToolSpec::new(
-                "memory_forget",
+                "forget",
                 "Forget the entries of a category that contain some text, or the whole \
                  category.",
                 &format!(
@@ -202,9 +205,9 @@ impl AddOn for Memory {
 
     fn call_tool(name: String, input: String) -> Result<String, ToolError> {
         match name.as_str() {
-            "memory_save" => save(&parse(&input)?),
-            "memory_recall" => recall(&parse(&input)?),
-            "memory_forget" => forget(&parse(&input)?),
+            "save" => save(&parse(&input)?),
+            "recall" => recall(&parse(&input)?),
+            "forget" => forget(&parse(&input)?),
             _ => Err(ToolError::UnknownTool(name)),
         }
     }
@@ -220,13 +223,15 @@ impl AddOn for Memory {
             cut -= 1;
         }
         let more = if cut < all.len() {
-            "\n[more: use memory_recall]"
+            format!("\n[more: use {}]", names::tool("recall"))
         } else {
-            ""
+            String::new()
         };
         Some(format!(
-            "<memories>\n{}{more}\n</memories>\nThese are things you saved with memory_save in earlier sessions.",
-            all.get(..cut).unwrap_or_default().trim_end()
+            "<memories>\n{}{more}\n</memories>\nThese are things you saved with {} in earlier \
+             sessions.",
+            all.get(..cut).unwrap_or_default().trim_end(),
+            names::tool("save")
         ))
     }
 }

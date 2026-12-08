@@ -127,6 +127,15 @@ pub trait Kernel: Send {
             spawn.program
         )))
     }
+
+    /// What this kernel was asked to hold its cells and processes to and does not, each a
+    /// sentence for the person, which the command says every time it starts: a confined
+    /// shell whose network was let go unconfined, a path the system cannot keep from it.
+    /// A kernel asked to hold nothing, or that holds all it was asked, has nothing to say,
+    /// which is the default.
+    fn unheld(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// A process to start through [`Kernel::spawn`].
@@ -184,6 +193,18 @@ impl Registry<Mutex<dyn Kernel>> {
             .ok_or_else(|| KernelError::Unknown(name.to_owned()))?;
         let mut kernel = kernel.lock().unwrap_or_else(PoisonError::into_inner);
         kernel.spawn(spawn)
+    }
+
+    /// What the kernel registered as `name` does not hold of what it was asked
+    /// ([`Kernel::unheld`]); nothing if there is no such kernel.
+    #[must_use]
+    pub fn unheld(&self, name: &str) -> Vec<String> {
+        self.get(name).map_or_else(Vec::new, |kernel| {
+            kernel
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .unheld()
+        })
     }
 }
 

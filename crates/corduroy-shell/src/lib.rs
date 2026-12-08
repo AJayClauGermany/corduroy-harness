@@ -13,8 +13,15 @@
 //! and beyond those only what it was told to: [`ShellKernel::with_env`] sets a variable, and
 //! [`ShellKernel::passing`] hands one of the program's own through by name.
 
+#![expect(
+    clippy::multiple_crate_versions,
+    reason = "landlock's own tree (on Linux, though Cargo resolves it everywhere): enumflags2 \
+              builds on one version of syn, thiserror on another"
+)]
+
 use std::fmt;
 use std::io::{BufRead as _, BufReader, Read, Write};
+use std::mem;
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
@@ -31,6 +38,10 @@ const STOP_POLL: Duration = Duration::from_millis(100);
 use corduroy_core::{
     Cell, KERNELS, Kernel, KernelError, Kernels, MAX_OUTPUT, Plugin, Process, Spawn, plugin_fn,
 };
+
+mod confine;
+
+pub use confine::{Confined, Confinement};
 
 /// The environment variables every process a kernel starts is given.
 ///
@@ -95,6 +106,7 @@ pub fn shell_kernel_of(name: impl Into<String>, shell: ShellKernel) -> impl Plug
     let name = name.into();
     let (program, dir, dialect) = (shell.program, shell.dir, shell.dialect);
     let (env, passed, prefix) = (shell.env, shell.passed, shell.prefix);
+    let confined = shell.confined;
     plugin_fn(format!("kernel-{name}"), &[KERNELS], move |ctx| {
         let kernels = ctx.injected::<Kernels>(KERNELS)?;
         let mut fresh = ShellKernel::program(program.clone());
@@ -103,6 +115,7 @@ pub fn shell_kernel_of(name: impl Into<String>, shell: ShellKernel) -> impl Plug
         fresh.env.clone_from(&env);
         fresh.passed.clone_from(&passed);
         fresh.prefix.clone_from(&prefix);
+        fresh.confined.clone_from(&confined);
         let kernel: Arc<Mutex<dyn Kernel>> = Arc::new(Mutex::new(fresh));
         kernels.register(ctx, name.clone(), kernel)?;
         Ok(())
@@ -123,6 +136,8 @@ pub struct ShellKernel {
     env: Vec<(String, String)>,
     /// Variables of the program's own environment handed through, by name.
     passed: Vec<String>,
+    /// What the operating system holds the shell and what it starts to, if anything.
+    confined: Option<Arc<Confined>>,
     session: Option<Session>,
     cells: u64,
 }
@@ -157,6 +172,7 @@ impl ShellKernel {
             prefix: Vec::new(),
             env: Vec::new(),
             passed: Vec::new(),
+            confined: None,
             session: None,
             cells: 0,
         }
@@ -199,6 +215,33 @@ impl ShellKernel {
     pub fn with_prefix(mut self, prefix: Vec<String>) -> Self {
         self.prefix = prefix;
         self
+    }
+
+    /// Hold the shell, and every process the kernel starts, to `confined`: the confined
+    /// shell (see [`Confinement`]). Its proxy is named to them in the variables programs
+    /// read for one.
+    #[must_use]
+    pub fn confined(mut self, confined: Confined) -> Self {
+        let mut prefix = confined.prefix();
+        prefix.append(&mut self.prefix);
+        self.prefix = prefix;
+        self.env.extend(confined.variables());
+        self.confined = Some(Arc::new(confined));
+        self
+    }
+
+    /// What the shell is held to, if it is confined.
+    #[must_use]
+    pub fn confinement(&self) -> Option<&Confined> {
+        self.confined.as_deref()
+    }
+
+    /// Start `command`, held to the kernel's confinement if it has one.
+    fn launch(&self, mut command: Command) -> std::io::Result<Child> {
+        match &self.confined {
+            Some(confined) => confined.spawn(command),
+            None => command.spawn(),
+        }
     }
 
     fn command(&self, program: &str) -> Command {
@@ -266,7 +309,7 @@ impl ShellKernel {
             command.current_dir(dir);
         }
         own_process_group(&mut command);
-        let mut child = command.spawn().map_err(unavailable)?;
+        let mut child = self.launch(command).map_err(unavailable)?;
         let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
             return Err(KernelError::Unavailable("shell has no pipes".to_owned()));
         };
@@ -319,6 +362,12 @@ impl Kernel for ShellKernel {
         self.session = None;
     }
 
+    fn unheld(&self) -> Vec<String> {
+        self.confined
+            .as_deref()
+            .map_or_else(Vec::new, |confined| confined.unheld().to_vec())
+    }
+
     /// Start `spawn` in the kernel's directory, as its own process group, with its standard
     /// error discarded. It is found on the `PATH`, as the shell would find it, and its
     /// environment is the kernel's with the variables `spawn` names: nothing of the
@@ -335,7 +384,7 @@ impl Kernel for ShellKernel {
             command.current_dir(dir);
         }
         own_process_group(&mut command);
-        let child = command.spawn().map_err(|error| {
+        let child = self.launch(command).map_err(|error| {
             KernelError::Unavailable(format!("cannot start `{}`: {error}", spawn.program))
         })?;
         Ok(Box::new(ShellProcess { child }))
@@ -472,6 +521,9 @@ impl Session {
         let deadline = Instant::now() + timeout;
         let mut output = String::new();
         let mut truncated = false;
+        // A blank line is told only once another follows it: the one just before the
+        // marker is the cell's framing, not what it wrote.
+        let mut blank = false;
         loop {
             let remaining = deadline.saturating_duration_since(Instant::now());
             // Woken now and then, to end the cell if the run it is for was asked to stop.
@@ -491,6 +543,8 @@ impl Session {
                 Dialect::Posix => line,
             };
             let Some(ended) = line.strip_prefix(marker) else {
+                // Shown while the cell runs, where whoever runs the call takes progress.
+                report(&line, &mut blank);
                 truncated |= !keep(&mut output, &line);
                 continue;
             };
@@ -509,6 +563,18 @@ fn powershell_line(line: &str) -> String {
     line.replace("\r\n", "\n")
         .replace("\u{1b}[?1h", "")
         .replace("\u{1b}[?1l", "")
+}
+
+/// Tell `line` as the current call's progress, holding a blank line back until another
+/// follows it (`blank` says one is held): the blank line just before the marker is the
+/// cell's framing. A prototype (E14; X33).
+fn report(line: &str, blank: &mut bool) {
+    if mem::replace(blank, line == "\n") {
+        corduroy_core::call::progress("\n");
+    }
+    if !*blank {
+        corduroy_core::call::progress(line);
+    }
 }
 
 /// Append `line` to `output` unless that would exceed [`MAX_OUTPUT`]. Returns whether the
@@ -858,6 +924,41 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(5));
         // As after a timeout, the next cell runs in a fresh shell.
         assert_eq!(run(&mut kernel, "echo \"[$lost]\"").output, "[]\n");
+    }
+
+    #[test]
+    fn a_cells_lines_are_reported_while_it_runs() {
+        use corduroy_core::SessionId;
+        use corduroy_core::call::{Progress, Serve};
+
+        /// When each report came, and what it said.
+        struct Heard(Mutex<Vec<(Instant, String)>>);
+        impl Progress for Heard {
+            fn report(&self, text: &str) {
+                self.0
+                    .lock()
+                    .unwrap()
+                    .push((Instant::now(), text.to_owned()));
+            }
+        }
+
+        let mut kernel = ShellKernel::new();
+        let heard = Arc::new(Heard(Mutex::new(Vec::new())));
+        let to: Arc<dyn Progress> = Arc::<Heard>::clone(&heard);
+        let serve = Serve::session(SessionId::new("main"))
+            .call("1")
+            .progress(to);
+        let (cell, _) = serve.run(|| kernel.exec("echo one; sleep 0.4; echo two", PATIENT));
+        let ended = Instant::now();
+
+        assert_eq!(cell.unwrap().output, "one\ntwo\n");
+        let heard = heard.0.lock().unwrap().clone();
+        let said: Vec<&str> = heard.iter().map(|(_, text)| text.as_str()).collect();
+        assert_eq!(said, ["one\n", "two\n"]);
+        // The first line was told while the cell was still running, not with its end.
+        assert!(ended.duration_since(heard[0].0) >= Duration::from_millis(300));
+        // Outside a call that takes progress, the same cell reports nowhere and still runs.
+        assert_eq!(run(&mut kernel, "echo alone").output, "alone\n");
     }
 
     #[test]

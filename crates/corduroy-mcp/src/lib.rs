@@ -239,6 +239,10 @@ enum Request {
     },
 }
 
+/// What a call is answered with when the run it is for is asked to stop while the server
+/// has not answered.
+const STOPPED: &str = "stopped: the run was asked to stop before the MCP server answered";
+
 /// A connection to a server, served by a thread with a runtime of its own. Dropping it ends
 /// the thread, which closes the connection and stops the process.
 struct Client {
@@ -282,6 +286,12 @@ impl Client {
 
     fn call(&self, tool: &str, arguments: Option<JsonObject>) -> Result<CallToolResult, ToolError> {
         let (reply, answered) = sync_mpsc::channel();
+        // A stop of the run this call is for ends the wait at once, rather than at the
+        // timeout. A prototype (B19; X32): the server is not told, and answers to nobody.
+        let stopped = reply.clone();
+        let _told = corduroy_core::call::on_stop(move || {
+            let _sent = stopped.send(Err(STOPPED.to_owned()));
+        });
         self.requests
             .send(Request::Call {
                 tool: tool.to_owned(),

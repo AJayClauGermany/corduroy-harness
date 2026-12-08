@@ -275,10 +275,13 @@ fn follow() {
     }
     if let Err(error) = writer.sync() {
         writer.stage = Stage::Broken;
-        let (HostError::Denied(reason) | HostError::Failed(reason)) = error;
         log(
             Level::Warn,
-            &format!("the page in {} is no longer written: {reason}", writer.dir),
+            &format!(
+                "the page in {} is no longer written: {}",
+                writer.dir,
+                error.said()
+            ),
         );
     }
 }

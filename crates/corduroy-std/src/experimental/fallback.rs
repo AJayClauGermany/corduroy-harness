@@ -10,26 +10,26 @@
 //! record does not name the model that was asked. Nothing is promised of it;
 //! `docs/prototypes.md` says what it found.
 //!
-//! Both providers are looked up by name in [`Providers`] for every request, as the loop
+//! Both are looked up by name in [`Models`] for every request, as the loop
 //! looks its own up, so unloading or swapping either takes effect at the next request.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use corduroy_harness::core::{ModelInfo, Plugin, plugin_fn};
+use corduroy_harness::core::{MODELS, ModelInfo, Models, Plugin, plugin_fn};
 use corduroy_harness::{
-    Asking, ModelReply, ModelRequest, PROVIDERS, Provider, ProviderError, ProviderErrorKind,
-    Providers, Reports, Retry,
+    Asking, ModelReply, ModelRequest, Provider, ProviderError, ProviderErrorKind, Reports, Retry,
+    as_model, asked,
 };
 
 /// The two providers a fallback is made of.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Both {
-    /// The provider asked first, by its name in [`Providers`].
+    /// The provider asked first, by its name in [`Models`].
     pub first: String,
-    /// The provider asked when the first cannot answer, by its name in [`Providers`].
+    /// The provider asked when the first cannot answer, by its name in [`Models`].
     pub second: String,
     /// The model the second is asked for.
     pub model: String,
@@ -59,14 +59,14 @@ impl Both {
 #[must_use]
 pub fn fallback(name: impl Into<String>, both: Both) -> impl Plugin + 'static {
     let name = name.into();
-    plugin_fn(name.clone(), &[PROVIDERS], move |ctx| {
-        let providers = ctx.injected::<Providers>(PROVIDERS)?;
+    plugin_fn(name.clone(), &[MODELS], move |ctx| {
+        let models = ctx.injected::<Models>(MODELS)?;
         let provider = Fallback {
             name: name.clone(),
             both: both.clone(),
-            providers: Arc::clone(&providers),
+            models: Arc::clone(&models),
         };
-        providers.register(ctx, name.clone(), Arc::new(provider))?;
+        models.register(ctx, name.clone(), as_model(Arc::new(provider)))?;
         Ok(())
     })
 }
@@ -74,12 +74,12 @@ pub fn fallback(name: impl Into<String>, both: Both) -> impl Plugin + 'static {
 struct Fallback {
     name: String,
     both: Both,
-    providers: Arc<Providers>,
+    models: Arc<Models>,
 }
 
 impl Fallback {
     fn provider(&self, name: &str) -> Result<Arc<dyn Provider>, ProviderError> {
-        self.providers.get(name).ok_or_else(|| {
+        asked(&self.models, name).ok_or_else(|| {
             ProviderError::new(format!("no model provider is registered as `{name}`"))
                 .of(ProviderErrorKind::Unreachable)
         })
@@ -123,14 +123,12 @@ impl Provider for Fallback {
     }
 
     fn describe(&self, model: &str) -> ModelInfo {
-        self.providers
+        self.models
             .get(&self.both.first)
             .map_or_else(ModelInfo::unknown, |first| first.describe(model))
     }
 
     fn asking(&self, model: &str) -> Asking {
-        self.providers
-            .get(&self.both.first)
-            .map_or_else(Asking::new, |first| first.asking(model))
+        asked(&self.models, &self.both.first).map_or_else(Asking::new, |first| first.asking(model))
     }
 }

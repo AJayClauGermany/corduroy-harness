@@ -1,0 +1,280 @@
+//! What crosses between the harness and the web page as JSON: events, outcomes, a gate's
+//! verdict and a tool's result.
+//!
+//! Pure functions, so that what the web page is handed is tested natively.
+
+use std::str::FromStr as _;
+
+use corduroy_core::{Event, EventId, Grants, Scope, SessionId, Source, ToolOutput, Verdict};
+use corduroy_harness::{Answer, Outcome, Status};
+use serde_json::{Value, json};
+
+/// `event` as the web page is handed it: its payload parsed where it is JSON, as the log's own
+/// lines hold it.
+#[must_use]
+pub fn event(event: &Event) -> Value {
+    let payload = serde_json::from_str::<Value>(&event.payload)
+        .unwrap_or_else(|_| Value::from(event.payload.as_str()));
+    json!({
+        "id": event.id.get(),
+        "time": event.time,
+        "session": event.session.as_ref().map(SessionId::as_str),
+        "source": event.source.to_string(),
+        "cause": event.cause.map(EventId::get),
+        "topic": event.topic,
+        "payload": payload,
+    })
+}
+
+/// The event [`event`] wrote, read back: how a web page that kept its events (in
+/// `sessionStorage`, say) opens the harness over them again.
+///
+/// # Errors
+///
+/// Returns why `value` is not an event.
+pub fn parse_event(value: &Value) -> Result<Event, String> {
+    let id = value
+        .get("id")
+        .and_then(Value::as_u64)
+        .ok_or("an event has no `id`")?;
+    let topic = value
+        .get("topic")
+        .and_then(Value::as_str)
+        .ok_or("an event has no `topic`")?;
+    let source = value
+        .get("source")
+        .and_then(Value::as_str)
+        .ok_or("an event has no `source`")?;
+    let payload = match value.get("payload") {
+        Some(Value::String(text)) => text.clone(),
+        Some(Value::Null) | None => String::new(),
+        Some(other) => other.to_string(),
+    };
+    Ok(Event {
+        id: EventId::new(id),
+        time: value.get("time").and_then(Value::as_u64).unwrap_or(0),
+        session: value
+            .get("session")
+            .and_then(Value::as_str)
+            .map(SessionId::new),
+        source: Source::from_str(source).map_err(|error| error.to_string())?,
+        cause: value.get("cause").and_then(Value::as_u64).map(EventId::new),
+        topic: topic.to_owned(),
+        payload,
+    })
+}
+
+/// How a run ended, as the web page is handed it: `status`, and what goes with it.
+#[must_use]
+pub fn outcome(outcome: &Outcome) -> Value {
+    let session = outcome.session.id().as_str();
+    let mut out = match &outcome.status {
+        Status::Finished { answer } => json!({ "status": "finished", "answer": answer }),
+        Status::CutOff { answer } => json!({ "status": "cut-off", "answer": answer }),
+        Status::TurnLimitReached => json!({ "status": "turn-limit" }),
+        Status::TimeLimitReached => json!({ "status": "time-limit" }),
+        Status::OutputLimitReached => json!({ "status": "output-limit" }),
+        Status::Failed { reason } => json!({ "status": "failed", "reason": reason }),
+        Status::Stopped => json!({ "status": "stopped" }),
+        Status::Yielded => json!({ "status": "yielded" }),
+        Status::Waiting { asks, waits } => json!({
+            "status": "waiting",
+            "asks": asks.iter().map(|ask| json!({
+                "session": ask.session.as_str(),
+                "call": ask.call,
+                "tool": ask.tool,
+                "input": ask.input,
+                "reason": ask.reason,
+                "gate": ask.gate,
+            })).collect::<Vec<_>>(),
+            "waits": waits.iter().map(|wait| json!({
+                "session": wait.session.as_str(),
+                "call": wait.call,
+                "tool": wait.tool,
+                "signal": wait.signal,
+            })).collect::<Vec<_>>(),
+        }),
+        other => json!({ "status": "other", "text": other.to_string() }),
+    };
+    if let Some(fields) = out.as_object_mut() {
+        fields.insert("session".to_owned(), Value::from(session));
+    }
+    out
+}
+
+/// A gate's verdict as the web page writes it: `"allow"`, `{"ask": reason}`, `{"deny":
+/// reason}`, or nothing (`null`, `undefined`) for no opinion. Anything else denies: a gate
+/// fails closed.
+#[must_use]
+pub fn verdict(value: &Value) -> Option<Verdict> {
+    let reason = |key: &str| {
+        value.get(key).map(|reason| {
+            reason
+                .as_str()
+                .map_or_else(|| reason.to_string(), ToOwned::to_owned)
+        })
+    };
+    match value {
+        Value::Null => None,
+        Value::String(text) if text == "allow" => Some(Verdict::Allow),
+        _ => Some(reason("ask").map_or_else(
+            || {
+                Verdict::Deny(reason("deny").unwrap_or_else(|| {
+                    format!("the gate answered `{value}`, which is not a verdict")
+                }))
+            },
+            Verdict::Ask,
+        )),
+    }
+}
+
+/// A person's answer as the web page writes it: `{"allow": true}`, or `{"deny": reason}`.
+#[must_use]
+pub fn answer(value: &Value) -> Answer {
+    if value.get("allow").and_then(Value::as_bool) == Some(true) || value == "allow" {
+        return Answer::Allow;
+    }
+    match value.get("deny").and_then(Value::as_str) {
+        Some(reason) if !reason.trim().is_empty() => Answer::Deny(reason.to_owned()),
+        _ => Answer::declined(),
+    }
+}
+
+/// What a tool written in JavaScript returned, as its result: text as it is, `{"content":
+/// [...]}` as the log's content blocks, and anything else as its JSON.
+///
+/// # Errors
+///
+/// Returns why content blocks could not be read.
+pub fn output(value: &Value) -> Result<ToolOutput, String> {
+    match value {
+        Value::String(text) => Ok(text.as_str().into()),
+        Value::Null => Ok("".into()),
+        other => other.get("content").and_then(Value::as_array).map_or_else(
+            || Ok(other.to_string().into()),
+            |blocks| {
+                corduroy_harness::message::decode_content(blocks).map_err(|error| error.to_string())
+            },
+        ),
+    }
+}
+
+/// Grants as the web page writes them: each capability's scope as a list of patterns it
+/// allows, as `{"allow": [...], "deny": [...]}`, or as `true` for anything.
+///
+/// # Errors
+///
+/// Returns why `value` is not grants.
+pub fn grants(value: &Value) -> Result<Grants, String> {
+    let fields = value
+        .as_object()
+        .ok_or("grants are an object, by capability")?;
+    let patterns = |list: Option<&Value>| -> Result<Vec<String>, String> {
+        list.map_or(Ok(&Vec::new()), |list| {
+            list.as_array()
+                .ok_or_else(|| format!("`{list}` is not a list of patterns"))
+        })?
+        .iter()
+        .map(|pattern| {
+            pattern
+                .as_str()
+                .map(ToOwned::to_owned)
+                .ok_or_else(|| format!("`{pattern}` is not a pattern"))
+        })
+        .collect()
+    };
+    let mut grants = Grants::none();
+    for (capability, scope) in fields {
+        let scope = match scope {
+            Value::Bool(true) => Scope::any(),
+            Value::Array(_) => patterns(Some(scope))?
+                .into_iter()
+                .fold(Scope::none(), Scope::allow),
+            Value::Object(_) => {
+                let allowed = patterns(scope.get("allow"))?
+                    .into_iter()
+                    .fold(Scope::none(), Scope::allow);
+                patterns(scope.get("deny"))?
+                    .into_iter()
+                    .fold(allowed, Scope::deny)
+            }
+            _ => return Err(format!("the scope of `{capability}` is not one")),
+        };
+        grants = grants.grant(capability.clone(), scope);
+    }
+    Ok(grants)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use corduroy_core::Draft;
+
+    #[test]
+    fn an_event_reads_back_as_it_was_written() {
+        let stream = corduroy_core::EventStream::new().with_clock(|| 1_700);
+        let draft = Draft::new(Source::Plugin("web".into()), "web/said")
+            .session(SessionId::new("main"))
+            .payload(r#"{"text":"hi"}"#);
+        stream.emit(draft).unwrap();
+        let written = stream.events().pop().unwrap();
+
+        let value = event(&written);
+        let read = parse_event(&value).unwrap();
+
+        assert_eq!(value["payload"]["text"], "hi");
+        assert_eq!(value["source"], "plugin:web");
+        assert_eq!(read, written);
+    }
+
+    #[test]
+    fn a_verdict_is_allow_ask_deny_or_nothing_and_anything_else_denies() {
+        assert_eq!(verdict(&json!("allow")), Some(Verdict::Allow));
+        assert_eq!(
+            verdict(&json!({"ask": "sure?"})),
+            Some(Verdict::Ask("sure?".into()))
+        );
+        assert_eq!(
+            verdict(&json!({"deny": "no"})),
+            Some(Verdict::Deny("no".into()))
+        );
+        assert_eq!(verdict(&Value::Null), None);
+        assert!(matches!(verdict(&json!(7)), Some(Verdict::Deny(_))));
+    }
+
+    #[test]
+    fn an_answer_allows_only_when_it_says_so() {
+        assert_eq!(answer(&json!({"allow": true})), Answer::Allow);
+        assert_eq!(
+            answer(&json!({"deny": "not that file"})),
+            Answer::Deny("not that file".into())
+        );
+        assert_eq!(answer(&json!({})), Answer::declined());
+    }
+
+    #[test]
+    fn grants_are_lists_allow_and_deny_or_anything() {
+        let read = json!({"fs-read": ["notes/**"], "state": true,
+                          "fs-write": {"allow": ["**"], "deny": ["secret.md"]}});
+        let grants = grants(&read).unwrap();
+
+        assert!(grants.check("fs-read", "notes/a.md").is_ok());
+        assert!(grants.check("fs-read", "src/a.rs").is_err());
+        assert!(grants.check("state", "anything").is_ok());
+        assert!(grants.check("fs-write", "a.md").is_ok());
+        assert!(grants.check("fs-write", "secret.md").is_err());
+        assert!(grants.check("http", "example.com").is_err());
+        assert!(super::grants(&json!({"fs-read": 3})).is_err());
+    }
+
+    #[test]
+    fn a_tool_result_is_text_blocks_or_json() {
+        assert_eq!(output(&json!("done")).unwrap().to_text(), "done");
+        let blocks = json!({"content": [{"type": "text", "text": "a"}]});
+        assert_eq!(output(&blocks).unwrap().to_text(), "a");
+        assert_eq!(
+            output(&json!({"exit": 0})).unwrap().to_text(),
+            r#"{"exit":0}"#
+        );
+    }
+}
