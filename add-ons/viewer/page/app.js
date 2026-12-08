@@ -984,8 +984,7 @@
     if (!now) return [h('p', { class: 'quiet' }, 'reading what it has…')];
     const names = (list) => (list && list.length ? list.join(', ') : h('span', { class: 'quiet' }, 'none'));
     const rows = [
-      ['Providers', now.providers, 'the models the loop can ask, by provider'],
-      ['Models', now.models, 'what an add-on may ask, through its llm grant'],
+      ['Models', now.models, 'the models the loop asks, and an add-on may through its llm grant, by provider'],
       ['Kernels', now.kernels, 'where commands run'],
       ['Services', now.services, 'what add-ons can call on each other for'],
       ['Gates', now.gates, 'what decides at the points below'],

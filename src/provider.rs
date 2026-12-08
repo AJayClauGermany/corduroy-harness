@@ -1,17 +1,19 @@
 //! The model is asked for by name, never held: providers that plugins supply.
 //!
-//! The loop does not hold a model of its own. It asks the provider registered under a name
-//! (see [`Harness::with_provider`](crate::Harness::with_provider)) in the [`Providers`]
-//! registry, looked up on every request, so loading or unloading a provider plugin swaps the
-//! model between one step and the next. [`provider`] is such a plugin; with the `tokio`
-//! feature it also offers the provider's models to plugins through the core's [`Models`]
-//! registry, as `<provider>/<model>`, which is what the `llm` capability of add-ons
-//! reaches. Which of them a plugin may ask is its grant's to say.
+//! There is one registry of models, the core's [`Models`], and the loop asks it as plugins
+//! do. The loop does not hold a model of its own: it asks the entry registered under a name
+//! (see [`Harness::with_provider`](crate::Harness::with_provider)), looked up on every
+//! request ([`asked`]), so loading or unloading a provider plugin swaps the model between
+//! one step and the next, and the model the loop asks is one an extension can ask too, as
+//! `<provider>/<model>`. [`provider`] is such a plugin. Which models an add-on may ask is
+//! its `llm` grant's to say.
 //!
 //! A request and its reply are the core's ([`ModelRequest`], [`ModelReply`]): the loop and a
-//! plugin fill in the same one. Two ways of asking stay over that one description: a
-//! [`Provider`], which is asynchronous and what the loop asks, and the core's
-//! [`corduroy_core::Model`], which is called and waited for.
+//! plugin fill in the same one. A [`Provider`] is the asynchronous form of a model, which
+//! streams its answer and says when it tries again; [`as_model`] makes one an entry of the
+//! registry. The loop asks such an entry as the provider it is, and any other entry, a
+//! [`corduroy_core::Model`] called and waited for, through an adapter that asks it on a
+//! thread of its own.
 //!
 //! A [`Provider`] speaks the core's [`Message`](corduroy_core::Message)s. Whatever a model's API wants is the
 //! provider's business: `corduroy-providers` converts for the providers it builds, and
@@ -22,7 +24,6 @@ use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
 use alloc::format;
 use alloc::string::String;
-#[cfg(feature = "tokio")]
 use alloc::string::ToString;
 use alloc::sync::Arc;
 use alloc::vec;
@@ -37,18 +38,11 @@ use std::thread;
 
 use async_trait::async_trait;
 use corduroy_core::{
-    Context, ModelInfo, ModelReply, ModelRequest, Part, Plugin, PluginError, Registry, Usage,
+    Context, MODELS, Model, ModelError, ModelInfo, ModelReply, ModelRequest, Models, Part, Plugin,
+    PluginError, Usage,
 };
-#[cfg(feature = "tokio")]
-use corduroy_core::{MODELS, Model, ModelError, Models};
 
-/// Name under which the harness provides the [`Providers`] registry.
-pub const PROVIDERS: &str = "providers";
-
-/// The registry of every model provider, by name.
-pub type Providers = Registry<dyn Provider>;
-
-/// The provider a harness asks unless told otherwise, and the name
+/// The entry of [`Models`] a harness asks unless told otherwise, and the name
 /// [`Harness::new`](crate::Harness::new) registers its provider under.
 pub const DEFAULT_PROVIDER: &str = "default";
 
@@ -421,16 +415,15 @@ impl fmt::Debug for ProviderPlugin {
     }
 }
 
-/// A plugin that registers `provider` in the [`Providers`] registry as `name`.
+/// A plugin that registers `provider` in the [`Models`] registry as `name`.
 ///
 /// Unloading it removes the provider, and a loop that asks for it then fails its next
 /// request. The plugin itself is called `provider-<name>`.
 ///
-/// With the `tokio` feature the provider's models are also there for plugins to ask, in the
-/// core's [`Models`] registry, each as `<name>/<model>`. A plugin asks a model synchronously
-/// and the provider answers asynchronously, so each such request runs on a thread and tokio
-/// runtime of its own. Nothing here lists the models: an add-on's `llm` grant is what
-/// says which of them it may ask.
+/// The loop asks it as the provider it is; a plugin asks its models as `<name>/<model>`,
+/// synchronously, and each such request runs on a thread and tokio runtime of its own (with
+/// the `tokio` feature; without it, only the loop can ask). Nothing here lists the models:
+/// an add-on's `llm` grant is what says which of them it may ask.
 pub fn provider(name: impl Into<String>, provider: Arc<dyn Provider>) -> ProviderPlugin {
     let registered_as = name.into();
     ProviderPlugin {
@@ -458,11 +451,7 @@ impl Plugin for ProviderPlugin {
     }
 
     fn inject(&self) -> Vec<String> {
-        #[cfg(feature = "tokio")]
-        let inject = vec![PROVIDERS.to_owned(), MODELS.to_owned()];
-        #[cfg(not(feature = "tokio"))]
-        let inject = vec![PROVIDERS.to_owned()];
-        inject
+        vec![MODELS.to_owned()]
     }
 
     fn apply(&mut self, ctx: &mut Context<'_>) -> Result<(), PluginError> {
@@ -474,16 +463,32 @@ impl Plugin for ProviderPlugin {
                 described: self.described.clone(),
             })
         };
-        let providers = ctx.injected::<Providers>(PROVIDERS)?;
-        providers.register(ctx, self.registered_as.clone(), Arc::clone(&provider))?;
-        #[cfg(feature = "tokio")]
-        {
-            let models = ctx.injected::<Models>(MODELS)?;
-            let bridged: Arc<dyn Model> = Arc::new(Bridged { provider });
-            models.register(ctx, self.registered_as.clone(), bridged)?;
-        }
+        let models = ctx.injected::<Models>(MODELS)?;
+        models.register(ctx, self.registered_as.clone(), as_model(provider))?;
         Ok(())
     }
+}
+
+/// `provider` as an entry of the [`Models`] registry: the loop asks it as the provider it
+/// is ([`asked`]), and a plugin asks it synchronously.
+#[must_use]
+pub fn as_model(provider: Arc<dyn Provider>) -> Arc<dyn Model> {
+    Arc::new(Bridged { provider })
+}
+
+/// The entry of `models` registered as `name`, to be asked as the loop asks it.
+///
+/// That is as the provider it is if [`as_model`] made it, and otherwise through an adapter
+/// that calls it on a thread of its own and tells its answer as pieces once it is there.
+/// `None` if nothing is registered as `name`.
+#[must_use]
+pub fn asked(models: &Models, name: &str) -> Option<Arc<dyn Provider>> {
+    let model = models.get(name)?;
+    let native = model
+        .native()
+        .and_then(|native| native.downcast_ref::<Bridged>())
+        .map(|bridged| Arc::clone(&bridged.provider));
+    Some(native.unwrap_or_else(|| Arc::new(Adapted { model })))
 }
 
 /// A provider with what the host says about some of its models laid over what it reports.
@@ -520,13 +525,12 @@ impl Provider for Described {
 }
 
 /// A provider's models, asked synchronously.
-#[cfg(feature = "tokio")]
 struct Bridged {
     provider: Arc<dyn Provider>,
 }
 
-#[cfg(feature = "tokio")]
 impl Model for Bridged {
+    #[cfg(feature = "tokio")]
     fn complete(
         &self,
         request: &ModelRequest,
@@ -556,7 +560,58 @@ impl Model for Bridged {
             .map_err(|_| ModelError::TimedOut(timeout))?
     }
 
+    /// Without a runtime of its own to answer on, a provider is the loop's alone.
+    #[cfg(not(feature = "tokio"))]
+    fn complete(
+        &self,
+        request: &ModelRequest,
+        timeout: Duration,
+    ) -> Result<ModelReply, ModelError> {
+        let _: (&ModelRequest, Duration) = (request, timeout);
+        Err(ModelError::Failed(
+            "a provider is asked by a plugin only with the `tokio` feature".to_owned(),
+        ))
+    }
+
     fn describe(&self, model: &str) -> ModelInfo {
         self.provider.describe(model)
+    }
+
+    fn native(&self) -> Option<&(dyn core::any::Any + Send + Sync)> {
+        Some(self)
+    }
+}
+
+/// How long the loop lets a model it asks through [`Adapted`] take, unless the model says:
+/// the run's own limits and its stop end the wait sooner.
+const ADAPTED_WAIT: Duration = Duration::from_hours(1);
+
+/// A model of the registry that is not a provider, asked as one: on a thread of its own,
+/// its answer told as pieces once it is there.
+struct Adapted {
+    model: Arc<dyn Model>,
+}
+
+#[async_trait]
+impl Provider for Adapted {
+    async fn complete(&self, request: &ModelRequest) -> Result<ModelReply, ProviderError> {
+        let model = Arc::clone(&self.model);
+        let request = request.clone();
+        let answered = crate::tools::blocking(move || model.complete(&request, ADAPTED_WAIT)).await;
+        match answered {
+            Ok(Ok(reply)) => Ok(reply),
+            Ok(Err(ModelError::TimedOut(_))) => {
+                Err(ProviderError::new("the model did not answer in time")
+                    .of(ProviderErrorKind::Timeout))
+            }
+            Ok(Err(error)) => Err(ProviderError::new(error.to_string())),
+            Err(panicked) => Err(ProviderError::new(format!(
+                "the model panicked: {panicked}"
+            ))),
+        }
+    }
+
+    fn describe(&self, model: &str) -> ModelInfo {
+        self.model.describe(model)
     }
 }

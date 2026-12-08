@@ -52,7 +52,7 @@ library is a direction and not a promise:
 for, what is promised about resuming, live output, removal and reading are in
 [What the record promises](design.md#what-the-record-promises). What a model call is, what
 a model says about itself, that the core's traits are called and waited for, and that the
-kinds of thing a plugin contributes are closed at eight are in
+kinds of thing a plugin contributes are closed at seven, in two groups, are in
 [What the core is made of](design.md#what-the-core-is-made-of). What 1.0 promises about
 safety, what a kernel is given of the machine, and what a workspace may configure are in
 [What is safe by default](design.md#what-is-safe-by-default). What is promised to an add-on
@@ -1096,6 +1096,17 @@ What it met bears on the shape: a signal can come before the step that recorded 
 is over, which the loop lost and now does not; what a signal brings is text, and the
 result it becomes always says it succeeded; and nothing bounds the wait.
 
+*Decided since* (8 December 2026, built). The service form is the `sessions` service's:
+an add-on's tool call waits through its method `wait` for a signal under the add-on's own
+name, and the add-on raises it later through `signal`, as an extension does through
+`Outside`, by the same code; `waits` lists the waits under its name. A signal says what it
+brings beside its text: `ok` or `failed`, from whoever raises it, and `lost`, from the
+harness alone, when it gives a wait up (a stop, a child that is gone). A failed or lost
+signal's result is an error, to the model and in the log, as any tool's that failed. The
+grant is the `service` grant (`sessions:wait`, `sessions:signal`); a grant scoped by the
+part of the name after the plugin's, and an interface of its own in the world, are still
+open, as is a bound on the wait.
+
 *Prototype.* [X27](prototypes.md#x27-a-tool-call-that-waits-for-a-time): the service form
 the design says comes first. An add-on's tool call waits through the service `scheduler`,
 under a `service` grant, for a signal the scheduler raises; the add-on raises nothing.
@@ -1418,7 +1429,7 @@ request, so a policy tighter than the limit is a gate's.
 ### G5. Which harness types are in the stable set?
 
 [What is stable](design.md#what-is-stable) names `Operation`, `Operations`, `Loop`, `Loops`,
-`Provider`, `Providers`. An embedder also depends on `Harness`, `Run`, `Journal`, `Session`,
+`Provider`. An embedder also depends on `Harness`, `Run`, `Journal`, `Session`,
 `Status` and `Outcome`.
 
 [What an extension can reach](design.md#what-an-extension-can-reach) changes who uses
@@ -1964,7 +1975,7 @@ that a stop of the starter still reaches every child.
 `Run::ask_model` records the model's answer as a `message` and says the step applied
 (`src/harness.rs:1468`). A loop that checks an answer and asks again, asks two models and
 keeps one, or asks a small model first, has no part for it. It can go around, through
-`Run::harness` and the `Providers` registry, and then nothing records the request, no limit
+`Run::harness` and the `Models` registry, and then nothing records the request, no limit
 of time or output holds, a stop does not end it and whoever watches sees nothing written.
 Two decided changes close the way round as well: a loop is not handed the whole harness,
 and does not write on the journal
@@ -1996,12 +2007,11 @@ come with a signal, and returns. A connected harness does it over a connection
 ([X21](prototypes.md#x21-another-harness-connected-as-a-plugin)). A tool that starts work
 on a task of its own in the same process, and raises the signal when the work is done, is
 the same thing. It is also how several calls of one step are under way together while each
-is made in its turn ([G25](#g25-may-a-loop-run-the-calls-of-one-step-side-by-side)). Four
+is made in its turn ([G25](#g25-may-a-loop-run-the-calls-of-one-step-side-by-side)). Three
 things stand in its way, of which [What is missing](prototypes.md#what-is-missing) lists
-three:
+two (a fourth, that a signal's result always said it succeeded, is mended: a signal says
+what it brings, `ok`, `failed` or `lost`):
 
-- A signal brings text, and the result it becomes says it succeeded
-  ([E6](#e6-can-an-add-ons-tool-call-wait-for-a-signal); 18).
 - A signal that comes before its wait is recorded is dropped (decided, not built; 16).
 - When the process ends, the work ends and the wait does not. Nothing will bring the
   signal, and the run waits until the plugin says the wait was lost, if it does (17).
@@ -2060,6 +2070,15 @@ person is the same question as B30's wait.
 
 *Found by* `tests/composition.rs` (6 December 2026), which holds it down:
 `as_it_stands_a_nested_call_is_asked_of_no_gate_and_leaves_no_trail`.
+
+*Decided since* (7 December 2026): a plugin's tool call is gated and recorded, and an
+extension makes one through `Reach` (`src/reach.rs`), which asks the gates with the caller
+and records `tool/call`, `gate/decision` and `tool/result` as the add-on host does
+(`a_call_through_reach_is_gated_and_leaves_a_trail`); an ask is a denial, for both.
+`Tools::call` stays public as the raw function, unrecorded, for the host. Still open: that
+neither path writes `tool/start`, that the call is not caused by the outer one, and the
+frame of its own ([B30](#b30-is-a-call-made-inside-a-call-a-call-of-its-own)), so the add-on
+host does not yet go through the same code.
 
 A service hides the caller further. Authority does not travel with a service call, by design,
 so an add-on with no `tools` grant can have one that holds it make a tool call; the gates are

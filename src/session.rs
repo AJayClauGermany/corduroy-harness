@@ -29,7 +29,7 @@
 //! | `run/restart` | `harness` | `{"attempt"}`: an unfinished run was picked up again |
 //! | `run/stop` | `user` | `{}`: a person asked the run to stop |
 //! | `tool/wait` | `harness` | `{"id", "tool", "signal"}`, caused by its `tool/call`: the call's result comes with the signal |
-//! | `signal` | `environment` | `{"name", "payload"}`: what a waiting call was waiting for; the `tool/result` of each call that waited follows it in the same commit |
+//! | `signal` | `environment` | `{"name", "brought", "payload"}`: what a waiting call was waiting for, and whether it came (`ok`), came and failed (`failed`) or will not come (`lost`, which only the harness says); the `tool/result` of each call that waited follows it in the same commit |
 //! | `compaction` | `harness` | `{"summary", "keep_from", "by"}`: the messages before the `message` event `keep_from` are summarised |
 //!
 //! Two belong to no session: each process that opens the log records what it runs as, and a
@@ -187,6 +187,56 @@ const TOOL_WAIT: &str = "tool/wait";
 
 /// Topic of the event that brings what waiting calls wait for.
 pub const SIGNAL: &str = "signal";
+
+/// What a signal brings the tool calls that wait for it, beside its text: whether what
+/// they waited for came, came and failed, or will not come.
+///
+/// Whoever raises a signal says [`Ok`](Self::Ok) or [`Failed`](Self::Failed). Only the
+/// harness says [`Lost`](Self::Lost), when it gives a wait up: the run was stopped while the
+/// call waited, or what it waited for is gone. A failed or lost signal reaches the model as
+/// an error tool result, like any tool that failed, and the log records the same: the
+/// `signal` event says `"brought"`, and the call's `tool/result` has `"ok": false`. A
+/// `signal` event without `"brought"`, written before there was one, brought `ok`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub enum Brought {
+    /// What the call waited for came: the text is its result.
+    #[default]
+    Ok,
+    /// What the call waited for came and failed: the text says why.
+    Failed,
+    /// The harness gave the wait up, and nothing will answer it: the text says why.
+    Lost,
+}
+
+impl Brought {
+    /// How the `signal` event writes it: `ok`, `failed` or `lost`.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Failed => "failed",
+            Self::Lost => "lost",
+        }
+    }
+
+    /// What a `signal` event's `"brought"` says, where it says one of the three; a
+    /// missing or unknown value is `ok`, as in a log written before there was one.
+    #[must_use]
+    pub fn read(written: Option<&str>) -> Self {
+        match written {
+            Some("failed") => Self::Failed,
+            Some("lost") => Self::Lost,
+            _ => Self::Ok,
+        }
+    }
+
+    /// Whether the call that waited succeeded: its result is not an error.
+    #[must_use]
+    pub const fn is_ok(self) -> bool {
+        matches!(self, Self::Ok)
+    }
+}
 
 /// The signal a child session's end raises, with its outcome as the payload.
 #[must_use]
@@ -1343,15 +1393,16 @@ struct Waited {
     /// The call's `tool/call` event, if the call was open when it began to wait.
     event: Option<EventId>,
     signal: String,
-    /// The signal's payload, once it came.
-    payload: Option<String>,
+    /// The signal's payload, once it came, and what it brought.
+    payload: Option<(Brought, String)>,
 }
 
 impl Waited {
     /// The `tool/result` of the call `call`, which waited for this: what its signal
     /// brought as `payload`, caused by the call where that is known.
-    fn brought(&self, call: &str, payload: &str) -> Draft {
-        let mut result = result_payload(call, &self.tool, true, &ToolOutput::text(payload));
+    fn brought(&self, call: &str, brought: Brought, payload: &str) -> Draft {
+        let output = ToolOutput::text(payload);
+        let mut result = result_payload(call, &self.tool, brought.is_ok(), &output);
         if let Some(fields) = result.as_object_mut() {
             fields.insert("signal".to_owned(), json!(self.signal));
         }
@@ -1484,11 +1535,11 @@ impl State {
     }
 
     /// Give every call waiting for `name` the signal's `payload`, in place of its placeholder.
-    fn resolve(&mut self, name: &str, payload: &str) {
+    fn resolve(&mut self, name: &str, brought: Brought, payload: &str) {
         let mut resolved = false;
         for waited in self.waits.values_mut() {
             if waited.signal == name && waited.payload.is_none() {
-                waited.payload = Some(payload.to_owned());
+                waited.payload = Some((brought, payload.to_owned()));
                 resolved = true;
             }
         }
@@ -1511,7 +1562,8 @@ impl State {
                     .get(&result.id)
                     .and_then(|waited| waited.payload.as_ref())
             {
-                *result = ToolResult::new(result.id.clone(), true, payload.as_str());
+                let (brought, payload) = payload;
+                *result = ToolResult::new(result.id.clone(), brought.is_ok(), payload.as_str());
             }
         }
         message
@@ -1657,7 +1709,8 @@ impl State {
                         .unwrap_or_default()
                 };
                 if event.topic == SIGNAL {
-                    self.resolve(text("name"), text("payload"));
+                    let brought = Brought::read(payload.get("brought").and_then(Value::as_str));
+                    self.resolve(text("name"), brought, text("payload"));
                 } else {
                     self.wait(text("id"), text("tool"), text("signal"));
                 }
@@ -2373,7 +2426,17 @@ impl Journal {
     }
 
     /// Store the signal `name`, bringing `payload` to whichever calls of this session wait
-    /// for it. Returns whether any did; if none did, nothing is stored.
+    /// for it as their result. Returns whether any did; if none did, nothing is stored.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the signal cannot be stored.
+    pub fn signal(&self, name: &str, payload: &str) -> Result<bool> {
+        self.bring(name, Brought::Ok, payload)
+    }
+
+    /// Store the signal `name`, bringing `brought` and `payload` to whichever calls of this
+    /// session wait for it. Returns whether any did; if none did, nothing is stored.
     ///
     /// Each call that waited gets its `tool/result` in the same commit, caused by its
     /// `tool/call`, so that every call has one whether or not it waited. The conversation
@@ -2383,24 +2446,29 @@ impl Journal {
     /// # Errors
     ///
     /// Fails if the signal cannot be stored.
-    pub fn signal(&self, name: &str, payload: &str) -> Result<bool> {
+    pub fn bring(&self, name: &str, brought: Brought, payload: &str) -> Result<bool> {
         let _settling = self.settling();
         let results: Vec<Draft> = self.state(|state| {
             state
                 .waits
                 .iter()
                 .filter(|(_, waited)| waited.signal == name && waited.payload.is_none())
-                .map(|(call, waited)| waited.brought(call, payload).session(self.id.clone()))
+                .map(|(call, waited)| {
+                    waited
+                        .brought(call, brought, payload)
+                        .session(self.id.clone())
+                })
                 .collect()
         });
         if results.is_empty() {
             return Ok(false);
         }
+        let signal = json!({"name": name, "brought": brought.as_str(), "payload": payload});
         let draft = Draft::new(Source::Environment, SIGNAL)
             .session(self.id.clone())
-            .payload(json!({"name": name, "payload": payload}).to_string());
+            .payload(signal.to_string());
         self.events.commit(core::iter::once(draft).chain(results))?;
-        self.state(|state| state.resolve(name, payload));
+        self.state(|state| state.resolve(name, brought, payload));
         Ok(true)
     }
 

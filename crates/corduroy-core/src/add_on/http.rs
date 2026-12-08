@@ -1,5 +1,10 @@
 //! HTTP clients: what the `http` capability sends requests through.
 //!
+//! Part of the add-on contract, not one of the kinds of contribution: only the `http`
+//! capability consumes a client, and it is in the core for one rule, that a client follows no
+//! redirect. A provider's own requests go through whatever client the provider was built
+//! with.
+//!
 //! The core checks an add-on's request (the host name it goes to, the secrets it carries) and
 //! records it; sending it is a client's job. Clients are registered in the [`HttpClients`]
 //! registry, which the host provides under the name [`HTTP`], under the URL scheme they

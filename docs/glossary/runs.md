@@ -101,6 +101,16 @@ signal's payload takes its place.
 - **Not** a `{workspace}` [placeholder](command.md#placeholder) in an agent file, or the
   placeholder a [masked](secrets.md#absent-masked-passed-through) secret is set to.
 
+### brought (by a signal)
+
+What a signal brings the calls that wait for it, beside its text (`Brought`, the `signal`
+event's `brought`): `ok`, what was waited for came; `failed`, it came and failed; `lost`,
+the harness gave the wait up and nothing will answer it (the run was stopped, or the child
+session is gone). Whoever raises a signal says `ok` or `failed`; only the harness says
+`lost`. A failed or lost signal's result is an error, to the model and in the log. Built.
+
+- **Not** an [outcome](project.md#outcome), which is a run's.
+
 ## Stopping and carrying on
 
 ### stop

@@ -110,8 +110,8 @@ A word with several uses, each a closed or growing list of names.
 | content | what a model takes or returns | `text`, `image`, `pdf` |
 | failure | why a model gave no answer | `rate-limit`, `timeout` |
 
-- **Not** the [eight kinds of contribution](plugins.md#kinds-of-contribution), which are
-  what "the kinds are closed at eight" refers to.
+- **Not** the [seven kinds of contribution](plugins.md#kinds-of-contribution), which are
+  what "the kinds are closed at seven" refers to.
 
 ### key
 

@@ -59,6 +59,7 @@ mindmap
       state/remove
       llm/request
       llm/response
+      service/call
       http/request
       http/response
     A_connected_harness[A connected harness]
@@ -81,7 +82,7 @@ flowchart LR
   s_environment(["environment: tool results"])
   s_environment --> t_environment["message<br/>tool/result<br/>signal"]
   s_a_plugin(["plugin:&lt;name&gt;: an extension or add-on"])
-  s_a_plugin --> t_a_plugin["plugin/log<br/>state/set<br/>state/remove<br/>llm/request<br/>llm/response<br/>http/request<br/>http/response<br/>connected/start<br/>connected/update<br/>connected/permission<br/>connected/end"]
+  s_a_plugin --> t_a_plugin["plugin/log<br/>state/set<br/>state/remove<br/>llm/request<br/>llm/response<br/>service/call<br/>http/request<br/>http/response<br/>connected/start<br/>connected/update<br/>connected/permission<br/>connected/end"]
 ```
 
 ## Who listens
@@ -156,7 +157,7 @@ flowchart LR
 | `tool/progress` | harness | what the running call `id` has reported of how far it has got since the checkpoint before (a progress… |
 | `tool/result` | environment | the `message` that carries it to the model holds it cut where it was more than the call or the step may add |
 | `tool/wait` | harness | the call's result comes with that signal |
-| `signal` | environment | what a waiting call waited for |
+| `signal` | environment | what a waiting call waited for, and what it brought |
 | `model/retry` | harness | an attempt at the request failed for `reason` (its `kind` as a failed `run/end` names them) and the request… |
 | `model/progress` | harness | a checkpoint of an answer the model is still writing |
 | `model/partial` | harness | the same fields, holding the whole of what the model had written when its request ended without an answer,… |
@@ -202,8 +203,9 @@ flowchart LR
 | `secret/refused` | harness | a secret was not written into an add-on's request, because it lists the host names it may be sent to and the… |
 | `state/set` | the add-on | a write to its `state` store |
 | `state/remove` | the add-on | a write to its `state` store |
-| `llm/request` | the add-on | a completion through `llm` |
-| `llm/response` | the add-on | a completion through `llm` |
+| `llm/request` | the add-on, or an extension | a completion through `llm`, or an extension's through `Reach::complete` |
+| `llm/response` | the add-on, or an extension | a completion through `llm`, or an extension's through `Reach::complete` |
+| `service/call` | the add-on, or an extension | a call through `service`, or an extension's through `Reach::call_service` |
 | `http/request` | the add-on | a request through `http` |
 | `http/response` | the add-on | a request through `http` |
 

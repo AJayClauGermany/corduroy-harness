@@ -19,6 +19,7 @@
 //!   other call may raise ([`is_state_topic`]);
 //! * the events every add-on host raises ([`TRAPPED`], [`RESTARTED`], [`STOPPED`],
 //!   [`MISSED`], [`CASCADE`], [`REQUESTED`], [`CAPABILITY_DENIED`]);
+//! * the clients the `http` capability sends through, which follow no redirect ([`http`]);
 //! * with `std`: paths resolved before they are checked and kept from protected paths
 //!   ([`resolve`], [`protects`]), waits on the outside world bounded ([`bounded`]), and the
 //!   [`AddOnHost`] trait by which an add-on host is plugged in.
@@ -36,6 +37,7 @@ use crate::gate::{ADD_ON_LOAD, TOOL_CALL};
 
 #[cfg(feature = "std")]
 mod hosts;
+pub mod http;
 #[cfg(feature = "std")]
 mod paths;
 
@@ -60,7 +62,7 @@ pub const LENT: &[(&str, &str)] = &[
     ("kernel", "kernels"),
     ("llm", crate::model::MODELS),
     ("secret", crate::secret::SECRETS),
-    ("http", crate::http::HTTP),
+    ("http", http::HTTP),
 ];
 
 /// For each decision point, the capability whose use is decided there. An add-on may not

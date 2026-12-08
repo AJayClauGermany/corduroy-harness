@@ -37,9 +37,11 @@ use crate::loops::{DEFAULT_LOOP, LOOPS, Loops, Run, StandardLoop, Step};
 use crate::operation::{Next, Operation};
 use crate::outside::{Arrivals, FRONTS, Fronts, OUTSIDE, Outside, Queueing, said_by_a_person};
 use crate::prompt_order::{Arrangement, PromptOrder, SystemPrompt};
-use crate::provider::{DEFAULT_PROVIDER, PROVIDERS, Provider, Providers};
+use crate::provider::{DEFAULT_PROVIDER, Provider};
+use crate::reach::{REACH, Reach};
 use crate::session::{
-    Answer, Ask, Effect, End, Journal, MAIN, Progress, Session, SessionInfo, Sessions, Wait, ended,
+    Answer, Ask, Brought, Effect, End, Journal, MAIN, Progress, Session, SessionInfo, Sessions,
+    Wait, ended,
 };
 use crate::shape::{SHAPERS, Shaped, Shapers};
 use crate::stop::Stop;
@@ -245,7 +247,7 @@ pub enum Stepped {
 ///
 /// The harness itself does very little. It provides the registries plugins contribute to
 /// ([`Tools`], [`Prompts`], the kernels (with `std`), [`Gates`],
-/// [`Services`], [`Providers`], [`Models`], [`Secrets`], [`HttpClients`], [`Operations`],
+/// [`Services`], [`Models`], [`Secrets`], [`HttpClients`], [`Operations`],
 /// [`Loops`]), journals the conversation to the event stream, and drives a run step by step
 /// until it ends or waits. What each step does is the [`Loop`](crate::Loop)'s, looked up in
 /// [`Loops`] on every step: the [`StandardLoop`] unless [`with_loop`](Self::with_loop) names
@@ -264,12 +266,11 @@ pub struct Harness {
     kernels: Arc<Kernels>,
     gates: Arc<Gates>,
     services: Arc<Services>,
-    providers: Arc<Providers>,
     models: Arc<Models>,
     secrets: Arc<Secrets>,
     http: Arc<HttpClients>,
     sessions: Arc<Sessions>,
-    /// The name of the provider the loop asks, looked up in `providers` on every request.
+    /// The name of the entry of `models` the loop asks, looked up on every request.
     provider: String,
     model: String,
     /// The host's text, and the order the prompt parts follow it in.
@@ -311,6 +312,9 @@ impl fmt::Debug for Harness {
 }
 
 /// The registries of what a run's steps are made of.
+/// What extensions use from outside a run, as `Harness::open` provides it.
+type FromOutside = (Arc<Fronts>, Arc<Outside>);
+
 type Steps = (Arc<Operations>, Arc<Loops>, Arc<Shapers>);
 
 /// While alive, the session it names is being run, and [`Harness::stop`] reaches it.
@@ -413,7 +417,7 @@ impl Harness {
     /// stream holds, and each conversation is whatever that session's `message` events add
     /// up to.
     ///
-    /// `provider` is registered in [`Providers`] as [`DEFAULT_PROVIDER`], which the loop asks
+    /// `provider` is registered in [`Models`] as [`DEFAULT_PROVIDER`], which the loop asks
     /// unless [`with_provider`](Self::with_provider) names another. It belongs to the host
     /// rather than to a plugin; to have plugins supply the model, start with
     /// [`open`](Self::open) and load a [`provider`](crate::provider()) plugin.
@@ -428,14 +432,14 @@ impl Harness {
     ) -> Result<Self, HarnessError> {
         let harness = Self::open(events)?;
         harness
-            .providers
-            .insert(DEFAULT_PROVIDER, provider)
+            .models
+            .insert(DEFAULT_PROVIDER, crate::provider::as_model(provider))
             .map_err(|duplicate| HarnessError::Run(duplicate.to_string()))?;
         Ok(harness)
     }
 
     /// A harness over `events` with no plugins at all, not even a provider: the model comes
-    /// from a plugin registered in [`Providers`], such as [`provider`](crate::provider()).
+    /// from a plugin registered in [`Models`], such as [`provider`](crate::provider()).
     /// Until one is there, every model request fails and the run ends as [`Status::Failed`].
     ///
     /// # Errors
@@ -449,7 +453,6 @@ impl Harness {
         let kernels = Arc::new(Kernels::new());
         let gates = Arc::new(Gates::new());
         let services = Arc::new(Services::new());
-        let providers = Arc::new(Providers::new());
         let models = Arc::new(Models::new());
         let secrets = Arc::new(Secrets::new());
         let http = Arc::new(HttpClients::new());
@@ -460,16 +463,16 @@ impl Harness {
         app.provide(KERNELS, Arc::clone(&kernels))?;
         app.provide(GATES, Arc::clone(&gates))?;
         app.provide(SERVICES, Arc::clone(&services))?;
-        app.provide(PROVIDERS, Arc::clone(&providers))?;
         app.provide(MODELS, Arc::clone(&models))?;
         app.provide(SECRETS, Arc::clone(&secrets))?;
         app.provide(HTTP, Arc::clone(&http))?;
         let (contributed, loops, shapers) = Self::provide_steps(&mut app)?;
-        Self::register_own(&loops, &services, &sessions, &gates)?;
-        let fronts = Arc::new(Fronts::new());
-        app.provide(FRONTS, Arc::clone(&fronts))?;
-        let outside = Arc::new(Outside::new(Arc::clone(&sessions)));
-        app.provide(OUTSIDE, Arc::clone(&outside))?;
+        let (fronts, outside) = Self::provide_outside(&mut app, &sessions)?;
+        Self::register_own(&loops, &services, &sessions, &gates, &outside)?;
+        app.provide(
+            REACH,
+            Arc::new(Reach::new(&events, &tools, &gates, &services, &models)),
+        )?;
         Ok(Self {
             #[cfg(feature = "std")]
             app: Arc::new(Mutex::new(app)),
@@ -484,7 +487,6 @@ impl Harness {
             kernels,
             gates,
             services,
-            providers,
             models,
             secrets,
             http,
@@ -503,6 +505,19 @@ impl Harness {
             fronts,
             outside,
         })
+    }
+
+    /// Provide what extensions use from outside a run: the [`Fronts`] registry and
+    /// [`Outside`].
+    fn provide_outside(
+        app: &mut App,
+        sessions: &Arc<Sessions>,
+    ) -> Result<FromOutside, HarnessError> {
+        let fronts = Arc::new(Fronts::new());
+        app.provide(FRONTS, Arc::clone(&fronts))?;
+        let outside = Arc::new(Outside::new(Arc::clone(sessions)));
+        app.provide(OUTSIDE, Arc::clone(&outside))?;
+        Ok((fronts, outside))
     }
 
     /// Provide the registries of what a run's steps are made of: the operations plugins
@@ -524,6 +539,7 @@ impl Harness {
         services: &Services,
         sessions: &Arc<Sessions>,
         gates: &Arc<Gates>,
+        outside: &Arc<Outside>,
     ) -> Result<(), HarnessError> {
         let duplicate =
             |duplicate: corduroy_core::Duplicate| HarnessError::Run(duplicate.to_string());
@@ -537,11 +553,12 @@ impl Harness {
         let children: Arc<dyn corduroy_core::Service> = Arc::new(SessionsService {
             sessions: Arc::clone(sessions),
             gates: Arc::clone(gates),
+            outside: Arc::clone(outside),
         });
         services.insert(SESSIONS, children).map_err(duplicate)
     }
 
-    /// Ask the provider registered as `name` in [`Providers`], rather than
+    /// Ask the model registered as `name` in [`Models`], rather than
     /// [`DEFAULT_PROVIDER`].
     #[must_use]
     pub fn with_provider(mut self, name: impl Into<String>) -> Self {
@@ -757,13 +774,8 @@ impl Harness {
         &self.services
     }
 
-    /// The model providers plugins have registered. The loop asks one of them.
-    #[must_use]
-    pub const fn providers(&self) -> &Arc<Providers> {
-        &self.providers
-    }
-
-    /// The models plugins may ask for a completion of their own.
+    /// The models: the one the loop asks, and those plugins may ask for a completion of
+    /// their own, which may be the same.
     #[must_use]
     pub const fn models(&self) -> &Arc<Models> {
         &self.models
@@ -1252,8 +1264,36 @@ impl Harness {
         name: &str,
         payload: &str,
     ) -> Result<Outcome, HarnessError> {
+        self.bring(session, name, Brought::Ok, payload).await
+    }
+
+    /// Say to the calls of `session` waiting for the signal `name` that what they waited for
+    /// failed, for the reason `reason`, and take the run on. Each call's result is an error,
+    /// which the model is told as it is of any tool that failed.
+    ///
+    /// # Errors
+    ///
+    /// As [`signal`](Self::signal).
+    pub async fn signal_failed(
+        &self,
+        session: &SessionId,
+        name: &str,
+        reason: &str,
+    ) -> Result<Outcome, HarnessError> {
+        self.bring(session, name, Brought::Failed, reason).await
+    }
+
+    /// Bring `brought` and `payload` to the calls of `session` waiting for `name`, and take
+    /// the run on.
+    async fn bring(
+        &self,
+        session: &SessionId,
+        name: &str,
+        brought: Brought,
+        payload: &str,
+    ) -> Result<Outcome, HarnessError> {
         let journal = self.journal(session)?;
-        if !journal.signal(name, payload)? {
+        if !journal.bring(name, brought, payload)? {
             return Err(HarnessError::Run(format!(
                 "nothing in session `{session}` waits for the signal `{name}`"
             )));
@@ -1609,7 +1649,7 @@ impl Harness {
         stop: &Stop,
     ) -> Result<Result<ModelReply, Step>, HarnessError> {
         let request = &shaped.request;
-        let Some(provider) = self.providers.get(&self.provider) else {
+        let Some(provider) = crate::provider::asked(&self.models, &self.provider) else {
             let reason = format!("no model provider is registered as `{}`", self.provider);
             return Ok(Err(Step::End(End::Failed(reason))));
         };
@@ -1710,11 +1750,9 @@ impl Harness {
     /// does not say.
     #[must_use]
     pub fn model_info(&self) -> ModelInfo {
-        self.providers
+        self.models
             .get(&self.provider)
-            .map_or_else(ModelInfo::unknown, |provider| {
-                provider.describe(&self.model)
-            })
+            .map_or_else(ModelInfo::unknown, |model| model.describe(&self.model))
     }
 
     /// The system prompt for a request of `session`: the host's text, then each plugin's
@@ -1738,21 +1776,30 @@ impl Harness {
             let Some(child) = ended(&wait.signal) else {
                 continue;
             };
-            if let Some(payload) = Box::pin(self.run_child(&child, stop)).await? {
-                resolved |= journal.signal(&wait.signal, &payload)?;
+            if let Some((brought, payload)) = Box::pin(self.run_child(&child, stop)).await? {
+                resolved |= journal.bring(&wait.signal, brought, &payload)?;
             }
         }
         Ok(resolved)
     }
 
     /// Take the child session `child` as far as it goes. Returns what its end brings to the
-    /// call waiting for it, or `None` if it waits itself.
+    /// call waiting for it, or `None` if it waits itself. A child that is gone (taken out
+    /// of the log) will never end, and the wait for it is lost.
     async fn run_child(
         &self,
         child: &SessionId,
         stop: &Stop,
-    ) -> Result<Option<String>, HarnessError> {
-        let journal = self.journal(child)?;
+    ) -> Result<Option<(Brought, String)>, HarnessError> {
+        let journal = match self.journal(child) {
+            Ok(journal) => journal,
+            Err(HarnessError::UnknownSession(_)) => {
+                let gone =
+                    format!("The sub-agent's session `{child}` is gone, so it will not answer.");
+                return Ok(Some((Brought::Lost, gone)));
+            }
+            Err(error) => return Err(error),
+        };
         let started = !journal.session().conversation().is_empty();
         let outcome = if !started {
             let task = self
@@ -1795,8 +1842,19 @@ impl Harness {
 }
 
 /// What a child session's end brings to the call that waits for it: its answer, or why it
-/// has none. `None` while it is still waiting.
-fn brought(outcome: &Outcome) -> Option<String> {
+/// has none, as a failure where it has none and as lost where it was stopped. `None` while
+/// it is still waiting.
+fn brought(outcome: &Outcome) -> Option<(Brought, String)> {
+    let brought = match &outcome.status {
+        Status::Finished { .. } | Status::CutOff { .. } | Status::Yielded => Brought::Ok,
+        Status::Stopped => Brought::Lost,
+        _ => Brought::Failed,
+    };
+    told(outcome).map(|text| (brought, text))
+}
+
+/// What the call that waits for a child session is told of the child's end.
+fn told(outcome: &Outcome) -> Option<String> {
     let last = || {
         outcome
             .session

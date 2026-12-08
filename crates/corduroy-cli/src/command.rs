@@ -1111,7 +1111,7 @@ fn described(agent: &Agent) -> Vec<String> {
         format!("agent     {source}"),
         format!("model     {} from {}", file.model, file.provider),
         format!("log       {}", agent.log.display()),
-        format!("providers {}", harness.providers().names().join(", ")),
+        format!("models    {}", harness.models().names().join(", ")),
         format!("kernels   {}", harness.kernels().names().join(", ")),
         format!("gates     {}", harness.gates().names().join(", ")),
         format!("points    {}", harness.gates().points().join(", ")),

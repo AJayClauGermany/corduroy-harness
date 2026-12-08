@@ -361,6 +361,29 @@ pub trait Tool: Send + Sync {
     ///
     /// Returns a [`ToolError`] if the input is invalid or the tool cannot complete.
     fn call(&self, input: &str) -> Result<ToolOutput, ToolError>;
+
+    /// Run the tool on `input` for `served`: the session, the tool call and the stop it is
+    /// served for, handed over rather than read from the thread.
+    ///
+    /// This is how [`Tools::call`](Registry::call) runs every tool. By default it is
+    /// [`call`](Self::call), which reads the same from the thread
+    /// ([`call::current`](crate::call::current), [`call::stopping`](crate::call::stopping)),
+    /// so a tool implements one or the other. The thread is still served while either runs,
+    /// so a tool that [waits](crate::call::wait_for) or calls another works the same both
+    /// ways. The place is marked so that a form of call that can be let go where it waits
+    /// stays possible after the freeze.
+    ///
+    /// # Errors
+    ///
+    /// As [`call`](Self::call).
+    fn call_served(
+        &self,
+        input: &str,
+        served: &crate::call::Served,
+    ) -> Result<ToolOutput, ToolError> {
+        let _: &crate::call::Served = served;
+        self.call(input)
+    }
 }
 
 /// A [`Tool`] built from a spec and a closure. See [`tool_fn`].
@@ -427,7 +450,12 @@ impl Registry<dyn Tool> {
         let tool = self
             .get(name)
             .ok_or_else(|| ToolError::UnknownTool(name.to_owned()))?;
-        crate::call::tool(|| tool.call(input))
+        crate::call::tool(|| {
+            crate::call::served().map_or_else(
+                || tool.call(input),
+                |served| tool.call_served(input, &served),
+            )
+        })
     }
 }
 

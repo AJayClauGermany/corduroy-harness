@@ -58,14 +58,21 @@ request the gates are asked at `session/start` (a prototype, X5, whose fields ma
 
 ### sessions service
 
-The service named `sessions`, which the harness provides: `start` starts a child session
-for a task and makes the calling tool call wait for its end. An add-on reaches it through
-the `service` capability.
+The service named `sessions`, which the harness provides: the add-on binding of the one
+interface to sessions, of which `Outside` is the extension binding, the two done by the
+same code. `start` starts a child session for a task and makes the calling tool call wait
+for its end; `wait` makes the calling tool call wait for a signal under the caller's name;
+`signal` raises one, saying what it [brought](runs.md#brought-by-a-signal); `waits` lists
+the waits under the caller's name; `say` says a message to a session, recorded as given
+through the caller. An add-on reaches it through the `service` capability, a method at a
+time (`sessions:start`) or all of them (`sessions`).
 
 - **Not** the `session` capability, which only answers questions about the call being
   served (which session, which tool call, whether the run is stopping).
-- **Planned:** raising a signal, starting a session and sending a session a message, from
-  outside any tool call.
+- **Not** what only a person does at a front end, answering a gate and stopping a run,
+  which stay `Outside`'s.
+- **Planned:** starting a session with no parent, which is to hold at most the add-on's
+  own grants.
 
 ### branch
 

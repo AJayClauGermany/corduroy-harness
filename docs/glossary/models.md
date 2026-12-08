@@ -25,15 +25,17 @@ Only the loop offers tools.
 
 ### provider and model (the two traits)
 
-Two ways of asking over the one description.
+Two ways of asking over the one description, and one registry, the core's `Models`.
 
 | Trait | Where | Asked by | How |
 | --- | --- | --- | --- |
-| `Provider` | the loop, registered in `Providers` | the loop, looked up on every request | asynchronously |
-| `Model` | the core, registered in `Models` | an add-on, through the `llm` capability | called and waited for |
+| `Provider` | the loop's crate; made an entry of `Models` by `as_model` | the loop, looked up on every request | asynchronously, streaming |
+| `Model` | the core, registered in `Models` | an add-on through the `llm` capability, an extension, and the loop | called and waited for |
 
-A `provider` plugin registers its provider in `Providers` and, with the `tokio` feature, in
-`Models` too, where one entry answers for every model of that provider.
+A `provider` plugin registers its provider in `Models`, where one entry answers for every
+model of that provider. The loop finds a provider it made an entry of again
+(`Model::native`, `provider::asked`) and asks it asynchronously; any other entry it asks on
+a thread of its own. So the model the loop asks is one an extension can ask.
 
 ### model name
 

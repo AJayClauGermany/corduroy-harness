@@ -19,8 +19,8 @@ use corduroy_core::add_on::{
 use corduroy_core::{
     ADD_ON_LOAD, Asked, CallError as CoreCallError, Content, Draft, Event, EventId, EventStream,
     FiberId, Gates, Grants, HttpClients, HttpRequest, KernelError, Kernels, Message, ModelError,
-    ModelRequest, Models, Query, Requests, Scope, Secrets, Services, SessionId, Source, TOOL_CALL,
-    ToolError as CoreToolError, ToolOutput, Tools, Verdict, json,
+    ModelRequest, Models, Query, Requests, SERVICE_CALL, Scope, Secrets, Services, SessionId,
+    Source, TOOL_CALL, ToolError as CoreToolError, ToolOutput, Tools, Verdict, json,
 };
 use serde_json::{Value, json};
 use wasmtime::StoreLimits;
@@ -749,14 +749,20 @@ impl service::Host for HostState {
             .services
             .clone()
             .ok_or_else(|| CallError::Failed(unlent("services")))?;
-        services
-            .call(&self.add_on, &name, &method, &payload)
-            .map_err(|error| match error {
-                CoreCallError::Unknown(what) => CallError::Unknown(what),
-                CoreCallError::InvalidInput(reason) => CallError::InvalidInput(reason),
-                CoreCallError::Failed(reason) => CallError::Failed(reason),
-                CoreCallError::Denied(reason) => CallError::Denied(reason),
-            })
+        let answer = services.call(&self.add_on, &name, &method, &payload);
+        // The call is recorded, not what it carried: authority travels here, since the
+        // provider acts with its own grants.
+        let mut recorded = json!({"service": name, "method": method, "ok": answer.is_ok()});
+        if let (Err(error), Some(fields)) = (&answer, recorded.as_object_mut()) {
+            fields.insert("error".to_owned(), json!(error.to_string()));
+        }
+        self.outbox.push(self.draft(SERVICE_CALL, &recorded));
+        answer.map_err(|error| match error {
+            CoreCallError::Unknown(what) => CallError::Unknown(what),
+            CoreCallError::InvalidInput(reason) => CallError::InvalidInput(reason),
+            CoreCallError::Failed(reason) => CallError::Failed(reason),
+            CoreCallError::Denied(reason) => CallError::Denied(reason),
+        })
     }
 }
 

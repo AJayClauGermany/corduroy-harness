@@ -11,8 +11,8 @@ use std::thread;
 
 use corduroy_harness::core::call;
 use corduroy_harness::core::{
-    Context, EventStream, GATES, Gate, Gates, Message, Part, PluginError, Role, SessionId,
-    TOOL_CALL, TOOLS, ToolSpec, Tools, Verdict, plugin_fn, tool_fn,
+    Context, EventStream, GATES, Gate, Gates, Message, Part, PluginError, Role, SERVICES, Services,
+    SessionId, TOOL_CALL, TOOLS, ToolError, ToolSpec, Tools, Verdict, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call as calls, say};
 use corduroy_harness::{Answer, Harness, HarnessError, MAIN, OUTSIDE, Outcome, Outside, Status};
@@ -294,4 +294,169 @@ async fn what_the_host_itself_is_given_is_no_arrival() {
     let later = harness.arrivals();
     outside.say(EXT, &SessionId::new(MAIN), "now").unwrap();
     assert_eq!(later.next().await, SessionId::new(MAIN));
+}
+
+/// The result the conversation of `harness`'s main session holds for the call `id`.
+fn result_of(harness: &Harness, id: &str) -> Result<(bool, String), Failure> {
+    let session = harness.journal(&SessionId::new(MAIN))?.session();
+    session
+        .conversation()
+        .iter()
+        .flat_map(|message| message.parts.iter())
+        .find_map(|part| match part {
+            Part::ToolResult(result) if result.id == id => {
+                Some((result.ok, result.output.to_text()))
+            }
+            _ => None,
+        })
+        .ok_or_else(|| format!("no result for `{id}`").into())
+}
+
+#[tokio::test]
+async fn a_signal_that_failed_reaches_the_model_as_an_error_and_the_log_says_so() {
+    let replies = vec![calls("c1", "ask", &json!({})), say("it was refused")];
+    let (harness, outside) = agent(replies, false).unwrap();
+    let main = SessionId::new(MAIN);
+    harness.run("ask them").await.unwrap();
+
+    assert!(
+        outside
+            .signal_failed(EXT, &main, "ext/c1", "the other side refused")
+            .unwrap()
+    );
+
+    let signal = &recorded(&harness, MAIN, "signal")[0];
+    assert_eq!(
+        (&signal["brought"], &signal["payload"]),
+        (&json!("failed"), &json!("the other side refused"))
+    );
+    assert_eq!(recorded(&harness, MAIN, "tool/result")[0]["ok"], false);
+    let outcome = harness.take_on(&main).await.unwrap();
+    assert!(matches!(outcome.status, Status::Finished { .. }));
+    assert_eq!(
+        result_of(&harness, "c1").unwrap(),
+        (false, "the other side refused".to_owned())
+    );
+    // The conversation rebuilt from the log says the same.
+    let model = Arc::new(ScriptedProvider::new(vec![]));
+    let again = Harness::resume(model, Arc::clone(harness.events())).unwrap();
+    assert_eq!(
+        result_of(&again, "c1").unwrap(),
+        (false, "the other side refused".to_owned())
+    );
+}
+
+#[tokio::test]
+async fn a_wait_a_stop_gives_up_is_lost_and_the_model_is_told_it_failed() {
+    let replies = vec![calls("c1", "ask", &json!({}))];
+    let (harness, outside) = agent(replies, false).unwrap();
+    let main = SessionId::new(MAIN);
+    harness.run("ask them").await.unwrap();
+
+    assert!(outside.stop(EXT, &main).unwrap());
+
+    assert_eq!(recorded(&harness, MAIN, "signal")[0]["brought"], "lost");
+    let (ok, said) = result_of(&harness, "c1").unwrap();
+    assert!(!ok);
+    assert!(said.starts_with("stopped"), "{said}");
+}
+
+#[tokio::test]
+async fn a_signal_raised_inside_a_listener_is_refused_rather_than_waiting_for_itself() {
+    let replies = vec![calls("c1", "ask", &json!({})), say("done")];
+    let (harness, outside) = agent(replies, false).unwrap();
+    let answered = Arc::new(Mutex::new(None));
+    let slot = Arc::clone(&answered);
+    harness.events().subscribe("tool/wait", move |event| {
+        let session = event.session.clone().unwrap_or_else(|| MAIN.into());
+        let raised = outside.signal(EXT, &session, "ext/c1", "from the listener");
+        *slot.lock().unwrap_or_else(PoisonError::into_inner) =
+            Some(raised.map_err(|e| e.to_string()));
+    });
+
+    let outcome = harness.run("ask them").await.unwrap();
+
+    assert!(matches!(outcome.status, Status::Waiting { .. }));
+    let raised = answered.lock().unwrap().take().unwrap();
+    assert!(raised.unwrap_err().contains("inside a listener"));
+}
+
+/// A plugin named [`EXT`] with `hold`, a tool that waits through the `sessions` service for
+/// `ext/held`; `handed` is given the `Services` registry.
+fn holding(
+    handed: Arc<Mutex<Option<Arc<Services>>>>,
+) -> impl Fn(&mut Context<'_>) -> Result<(), PluginError> {
+    move |ctx| {
+        let services = ctx.injected::<Services>(SERVICES)?;
+        *handed.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&services));
+        let spec = ToolSpec::new("hold", "Hold on.", r#"{"type":"object"}"#);
+        let tool = tool_fn(spec, move |_| {
+            let wait = json!({"name": "ext/held"}).to_string();
+            services
+                .call(EXT, "sessions", "wait", &wait)
+                .map_err(|error| ToolError::Failed(error.to_string()))?;
+            Ok(String::new())
+        });
+        ctx.injected::<Tools>(TOOLS)?
+            .register(ctx, "hold", Arc::new(tool))?;
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn the_sessions_service_waits_and_signals_as_outside_does() {
+    let replies = vec![calls("c1", "hold", &json!({})), say("it failed")];
+    let model = Arc::new(ScriptedProvider::new(replies));
+    let harness = Harness::resume(model, Arc::new(EventStream::new())).unwrap();
+    let handed = Arc::default();
+    harness.plugin(plugin_fn(
+        EXT,
+        &[TOOLS, SERVICES],
+        holding(Arc::clone(&handed)),
+    ));
+    let services = handed.lock().unwrap().clone().unwrap();
+    let main = SessionId::new(MAIN);
+
+    let outcome = harness.run("hold on").await.unwrap();
+    assert!(matches!(outcome.status, Status::Waiting { .. }));
+    assert_eq!(
+        recorded(&harness, MAIN, "tool/wait")[0]["signal"],
+        "ext/held"
+    );
+
+    // The waits a plugin reads are those under its own name.
+    let call = |caller: &str, method: &str, payload: Value| {
+        services.call(caller, "sessions", method, &payload.to_string())
+    };
+    let waits: Value = serde_json::from_str(&call(EXT, "waits", json!({})).unwrap()).unwrap();
+    assert_eq!(
+        waits["waits"],
+        json!([{"session": MAIN, "call": "c1", "tool": "hold", "name": "ext/held"}])
+    );
+    let theirs: Value = serde_json::from_str(&call("other", "waits", json!({})).unwrap()).unwrap();
+    assert_eq!(theirs["waits"], json!([]));
+
+    // A plugin raises only its own, and never says a wait is lost.
+    let held = |brought: &str| json!({"session": MAIN, "name": "ext/held", "payload": "no", "brought": brought});
+    assert!(call("other", "signal", held("ok")).is_err());
+    assert!(call(EXT, "signal", held("lost")).is_err());
+    assert_eq!(recorded(&harness, MAIN, "signal"), Vec::<Value>::new());
+
+    let raised: Value =
+        serde_json::from_str(&call(EXT, "signal", held("failed")).unwrap()).unwrap();
+    assert_eq!(raised, json!({"waited": true}));
+    assert_eq!(recorded(&harness, MAIN, "signal")[0]["brought"], "failed");
+    harness.take_on(&main).await.unwrap();
+    assert_eq!(result_of(&harness, "c1").unwrap(), (false, "no".to_owned()));
+
+    // A message is said only where the host takes messages on, and once for its id.
+    let message = json!({"session": MAIN, "text": "and now?", "id": "m1"});
+    assert!(call(EXT, "say", message.clone()).is_err());
+    harness.takes_messages(true);
+    let said = |payload: Value| -> Value {
+        serde_json::from_str(&call(EXT, "say", payload).unwrap()).unwrap()
+    };
+    assert_eq!(said(message.clone()), json!({"repeated": false}));
+    assert_eq!(said(message), json!({"repeated": true}));
+    assert_eq!(recorded(&harness, MAIN, "message/repeated").len(), 1);
 }

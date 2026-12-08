@@ -394,8 +394,10 @@ for a signal, the turn limit and the model in order, and the first that does som
 the step; its effects become one commit. `Operation` is a small trait of the harness's own
 (`Next`: pass, continue, stop), and `Harness::step` runs one step for a caller who wants to
 watch. The model is looked up, never held (`src/provider.rs`): the loop asks whichever
-`Provider` is registered under its provider name in the `Providers` registry, looked up on
+model is registered under its provider name in the core's `Models` registry, looked up on
 every request, so a `provider` plugin supplies it and swapping the plugin swaps the model.
+There is one registry of models (decided 7 December 2026): the model the loop asks is one
+an extension can ask too, as `<provider>/<model>`.
 
 *Changed from the plan:* the harness used oi-kit's state machine, messages and provider
 trait directly. That made oi-kit's `Message` the payload of every `message` event, so the
@@ -545,13 +547,13 @@ Everything else is a plugin, and a plugin may itself offer primitives to other p
 | Sessions | built | Many sessions, each with an id and an optional parent. Every event of a run names its session; events about the plugin tree name none. Whatever is done for a session (a tool call, rendering a prompt part, asking a gate, delivering an event of the session) is done as the current call of its thread (`corduroy_core::call`, whose type is `Current`: *scope* is a capability's word alone), so the events a plugin raises then carry the session, and a plugin can ask which session it serves (the `session` capability) and keep something per session: `todo` keeps a list for each, so a sub-agent's plan does not overwrite its parent's. A session may be started by another for a task (a child), and nests at most `MAX_DEPTH` deep. *Planned:* a session started with a model, a loop, instructions, grants and limits of its own, which whatever it starts cannot exceed ([What an extension can reach](#what-an-extension-can-reach)). |
 | Tool lifecycle | built | `tool/call`, `tool/start` and `tool/result` are each committed as they happen, per call; `ToolSpec::replay_safe` says whether a call that was running at a crash may be repeated, and `read_only` whether it changes anything. A run can be stopped (`Harness::stop`): a running tool learns it from the current call (`call::stopping`, the `session` capability's `stopping`), the calls not yet begun are answered as not run, and the run ends as stopped. A run that ends any other way with calls unanswered (an operation stopped it, a loop ended it, it was given up) answers them the same way before its `run/end`. A result is a list of content blocks, text or images (`ToolOutput`, `content` in the WIT), which reach the model as they are; `tool/result` records the result's text as `output` and, when it is anything but one block of text, the blocks as `content`, so a finished result is handed over from the log after a crash. Still to do: progress and cancellation, which need no change to this contract (see [Open questions](#open-questions)). |
 | Gates | built | A fourth registry. A gate is asked at a named decision point before something happens and answers allow, deny or ask; the strictest answer wins and is recorded. Reachable from WebAssembly through the `gate` export. Decision points are declared: the core declares `tool/call` and `add-on/load`, an extension declares the points it asks at, and asking at an undeclared point is denied. Still to do: letting a person answer an ask at `add-on/load`. See [Events, gates and hooks](#events-gates-and-hooks). |
-| Waits and signals | built | A run whose tool call a gate asked about waits for `Harness::answer`. In general, a tool call may wait for a named signal: whatever serves it says so through `corduroy_core::call::wait_for`, the call gets a placeholder and a `tool/wait`, the loop stops the run before the model is asked again, and a `signal` event (`Harness::signal`) brings the result. A child session's end is such a signal, which the harness raises itself. All of it is in the log, so a wait survives a restart. Still to do: a way for a plugin to raise a signal, and a driver that takes the run on; a timer is then an extension ([What an extension can reach](#what-an-extension-can-reach)). |
+| Waits and signals | built | A run whose tool call a gate asked about waits for `Harness::answer`. In general, a tool call may wait for a named signal: whatever serves it says so through `corduroy_core::call::wait_for`, the call gets a placeholder and a `tool/wait`, the loop stops the run before the model is asked again, and a `signal` event (`Harness::signal`) brings the result. A child session's end is such a signal, which the harness raises itself. All of it is in the log, so a wait survives a restart. A plugin raises a signal of its own through `Outside` or the `sessions` service, saying what it brought (`ok`, `failed`; the harness alone says `lost`), and the host's driver takes the run on; a timer is then an extension ([What an extension can reach](#what-an-extension-can-reach)). |
 | Services | built | A fifth registry, `Services`: calls between plugins in JSON text, with the caller's name, across the WebAssembly boundary in both directions. See [Plugins extending plugins](#plugins-extending-plugins). |
 | Capabilities | sixteen | The mechanism is settled; the set grows (below). |
 | Kernels | built | The trait and registry, and `Kernel::spawn` for long-lived processes with pipes (MCP servers). `ShellKernel` is an implementation, not a primitive, and lives in `corduroy-shell`. |
 | Conversation projection | built | Messages, and the `compaction` event: the messages before `keep_from` stay in the log and the conversation but are hidden from the model, which sees the summary in their place. The harness cuts where a step begins, inside the current turn too ([Keeping within what the model holds](#keeping-within-what-the-model-holds)); when, and the summary, come from the plugin providing the `compaction` service, asked by a loop step (`CompactOperation`). |
-| Model access | built | The loop asks the provider registered under a name in `Providers`, on every request, so a plugin supplies the model and unloading it takes the model away. `Harness::new` registers its argument there for convenience. For plugins, the core's `Models` registry: one completion, synchronously, of a model named `<provider>/<model>`; a `provider` plugin serves its provider's models there. The loop and plugins fill in one request and read one reply, the core's (`ModelRequest`, `ModelReply`, with `Usage` and `StopReason`), and a model describes itself (`ModelInfo`). *Planned:* the general typed part, a cost on the usage, and listing models through `llm` ([What the core is made of](#what-the-core-is-made-of)). |
-| Secrets and outbound requests | built | `Secrets` and `HttpClients` registries. The core checks and records; extensions hold the values and send the requests, so an HTTP client is registered by a plugin, as a kernel is. |
+| Model access | built | One registry, the core's `Models`. The loop asks the entry registered under a name, on every request, so a plugin supplies the model and unloading it takes the model away; `Harness::new` registers its argument there for convenience. Plugins ask the same registry: one completion, synchronously, of a model named `<provider>/<model>`. An entry a `provider` plugin made is asynchronous, and the loop asks it as the provider it is, streaming (`Model::native`); any other it asks on a thread of its own. The loop and plugins fill in one request and read one reply, the core's (`ModelRequest`, `ModelReply`, with `Usage` and `StopReason`), and a model describes itself (`ModelInfo`). *Planned:* the general typed part, a cost on the usage, and listing models through `llm` ([What the core is made of](#what-the-core-is-made-of)). |
+| Secrets and outbound requests | built | The `Secrets` registry, and `HttpClients` under the add-on contract. The core checks and records; extensions hold the values and send the requests, so an HTTP client is registered by a plugin, as a kernel is. |
 | Versioning | WIT package version, log schema version | Built: a schema version in each log's header (4, which writes the source `harness` and the topic `run/end` where older logs have `host` and `turn/end`; 3 holds a payload as JSON; 2 added the time; 1 to 3 are still read, with the names they have), and the rule for the world in [What is stable](#what-is-stable). and the check of the world's version when an add-on is loaded ([How the add-on world grows](#how-the-add-on-world-grows)). Still to do: a version on each plugin's stored state. |
 
 **Child sessions, a service rather than a capability (built).** The plan was a `session`
@@ -718,21 +720,43 @@ the loop, a stop included. Call and wait is confirmed with all four.
 - *Work that should not hold a thread is an extension's to arrange,* not the core's: a
   call starts the work, says its result will come with a signal, and returns, so that
   several are under way while each was made in its turn (reading many files, say).
-- *One place is marked before the freeze.* `Tool` gains a method with a default by which a
-  call is handed what it is served for (the session, the call, the stop) and does not read
-  it from its thread. Nothing uses it at 1.0. It is there so that a form of call which can
+- *One place is marked before the freeze* (built). `Tool::call_served`, with a default
+  that calls `Tool::call`, is handed what a call is served for (`call::Served`: the
+  session, the call, the stop, the bound on its result) and does not read it from its
+  thread. `Tools::call` runs every tool through it; no shipped tool needs it at 1.0. It is there so that a form of call which can
   be let go where it waits stays possible after the freeze, and it costs the frozen core
   one method that is otherwise not needed.
+- *The current call is closed* (decided 7 December 2026; built). What rides on a thread
+  for every call is the session, the tool call, the waits, the stop and the bound on the
+  result, which the add-on world already reads (`result-budget`). Anything more is lent
+  (`call::Serve::lend`, `call::lent`), one general slot whose contents the core gives no
+  meaning, so that a prototype carried with a call (a progress report, X33) changes no
+  frame of the frozen core and leaves no field behind when it is decided against.
 - *A stop is exact where the harness holds what runs, and best effort elsewhere:* see
   [What an extension can reach](#what-an-extension-can-reach).
 
-**The kinds are closed at eight.** Tools, prompt parts, gates, services, models, kernels,
-secrets and HTTP clients are everything a plugin, extension or add-on, contributes as far
-as the core is concerned. An extension also contributes to the loop's own registries
-(providers, steps, loops), which are stable and may gain more. After the freeze there is no
-ninth: a new kind is a registry some extension provides, which an add-on reaches as a
-service. The test for a ninth was whether it could not be made from the eight together with
-sessions and events, and none of the candidates passed it:
+**The kinds are closed at seven, in two groups** (decided 7 December 2026, from the axis
+review in [Simplifying the core](core-axes.md)). Every kind is the same `Registry<dyn
+Trait>` with a different trait; what sets the groups apart is who consumes them.
+
+- *The harness kinds*: tools, prompt parts, gates and services. The loop consumes them, and
+  an add-on can contribute each (they are exactly the world's exports besides `activate`).
+  They are in the core because every harness has them and plugins must agree on them. They
+  close at four.
+- *The capability backends*: models, kernels and secrets. The add-on host's capabilities
+  consume them (`add_on::LENT`), the loop asks a model too, and only extensions contribute
+  them. They are in the core because each is a choke point: a model call, the only way a
+  process starts, a credential that is used and never seen. A capability added after 1.0
+  gets its backend from a registry an extension provides.
+
+HTTP clients are not a kind. Only the `http` capability consumes one, and a provider's own
+requests go through the client it was built with, so the registry is part of the add-on
+contract (`corduroy_core::add_on::http`) and in the core for one rule: a client follows no
+redirect. An extension also contributes to the loop's own registries (steps, loops), which
+are stable and may gain more. After the freeze there is no eighth kind: a new kind is a
+registry some extension provides, which an add-on reaches as a service. The test for
+another was whether it could not be made from the seven together with sessions and events,
+and none of the candidates passed it:
 
 | Candidate | Where it goes |
 | --- | --- |
@@ -751,7 +775,7 @@ are trusted with, not by what they contribute. Underneath both is the core.
 
 | Tier | What it is | Gets in by | Trust |
 | --- | --- | --- | --- |
-| **Core** | `corduroy-core` (the plugin tree, capabilities, the event stream, the registries, and the contract every add-on host keeps, `add_on`); the WIT world (`wit/corduroy.wit`), the WebAssembly binding of the capabilities; and the loop (`corduroy-harness`: `Harness`, `Journal`, the built-in steps, `PluginTools`, the `Providers`, `Operations` and `Loops` registries, the `sessions` service; the loop that takes the steps is itself registered, `StandardLoop` by default) | is always there, and cannot be unloaded | the trusted base, with the add-on hosts a command loads; changes rarely, as the contract the other two are written against |
+| **Core** | `corduroy-core` (the plugin tree, capabilities, the event stream, the registries, and the contract every add-on host keeps, `add_on`); the WIT world (`wit/corduroy.wit`), the WebAssembly binding of the capabilities; and the loop (`corduroy-harness`: `Harness`, `Journal`, the built-in steps, `PluginTools`, the `Operations` and `Loops` registries, the `sessions` service; the loop that takes the steps is itself registered, `StandardLoop` by default) | is always there, and cannot be unloaded | the trusted base, with the add-on hosts a command loads; changes rarely, as the contract the other two are written against |
 | **Extension** | a plugin compiled into the command, in Rust. An **add-on host** is one: it loads add-ons and keeps the core's contract (`corduroy-wasm`, on wasmtime, the reference one the standard set ships) | rebuilding the command with it; the agent file then turns it on (an add-on host, by an `[[add-ons]]` entry's `runtime`) | the host's authority; an add-on host is trusted base too, since it enforces the sandbox |
 | **Add-on** | a plugin an add-on host loads: a WebAssembly component built against the add-on world, with the reference one | a file (a `.wasm` file for the reference one), plugged in at start or while the agent runs; nothing is rebuilt but the add-on | none beyond its grants |
 
@@ -878,7 +902,7 @@ and so may do the things only native code can:
 | --- | --- | --- |
 | An implementation of a core trait | the core's registries | `corduroy-shell` (a kernel), `corduroy-http` (the client behind `http`), `provider` (a model), a secret source |
 | A service add-ons call | `Services`, reached with the `service` capability | an MCP extension accepting server definitions (the core's `sessions` service has the same shape) |
-| A provision: a typed value or registry for other extensions | `ctx.provide`, `inject` | `Providers` |
+| A provision: a typed value or registry for other extensions | `ctx.provide`, `inject` | `Fronts` |
 | A decision point of its own | `Gates::declare`, then `Gates::decide` | asking the gates before a request leaves the machine |
 | A step of the loop | the harness's `Operations` registry | a policy that answers a call before it runs; a compaction strategy |
 | Tools, prompt parts, gates, event listeners | as any plugin does | `corduroy-mcp` |
@@ -1124,6 +1148,20 @@ wrote may read and write. All of it is *planned*. The code is as [The loop](#the
 and [Durability](#durability) describe it: every session runs alike, and only the host can
 raise a signal. [Order of work](#order-of-work) lists what changes.
 
+**An extension's calls leave the record an add-on's leave** (decided 7 December 2026, from
+the axis review in [Simplifying the core](core-axes.md); built). An extension is trusted
+and may call a registry directly, and nothing then asks the gates or records the call. The
+loop provides `Reach` (the provision `reach`), from which an extension takes a handle under
+its own name (`Reach::for_plugin`) and calls through the same checks the add-on host puts
+an add-on's calls through: a tool call is asked of the gates at `tool/call` with `caller`
+`plugin:<name>`, an ask is a denial, and it leaves `tool/call`, `gate/decision` and
+`tool/result`; a model call leaves `llm/request` and `llm/response`; a service call leaves
+`service/call`, which the add-on host now writes too. The two paths write the same topics
+and payloads, so a review of the log sees one kind of call whichever tier made it. Calling a
+registry directly stays possible, for the host and for what is not a plugin's call, and is
+unrecorded: that is said, not promised away. Not yet through `Reach`: an HTTP request and
+a kernel cell, which an extension that sends or runs on its own behalf still does directly.
+
 **A session holds grants of its own, and whatever it starts holds no more.** Today a grant
 belongs to an add-on and never to a session: every session is offered every tool, and `read`
 reads the whole workspace for whichever session calls it. A session is to be started with
@@ -1342,13 +1380,27 @@ the turn built, the part an extension uses not yet):
   plugin's signal and is stopped is ended here, and the plugin hears of it as it hears of
   anything else (`run/stop`), and tells the other side.
 - *A scheduler is then an extension,* and is not in 1.0.
-- *Tried for an extension, not yet for an add-on.* The handle an extension has
-  (`Outside`) raises a signal under the plugin's own name, lists the calls that wait, and
-  lets a person begin a session at a front end, each as a prototype
-  ([X20](prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol),
-  [X21](prototypes.md#x21-another-harness-connected-as-a-plugin)). The `sessions` service
-  is as it was, a signal that comes before its wait is recorded is still dropped, and a
-  session started from outside by a plugin, with its gate, is not built.
+- *One interface, two bindings* (decided 8 December 2026, built). `Outside` is the
+  extension's binding, a provision, and the `sessions` service the add-on's, and the verbs
+  they share are done by the same code and leave the same record: a tool call waits for a
+  signal under its plugin's name (`call::wait_for`, or the service's `wait`), the plugin
+  raises it (`signal`), reads the waits that are its own (`waits`), and says a message to
+  a session, recorded as given through it (`say`). What only a person does, answering a
+  gate and stopping a run, is `Outside`'s alone, since a front end is an extension; a
+  service is not where a gate's question is answered. What is still to build: a signal
+  that comes before its wait is recorded is dropped, a session started from outside by a
+  plugin, with its gate and its ceiling, is not built (`Outside::start` is a person's, at
+  a front end), and the add-on's grant is the `service` grant, a method at a time.
+- *A signal says what it brings* (decided 8 December 2026, built). Beside its text, `ok`
+  or `failed` from whoever raises it, and `lost` from the harness alone, when it gives a
+  wait up: the run was stopped, or the child session is gone. A child that failed or ran
+  out of its limits brings `failed`, and one that was stopped `lost`. A failed or lost
+  signal's result is an error, to the model and in the log, as any tool's that failed: the
+  model has to know the work did not happen, and the record says the same as it does.
+- *Nothing records from inside a listener.* An event is heard on the thread that
+  committed it, before that commit is whole, so raising a signal or saying a message there
+  would wait for itself. The core tells a thread it is in a listener
+  (`corduroy_core::listening`), and both bindings refuse there rather than hang.
 
 **The host takes the run on.** A call from outside only records: the signal, the message or
 the session's start goes into the log, and the call returns. The harness has one driver,
@@ -1853,7 +1905,7 @@ keep working.
   of part). What is not marked is closed for good. The marked places are few on purpose,
   since each is an exception to "read it once and it stays true", and the set of primitives
   has to be complete before 1.0 because it cannot be added to after. For the core that set
-  is decided: [eight kinds](#what-the-core-is-made-of) of thing a plugin contributes.
+  is decided: [seven kinds](#what-the-core-is-made-of) of thing a plugin contributes.
 - **Stable**: changes only by adding. New things arrive, and nothing written against what
   was there breaks.
 
@@ -1866,7 +1918,7 @@ a settled rule: where the line falls may move as the proofs below are built.
 | The core | `corduroy-core`: the plugin tree, capabilities, the event stream, the registries and their traits | frozen | New trait methods come with defaults (as `Kernel::spawn` did). Types that grow are `#[non_exhaustive]` with constructors (`ToolSpec`, tool results), so a new field breaks no extension. Both only where growth was marked before 1.0. What the core offers without `std` only grows: something that needs an operating system is added behind `std`. |
 | The add-on world: exports and shared types | `wit/corduroy.wit` | frozen | The exports are closed at six. Changing an export, a type a guest sees, or a function that exists is a new major version of the package, and guests are rebuilt against it; so they change only together, rarely, and never to add what an import or a service could add. See [How the add-on world grows](#how-the-add-on-world-grows). |
 | The add-on world: imports (the capabilities) | `wit/corduroy.wit` | stable | A minor version adds an import interface, or a function to one where its grant already covers what the function does. Neither breaks a built add-on: one that does not import the addition is unaffected, and a host without it refuses, at load, an add-on that does. So the set of capabilities grows after 1.0, and an add-on built against 1.0 loads on every 1.x host. |
-| The loop's traits and registries | `corduroy-harness`: what extensions implement or register in (`Operation`, `Operations`, `Loop`, `Loops`, `Provider`, `Providers`) | stable | As for the core: defaults for new methods, `#[non_exhaustive]` for types that grow. |
+| The loop's traits and registries | `corduroy-harness`: what extensions implement or register in (`Operation`, `Operations`, `Loop`, `Loops`, `Provider`) | stable | As for the core: defaults for new methods, `#[non_exhaustive]` for types that grow. |
 | The add-on host's Rust API | `corduroy-wasm` | stable | Added to, not changed. |
 | The log | The event and the topics marked as contract ([What the record promises](#what-the-record-promises)); `corduroy-jsonl`'s file is one store's format | stable | The header's schema version changes when a line's shape does, or a name every reader depends on (version 4 changed two, before 1.0, and the older names are still read). Events gain fields; they do not lose or repurpose them. A log written by 1.0 or later is read by every later version. The other way round is not promised: an older program is helped with a newer log only by the rule that readers ignore topics and fields they do not know. |
 | The standard extensions and the agent file | `corduroy-std`, `crates/corduroy-cli` | stable | What a kind does and how it is configured stays; kinds and keys are added, not renamed. An unknown key is an error, so a typo is never a silently ignored grant. |
@@ -2073,7 +2125,7 @@ it now allows.
 `call-tool`, `on-event`, `prompt-part`, `gate` and `handle-call`, for all of 1.x. Whatever
 the harness newly needs to ask an add-on goes through `handle-call`, under a service name
 the harness defines, as the loop already asks whichever add-on provides `compaction`. It
-follows from the kinds being [closed at eight](#what-the-core-is-made-of): a new kind is a
+follows from the kinds being [closed at seven](#what-the-core-is-made-of): a new kind is a
 service, and a service needs no export.
 
 - *The cost is types.* What is asked through a service is JSON text, so a wrong shape shows
@@ -2148,8 +2200,9 @@ What other harnesses call hooks are two different things here, and both are plug
   (deny over ask over allow). The outcome does not depend on which plugin loaded first. The
   decision itself is then recorded as an event.
 
-Decision points are *declared*. The core declares the two it asks at itself
-(`corduroy_core::POINTS`): `tool/call` and `add-on/load`. An extension that needs an answer
+Decision points are *declared*. The core declares the three it asks at itself
+(`corduroy_core::POINTS`): `tool/call`, `add-on/load` and `tool/name`; the loop declares
+`session/start`. An extension that needs an answer
 before something of its own happens declares a point (`Gates::declare`, an effect like any
 other, with a description of the request it sends) and asks the gates there; the person's
 input and the request about to be sent to the model are the likely next ones. A point
@@ -2159,6 +2212,18 @@ asked. *Changed from the plan:* the points were to be a closed list in the core,
 as a plugin needed it, which made every new point a change to the core. A plugin that wants
 to ask other plugins a question of its own, rather than a yes or no, does so through a
 [service](#plugins-extending-plugins), not through the event stream.
+
+**What gates guard, and what scopes guard** (decided 7 December 2026, from the axis
+review in [Simplifying the core](core-axes.md)). Gates are asked before four things: a
+tool call (`tool/call`), an add-on's load (`add-on/load`), a bare name moving to another
+tool (`tool/name`) and a session's start (`session/start`), and at whatever point an
+extension declares for something of its own. Everything else an add-on does that leaves the
+process or lends authority (a model call through `llm`, an HTTP request, a service call, a
+kernel cell, a process started) is held by a fixed scope, its grant, set before the run and
+never put to a person. That is the rule at 1.0, not an oversight: a cell of the matrix that
+shows one of these ungated points here. A new point is an addition (a point is declared,
+and a gate that does not name it is not asked), so one can be declared for any of them
+after the freeze without changing the core.
 
 A deny or an ask always carries a reason. A denied tool call becomes an error tool result
 holding that reason, so the model learns what was wrong and can try again, as with any other
@@ -2671,7 +2736,7 @@ with the add-on as their source, committed when the add-on's own call returns. T
 are not durable intent: they carry no session yet, and after a crash the add-on's own call
 is what is repeated or not.
 
-The built-in registries the loop itself consumes (`tools`, `prompts`, `gates`, `providers`)
+The built-in registries the loop itself consumes (`tools`, `prompts`, `gates`, `models`)
 and those host functions consume (`kernels`, `models`, `secrets`, `http`) are the cases where
 the harness is the consumer. A plugin that wants its own extension point (an MCP plugin accepting
 server definitions, a skills plugin accepting skill sources) provides a service.
@@ -3457,7 +3522,7 @@ the step it waits on is done.
    component compiled once per process, wasmtime's `cache` and `parallel-compilation`
    features switched on, and the cache directory among the protected paths. Checked from
    JavaScript and Python, see [Guest languages](guest-languages.md#loading-add-ons).
-7. *Done,* but for `session`. The provider looked up by name (`Providers`, the `provider`
+7. *Done,* but for `session`. The provider looked up by name (`Models`, the `provider`
    plugin, a loop that looks its provider up on every request); `ShellKernel` out of the
    core into `corduroy-shell`; and `llm`, `secret`, `http` and `log-read`, with the
    `Models`, `Secrets` and `HttpClients` registries behind them. Checked from JavaScript and

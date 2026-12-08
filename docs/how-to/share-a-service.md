@@ -72,7 +72,24 @@ an add-on further up its own call chain; such a call is refused rather than dead
 The harness provides `sessions`, which starts a child session for a task and makes the
 calling tool wait, in the log, for its answer. The `subagents` add-on's `delegate` is built
 on it, with nothing but `service = "sessions"` granted (`"sessions:start"` grants the one
-method `delegate` uses, and stays that when the service gains others).
+method `delegate` uses, and stays that now the service has others).
+
+Its other methods are what an extension does through `Outside`, by the same code:
+
+| Method | Payload | Answer |
+| --- | --- | --- |
+| `start` | `{"task", "instructions"}` (instructions optional) | `{"session"}`, the child's id |
+| `wait` | `{"name"}`, a signal named `<add-on>/<what>` | `{"name"}`; the tool call waits once it returns |
+| `signal` | `{"session", "name", "payload", "brought"}` (`brought` is `ok`, the default, or `failed`) | `{"waited"}`: whether any call waited |
+| `waits` | `{}` | `{"waits": [{"session", "call", "tool", "name"}]}`, those under the add-on's name |
+| `say` | `{"session", "text", "id"}` (`id` optional) | `{"repeated"}`: whether a message of that id was there already |
+
+A tool that hands work elsewhere calls `wait`, returns, and its result is what the
+`signal` brings: an add-on raises only signals under its own name, and a `failed` one
+reaches the model as an error. `say` is refused unless the host takes messages on (the
+command does when it stays up), and is recorded as given through the add-on. `signal` and
+`say` are refused while the add-on hears an event as it is committed: the call would wait
+for that commit, and so for itself.
 
 ## From an extension
 

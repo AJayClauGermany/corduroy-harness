@@ -1336,7 +1336,7 @@ fn without_an_agent_file_no_key_is_read_and_the_agent_says_what_it_is() {
     let said = text(&check.stdout);
     assert!(check.status.success(), "{said}\n{}", text(&check.stderr));
     assert!(said.contains("model     qwen3 from main"), "{said}");
-    assert!(said.contains("providers main\n"), "{said}");
+    assert!(said.contains("models    main\n"), "{said}");
 
     // Nothing to keep, and nothing read from the environment for a provider.
     let secrets = corduroy_with(&workspace, &["secrets"], "", &env).unwrap();

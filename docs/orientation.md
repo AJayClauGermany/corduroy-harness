@@ -64,7 +64,7 @@ that plugins manage (skills, memories).
         CORE (corduroy-core)                 EVENT STREAM ──► store (log.jsonl)
         plugin tree + registries
         (tools, prompt parts, gates, services,
-         models, kernels, secrets, HTTP clients)
+         models, kernels, secrets; HTTP clients)
               ▲                    ▲
      extensions (native)     add-ons (.wasm), through the
      register directly       add-on host, which links
@@ -127,9 +127,10 @@ These are settled. An open question is answered *inside* them, not against them.
 
 - At 1.0 `corduroy-core` and the add-on world's **exports** are **frozen**. The
   capabilities (imports), the loop's traits, the log and the agent file are **stable**.
-- The kinds of thing a plugin contributes are **closed at eight**: tools, prompt parts,
-  gates, services, models, kernels, secrets, HTTP clients. Anything new is a service an
-  extension provides.
+- The kinds of thing a plugin contributes are **closed at seven**: four harness kinds
+  (tools, prompt parts, gates, services) and three capability backends (models, kernels,
+  secrets). HTTP clients are part of the add-on contract, not a kind. Anything new is a
+  service an extension provides.
 - The add-on world's exports are **closed at six** (`activate`, `call-tool`, `on-event`,
   `prompt-part`, `gate`, `handle-call`). New asks of an add-on go through `handle-call`.
 - New capabilities can be added after 1.0; an add-on built for 1.0 loads on every 1.x.
@@ -166,7 +167,7 @@ Questions worth asking of any entry:
    answer can change later. Prefer the outermost tier that works.
 2. **Is it frozen or stable?** If frozen, the choice is for good: is the place marked for
    growth, or should it be?
-3. **Can it be made from the eight kinds plus sessions and events?** If so it is not a new
+3. **Can it be made from the seven kinds plus sessions and events?** If so it is not a new
    primitive.
 4. **Does it serve one of the two uses?** If it only serves adoption, it can wait.
 5. **Does it keep the three properties?** Granted-only, clean unload, durable.

@@ -976,12 +976,23 @@ async fn as_it_stands_a_working_session_cannot_be_told_anything() {
 }
 
 #[tokio::test]
-async fn as_it_stands_the_loops_model_is_not_one_an_extension_can_ask() {
-    // The loop asks a `Provider`; an extension that wants a model as a function asks the
-    // `Models` registry. A provider the host hands the harness is in the first and not the
-    // second: only the `provider` plugin puts one in both.
-    let harness = help_desk(EventStream::new(), Desk::answering([])).unwrap();
+async fn the_loops_model_is_one_an_extension_can_ask() {
+    // There is one registry of models: a provider the host hands the harness is there, as
+    // `default`, and an extension asks it as `default/<model>`, as it asks any other.
+    let harness = help_desk(EventStream::new(), Desk::answering([say("Open at nine.")])).unwrap();
+    assert_eq!(harness.models().names(), ["default"]);
 
-    assert_eq!(harness.providers().names(), ["default"]);
-    assert_eq!(harness.models().names(), Vec::<String>::new());
+    let models = Arc::clone(harness.models());
+    let reply = tokio::task::spawn_blocking(move || {
+        let request = ModelRequest::new(
+            "default/desk-1",
+            "",
+            vec![Message::new(Role::User).text("When?")],
+        );
+        models.complete(request, Duration::from_secs(5))
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(reply.message.text_content(), "Open at nine.");
 }

@@ -90,14 +90,14 @@ fn a_c_extension_contributes_one_of_each_and_all_of_it_is_taken_back() {
 
     // Unloading takes back everything, the provider it loaded as a child included, and
     // runs the effect's undoing, which emits through the handle.
-    assert!(harness.providers().get("c-model").is_some());
+    assert!(harness.models().get("c-model").is_some());
     harness.with_app(|app| app.dispose(id)).unwrap();
     assert!(tools.get("note").is_none());
     assert_eq!(harness.gates().names(), Vec::<String>::new());
     assert_eq!(prompts.render(), Vec::new());
     assert!(harness.secrets().get("notes-key").is_none());
     assert!(services.get("notes").is_none());
-    assert!(harness.providers().get("c-model").is_none());
+    assert!(harness.models().get("c-model").is_none());
     let closed = harness.events().matching(&Pattern::new("notes/closed"));
     assert_eq!(closed.len(), 1);
     assert_eq!(closed[0].source, Source::Plugin("notes".into()));
