@@ -69,6 +69,7 @@ CRATE_TIERS: dict[str, str] = {
     "corduroy-cabi": "prototype",
     "corduroy-conformance": "prototype",
     "corduroy-js": "prototype",
+    "corduroy-web": "prototype",
     "corduroy-test-support": "support",
 }
 

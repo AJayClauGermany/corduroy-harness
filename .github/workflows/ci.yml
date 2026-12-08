@@ -46,6 +46,8 @@ jobs:
       - run: cargo clippy -p corduroy-core --no-default-features --features critical-section --target thumbv7em-none-eabihf -- -D warnings
       - run: cargo clippy -p corduroy-harness --no-default-features --features critical-section --target thumbv7em-none-eabihf -- -D warnings
       - run: cargo clippy -p corduroy-harness --all-targets --no-default-features --features std -- -D warnings
+      # The core and the loop in a web page (a prototype: X40), as the browser runs them.
+      - run: cargo clippy -p corduroy-web --target wasm32-unknown-unknown -- -D warnings
       # The command on its own features, which the workspace's would otherwise hide.
       - run: cargo check -p corduroy-cli
       - run: cargo clippy --manifest-path add-ons/Cargo.toml --target wasm32-unknown-unknown -- -D warnings

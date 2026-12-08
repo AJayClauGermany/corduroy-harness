@@ -1,0 +1,32 @@
+{
+  "name": "@corduroy/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A prototype: corduroy's core and loop in a web page, with a workspace in memory, just-bash, secrets in sessionStorage and an add-on host on the browser's WebAssembly engine.",
+  "license": "BSL-1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js",
+    "./add-ons/*": "./dist/add-ons/*"
+  },
+  "files": [
+    "src",
+    "dist",
+    "demo"
+  ],
+  "scripts": {
+    "build": "../scripts/web.sh",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "just-bash": "3.6.2"
+  },
+  "devDependencies": {
+    "@bytecodealliance/jco": "1.43.0",
+    "@mlc-ai/web-llm": "^0.2.89",
+    "esbuild": "^0.25.12"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

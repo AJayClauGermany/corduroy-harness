@@ -203,6 +203,12 @@ has been pointed at it yet.
 showing what only the terminal did, and its reads served as JSON for a front end that is
 not the page, with what such a front end (a desktop shell, a phone) would still need.
 
+*Prototype.* [X40](prototypes.md#x40-the-harness-in-a-web-page): the harness running in
+a web page, which is then the host: the core and the loop as WebAssembly, the files, a shell
+(just-bash), secrets and the log the web page's own, the shipped add-ons on the browser's
+engine, and a model on WebGPU, offline once loaded. Built for teaching what a harness is,
+not as the way to 1.0's person.
+
 *Found by reading* a comparison of harnesses (4 December 2026: Pi, Tardigrade, OpenCode,
 OpenClaw, Hermes). It names three ways to place what extends a harness: plugins in its own
 process (Pi), a server that thin clients watch (OpenCode), and a control plane above other
@@ -1356,6 +1362,11 @@ second add-on host found. What does not match the decision yet:
 - *Each capability is described once outside WIT* only by name: what each reaches and is
   scoped by is prose in [Sandboxing](design.md#sandboxing).
 
+*Prototype.* [X40](prototypes.md#x40-the-harness-in-a-web-page) is a third add-on host,
+on a browser's engine and written in JavaScript, which could not implement `AddOnHost`:
+the trait and the path rules are behind `std`, so it plugs its add-ons in as an
+extension's parts and asks the core only whether a call is within its grant.
+
 ### F8. Can an add-on be replaced while the agent runs?
 
 A fixed bug in an add-on reaches a running agent only by a restart today. That loses
@@ -1951,6 +1962,11 @@ what it holds (whether starting a task is in it), whether every call into a plug
 through it or only the long ones, and whether the `tokio` feature then changes any public
 item ([G8](#g8-may-the-api-differ-by-feature)).
 
+*Prototype.* [X40](prototypes.md#x40-the-harness-in-a-web-page) met it in a browser: the
+clock handed in (`EventStream::with_clock`), no timer, so no limit of time is kept, and a
+tool that answers later made to wait for a signal rather than block; a tool of the host's
+that is slow and synchronous holds the web page's one thread.
+
 ### G27. Who runs the children of a waiting run together?
 
 That children are run together, and no longer one after another, is decided, with how many
@@ -2276,6 +2292,10 @@ plain PowerShell.
 a process, and then either promise a confined shell there or say that 1.0's shell on
 Windows is the plain one, chosen by the person. Say how much of the suite runs there. And
 whether that one test against the real keyring is enough for the keyring kinds.
+
+*Prototype.* [X40](prototypes.md#x40-the-harness-in-a-web-page): the core and the loop
+built for `wasm32-unknown-unknown`, run in Chromium and in Node by the `Web` workflow. A
+browser is not a platform anything promises.
 
 ### H15. Which outside conventions does 1.0 commit to?
 

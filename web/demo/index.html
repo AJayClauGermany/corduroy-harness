@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>corduroy in a page</title>
+    <link rel="stylesheet" href="demo.css" />
+    <script type="importmap">
+      { "imports": { "just-bash": "../dist/vendor/just-bash/browser.js" } }
+    </script>
+  </head>
+  <body>
+    <header>
+      <h1>corduroy <small>the harness, running in this page</small></h1>
+      <div class="controls">
+        <label>
+          Model
+          <select id="model">
+            <option value="tour">Scripted tour (no download)</option>
+            <option value="Qwen3.5-0.8B-q4f16_1-MLC">WebLLM · Qwen3.5 0.8B</option>
+            <option value="Qwen3-0.6B-q4f16_1-MLC">WebLLM · Qwen3 0.6B</option>
+            <option value="LFM2.5-1.2B-Instruct-q4f16_1-MLC">WebLLM · LFM2.5 1.2B</option>
+          </select>
+        </label>
+        <label title="The model is reached through an API simulated inside the page, which wants this key">
+          <input type="checkbox" id="through-api" /> through a simulated API, key
+          <input id="key" type="password" placeholder="demo-key" size="10" />
+        </label>
+        <label><input type="checkbox" id="careful" checked /> ask before writing</label>
+        <button id="reset" type="button">Reset</button>
+      </div>
+    </header>
+    <main>
+      <section class="conversation">
+        <h2>Conversation</h2>
+        <ol id="messages"></ol>
+        <div id="asks"></div>
+        <form id="prompt">
+          <input id="text" autocomplete="off" placeholder="Ask the agent to work on the files…" />
+          <button>Send</button>
+          <button id="stop" type="button" disabled>Stop</button>
+        </form>
+        <p id="status"></p>
+      </section>
+      <section class="events">
+        <h2>Event stream <small>the record: everything else is rebuilt from it</small></h2>
+        <ol id="events"></ol>
+      </section>
+      <section class="files">
+        <h2>Workspace <small>/work, in memory</small></h2>
+        <ul id="files"></ul>
+        <pre id="file"></pre>
+        <h2>Plugged in</h2>
+        <ul id="plugins"></ul>
+      </section>
+    </main>
+    <script type="module" src="demo.js"></script>
+  </body>
+</html>

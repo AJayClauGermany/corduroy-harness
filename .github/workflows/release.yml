@@ -18,6 +18,7 @@ on:
       - .github/workflows/release.yml
       - scripts/package.sh
       - scripts/install.sh
+      - scripts/web.sh
       - crates/corduroy-std/src/places.rs
 
 permissions:
@@ -70,6 +71,43 @@ jobs:
             dist/corduroy-add-ons.tar.gz
           if-no-files-found: error
           # Only the release needs them; they are passed between jobs, not kept.
+          retention-days: 7
+
+  web:
+    # corduroy for a web page (a prototype: X40 in docs/prototypes.md), as web.yml builds
+    # and tests it: corduroy-web.tar.gz.
+    needs: add-ons
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: web
+          workspaces: |
+            .
+            add-ons
+      - id: bindgen
+        run: |
+          echo "version=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/"/, "", $3); print $3; exit }' Cargo.lock)" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ steps.bindgen.outputs.version }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: scripts/web.sh --pack dist
+      - run: npm test
+        working-directory: web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: corduroy-web
+          path: dist/corduroy-web.tar.gz
+          if-no-files-found: error
           retention-days: 7
 
   build:
@@ -133,7 +171,7 @@ jobs:
           retention-days: 7
 
   publish:
-    needs: [add-ons, build]
+    needs: [add-ons, build, web]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
@@ -161,6 +199,7 @@ jobs:
             echo
             echo "Each archive holds the \`corduroy\` command and the add-ons it ships with, in \`add-ons/\` beside it. Unpack and run; no Rust needed."
             echo "\`corduroy-add-ons.tar.gz\` is the add-ons alone, for a command built from source: point \`CORDUROY_ADD_ON_PATH\` at its \`add-ons\` directory."
+            echo "\`corduroy-web.tar.gz\` is a prototype: the harness for a web page, to embed in a site (see web/README.md)."
             echo
             echo "On Linux or macOS, install the latest build with:"
             echo
