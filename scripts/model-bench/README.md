@@ -72,7 +72,8 @@ scripts/model-bench/local.sh models       # tasks, check (macOS: the sandbox alo
 `local.sh` is the bench for local models with nothing to steer it but its arguments, each
 checked before anything runs: models `scripts/local-model.sh` knows, a name for the run
 (results in `.bench-runs/<name>`, nowhere else), and `trials=`, `tier=`, `only=`, `climb=`,
-`fresh`, `lean` (the same as `agent=lean`), `agent=default|lean|small` and `skip-coding`. It passes on no other option (`--binary`, `--out`, `--provider`), drops every
+`fresh`, `lean` (the same as `agent=lean`), `agent=default|lean|small`, `skip-coding` and
+`engine=llama|mlx` (`models engine=mlx` lists what MLX serves). It passes on no other option (`--binary`, `--out`, `--provider`), drops every
 `CORDUROY_*` variable and any `PATH` entry inside this checkout, and uses `--srt` on macOS.
 It is for an agent whose own sandbox lets this one command out: allow
 `scripts/model-bench/local.sh` there, and not `run.sh`.
@@ -137,6 +138,7 @@ sudo python3 scripts/model-bench/bench.py --trials 3
 | --- | --- |
 | `--models a,b` or `all` | serve each of these in turn (names: `scripts/local-model.sh models`); results go under `<out>/<model>` |
 | `--jobs N` | run that many of `--models` at once, each on its own port |
+| `--engine llama` or `mlx` | what serves `--models`: llama.cpp (the default) or, on a Mac with Apple Silicon, MLX (see [The models](#the-models)). Records say which, and the comparison names the engines. Give each engine's run an `--out` of its own |
 | `--provider KIND --model-id ID` | a hosted model in the local one's place (see below); `--api-key-env` names its key's variable |
 | `--climb RATE` | go tier by tier, and stop going up the ladder after a tier where less than this share of trials passed |
 | `--list` | the tasks, with their tier |
@@ -169,7 +171,15 @@ and SHA-256 and served with the sampling its makers recommend:
 | `minicpm5-2b` | 2.5B | 4-bit, 1.6 GB | the largest here |
 
 All are served with a 16k context, as the agent file states, so that the models differ and
-the room they are given does not. To add one, add a line to `catalogue` in the script. To
+the room they are given does not. To add one, add a line to `catalogue` in the script.
+
+On a Mac with Apple Silicon, `--engine mlx` (`engine=mlx` to `local.sh`) serves the same
+models with MLX's server in place of llama.cpp's: each an MLX conversion at the same
+quantization, pinned by revision and its weights by SHA-256 (`mlx_catalogue` in the
+script), sampled alike, penalties included. LFM3 is not among them: no mlx-lm release loads
+it yet. So that only the engine differs, run the same models, tasks and agent with each,
+into two `--out` directories, and compare their pass rates and hours. MLX sets no context
+window of its own; the agent file's `context_tokens` is what holds the conversation to 16k. To
 run a model it does not know, serve it as an OpenAI-compatible endpoint and pass `--url`,
 `--label` and an `--out` beside the others (`<out>/<label>`), so that `--compare` finds it.
 

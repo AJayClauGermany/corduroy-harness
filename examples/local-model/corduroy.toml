@@ -3,8 +3,9 @@
 #   scripts/local-model.sh start
 #   cargo corduroy -- --agent examples/local-model/corduroy.toml --workspace DIR run "..."
 #
-# The model is an ordinary `openai-compatible` provider pointing at the llama.cpp server the
-# script starts on 127.0.0.1. Everything else is the default agent (`corduroy init`), so a run
+# The model is an ordinary `openai-compatible` provider pointing at the server the script
+# starts on 127.0.0.1: llama.cpp's, or on a Mac with Apple Silicon MLX's
+# (`CORDUROY_LOCAL_MODEL_ENGINE=mlx`), which this file needs no change for. Everything else is the default agent (`corduroy init`), so a run
 # goes through the same plugins, gates and log as one against a hosted model. `cargo eval`
 # runs its tasks against this file.
 
