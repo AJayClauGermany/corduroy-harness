@@ -1096,6 +1096,17 @@ What it met bears on the shape: a signal can come before the step that recorded 
 is over, which the loop lost and now does not; what a signal brings is text, and the
 result it becomes always says it succeeded; and nothing bounds the wait.
 
+*Decided since* (8 December 2026, built). The service form is the `sessions` service's:
+an add-on's tool call waits through its method `wait` for a signal under the add-on's own
+name, and the add-on raises it later through `signal`, as an extension does through
+`Outside`, by the same code; `waits` lists the waits under its name. A signal says what it
+brings beside its text: `ok` or `failed`, from whoever raises it, and `lost`, from the
+harness alone, when it gives a wait up (a stop, a child that is gone). A failed or lost
+signal's result is an error, to the model and in the log, as any tool's that failed. The
+grant is the `service` grant (`sessions:wait`, `sessions:signal`); a grant scoped by the
+part of the name after the plugin's, and an interface of its own in the world, are still
+open, as is a bound on the wait.
+
 *Prototype.* [X27](prototypes.md#x27-a-tool-call-that-waits-for-a-time): the service form
 the design says comes first. An add-on's tool call waits through the service `scheduler`,
 under a `service` grant, for a signal the scheduler raises; the add-on raises nothing.
@@ -1996,12 +2007,11 @@ come with a signal, and returns. A connected harness does it over a connection
 ([X21](prototypes.md#x21-another-harness-connected-as-a-plugin)). A tool that starts work
 on a task of its own in the same process, and raises the signal when the work is done, is
 the same thing. It is also how several calls of one step are under way together while each
-is made in its turn ([G25](#g25-may-a-loop-run-the-calls-of-one-step-side-by-side)). Four
+is made in its turn ([G25](#g25-may-a-loop-run-the-calls-of-one-step-side-by-side)). Three
 things stand in its way, of which [What is missing](prototypes.md#what-is-missing) lists
-three:
+two (a fourth, that a signal's result always said it succeeded, is mended: a signal says
+what it brings, `ok`, `failed` or `lost`):
 
-- A signal brings text, and the result it becomes says it succeeded
-  ([E6](#e6-can-an-add-ons-tool-call-wait-for-a-signal); 18).
 - A signal that comes before its wait is recorded is dropped (decided, not built; 16).
 - When the process ends, the work ends and the wait does not. Nothing will bring the
   signal, and the run waits until the plugin says the wait was lost, if it does (17).

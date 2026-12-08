@@ -40,7 +40,8 @@ use crate::prompt_order::{Arrangement, PromptOrder, SystemPrompt};
 use crate::provider::{DEFAULT_PROVIDER, Provider};
 use crate::reach::{REACH, Reach};
 use crate::session::{
-    Answer, Ask, Effect, End, Journal, MAIN, Progress, Session, SessionInfo, Sessions, Wait, ended,
+    Answer, Ask, Brought, Effect, End, Journal, MAIN, Progress, Session, SessionInfo, Sessions,
+    Wait, ended,
 };
 use crate::shape::{SHAPERS, Shaped, Shapers};
 use crate::stop::Stop;
@@ -466,8 +467,8 @@ impl Harness {
         app.provide(SECRETS, Arc::clone(&secrets))?;
         app.provide(HTTP, Arc::clone(&http))?;
         let (contributed, loops, shapers) = Self::provide_steps(&mut app)?;
-        Self::register_own(&loops, &services, &sessions, &gates)?;
         let (fronts, outside) = Self::provide_outside(&mut app, &sessions)?;
+        Self::register_own(&loops, &services, &sessions, &gates, &outside)?;
         app.provide(
             REACH,
             Arc::new(Reach::new(&events, &tools, &gates, &services, &models)),
@@ -538,6 +539,7 @@ impl Harness {
         services: &Services,
         sessions: &Arc<Sessions>,
         gates: &Arc<Gates>,
+        outside: &Arc<Outside>,
     ) -> Result<(), HarnessError> {
         let duplicate =
             |duplicate: corduroy_core::Duplicate| HarnessError::Run(duplicate.to_string());
@@ -551,6 +553,7 @@ impl Harness {
         let children: Arc<dyn corduroy_core::Service> = Arc::new(SessionsService {
             sessions: Arc::clone(sessions),
             gates: Arc::clone(gates),
+            outside: Arc::clone(outside),
         });
         services.insert(SESSIONS, children).map_err(duplicate)
     }
@@ -1261,8 +1264,36 @@ impl Harness {
         name: &str,
         payload: &str,
     ) -> Result<Outcome, HarnessError> {
+        self.bring(session, name, Brought::Ok, payload).await
+    }
+
+    /// Say to the calls of `session` waiting for the signal `name` that what they waited for
+    /// failed, for the reason `reason`, and take the run on. Each call's result is an error,
+    /// which the model is told as it is of any tool that failed.
+    ///
+    /// # Errors
+    ///
+    /// As [`signal`](Self::signal).
+    pub async fn signal_failed(
+        &self,
+        session: &SessionId,
+        name: &str,
+        reason: &str,
+    ) -> Result<Outcome, HarnessError> {
+        self.bring(session, name, Brought::Failed, reason).await
+    }
+
+    /// Bring `brought` and `payload` to the calls of `session` waiting for `name`, and take
+    /// the run on.
+    async fn bring(
+        &self,
+        session: &SessionId,
+        name: &str,
+        brought: Brought,
+        payload: &str,
+    ) -> Result<Outcome, HarnessError> {
         let journal = self.journal(session)?;
-        if !journal.signal(name, payload)? {
+        if !journal.bring(name, brought, payload)? {
             return Err(HarnessError::Run(format!(
                 "nothing in session `{session}` waits for the signal `{name}`"
             )));
@@ -1745,21 +1776,30 @@ impl Harness {
             let Some(child) = ended(&wait.signal) else {
                 continue;
             };
-            if let Some(payload) = Box::pin(self.run_child(&child, stop)).await? {
-                resolved |= journal.signal(&wait.signal, &payload)?;
+            if let Some((brought, payload)) = Box::pin(self.run_child(&child, stop)).await? {
+                resolved |= journal.bring(&wait.signal, brought, &payload)?;
             }
         }
         Ok(resolved)
     }
 
     /// Take the child session `child` as far as it goes. Returns what its end brings to the
-    /// call waiting for it, or `None` if it waits itself.
+    /// call waiting for it, or `None` if it waits itself. A child that is gone (taken out
+    /// of the log) will never end, and the wait for it is lost.
     async fn run_child(
         &self,
         child: &SessionId,
         stop: &Stop,
-    ) -> Result<Option<String>, HarnessError> {
-        let journal = self.journal(child)?;
+    ) -> Result<Option<(Brought, String)>, HarnessError> {
+        let journal = match self.journal(child) {
+            Ok(journal) => journal,
+            Err(HarnessError::UnknownSession(_)) => {
+                let gone =
+                    format!("The sub-agent's session `{child}` is gone, so it will not answer.");
+                return Ok(Some((Brought::Lost, gone)));
+            }
+            Err(error) => return Err(error),
+        };
         let started = !journal.session().conversation().is_empty();
         let outcome = if !started {
             let task = self
@@ -1802,8 +1842,19 @@ impl Harness {
 }
 
 /// What a child session's end brings to the call that waits for it: its answer, or why it
-/// has none. `None` while it is still waiting.
-fn brought(outcome: &Outcome) -> Option<String> {
+/// has none, as a failure where it has none and as lost where it was stopped. `None` while
+/// it is still waiting.
+fn brought(outcome: &Outcome) -> Option<(Brought, String)> {
+    let brought = match &outcome.status {
+        Status::Finished { .. } | Status::CutOff { .. } | Status::Yielded => Brought::Ok,
+        Status::Stopped => Brought::Lost,
+        _ => Brought::Failed,
+    };
+    told(outcome).map(|text| (brought, text))
+}
+
+/// What the call that waits for a child session is told of the child's end.
+fn told(outcome: &Outcome) -> Option<String> {
     let last = || {
         outcome
             .session

@@ -547,7 +547,7 @@ Everything else is a plugin, and a plugin may itself offer primitives to other p
 | Sessions | built | Many sessions, each with an id and an optional parent. Every event of a run names its session; events about the plugin tree name none. Whatever is done for a session (a tool call, rendering a prompt part, asking a gate, delivering an event of the session) is done as the current call of its thread (`corduroy_core::call`, whose type is `Current`: *scope* is a capability's word alone), so the events a plugin raises then carry the session, and a plugin can ask which session it serves (the `session` capability) and keep something per session: `todo` keeps a list for each, so a sub-agent's plan does not overwrite its parent's. A session may be started by another for a task (a child), and nests at most `MAX_DEPTH` deep. *Planned:* a session started with a model, a loop, instructions, grants and limits of its own, which whatever it starts cannot exceed ([What an extension can reach](#what-an-extension-can-reach)). |
 | Tool lifecycle | built | `tool/call`, `tool/start` and `tool/result` are each committed as they happen, per call; `ToolSpec::replay_safe` says whether a call that was running at a crash may be repeated, and `read_only` whether it changes anything. A run can be stopped (`Harness::stop`): a running tool learns it from the current call (`call::stopping`, the `session` capability's `stopping`), the calls not yet begun are answered as not run, and the run ends as stopped. A run that ends any other way with calls unanswered (an operation stopped it, a loop ended it, it was given up) answers them the same way before its `run/end`. A result is a list of content blocks, text or images (`ToolOutput`, `content` in the WIT), which reach the model as they are; `tool/result` records the result's text as `output` and, when it is anything but one block of text, the blocks as `content`, so a finished result is handed over from the log after a crash. Still to do: progress and cancellation, which need no change to this contract (see [Open questions](#open-questions)). |
 | Gates | built | A fourth registry. A gate is asked at a named decision point before something happens and answers allow, deny or ask; the strictest answer wins and is recorded. Reachable from WebAssembly through the `gate` export. Decision points are declared: the core declares `tool/call` and `add-on/load`, an extension declares the points it asks at, and asking at an undeclared point is denied. Still to do: letting a person answer an ask at `add-on/load`. See [Events, gates and hooks](#events-gates-and-hooks). |
-| Waits and signals | built | A run whose tool call a gate asked about waits for `Harness::answer`. In general, a tool call may wait for a named signal: whatever serves it says so through `corduroy_core::call::wait_for`, the call gets a placeholder and a `tool/wait`, the loop stops the run before the model is asked again, and a `signal` event (`Harness::signal`) brings the result. A child session's end is such a signal, which the harness raises itself. All of it is in the log, so a wait survives a restart. Still to do: a way for a plugin to raise a signal, and a driver that takes the run on; a timer is then an extension ([What an extension can reach](#what-an-extension-can-reach)). |
+| Waits and signals | built | A run whose tool call a gate asked about waits for `Harness::answer`. In general, a tool call may wait for a named signal: whatever serves it says so through `corduroy_core::call::wait_for`, the call gets a placeholder and a `tool/wait`, the loop stops the run before the model is asked again, and a `signal` event (`Harness::signal`) brings the result. A child session's end is such a signal, which the harness raises itself. All of it is in the log, so a wait survives a restart. A plugin raises a signal of its own through `Outside` or the `sessions` service, saying what it brought (`ok`, `failed`; the harness alone says `lost`), and the host's driver takes the run on; a timer is then an extension ([What an extension can reach](#what-an-extension-can-reach)). |
 | Services | built | A fifth registry, `Services`: calls between plugins in JSON text, with the caller's name, across the WebAssembly boundary in both directions. See [Plugins extending plugins](#plugins-extending-plugins). |
 | Capabilities | sixteen | The mechanism is settled; the set grows (below). |
 | Kernels | built | The trait and registry, and `Kernel::spawn` for long-lived processes with pipes (MCP servers). `ShellKernel` is an implementation, not a primitive, and lives in `corduroy-shell`. |
@@ -1380,13 +1380,27 @@ the turn built, the part an extension uses not yet):
   plugin's signal and is stopped is ended here, and the plugin hears of it as it hears of
   anything else (`run/stop`), and tells the other side.
 - *A scheduler is then an extension,* and is not in 1.0.
-- *Tried for an extension, not yet for an add-on.* The handle an extension has
-  (`Outside`) raises a signal under the plugin's own name, lists the calls that wait, and
-  lets a person begin a session at a front end, each as a prototype
-  ([X20](prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol),
-  [X21](prototypes.md#x21-another-harness-connected-as-a-plugin)). The `sessions` service
-  is as it was, a signal that comes before its wait is recorded is still dropped, and a
-  session started from outside by a plugin, with its gate, is not built.
+- *One interface, two bindings* (decided 8 December 2026, built). `Outside` is the
+  extension's binding, a provision, and the `sessions` service the add-on's, and the verbs
+  they share are done by the same code and leave the same record: a tool call waits for a
+  signal under its plugin's name (`call::wait_for`, or the service's `wait`), the plugin
+  raises it (`signal`), reads the waits that are its own (`waits`), and says a message to
+  a session, recorded as given through it (`say`). What only a person does, answering a
+  gate and stopping a run, is `Outside`'s alone, since a front end is an extension; a
+  service is not where a gate's question is answered. What is still to build: a signal
+  that comes before its wait is recorded is dropped, a session started from outside by a
+  plugin, with its gate and its ceiling, is not built (`Outside::start` is a person's, at
+  a front end), and the add-on's grant is the `service` grant, a method at a time.
+- *A signal says what it brings* (decided 8 December 2026, built). Beside its text, `ok`
+  or `failed` from whoever raises it, and `lost` from the harness alone, when it gives a
+  wait up: the run was stopped, or the child session is gone. A child that failed or ran
+  out of its limits brings `failed`, and one that was stopped `lost`. A failed or lost
+  signal's result is an error, to the model and in the log, as any tool's that failed: the
+  model has to know the work did not happen, and the record says the same as it does.
+- *Nothing records from inside a listener.* An event is heard on the thread that
+  committed it, before that commit is whole, so raising a signal or saying a message there
+  would wait for itself. The core tells a thread it is in a listener
+  (`corduroy_core::listening`), and both bindings refuse there rather than hang.
 
 **The host takes the run on.** A call from outside only records: the signal, the message or
 the session's start goes into the log, and the call returns. The harness has one driver,

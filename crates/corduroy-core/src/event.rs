@@ -590,6 +590,7 @@ impl EventStream {
         Ok(committed
             .into_iter()
             .map(|(event, listeners)| {
+                let _hearing = Hearing::begin();
                 for listener in listeners {
                     listener(&event);
                 }
@@ -781,6 +782,55 @@ impl EventStream {
     }
 }
 
+#[cfg(feature = "std")]
+std::thread_local! {
+    /// How deep this thread is in delivering events to listeners.
+    static HEARING: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };
+}
+
+/// How deep the program is in delivering events to listeners: without the standard library
+/// there is one thread.
+#[cfg(not(feature = "std"))]
+static HEARING: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// While alive, the thread that made it is delivering an event to its listeners.
+struct Hearing;
+
+impl Hearing {
+    fn begin() -> Self {
+        #[cfg(feature = "std")]
+        HEARING.with(|depth| depth.set(depth.get().saturating_add(1)));
+        #[cfg(not(feature = "std"))]
+        HEARING.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+        Self
+    }
+}
+
+impl Drop for Hearing {
+    fn drop(&mut self) {
+        #[cfg(feature = "std")]
+        HEARING.with(|depth| depth.set(depth.get().saturating_sub(1)));
+        #[cfg(not(feature = "std"))]
+        HEARING.fetch_sub(1, core::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// Whether this thread is delivering an event to a listener: called from inside one, at
+/// any depth.
+///
+/// An event is heard before whoever committed it has finished with it, on the thread that
+/// committed it, so something that waits for a commit to be whole would wait for itself
+/// here. Whatever records in answer to what it hears refuses inside a listener, rather than
+/// hang, and a listener hands the work to a thread of its own.
+#[must_use]
+pub fn listening() -> bool {
+    #[cfg(feature = "std")]
+    let depth = HEARING.with(core::cell::Cell::get);
+    #[cfg(not(feature = "std"))]
+    let depth = HEARING.load(core::sync::atomic::Ordering::SeqCst);
+    depth > 0
+}
+
 #[cfg(test)]
 mod tests {
     use alloc::string::ToString;
@@ -810,6 +860,25 @@ mod tests {
         assert_eq!(events[0].to_string(), "#1 [user] message hi");
         assert_eq!(events[0].session, None);
         assert_eq!(events[1].to_string(), "#2 [agent] tool/call (after #1)");
+    }
+
+    #[test]
+    fn a_listener_knows_it_is_one_and_the_committer_after_it_does_not() {
+        let stream = EventStream::new();
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let inside = Arc::clone(&heard);
+        stream.subscribe("*", move |_| {
+            inside
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(listening());
+        });
+
+        assert!(!listening());
+        stream.emit(user("message")).unwrap();
+
+        assert!(!listening());
+        assert_eq!(*heard.lock().unwrap(), vec![true]);
     }
 
     #[test]

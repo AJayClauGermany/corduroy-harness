@@ -44,7 +44,7 @@ use serde_json::Value;
 
 use crate::harness::{HarnessError, settled};
 use crate::live::{Live, Watch};
-use crate::session::{Answer, Ask, End, Journal, MESSAGE, SIGNAL, Sessions, Wait, ended};
+use crate::session::{Answer, Ask, Brought, End, Journal, MESSAGE, SIGNAL, Sessions, Wait, ended};
 use crate::stop::Stop;
 use crate::tools::NOT_RUN;
 
@@ -99,7 +99,7 @@ impl Runs {
                 self.end_stopped(&child)?;
             }
             let reason = "stopped: the run was stopped before this call finished";
-            journal.signal(&wait.signal, reason)?;
+            journal.bring(&wait.signal, Brought::Lost, reason)?;
         }
         // Nothing is run again here, so whether a tool could be is not asked.
         if let Some(results) = settled(journal, NOT_RUN, &|_| false) {
@@ -372,6 +372,13 @@ impl Outside {
         id: Option<&str>,
         message: &Message,
     ) -> Result<Delivery, HarnessError> {
+        if corduroy_core::listening() {
+            return Err(HarnessError::Run(
+                "a message cannot be said from inside a listener, which would wait for the \
+                 commit it is hearing: say it from a thread of its own"
+                    .into(),
+            ));
+        }
         if !self.is_heard() {
             return Err(HarnessError::Run(
                 "nobody is here to run it: the host runs one prompt and leaves".into(),
@@ -479,6 +486,35 @@ impl Outside {
         name: &str,
         payload: &str,
     ) -> Result<bool, HarnessError> {
+        self.raise(via, session, name, (Brought::Ok, payload))
+    }
+
+    /// Raise the signal `name` as [`signal`](Self::signal) does, saying that what the calls
+    /// waited for failed, for the reason `reason`: each call's result is an error, and the
+    /// model is told so as it is of any tool that failed.
+    ///
+    /// # Errors
+    ///
+    /// As [`signal`](Self::signal).
+    pub fn signal_failed(
+        &self,
+        via: &str,
+        session: &SessionId,
+        name: &str,
+        reason: &str,
+    ) -> Result<bool, HarnessError> {
+        self.raise(via, session, name, (Brought::Failed, reason))
+    }
+
+    /// Raise the signal `name` for `session` on behalf of `via`, bringing what it brought
+    /// and its text.
+    fn raise(
+        &self,
+        via: &str,
+        session: &SessionId,
+        name: &str,
+        (brought, payload): (Brought, &str),
+    ) -> Result<bool, HarnessError> {
         let own = name
             .strip_prefix(via)
             .is_some_and(|what| what.starts_with('/') && what.len() > 1);
@@ -487,10 +523,18 @@ impl Outside {
                 "the plugin `{via}` raises only signals named `{via}/…`, not `{name}`"
             )));
         }
+        if corduroy_core::listening() {
+            return Err(HarnessError::Run(alloc::format!(
+                "the signal `{name}` cannot be raised from inside a listener, which would \
+                 wait for the commit it is hearing: raise it from a thread of its own"
+            )));
+        }
         let journal = self.sessions.journal(session)?;
         // The wait may have been heard before the journal held it.
         journal.caught_up();
-        Ok(self.recording.with(|()| journal.signal(name, payload))?)
+        Ok(self
+            .recording
+            .with(|()| journal.bring(name, brought, payload))?)
     }
 
     /// Ask the run of `session` to stop, through the plugin `via` (the stop's event names

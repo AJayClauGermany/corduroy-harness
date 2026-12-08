@@ -130,7 +130,9 @@ the stream.
 
 Code subscribed to the stream by topic (`ctx.on`, an add-on's `subscriptions`). It is called
 on the thread that committed, before the commit returns to its caller, so a listener does
-little and hands on what takes long. The docs say a listener *hears* an event.
+little and hands on what takes long. The docs say a listener *hears* an event. A thread
+can ask whether it is in one (`corduroy_core::listening`): raising a signal or saying a
+message there is refused, as it would wait for the commit being heard.
 
 - One session's commits are heard in the order they were stored, and between two sessions
   nothing is promised. That holds today for a run's own commits, and not yet for one

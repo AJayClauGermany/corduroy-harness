@@ -118,7 +118,7 @@ work on a topic reads and changes one file.
 | [Secrets](docs/glossary/secrets.md) | secret, credential, handle, reveal, stands, hosts, keyring, env secret, sign-in, keep, vault, `secrets set` and `login`, absent, masked, passed through |
 | [The log](docs/glossary/log.md) | event stream, store, record, schema version, from memory, topic, payload, source, user, cause, via, event of no session, batch, commit then deliver, listener, replay, removal, process start, read alongside |
 | [Sessions](docs/glossary/sessions.md) | session id, parent, unit of concurrency, child session, sub-agent, starter, sessions service, branch, conversation, message, message id, projection, role, part, thinking |
-| [Runs](docs/glossary/runs.md) | unfinished, interrupted, waiting, ending, failure kind, limits of a run, wait, placeholder, stop, queue, resume, restart |
+| [Runs](docs/glossary/runs.md) | unfinished, interrupted, waiting, ending, failure kind, limits of a run, wait, placeholder, brought, stop, queue, resume, restart |
 | [The loop](docs/glossary/loop.md) | standard loop, operation, parts of a run, answer set aside, due, step result, effect (of a step), journal, compaction, shaping, nudge |
 | [The command and the agent file](docs/glossary/command.md) | command, `check` and `doctor`, `continue` and `stop`, `log` and `report`, `init`, `acp`, chat command, answer and progress, exit code, entry, read again, kind, key, placeholder, default agent, data directory, switch, account level, project level, request (of a workspace) |
 | [Front ends](docs/glossary/front-ends.md) | front end, terminal, page, Agent Client Protocol, token, outside, drive, arrival, take on |

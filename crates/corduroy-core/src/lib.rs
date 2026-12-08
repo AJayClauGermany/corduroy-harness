@@ -105,6 +105,7 @@ pub use context::{
 };
 pub use event::{
     Draft, Event, EventId, EventStream, ListenerId, Log, LogError, Query, SessionId, Source,
+    listening,
 };
 pub use gate::{
     ADD_ON_LOAD, Asked, Asks, Decision, GATES, Gate, Gates, POINTS, TOOL_CALL, TOOL_NAME,

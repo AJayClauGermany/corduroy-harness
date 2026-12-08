@@ -157,7 +157,7 @@ flowchart LR
 | `tool/progress` | harness | what the running call `id` has reported of how far it has got since the checkpoint before (a progress… |
 | `tool/result` | environment | the `message` that carries it to the model holds it cut where it was more than the call or the step may add |
 | `tool/wait` | harness | the call's result comes with that signal |
-| `signal` | environment | what a waiting call waited for |
+| `signal` | environment | what a waiting call waited for, and what it brought |
 | `model/retry` | harness | an attempt at the request failed for `reason` (its `kind` as a failed `run/end` names them) and the request… |
 | `model/progress` | harness | a checkpoint of an answer the model is still writing |
 | `model/partial` | harness | the same fields, holding the whole of what the model had written when its request ended without an answer,… |

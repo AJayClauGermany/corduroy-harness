@@ -86,8 +86,8 @@ orthogonal mechanism.
 | An add-on loaded | ✓ | ✗ | ✓ `add-ons`, `within` | ✓ ask = refused (\~ X9) | – | ◐ depth only by a gate | ✗ | ◐ | E16, F9, #34 to #37 |
 | A child session started | ✓ | ◐ the child is its parent again | ✓ `sessions:start` | ✓ ask = deny | ✓ downward | ◐ `MAX_DEPTH`, budgets do not nest | ✓ | ◐ | #5, G27 |
 | A step (operation or loop) | ✓ one commit | ✓ | – | – | ✓ between steps | ✗ | ✓ | ✗ | #31, #32 |
-| A wait for a signal | ✓ | ✓ | – | *rule* | ✓ | ✗ by design | ◐ early signal dropped | ✗ add-on tools cannot wait | #16, #18, #28, E6 |
-| A message from outside | ✓ once per id | ✓ | – | *rule* | ✓ | – | ✓ | ✗ extensions only | #4, #17 |
+| A wait for a signal | ✓ with what it brought | ✓ | ✓ own name only | *rule* | ✓ | ✗ by design | ◐ early signal dropped | ✓ `sessions` `wait`, `signal` | #16, #28, E6 |
+| A message from outside | ✓ once per id | ✓ | ✓ `sessions:say` | *rule* | ✓ | – | ✓ | ✓ `sessions` `say` | #4, #17 |
 | An ask put to the person | ✓ | ✓ | – | – | ✓ | – | ◐ `tool/call` only (\~ X9) | ✗ | #26, #27, C15 |
 
 *rule* in the Gated column is [what gates guard, and what scopes
@@ -115,7 +115,7 @@ feature is a composition of two to four of them.
 | Model and provider | Merge | Built: one registry, `Models`; the loop asks a provider it made an entry of natively, and any other entry through an adapter (#10 closed) |
 | The trusted path and the sandboxed one | One record | Built for tool, model and service calls (`Reach`); the add-on host records `service/call` too. Not yet: HTTP and kernel cells through `Reach` |
 | The gate axis | Rule | Written: [Events, gates and hooks](design.md#events-gates-and-hooks) |
-| `Outside` and the sessions service | Merge | Not built: one sessions interface with two bindings, a provision and a service |
+| `Outside` and the sessions service | Merge | Built: one interface with two bindings, `Outside` for extensions and the `sessions` service for add-ons (`wait`, `signal`, `waits`, `say` beside `start`), done by the same code; answering a gate and stopping a run stay `Outside`'s ([Design](design.md#what-an-extension-can-reach)) |
 | Operation, shaper and `Loop::take` | Merge | Not built: one read-only step-layer contract with two outputs, effects or a request |
 | `CompactOperation` | Plugin | Not moved: as an extension it needs the loop's model description from a step, which the step-layer merge gives it |
 | `Asks` in `gate.rs` | Leaves the frozen core | Not moved: the WebAssembly add-on host, which depends on the core alone, is one of its callers, so it leaves when the decided form (C15, a request that waits) is built |
@@ -128,7 +128,8 @@ feature is a composition of two to four of them.
 | A kernel cell or spawned process leaves no record of its own | Kernel cell, process × Recorded | Open: record each cell with a hash of its code, not its output |
 | Gates see only tool calls and changes to the tree | Gated column | Decided: the rule is written, and a point can be added after the freeze |
 | The trusted path recorded less than the sandboxed one | Parity | Built for tools, models and services through `Reach`; HTTP and kernels open |
-| No shared type for a session's start, a signal's outcome, a run's limits, or a decision point's request | Child session × Session, Bounded; wait × Durable | Open: a session spec, a signal outcome (ok, failed, lost), nesting limits, typed requests per point (D2) |
+| No shared type for a session's start, a signal's outcome, a run's limits, or a decision point's request | Child session × Session, Bounded; wait × Durable | Built for the signal: `Brought` (ok, failed, lost), an error result when not ok. Open: a session spec, nesting limits, typed requests per point (D2) |
+| Recording from inside a listener waited for itself | Signal, message × Parity | Built: `corduroy_core::listening`, and both bindings refuse there |
 
 ## Keeping it current
 
