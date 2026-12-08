@@ -43,6 +43,7 @@ flowchart TB
     corduroy_conformance["corduroy-conformance"]
     corduroy_folder["corduroy-folder"]
     corduroy_js["corduroy-js"]
+    corduroy_web["corduroy-web"]
   end
   subgraph addons["Shipped add-ons: WebAssembly components, granted capabilities"]
     direction LR
@@ -96,6 +97,7 @@ flowchart TB
 | `corduroy-std` | extension | The standard extensions of the corduroy harness: what the shipped command carries over the core and the loop, for an ordinary computer. |
 | `corduroy-test-support` | support | Test helpers for the corduroy workspace: locating built add-ons and making scratch directories. |
 | `corduroy-wasm` | add-on host | Loads WebAssembly components as capability-gated corduroy add-ons. |
+| `corduroy-web` | prototype | A prototype: the core and the loop in a web page, bound to JavaScript through wasm-bindgen. |
 
 ## Inside the core
 

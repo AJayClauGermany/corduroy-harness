@@ -1,0 +1,82 @@
+name: Web
+
+# corduroy for a web page (a prototype: X40 in docs/prototypes.md): the core and the loop as
+# WebAssembly, the add-ons transpiled for the browser's own engine, and the JavaScript around
+# them, built by scripts/web.sh, tested in Node and in Chromium, and kept as the artifact
+# `corduroy-web` (corduroy-web.tar.gz) for a site to embed. The release of each commit on
+# main carries the same archive (release.yml).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - .github/workflows/web.yml
+      - scripts/web.sh
+      - web/**
+      - crates/corduroy-web/**
+      - crates/corduroy-core/**
+      - src/**
+      - add-ons/**
+      - wit/**
+      - Cargo.lock
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: web
+          workspaces: |
+            .
+            add-ons
+      # The wasm-bindgen command must be the version of the crate Cargo.lock holds.
+      - id: bindgen
+        run: |
+          echo "version=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/"/, "", $3); print $3; exit }' Cargo.lock)" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ steps.bindgen.outputs.version }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: scripts/web.sh --pack dist
+      - name: Test in Node
+        working-directory: web
+        run: npm test
+      - name: Test the demo in Chromium
+        working-directory: web
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1
+          npx playwright install --with-deps chromium
+          node test/browser.mjs "$RUNNER_TEMP/demo.png"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: corduroy-web
+          path: dist/corduroy-web.tar.gz
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: demo-screenshot
+          path: ${{ runner.temp }}/demo.png
+          if-no-files-found: ignore
+          retention-days: 7

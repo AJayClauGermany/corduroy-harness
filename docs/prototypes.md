@@ -69,6 +69,7 @@ The rules a prototype is held to:
 | [X37](#x37-what-an-add-on-hears-held-to-its-grant) | [D13](open-questions.md#d13-is-what-an-add-on-hears-granted) | What a WebAssembly add-on hears held to its `log-read` grant: refused at start, filtered at delivery | `corduroy-wasm` (`add_on/hearing`, `WasmRuntime::with_granted_hearing`), `corduroy-cli` (`experimental`, the default agent) |
 | [X38](#x38-an-add-on-replaced-while-the-agent-runs) | [F8](open-questions.md#f8-can-an-add-on-be-replaced-while-the-agent-runs) | `App::replace`, a plugin put in another's place in the tree, and the command replacing an add-on whose code changed before the next run | `corduroy-core` (`context`), `corduroy-cli` (`agent`, `command`, `experimental`) |
 | [X39](#x39-a-guard-declared-before-it-starts) | [D13](open-questions.md#d13-is-what-an-add-on-hears-granted), [H19](open-questions.md#h19-may-a-run-go-on-without-a-part-that-did-not-start) | An add-on gates only the points its entry lists in `gates`, one an add-on loads only what its loader may; and every load shows the gates the loads that led to it | `corduroy-core` (`add_on::undeclared`, `Load`), `corduroy-wasm` (`WasmRuntime::with_declared_guards`), `corduroy-cli` (`experimental`, the default agent) |
+| [X40](#x40-the-harness-in-a-web-page) | [P14](open-questions.md#p14-how-does-it-reach-people), [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives), [F7](open-questions.md#f7-is-the-contract-of-every-add-on-host-written-in-the-core) | The core and the loop built for `wasm32-unknown-unknown` and bound to JavaScript, a web page as the host, and the shipped add-ons on the browser's own WebAssembly engine | `crates/corduroy-web`, `web/`, `scripts/web.sh`, `.github/workflows/web.yml` |
 
 [What is missing](#what-is-missing) gathers, in one list to work from, what X10 to X12,
 X20, X21 and X25 to X27 found the core and the loop do not give yet.
@@ -2994,6 +2995,101 @@ whether prompt parts and services are granted as gates now are
 (3, [D14](open-questions.md#d14-are-prompt-parts-and-service-names-granted)); and a bound on
 depth (5, [F9](open-questions.md#f9-is-how-deep-add-ons-load-add-ons-bounded)).
 
+## X40. The harness in a web page
+
+*For:* [P14](open-questions.md#p14-how-does-it-reach-people), where a page in a browser is
+the next way to reach people; [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives),
+since a browser is the runtime that gives the loop least; and
+[F7](open-questions.md#f7-is-the-contract-of-every-add-on-host-written-in-the-core), since
+wasmtime does not run in a browser and the add-ons need another add-on host there. The use
+it was built for is teaching: a web page that runs a whole harness, offline once loaded,
+where every step can be watched as an event.
+
+**The form tried.** Three parts, none of them in the command or the `Standard`:
+
+- `crates/corduroy-web`: the core and the loop **without the standard library** (the
+  `critical-section` feature, its implementation the one thread a web page has), built for
+  `wasm32-unknown-unknown` and bound to JavaScript by wasm-bindgen as `Agent`. The web page
+  is the host, and hands in what an operating system gave: the model (an object whose
+  `complete` takes the chat-completions shape, converted at the boundary in `chat`), the
+  clock (`EventStream::with_clock` over `Date.now`), the log's store (`commit`), and
+  extensions written in JavaScript (tools, prompt parts, gates; `Agent::extension`). A tool
+  that answers with a promise **waits for a signal** (`call::wait_for`) named
+  `<extension>/<call id>`: the run waits in the log, and once the promise settles the agent
+  brings the signal and the run goes on, so nothing in the loop blocks the web page.
+  Secrets are registered in the core's `Secrets` and handed out by `secretFor(name, url)`
+  only after `Secrets::may_go`. JavaScript values stay on the web page's thread, held by
+  number (`bridge`), so the harness's `Send + Sync` traits hold no JavaScript value.
+- `web/`, the JavaScript side (`@corduroy/web`): a workspace in memory that is read both
+  synchronously and through just-bash's `IFileSystem`, so `bash` (just-bash), the web
+  page's file tools and the add-ons see one set of files; secrets in `sessionStorage`; the
+  log in a `Storage`, which a reload opens the agent over; models (`webllm`,
+  `transformersJs` and `textModel`, which offers tools in the prompt and reads
+  `<tool_call>` back, `chatEndpoint`, and `simulatedEndpoint`, an API simulated inside the
+  web page that wants a key); and `AddOnHost`, an add-on host on the browser's own
+  WebAssembly engine. `scripts/web.sh` wraps each shipped add-on's `.wasm` in a component
+  and has jco transpile it, so the add-on is the same file the command loads and nothing is
+  recompiled. The host links only what was granted, checks every host call by the core's
+  rule (`denied`, exported from the Rust side), records `capability/denied`, `state/set`,
+  `plugin/log`, `add-on/trapped` and the rest as the reference one does, commits a call's
+  writes once it returns, and never calls an add-on back while it runs.
+- `web/demo/`, a page to see it: the conversation, the event stream, the workspace, a gate
+  that asks before a write, and a model picker (a scripted tour with no download, or a model
+  on WebGPU through WebLLM: Qwen3.5 0.8B, Qwen3 0.6B, LFM2.5 1.2B).
+
+**Try it.** `scripts/web.sh`, then `cd web && npm test` (the WebAssembly and the
+JavaScript in Node) and `node test/browser.mjs` (the demo in Chromium); serve `web/` and
+open `demo/index.html`. The `Web` workflow does the same on every change and keeps
+`corduroy-web.tar.gz` as an artifact; each commit's release on main carries it.
+
+**What building it answered.**
+
+- *The core and the loop run in a browser unchanged.* Not one line of either was changed:
+  the build without `std` that a microcontroller uses is the one a browser needs, since on
+  `wasm32-unknown-unknown` the standard library's clock and threads compile and then panic.
+- *A tool that answers later needs nothing new.* The signal a child session's tool waits
+  for carries a promise as well: each `bash` command is a `tool/wait` and a `signal` in the
+  log, and a reload in the middle of one would leave a run that waits, as a crash does.
+- *Grants, gates, secrets held to host names and the record work as on a desktop,* checked
+  by the core's own code: the same `capability/denied` for a path outside a grant, the same
+  ask and answer, the same refusal of a key for another host name.
+- *The shipped add-ons run on the browser's engine as they are.* `search`, `todo`, `today`
+  and `pi_tools`' file tools were driven through the loop; `todo`'s list, kept as
+  `state/set` events, was read back by an instance started afresh over the same log.
+
+**What it found.**
+
+1. *The contract of an add-on host is behind `std`.* `AddOnHost`, `Load`, `Loaded`,
+   `resolve`, `protects` and `scope_key` use `PathBuf` and threads, so a build without the
+   standard library cannot implement the trait or call the path rules. The web page's add-on
+   host plugs its add-ons in as an extension's parts and writes the rest again in
+   JavaScript: naming, the `state` store rebuilt from events, the queue of what an add-on
+   hears, traps and restarts. Only the grant check is the core's.
+2. *A synchronous host call cannot reach what answers with a promise.* `kernel` is linked
+   and answers `unavailable`, so `pi_tools`' `bash` and `lean_shell` do not work, while
+   `bash` as a tool of the web page's does, by waiting for a signal. A kernel cell that could
+   wait, or the browser's JavaScript Promise Integration (not in every browser), would close
+   it. The same holds for `llm` and `http`, not offered here.
+3. *Without `std` the loop has no timer.* A run's time limit and the bound on a tool call
+   are not kept, and work that blocks runs in place, on the web page's one thread; a tool of
+   the web page's that is slow and synchronous freezes it. This is G26's trait, met.
+4. *Small models in a browser speak tools as text.* WebLLM offers function calling for few
+   models, so tools are offered in the system prompt in the form Qwen's and Hermes' chat
+   templates teach and read back from `<tool_call>` blocks and `<think>`. That is the
+   provider's business, at the boundary, and needed nothing of the loop.
+5. *The web page records an add-on's events through the host.* `Agent::record` commits
+   events as any plugin the web page names, which a trusted web page may do and an
+   untrusted one should not ([C8](open-questions.md#c8-who-may-emit-which-topics)).
+6. *What a web page must hold is large.* The harness is 1.3 MB of WebAssembly before
+   `wasm-opt`, the shipped add-ons 6 MB transpiled, just-bash 1.2 MB, WebLLM 6.8 MB (fetched
+   only for a model on WebGPU), and a model of 0.6 to 1.2 billion parameters about half to
+   one gigabyte, kept in the browser's cache after the first load.
+
+**Still to decide.** Whether a browser is a platform 1.0 says anything of
+([H10](open-questions.md#h10-which-platforms-does-10-promise)); whether the contract of an
+add-on host moves out from behind `std` (1); whether a kernel cell may wait (2); and the
+trait G26 asks for (3).
+
 ## What is missing
 
 What [X10](#x10-an-agent-built-from-the-core-and-the-loop-alone),
@@ -3001,7 +3097,7 @@ What [X10](#x10-an-agent-built-from-the-core-and-the-loop-alone),
 [X20](#x20-the-agent-driven-over-the-agent-client-protocol),
 [X21](#x21-another-harness-connected-as-a-plugin),
 [X25](#x25-the-pages-reads-as-json-for-another-front-end), [X26](#x26-packages-the-agent-writes)
-and [X27](#x27-a-tool-call-that-waits-for-a-time) found the core and the loop do not give
+[X27](#x27-a-tool-call-that-waits-for-a-time) and [X40](#x40-the-harness-in-a-web-page) found the core and the loop do not give
 yet, gathered to be worked from. The surface was
 enough to build a second kind of agent and a second store; these are the gaps that
 building them met. Each is still a question or a piece of work, not a decision, and an
@@ -3046,6 +3142,9 @@ what an embedder meets early, then what is only untidy.
 | 35 | **Nothing bounds how deep add-ons load add-ons** but the names an `add-ons` grant reaches: one granted `*` passes on `*`, and a chain twelve deep loads. A gate can bound it: every `add-on/load` request names the loads that led to it as `loaders` ([X39](#x39-a-guard-declared-before-it-starts)), and `a_gate_can_bound_how_deep_loads_go_from_the_loaders_it_is_shown` does. | `as_it_stands_nothing_but_the_names_granted_bounds_how_deep_loads_go` (same file) | [F9](open-questions.md#f9-is-how-deep-add-ons-load-add-ons-bounded) |
 | 36 | **A loader is not told when what it loaded goes** another way (the host disposes it, or it fails to start): it still lists it, and refuses to load the name again until it unloads it. | `as_it_stands_a_loader_still_lists_a_child_the_host_unloaded` (same file) | [F4](open-questions.md#f4-does-the-plugin-tree-know-an-add-on-has-stopped) ([24](#what-is-missing)) |
 | 37 | **A running add-on's grants change only by replacing it,** and a replaced or suspended loader loses what it loaded, for good: the add-ons below it are disposed and nothing loads them again, so withdrawing an extension an add-on injects takes its whole subtree. | `as_it_stands_a_loader_replaced_with_narrower_grants_loses_the_add_ons_it_loaded` (same file) | [F8](open-questions.md#f8-can-an-add-on-be-replaced-while-the-agent-runs) ([X38](#x38-an-add-on-replaced-while-the-agent-runs), 3), [E16](open-questions.md#e16-are-loads-by-an-add-on-durable) |
+| 38 | **The contract of an add-on host needs the standard library.** `AddOnHost`, `Load` and the path rules (`resolve`, `protects`, `scope_key`) are behind `std`, so an add-on host in a build without it cannot implement the trait, and writes the rules again. | nothing | [F7](open-questions.md#f7-is-the-contract-of-every-add-on-host-written-in-the-core) ([X40](#x40-the-harness-in-a-web-page)) |
+| 39 | **A kernel cell cannot wait,** so an add-on's `kernel` cannot reach a shell that answers later (a web page's), and `pi_tools`' `bash` does not work there. A tool of the host's that waits for a signal does. | nothing | [B6](open-questions.md#b6-what-does-a-cell-return-and-what-can-a-spawned-process-be-given), [E6](open-questions.md#e6-can-an-add-ons-tool-call-wait-for-a-signal) ([X40](#x40-the-harness-in-a-web-page)) |
+| 40 | **Without the standard library no limit of time is kept,** neither a run's nor a tool call's bound, and work that blocks runs where the loop runs. | nothing | [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives) ([X40](#x40-the-harness-in-a-web-page)) |
 
 One of these has no open question of its own (17) and is kept here until one is written
 or it is built. Lines 29 to 33 were found by `tests/composition.rs`,
@@ -3053,7 +3152,8 @@ which puts the primitives together two and three at a time with plugins written 
 test; the seams it found to compose are held there too. Lines 34 to 37 were found by
 `tests/plugin_depth.rs`, which builds the plugin tree as deep as it goes (extensions on
 extensions, one loading an add-on, add-ons loading add-ons four and twelve deep) and
-changes it while the agent runs. A line keeps its number, so a gap is one that was built: 8, a reply that did
+changes it while the agent runs. Lines 38 to 40 were found by
+[X40](#x40-the-harness-in-a-web-page), the harness in a web page. A line keeps its number, so a gap is one that was built: 8, a reply that did
 not say which model wrote it, which it now may
 ([X18](#x18-a-second-model-when-the-first-cannot-answer)); 10, the loop's model, which was
 not one an extension could ask, and is now an entry of the one registry of models

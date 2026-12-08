@@ -234,6 +234,15 @@ prototype of one (X10). Embedding works and is not promised at 1.0: what only a 
 touches may still move, and the promised way to a different agent is a command built from
 a `Standard` with parts swapped.
 
+### web page (a host in a browser)
+
+A web page that embeds the harness, built for `wasm32-unknown-unknown` (`corduroy-web`, and
+`web/` for its JavaScript), and is then the [host](../../GLOSSARY.md#the-whole): it hands in
+the model, the clock, the log's store, the workspace (in memory) and extensions written in
+JavaScript, and runs an add-on host on the browser's own WebAssembly engine. A prototype
+(X40). **Not** the [page](front-ends.md#page), the extension that serves an agent's page to
+a browser from a command that runs elsewhere.
+
 ### eval
 
 A test in which the real command does a small real task against a real small model, checked
