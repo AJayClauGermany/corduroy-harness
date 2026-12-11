@@ -160,6 +160,37 @@ describe("what an embedder hands the agent, and what it hands back", () => {
     assert.match(refused, /not allowed/);
   });
 
+  test("an errand's run is called when it is carried out: a step's calls do not overlap", async () => {
+    const both = { role: "assistant", content: "", tool_calls: [
+      { id: "c1", type: "function", function: { name: "first", arguments: "{}" } },
+      { id: "c2", type: "function", function: { name: "second", arguments: "{}" } },
+    ] };
+    const order = [];
+    const step = (name) => async () => {
+      order.push(`${name} begins`);
+      await later();
+      order.push(`${name} ends`);
+      return name;
+    };
+    const agent = new Agent({ provider: scripted([both, say("ok")]), maxTurns: 3 });
+    agent.extension("page", {
+      tools: [tool("first", step("first"), { errand: true }), tool("second", step("second"), { errand: true })],
+    });
+
+    const outcome = await agent.run("go");
+
+    assert.equal(outcome.status, "finished");
+    assert.deepEqual(order, ["first begins", "first ends", "second begins", "second ends"]);
+  });
+
+  test("a budget of none is kept: no model request at all", async () => {
+    const model = scripted([say("never")]);
+    const outcome = await new Agent({ provider: model, maxTurns: 0 }).run("go");
+
+    assert.equal(outcome.status, "turn-limit");
+    assert.equal(model.asked.length, 0);
+  });
+
   test("the run's budgets are kept: output by what each reply cost", async () => {
     const costly = {
       asked: [],

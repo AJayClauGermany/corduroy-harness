@@ -23,7 +23,7 @@ use serde_json::Value;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, future_to_promise, spawn_local};
 
-use crate::bridge::{self, Handle, PageModel, PageStore, PageTool, js_of, json_of, said};
+use crate::bridge::{self, Handle, PageModel, PageStore, PageTool, Waiting, js_of, json_of, said};
 use crate::record;
 
 /// The session a run is in when the web page names none.
@@ -171,8 +171,9 @@ fn whole(count: f64, least: u32) -> u32 {
 /// The run budgets of `options`, `maxTurns`, `maxSeconds` and `maxOutputTokens`, on `harness`.
 fn budgets(mut harness: Harness, options: &JsValue) -> Result<Harness, JsError> {
     let number = |key: &str| field(options, key).and_then(|value| value.as_f64());
+    // None is a budget too: a run of no turns ends at once, as one of no tokens does.
     if let Some(turns) = number("maxTurns") {
-        harness = harness.with_max_turns(whole(turns, 1));
+        harness = harness.with_max_turns(whole(turns, 0));
     }
     // Kept between steps by the web page's clock, handed to the stream: the harness has no
     // timer of its own here, so a model that is slow to answer is the web page's to cut.
@@ -182,7 +183,7 @@ fn budgets(mut harness: Harness, options: &JsValue) -> Result<Harness, JsError> 
         harness = harness.with_time_limit(limit);
     }
     if let Some(tokens) = number("maxOutputTokens") {
-        harness = harness.with_output_limit(u64::from(whole(tokens, 1)));
+        harness = harness.with_output_limit(u64::from(whole(tokens, 0)));
     }
     Ok(harness)
 }
@@ -231,8 +232,10 @@ impl Agent {
     /// function of the decision point and the request that returns a verdict).
     ///
     /// A call whose `run` returns a promise is an errand: it waits in the log for the signal
-    /// `<name>/<call id>`, and the agent brings it once the promise settles. A call that
-    /// still waits when the web page is loaded again is made again by
+    /// `<name>/<call id>`, and the agent brings it once the promise settles. A tool marked
+    /// `errand: true` is one from the start: `run` is called only when the agent carries its
+    /// call out, one call at a time in the order the model asked, so a step's calls do not
+    /// overlap. A call that still waits when the web page is loaded again is made again by
     /// [`continueRun`](Self::continue_run) if its tool is `replaySafe`, and fails if not.
     ///
     /// # Errors
@@ -246,6 +249,7 @@ impl Agent {
                     .filter(JsValue::is_function)
                     .ok_or_else(|| refused("a tool has no `run` function"))?;
                 let spec = spec(&tool)?;
+                let errand = field(&tool, "errand").and_then(|flag| flag.as_bool()) == Some(true);
                 let run = bridge::hold(self.number, run);
                 self.tools.borrow_mut().insert(
                     spec.name.clone(),
@@ -255,7 +259,7 @@ impl Agent {
                         replay_safe: spec.replay_safe,
                     },
                 );
-                tools.push((spec, run));
+                tools.push((spec, run, errand));
             }
         }
         let held = |key: &str| {
@@ -269,8 +273,8 @@ impl Agent {
         self.harness
             .plugin(plugin_fn(name, &[TOOLS, PROMPTS, GATES], move |ctx| {
                 let registry = ctx.injected::<Tools>(TOOLS)?;
-                for (spec, run) in &tools {
-                    let tool = PageTool::new(spec.clone(), *run, extension.clone());
+                for (spec, run, errand) in &tools {
+                    let tool = PageTool::new(spec.clone(), *run, extension.clone()).errand(*errand);
                     registry.register(ctx, spec.name.clone(), Arc::new(tool))?;
                 }
                 if let Some(part) = prompt {
@@ -633,11 +637,13 @@ async fn settled(
     clippy::future_not_send,
     reason = "a promise is awaited on the web page's one thread, where every JavaScript value lives"
 )]
-/// What `errand` came to: its call's promise, awaited, or where the promise was lost with
-/// the web page, the call made again if its tool may be.
+/// What `errand` came to: its call's promise, awaited; for a tool that is an errand from the
+/// start, its `run` called now; or where the call was made before the web page was loaded
+/// again, the call made again if its tool may be.
 async fn errand_done(agent: u32, tools: Written, errand: Errand) -> Result<String, String> {
-    let promise = match bridge::take_promise(agent, &errand.signal) {
-        Some(promise) => promise,
+    let promise = match bridge::take_waiting(agent, &errand.signal) {
+        Some(Waiting::On(promise)) => promise,
+        Some(Waiting::Later) => made(&tools, &errand)?,
         None => again(&tools, &errand)?,
     };
     let settled = JsFuture::from(promise)
@@ -646,15 +652,22 @@ async fn errand_done(agent: u32, tools: Written, errand: Errand) -> Result<Strin
     record::output(&json_of(&settled)).map(|output| output.to_text())
 }
 
+/// `errand`'s work begun: its tool's `run` called with the input the model gave.
+fn made(tools: &Written, errand: &Errand) -> Result<Promise, String> {
+    let run = tools
+        .borrow()
+        .get(&errand.tool)
+        .map(|writ| writ.run)
+        .ok_or_else(|| format!("no tool `{}` is plugged in now", errand.tool))?;
+    Ok(Promise::resolve(&bridge::invoke(run, &errand.input)?))
+}
+
 /// `errand` made again, for a call whose promise is not here: it was made before the web page
 /// was loaded again. Only a tool that says calling twice is calling once is.
 fn again(tools: &Written, errand: &Errand) -> Result<Promise, String> {
     let writ = tools.borrow().get(&errand.tool).cloned();
     match writ {
-        Some(writ) if writ.replay_safe => {
-            let returned = bridge::invoke(writ.run, &errand.input)?;
-            Ok(Promise::resolve(&returned))
-        }
+        Some(writ) if writ.replay_safe => made(tools, errand),
         Some(_) => Err(format!(
             "the web page was loaded again before `{}` answered, and it was not made again: \
              it does not say that making it twice is the same as making it once",

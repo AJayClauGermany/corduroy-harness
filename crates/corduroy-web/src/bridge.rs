@@ -43,8 +43,8 @@ pub struct Handle {
 struct Held {
     next: u32,
     values: BTreeMap<(u32, u32), JsValue>,
-    /// The promises tool calls wait on, by agent and the signal each call waits for.
-    promises: BTreeMap<(u32, String), Promise>,
+    /// What tool calls wait on, by agent and the signal each call waits for.
+    waiting: BTreeMap<(u32, String), Waiting>,
 }
 
 thread_local! {
@@ -66,19 +66,29 @@ pub fn hold(agent: u32, value: JsValue) -> Handle {
 pub fn release(agent: u32) {
     HELD.with_borrow_mut(|held| {
         held.values.retain(|&(owner, _), _| owner != agent);
-        held.promises.retain(|(owner, _), _| *owner != agent);
+        held.waiting.retain(|(owner, _), _| *owner != agent);
     });
 }
 
-/// The promise of `agent` that the call waiting for `signal` waits on, taken: none if the
-/// call was made before the web page was loaded again.
-#[must_use]
-pub fn take_promise(agent: u32, signal: &str) -> Option<Promise> {
-    HELD.with_borrow_mut(|held| held.promises.remove(&(agent, signal.to_owned())))
+/// What a tool call of the web page's waits on.
+#[derive(Debug)]
+pub enum Waiting {
+    /// The promise its `run` returned.
+    On(Promise),
+    /// Nothing yet: its tool is an errand, whose `run` is called when the agent carries the
+    /// call out, one call at a time in the order the model asked.
+    Later,
 }
 
-fn pend(agent: u32, signal: String, promise: Promise) {
-    HELD.with_borrow_mut(|held| held.promises.insert((agent, signal), promise));
+/// What the call of `agent` waiting for `signal` waits on, taken: nothing if the call was
+/// made before the web page was loaded again.
+#[must_use]
+pub fn take_waiting(agent: u32, signal: &str) -> Option<Waiting> {
+    HELD.with_borrow_mut(|held| held.waiting.remove(&(agent, signal.to_owned())))
+}
+
+fn pend(agent: u32, signal: String, waiting: Waiting) {
+    HELD.with_borrow_mut(|held| held.waiting.insert((agent, signal), waiting));
 }
 
 /// Call the tool function `run` finds with `input`, parsed where it is JSON: what it returned,
@@ -296,11 +306,16 @@ impl Provider for PageModel {
 
 /// A tool the web page wrote: a function of the parsed input that returns its result (text,
 /// `{content: [...]}`, or any JSON) or a promise of it.
+///
+/// Its `run` is called when the model's call is made, and a step's calls are made one after
+/// another without waiting for a promise, so their work overlaps. An [errand](Self::errand)'s
+/// is not: its call only waits, and `run` is called when the agent carries it out.
 #[derive(Debug)]
 pub struct PageTool {
     spec: ToolSpec,
     run: Handle,
     extension: String,
+    errand: bool,
 }
 
 impl PageTool {
@@ -311,7 +326,18 @@ impl PageTool {
             spec,
             run,
             extension,
+            errand: false,
         }
+    }
+
+    /// The same tool, done as an errand if `errand`: each call waits, and the agent calls
+    /// `run` when it carries the call out, one at a time in the order the model asked, so
+    /// that work which must not overlap (writing a file, then running a command on it) does
+    /// not.
+    #[must_use]
+    pub const fn errand(mut self, errand: bool) -> Self {
+        self.errand = errand;
+        self
     }
 }
 
@@ -321,10 +347,15 @@ impl Tool for PageTool {
     }
 
     fn call(&self, input: &str) -> Result<ToolOutput, ToolError> {
-        let returned = invoke(self.run, input).map_err(ToolError::Failed)?;
-        if !returned.is_instance_of::<Promise>() {
-            return record::output(&json_of(&returned)).map_err(ToolError::Failed);
-        }
+        let waiting = if self.errand {
+            Waiting::Later
+        } else {
+            let returned = invoke(self.run, input).map_err(ToolError::Failed)?;
+            if !returned.is_instance_of::<Promise>() {
+                return record::output(&json_of(&returned)).map_err(ToolError::Failed);
+            }
+            Waiting::On(returned.unchecked_into())
+        };
         let Some(id) = call::current().and_then(|current| current.call) else {
             return Err(ToolError::Failed(
                 "a tool that answers later can only be called as a tool call".to_owned(),
@@ -336,7 +367,7 @@ impl Tool for PageTool {
                 "this call cannot wait for its answer".to_owned(),
             ));
         }
-        pend(self.run.agent, signal, returned.unchecked_into());
+        pend(self.run.agent, signal, waiting);
         // Not the result: the signal brings that, once the agent has awaited the promise.
         Ok(ToolOutput::text(""))
     }

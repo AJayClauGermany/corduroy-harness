@@ -3095,11 +3095,16 @@ written in its own glue, each added to `Agent` and tested from `web/`:
 - *Tools that answer with a promise are errands.* `settled` carries them out with
   `Harness::carry_out`, one extension at a time; `bridge` holds only each call's promise,
   under its signal. A tool that answers at once still does not wait.
+- *A step's calls overlapped.* A tool's `run` is called when the model's call is made, and
+  the step makes its calls one after another without waiting for a promise, so a `write`, an
+  `edit` of the same file and a `bash` that reads it all began at once. A tool marked
+  `errand: true` only waits when called, and `run` is called as the agent carries it out,
+  one at a time in the order asked: what `errand::tool` gives a host in Rust.
 - *A reload no longer leaves a run waiting for ever.* `continueRun()` takes a session on
   where the log left it: a call still waiting on a promise lost with the web page is made
   again if its tool says `replaySafe`, and fails otherwise, with a reason the model is told.
 - *The run's budgets and a tool's.* `maxSeconds` and `maxOutputTokens` beside `maxTurns`
-  (the second needs the reply's `usage.completion_tokens`); `resultTokens` and `keep` on a
+  (the second needs the reply's `usage.completion_tokens`; any of them may be 0); `resultTokens` and `keep` on a
   tool, which hold its result, a promise's included, to that budget.
 - *The live channel.* `watch(session, fn)` and `unwatch`: what the model is writing
   (`record::shown`), never recorded, so a web page shows a reply as it comes without
