@@ -3182,6 +3182,9 @@ when it returns a promise, which answers (2) for a host that can tell. It answer
 One thing it met: `carry_out` takes one owner, so a host with several (one per extension)
 loops over them until none has an errand left.
 
+*Decided since* (11 December 2026): (1) is answered as `corduroy-web` answers it, by the
+tool's `replay_safe` (G29). The loop is not yet made to match: an errand does not carry it.
+
 **Still to decide.** G29's question: whether the loop gives this, and whether it is the form
 (an owner's signals, a function of the host's) or `Outcome` should list what each wait
 asked for.

@@ -2056,6 +2056,14 @@ that a signal's payload was shown to the model whole, past its call's budget (me
 reload makes a call that still waits again only if its tool is `replay_safe`, as
 `continue_run` does for a call that started.
 
+*Decided since* (11 December 2026), the second of the three: a call that waits for work the
+host does itself, found waiting by a process that did not record it, is a call that started
+and never finished. It is made again if its tool is `replay_safe`, and answered as
+interrupted otherwise, with a reason the model is told. `corduroy-web`'s `continueRun`
+keeps it; the loop does not yet (`Harness::errands` hands a host every waiting call, and the
+errand does not carry its tool's `replay_safe`). Whether a signal brings what a tool
+returns, and whether the loop stays with a run that waits, are still open.
+
 *Prototype.* [X27](prototypes.md#x27-a-tool-call-that-waits-for-a-time): a wait that
 outlasts its process because what it waits for can be rebuilt from the log (the time is in
 the signal's name), armed again by the next process to drive runs. So a wait that ends
