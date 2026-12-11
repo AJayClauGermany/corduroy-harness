@@ -163,7 +163,7 @@ impl PluginTools {
         // A call that waits gets its result from a signal; until then a placeholder stands
         // in, which the model never sees, since the run stops before asking it again.
         if let Some(signal) = waits.first() {
-            let placeholder = journal.wait_call(&call.id, signal)?;
+            let placeholder = journal.wait_call(&call.id, signal, budget)?;
             return Ok(Called::new(
                 ToolResult::new(call.id, true, placeholder),
                 budget,

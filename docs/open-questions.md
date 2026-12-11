@@ -1965,7 +1965,9 @@ item ([G8](#g8-may-the-api-differ-by-feature)).
 *Prototype.* [X40](prototypes.md#x40-the-harness-in-a-web-page) met it in a browser: the
 clock handed in (`EventStream::with_clock`), no timer, so no limit of time is kept, and a
 tool that answers later made to wait for a signal rather than block; a tool of the host's
-that is slow and synchronous holds the web page's one thread.
+that is slow and synchronous holds the web page's one thread. Since then the clock handed
+in is the one a run's time limit is read from without `std` (`EventStream::now`), so the
+limit is kept between steps; a timer is still what would cut a model's answer short.
 
 ### G27. Who runs the children of a waiting run together?
 
@@ -2043,6 +2045,13 @@ call as one that was started and never finished: made again if its tool says tha
 and answered as interrupted otherwise. And whether the loop gives a host "stay with a run
 that waits for a signal", or each host writes it. A tool made of an asynchronous function
 is then a few lines of an extension, and need not be shipped.
+
+*Prototype.* [X41](prototypes.md#x41-errands-a-tools-work-done-by-the-host): the loop
+gives the host's side, for work the host does itself. A tool that only waits
+(`errand::tool`), the calls that wait so read from the log with what the model asked
+(`Harness::errands`), and `Harness::carry_out`, which does each with the host's function and
+brings it as `ok` or `failed` until none is left. Two hosts had each written it. It found
+that a signal's payload was shown to the model whole, past its call's budget (mended).
 
 *Prototype.* [X27](prototypes.md#x27-a-tool-call-that-waits-for-a-time): a wait that
 outlasts its process because what it waits for can be rebuilt from the log (the time is in

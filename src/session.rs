@@ -28,7 +28,7 @@
 //! | `run/end` | `harness` | `{"status"}`: `finished`, `cut-off` (the answer stopped at the most the model may write), `turn-limit`, `time-limit`, `output-limit`, `failed` (with `"reason"`, and `"kind"` where the model gave no answer: `context-overflow`, `rate-limit`, `auth`, `timeout`, `unreachable` or `other`), `stopped` or `yielded` |
 //! | `run/restart` | `harness` | `{"attempt"}`: an unfinished run was picked up again |
 //! | `run/stop` | `user` | `{}`: a person asked the run to stop |
-//! | `tool/wait` | `harness` | `{"id", "tool", "signal"}`, caused by its `tool/call`: the call's result comes with the signal |
+//! | `tool/wait` | `harness` | `{"id", "tool", "signal"}`, caused by its `tool/call`: the call's result comes with the signal; `"budget"` and `"keep"` where the call had a bound, which what the signal brings is held to |
 //! | `signal` | `environment` | `{"name", "brought", "payload"}`: what a waiting call was waiting for, and whether it came (`ok`), came and failed (`failed`) or will not come (`lost`, which only the harness says); the `tool/result` of each call that waited follows it in the same commit |
 //! | `compaction` | `harness` | `{"summary", "keep_from", "by"}`: the messages before the `message` event `keep_from` are summarised |
 //!
@@ -97,13 +97,13 @@ use anyhow::{Context as _, Result};
 use corduroy_core::ModelRequest;
 use corduroy_core::sync::Lock;
 use corduroy_core::{
-    BYTES_PER_TOKEN, Content, Decision, Draft, Event, EventId, EventStream, LogError, Message,
-    Part, Pattern, Query, ResultBudget, Role, SessionId, Source, StopReason, TOOL_CALL, ToolCall,
-    ToolOutput, ToolResult, Usage, Verdict,
+    BYTES_PER_TOKEN, Content, Decision, Draft, Event, EventId, EventStream, Keep, LogError,
+    Message, Part, Pattern, Query, ResultBudget, Role, SessionId, Source, StopReason, TOOL_CALL,
+    ToolCall, ToolOutput, ToolResult, Usage, Verdict,
 };
 use serde_json::{Value, json};
 
-use crate::bound::text_bytes;
+use crate::bound::{kept, text_bytes};
 use crate::harness::HarnessError;
 use crate::message::{decode, decode_content, encode, encode_content};
 use crate::provider::{Asking, ProviderError, ProviderErrorKind, Retry};
@@ -1285,6 +1285,16 @@ impl End {
 
 /// What a waiting call's result is until its signal comes. The model never sees it: a run
 /// with a waiting call stops before the model is asked again.
+/// The budget a `tool/wait` recorded for its call, if it did: `budget` in tokens, and `keep`.
+fn waited_budget(payload: &Value) -> Option<ResultBudget> {
+    let tokens = u32::try_from(payload.get("budget")?.as_u64()?).ok()?;
+    let keep = payload.get("keep").and_then(Value::as_str);
+    Some(ResultBudget::new(
+        tokens,
+        keep.and_then(Keep::parse).unwrap_or_default(),
+    ))
+}
+
 fn placeholder(signal: &str) -> String {
     format!("[waiting for {signal}]")
 }
@@ -1393,6 +1403,9 @@ struct Waited {
     /// The call's `tool/call` event, if the call was open when it began to wait.
     event: Option<EventId>,
     signal: String,
+    /// What the call's result is held to, recorded with its wait: a result a signal brings
+    /// is held to it as one the tool returned would have been.
+    budget: Option<ResultBudget>,
     /// The signal's payload, once it came, and what it brought.
     payload: Option<(Brought, String)>,
 }
@@ -1405,6 +1418,15 @@ impl Waited {
         let mut result = result_payload(call, &self.tool, brought.is_ok(), &output);
         if let Some(fields) = result.as_object_mut() {
             fields.insert("signal".to_owned(), json!(self.signal));
+            if let Some(budget) = self.budget {
+                fields.insert("budget".to_owned(), json!(budget.tokens));
+            }
+            if self
+                .budget
+                .is_some_and(|budget| payload.len() > budget.bytes())
+            {
+                fields.insert("cut".to_owned(), json!(true));
+            }
         }
         let draft = Draft::new(Source::Environment, "tool/result").payload(result.to_string());
         match self.event {
@@ -1518,13 +1540,14 @@ impl State {
     /// Note that the open call `call` to `tool` waits for `signal`. It counts as having a
     /// result, the placeholder, so a run picked up after a crash hands that to the model's
     /// turn and waits rather than calling the tool again.
-    fn wait(&mut self, call: &str, tool: &str, signal: &str) {
+    fn wait(&mut self, call: &str, tool: &str, signal: &str, budget: Option<ResultBudget>) {
         self.waits.insert(
             call.to_owned(),
             Waited {
                 tool: tool.to_owned(),
                 event: self.calls.get(call).map(|open| open.event),
                 signal: signal.to_owned(),
+                budget,
                 payload: None,
             },
         );
@@ -1563,7 +1586,15 @@ impl State {
                     .and_then(|waited| waited.payload.as_ref())
             {
                 let (brought, payload) = payload;
-                *result = ToolResult::new(result.id.clone(), brought.is_ok(), payload.as_str());
+                let held = self
+                    .waits
+                    .get(&result.id)
+                    .and_then(|waited| waited.budget)
+                    .map_or_else(
+                        || payload.clone(),
+                        |budget| kept(payload, budget.bytes(), budget.keep),
+                    );
+                *result = ToolResult::new(result.id.clone(), brought.is_ok(), held);
             }
         }
         message
@@ -1712,7 +1743,8 @@ impl State {
                     let brought = Brought::read(payload.get("brought").and_then(Value::as_str));
                     self.resolve(text("name"), brought, text("payload"));
                 } else {
-                    self.wait(text("id"), text("tool"), text("signal"));
+                    let budget = waited_budget(&payload);
+                    self.wait(text("id"), text("tool"), text("signal"), budget);
                 }
             }
             "tool/call" | "tool/start" | "tool/result" | GATE_DECISION | GATE_ANSWER => {
@@ -2414,14 +2446,23 @@ impl Journal {
         Ok(())
     }
 
-    /// Record that the call `call` waits for `signal`. Returns the placeholder that stands
-    /// for its result until the signal comes.
-    pub(crate) fn wait_call(&self, call: &str, signal: &str) -> Result<String> {
+    /// Record that the call `call` waits for `signal`, its result held to `budget` once the
+    /// signal brings it. Returns the placeholder that stands for its result until then.
+    pub(crate) fn wait_call(
+        &self,
+        call: &str,
+        signal: &str,
+        budget: Option<ResultBudget>,
+    ) -> Result<String> {
         let _settling = self.settling();
         let (draft, tool) = self.about_call(call, Source::Harness, TOOL_WAIT);
-        let payload = json!({"id": call, "tool": tool, "signal": signal});
+        let mut payload = json!({"id": call, "tool": tool, "signal": signal});
+        if let (Some(budget), Some(fields)) = (budget, payload.as_object_mut()) {
+            fields.insert("budget".to_owned(), json!(budget.tokens));
+            fields.insert("keep".to_owned(), json!(budget.keep.as_str()));
+        }
         self.events.emit(draft.payload(payload.to_string()))?;
-        self.state(|state| state.wait(call, &tool, signal));
+        self.state(|state| state.wait(call, &tool, signal, budget));
         Ok(placeholder(signal))
     }
 

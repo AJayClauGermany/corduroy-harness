@@ -96,7 +96,8 @@ waits when a gate asks and a person has not answered: see
 ### placeholder (of a waiting call)
 
 What a waiting call's result is until its signal comes. The model never sees it: the
-signal's payload takes its place.
+signal's payload takes its place, held to the call's budget as a result its tool returned
+would be.
 
 - **Not** a `{workspace}` [placeholder](command.md#placeholder) in an agent file, or the
   placeholder a [masked](secrets.md#absent-masked-passed-through) secret is set to.
@@ -110,6 +111,17 @@ session is gone). Whoever raises a signal says `ok` or `failed`; only the harnes
 `lost`. A failed or lost signal's result is an error, to the model and in the log. Built.
 
 - **Not** an [outcome](project.md#outcome), which is a run's.
+
+### errand
+
+A tool call whose work the host does, outside the loop: the tool (`errand::tool`) only
+waits for the signal `<owner>/<call id>`, and the host lists the calls that wait so
+(`Harness::errands`, read from the log), does each one's work however it does work (a web
+page's promise, another thread, another process) and brings what it came to
+(`Harness::carry_out`). A prototype:
+[X41](../prototypes.md#x41-errands-a-tools-work-done-by-the-host).
+
+- **Not** a [child session](sessions.md#child-session), which is an agent's work and not the host's.
 
 ## Stopping and carrying on
 
