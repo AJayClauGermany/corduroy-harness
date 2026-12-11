@@ -39,20 +39,21 @@ import { Agent, AddOnHost, Workspace, loadBuilt, start, webllm, workspaceTools }
 
 await start(); // fetches dist/pkg/corduroy_web_bg.wasm
 const workspace = new Workspace({ "notes.md": "# Notes\n" });
-const agent = new Agent({ provider: webllm(engine), system: "Use the tools.", maxTurns: 12 });
+const agent = new Agent({ provider: webllm(engine), system: "Use the tools.", maxTurns: 12, maxSeconds: 300 });
 agent.extension("workspace", { tools: workspaceTools({ workspace, bash: new Bash({ fs: workspace }) }) });
 await loadBuilt(new AddOnHost({ agent, workspace }), new URL("./corduroy-web/dist/add-ons/", location.href), "search", {
   grants: { "fs-read": ["/work", "/work/**"] },
 });
 agent.subscribe("*", (event) => console.log(event.topic, event.payload));
+agent.watch(null, (shown) => shown.type === "text" && show(shown.text)); // never recorded
 const outcome = await agent.run("What do my notes say?");
 ```
 
 | Part | What the web page hands in |
 | --- | --- |
-| `Agent` | The harness: `new Agent({provider, model, system, maxTurns, events, store})`, `run`, `answer`, `stop`, `events`, `subscribe`, `extension`, `secret`, `secretFor`, `record`, `describe`. |
-| A provider | `{complete(request, onPiece)}`, in the chat-completions shape. `webllm(engine)` and `transformersJs(generator, TextStreamer)` for a model in the web page (tools in the prompt, `<tool_call>` read back: `textModel`); `chatEndpoint` for an API; `simulatedEndpoint` for an API simulated in the web page; `scripted` for tests. |
-| An extension | `agent.extension(name, {tools, prompt, gate})`, in JavaScript. A tool's `run` returns its result or a promise of it; a call that answers with a promise waits for a signal, so the run waits in the log and nothing blocks the web page. |
+| `Agent` | The harness: `new Agent({provider, model, system, maxTurns, maxSeconds, maxOutputTokens, events, store})`, `run`, `continueRun`, `answer`, `stop`, `events`, `subscribe`, `watch`, `extension`, `secret`, `secretFor`, `record`, `describe`. `maxSeconds` is kept between steps by the web page's clock; `maxOutputTokens` needs the reply's `usage.completion_tokens`. `watch(session, fn)` is handed what the model is writing (`{session, type, text}` and the like), which is never recorded. |
+| A provider | `{complete(request, onPiece, onRetry)}`, in the chat-completions shape; `onRetry(why)` when it makes the request again (on another device, say), which is recorded as `model/retry`. `webllm(engine)` and `transformersJs(generator, TextStreamer)` for a model in the web page (tools in the prompt, `<tool_call>` read back: `textModel`); `chatEndpoint` for an API; `simulatedEndpoint` for an API simulated in the web page; `scripted` for tests. |
+| An extension | `agent.extension(name, {tools, prompt, gate})`, in JavaScript. A tool's `run` returns its result or a promise of it; a call that answers with a promise is an errand, so the run waits in the log and nothing blocks the web page. A tool's `resultTokens` and `keep` (`head`, `tail`, `ends`) hold its result to a budget. After a reload, `continueRun()` takes the run on: a call still waiting is made again if its tool says `replaySafe`, and fails otherwise. |
 | `Workspace` | Files in memory, read synchronously (add-ons' `fs-read`, `fs-write`) and through just-bash's `IFileSystem` (`bash`). |
 | `workspaceTools` | `bash` (just-bash), `read`, `write`, `edit`, `ls`. |
 | `SessionSecrets` | Values in `sessionStorage`, registered in the core's `Secrets` with the host names they may go to: `agent.secretFor(name, url)` hands one out only for those. |

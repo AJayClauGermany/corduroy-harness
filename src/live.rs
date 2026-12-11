@@ -77,6 +77,15 @@ pub struct Shown {
     pub seen: Seen,
 }
 
+impl Shown {
+    /// `seen`, shown of the request `session`'s model is answering: what a host that hands
+    /// the live channel on (to a web page, say) is tested with.
+    #[must_use]
+    pub const fn new(session: SessionId, seen: Seen) -> Self {
+        Self { session, seen }
+    }
+}
+
 /// What one watcher has not read yet.
 #[derive(Default)]
 struct Unread {

@@ -3071,9 +3071,11 @@ open `demo/index.html`. The `Web` workflow does the same on every change and kee
    `bash` as a tool of the web page's does, by waiting for a signal. A kernel cell that could
    wait, or the browser's JavaScript Promise Integration (not in every browser), would close
    it. The same holds for `llm` and `http`, not offered here.
-3. *Without `std` the loop has no timer.* A run's time limit and the bound on a tool call
-   are not kept, and work that blocks runs in place, on the web page's one thread; a tool of
-   the web page's that is slow and synchronous freezes it. This is G26's trait, met.
+3. *Without `std` the loop has no timer.* The bound on a tool call is not kept, and work
+   that blocks runs in place, on the web page's one thread; a tool of the web page's that
+   is slow and synchronous freezes it. This is G26's trait, met. *Since X41*, a run's time
+   limit is kept between steps by the event stream's clock (`maxSeconds`); a model that is
+   slow to answer is still the web page's to cut.
 4. *Small models in a browser speak tools as text.* WebLLM offers function calling for few
    models, so tools are offered in the system prompt in the form Qwen's and Hermes' chat
    templates teach and read back from `<tool_call>` blocks and `<think>`. That is the
@@ -3085,6 +3087,26 @@ open `demo/index.html`. The `Web` workflow does the same on every change and kee
    `wasm-opt`, the shipped add-ons 6 MB transpiled, just-bash 1.2 MB, WebLLM 6.8 MB (fetched
    only for a model on WebGPU), and a model of 0.6 to 1.2 billion parameters about half to
    one gigabyte, kept in the browser's cache after the first load.
+
+**Since: what a second web page needed.** Moving the workbench (the web page of
+[X41](#x41-errands-a-tools-work-done-by-the-host)) onto `Agent` asked for what it had
+written in its own glue, each added to `Agent` and tested from `web/`:
+
+- *Tools that answer with a promise are errands.* `settled` carries them out with
+  `Harness::carry_out`, one extension at a time; `bridge` holds only each call's promise,
+  under its signal. A tool that answers at once still does not wait.
+- *A reload no longer leaves a run waiting for ever.* `continueRun()` takes a session on
+  where the log left it: a call still waiting on a promise lost with the web page is made
+  again if its tool says `replaySafe`, and fails otherwise, with a reason the model is told.
+- *The run's budgets and a tool's.* `maxSeconds` and `maxOutputTokens` beside `maxTurns`
+  (the second needs the reply's `usage.completion_tokens`); `resultTokens` and `keep` on a
+  tool, which hold its result, a promise's included, to that budget.
+- *The live channel.* `watch(session, fn)` and `unwatch`: what the model is writing
+  (`record::shown`), never recorded, so a web page shows a reply as it comes without
+  writing every piece into its log. `Shown::new` was added to the loop to test it.
+- *A retry is told.* The provider's `complete(request, onPiece, onRetry)`: `onRetry(why)`
+  records `model/retry` and voids what the live channel showed, for a web page that makes
+  the request again on another device.
 
 **Still to decide.** Whether a browser is a platform 1.0 says anything of
 ([H10](open-questions.md#h10-which-platforms-does-10-promise)); whether the contract of an
@@ -3148,9 +3170,16 @@ with it:
 3. *Errands are done one at a time*, in the order asked. Doing them side by side is
    [G25](open-questions.md#g25-may-a-loop-run-the-calls-of-one-step-side-by-side)'s.
 
+**Since.** `corduroy-web`'s driver (`settled`) is moved onto it, keeping its own tools:
+they call the web page's function inside the call and wait, by the errand's signal, only
+when it returns a promise, which answers (2) for a host that can tell. It answers (1) by
+`replay_safe`: after a reload a waiting call is made again only if its tool says so (X40).
+One thing it met: `carry_out` takes one owner, so a host with several (one per extension)
+loops over them until none has an errand left.
+
 **Still to decide.** G29's question: whether the loop gives this, and whether it is the form
 (an owner's signals, a function of the host's) or `Outcome` should list what each wait
-asked for. `corduroy-web`'s own driver (`settled`) is not moved onto it yet.
+asked for.
 
 ## What is missing
 

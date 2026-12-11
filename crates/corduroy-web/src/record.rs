@@ -6,7 +6,7 @@
 use std::str::FromStr as _;
 
 use corduroy_core::{Event, EventId, Grants, Scope, SessionId, Source, ToolOutput, Verdict};
-use corduroy_harness::{Answer, Outcome, Status};
+use corduroy_harness::{Answer, Outcome, Piece, Seen, Shown, Status};
 use serde_json::{Value, json};
 
 /// `event` as the web page is handed it: its payload parsed where it is JSON, as the log's own
@@ -62,6 +62,42 @@ pub fn parse_event(value: &Value) -> Result<Event, String> {
         topic: topic.to_owned(),
         payload,
     })
+}
+
+/// Something the [live channel](corduroy_harness::live) showed, as a web page's watcher is
+/// handed it.
+///
+/// It is `{session, type, ...}`, where `type` is `text` or `thinking` (with `text`),
+/// `call` (`id`, `name`, `arguments`: more of a tool call being written), `usage`
+/// (`input_tokens`, `output_tokens`), `progress` (`call`, `text`: a running tool call's),
+/// `restarted` (what was shown of the answer is void) or `missed` (the watcher read too
+/// slowly and pieces were let go). Never recorded: the reply is the `message` event.
+#[must_use]
+pub fn shown(shown: &Shown) -> Value {
+    let mut out = match &shown.seen {
+        Seen::Piece(Piece::Text(text)) => json!({ "type": "text", "text": text }),
+        Seen::Piece(Piece::Thinking(text)) => json!({ "type": "thinking", "text": text }),
+        Seen::Piece(Piece::Call(call)) => json!({
+            "type": "call",
+            "id": call.id,
+            "name": call.name,
+            "arguments": call.arguments,
+        }),
+        Seen::Piece(Piece::Usage(usage)) => json!({
+            "type": "usage",
+            "input_tokens": usage.input_tokens,
+            "output_tokens": usage.output_tokens,
+        }),
+        Seen::Restarted => json!({ "type": "restarted" }),
+        Seen::Missed => json!({ "type": "missed" }),
+        Seen::Progress { call, text } => json!({ "type": "progress", "call": call, "text": text }),
+        // What a later version shows that this one does not know: said, so it is not lost.
+        other => json!({ "type": "other", "text": format!("{other:?}") }),
+    };
+    if let Some(fields) = out.as_object_mut() {
+        fields.insert("session".to_owned(), Value::from(shown.session.as_str()));
+    }
+    out
 }
 
 /// How a run ended, as the web page is handed it: `status`, and what goes with it.
@@ -265,6 +301,24 @@ mod tests {
         assert!(grants.check("fs-write", "secret.md").is_err());
         assert!(grants.check("http", "example.com").is_err());
         assert!(super::grants(&json!({"fs-read": 3})).is_err());
+    }
+
+    #[test]
+    fn what_the_live_channel_shows_is_handed_over_with_its_session() {
+        let text = Shown::new(
+            SessionId::new("main"),
+            Seen::Piece(Piece::Text("Hel".into())),
+        );
+        let restarted = Shown::new(SessionId::new("child"), Seen::Restarted);
+
+        assert_eq!(
+            shown(&text),
+            json!({"session": "main", "type": "text", "text": "Hel"})
+        );
+        assert_eq!(
+            shown(&restarted),
+            json!({"session": "child", "type": "restarted"})
+        );
     }
 
     #[test]

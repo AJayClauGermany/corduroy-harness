@@ -2052,6 +2052,9 @@ gives the host's side, for work the host does itself. A tool that only waits
 (`Harness::errands`), and `Harness::carry_out`, which does each with the host's function and
 brings it as `ok` or `failed` until none is left. Two hosts had each written it. It found
 that a signal's payload was shown to the model whole, past its call's budget (mended).
+`corduroy-web` now drives its tools that answer with a promise through it, and after a
+reload makes a call that still waits again only if its tool is `replay_safe`, as
+`continue_run` does for a call that started.
 
 *Prototype.* [X27](prototypes.md#x27-a-tool-call-that-waits-for-a-time): a wait that
 outlasts its process because what it waits for can be rebuilt from the log (the time is in
