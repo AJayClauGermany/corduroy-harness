@@ -35,7 +35,7 @@
 //! assert_eq!(answered.role, Role::User);
 //! ```
 
-use crate::tool::ToolOutput;
+use crate::tool::{Failure, ToolOutput};
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -111,6 +111,12 @@ pub struct ToolResult {
     pub ok: bool,
     /// What the tool returned, or why it failed.
     pub output: ToolOutput,
+    /// Why a failed call failed, where that is known: the call level, apart from what the
+    /// tool says its result came to ([`ToolOutput::returned`]). A failed call that does not
+    /// say is recorded as [`Failure::Failed`].
+    ///
+    /// **A prototype** (G34 in `docs/open-questions.md`; X42 in `docs/prototypes.md`).
+    pub failure: Option<Failure>,
 }
 
 impl ToolResult {
@@ -121,6 +127,7 @@ impl ToolResult {
             id: id.into(),
             ok,
             output: output.into(),
+            failure: None,
         }
     }
 
@@ -128,6 +135,33 @@ impl ToolResult {
     #[must_use]
     pub fn failed(id: impl Into<String>, why: impl Into<String>) -> Self {
         Self::new(id, false, ToolOutput::text(why))
+    }
+
+    /// A failed result of the call `id`, of the kind `failure`, saying `why`.
+    ///
+    /// **A prototype** (G34; X42).
+    #[must_use]
+    pub fn failed_as(id: impl Into<String>, failure: Failure, why: impl Into<String>) -> Self {
+        Self::failed(id, why).with_failure(failure)
+    }
+
+    /// The same result, saying why it failed. Only a failed result keeps it.
+    ///
+    /// **A prototype** (G34; X42).
+    #[must_use]
+    pub const fn with_failure(mut self, failure: Failure) -> Self {
+        if !self.ok {
+            self.failure = Some(failure);
+        }
+        self
+    }
+
+    /// Why it failed, if it failed: what it says, or else [`Failure::Failed`].
+    ///
+    /// **A prototype** (G34; X42).
+    #[must_use]
+    pub fn failure_kind(&self) -> Option<Failure> {
+        (!self.ok).then(|| self.failure.unwrap_or(Failure::Failed))
     }
 }
 

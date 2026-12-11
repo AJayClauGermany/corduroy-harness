@@ -17,7 +17,7 @@ use corduroy_core::{
     Draft, EventStream, GATES, Gates, Keep, ListenerId, PROMPTS, Prompts, Scope, Secret, SessionId,
     Source, TOOLS, ToolSpec, Tools, plugin_fn,
 };
-use corduroy_harness::{Errand, Harness, HarnessError, Outcome, Watch};
+use corduroy_harness::{Done, Errand, Harness, HarnessError, Outcome, Watch};
 use js_sys::{Array, Function, Promise, Reflect};
 use serde_json::Value;
 use wasm_bindgen::prelude::*;
@@ -640,7 +640,7 @@ async fn settled(
 /// What `errand` came to: its call's promise, awaited; for a tool that is an errand from the
 /// start, its `run` called now; or where the call was made before the web page was loaded
 /// again, the call made again if its tool may be.
-async fn errand_done(agent: u32, tools: Written, errand: Errand) -> Result<String, String> {
+async fn errand_done(agent: u32, tools: Written, errand: Errand) -> Result<Done, String> {
     let promise = match bridge::take_waiting(agent, &errand.signal) {
         Some(Waiting::On(promise)) => promise,
         Some(Waiting::Later) => made(&tools, &errand)?,
@@ -649,7 +649,13 @@ async fn errand_done(agent: u32, tools: Written, errand: Errand) -> Result<Strin
     let settled = JsFuture::from(promise)
         .await
         .map_err(|thrown| said(&thrown))?;
-    record::output(&json_of(&settled)).map(|output| output.to_text())
+    record::output(&json_of(&settled)).map(|output| {
+        let done = Done::new(output.to_text());
+        match output.returned() {
+            Some(returned) => done.with_returned(*returned),
+            None => done,
+        }
+    })
 }
 
 /// `errand`'s work begun: its tool's `run` called with the input the model gave.

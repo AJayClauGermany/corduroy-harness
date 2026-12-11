@@ -5,7 +5,9 @@
 
 use std::str::FromStr as _;
 
-use corduroy_core::{Event, EventId, Grants, Scope, SessionId, Source, ToolOutput, Verdict};
+use corduroy_core::{
+    Event, EventId, Grants, Returned, Scope, SessionId, Source, ToolOutput, Verdict,
+};
 use corduroy_harness::{Answer, Outcome, Piece, Seen, Shown, Status};
 use serde_json::{Value, json};
 
@@ -176,8 +178,12 @@ pub fn answer(value: &Value) -> Answer {
     }
 }
 
-/// What a tool written in JavaScript returned, as its result: text as it is, `{"content":
-/// [...]}` as the log's content blocks, and anything else as its JSON.
+/// What a tool written in JavaScript returned, as its result.
+///
+/// Text is as it is, `{"content": [...]}` the log's content blocks, and anything else its
+/// JSON. With the blocks, `"returned": {"code", "success"}` says what the work came to (an
+/// exit status, say), which leaves the call a success (a prototype: G34 in
+/// `docs/open-questions.md`; X42 in `docs/prototypes.md`).
 ///
 /// # Errors
 ///
@@ -189,10 +195,30 @@ pub fn output(value: &Value) -> Result<ToolOutput, String> {
         other => other.get("content").and_then(Value::as_array).map_or_else(
             || Ok(other.to_string().into()),
             |blocks| {
-                corduroy_harness::message::decode_content(blocks).map_err(|error| error.to_string())
+                let output = corduroy_harness::message::decode_content(blocks)
+                    .map_err(|error| error.to_string())?;
+                Ok(output.with_returned(returned(other.get("returned"))))
             },
         ),
     }
+}
+
+/// What `{"code", "success"}` says a tool's work came to; anything else in it is left out.
+fn returned(value: Option<&Value>) -> Returned {
+    let mut returned = Returned::new();
+    if let Some(code) = value
+        .and_then(|value| value.get("code"))
+        .and_then(Value::as_i64)
+    {
+        returned = returned.with_code(code);
+    }
+    if let Some(success) = value
+        .and_then(|value| value.get("success"))
+        .and_then(Value::as_bool)
+    {
+        returned = returned.with_success(success);
+    }
+    returned
 }
 
 /// Grants as the web page writes them: each capability's scope as a list of patterns it
@@ -245,6 +271,22 @@ pub fn grants(value: &Value) -> Result<Grants, String> {
 mod tests {
     use super::*;
     use corduroy_core::Draft;
+
+    #[test]
+    fn a_result_with_its_blocks_may_say_what_the_work_came_to() {
+        let said =
+            json!({"content": [{"type": "text", "text": "exit 1"}], "returned": {"code": 1}});
+        let output = output(&said).unwrap();
+        assert_eq!(output.to_text(), "exit 1");
+        assert_eq!(output.returned(), Some(&Returned::new().with_code(1)));
+        // Without blocks it is only JSON, as before.
+        let plain = output_of(&json!({"returned": {"code": 1}}));
+        assert_eq!(plain.returned(), None);
+    }
+
+    fn output_of(value: &Value) -> ToolOutput {
+        output(value).unwrap()
+    }
 
     #[test]
     fn an_event_reads_back_as_it_was_written() {

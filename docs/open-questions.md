@@ -2168,6 +2168,52 @@ an agent-file key or only the host's.
 `as_it_stands_steps_that_never_ask_the_model_are_not_bounded_by_the_turn_limit`.
 `the_time_limit_ends_a_run_whose_steps_never_ask_the_model` holds the part that is built.
 
+### G34. Is a tool call that ran apart from what its work came to?
+
+A call's `tool/result` has one flag, `ok`, and it means two things. That the call failed
+(the tool could not do what it was asked: unknown, refused, timed out) and that the work it
+did went badly (a command that exited 1, a page that answered 404) are told the same way, or
+not at all. The shipped `bash` makes a non-zero exit `"ok": true` and writes `[exit status
+N]` into its text; a web page's shell wrote its exit code into its own JSON, which only its
+own page read. Why a call failed is known where the result is made (a `ToolError`'s kind, a
+gate's refusal, a call given up on) and kept only as the start of its text.
+
+The two are worth keeping apart. A non-zero exit is often an answer, not a failure: `grep`
+finding nothing, `diff` finding a difference, `test -f` on a file that is not there. A model
+told "error" for those retries or gives up when it should not, and a small one most. Yet a
+reader of the log (a front end, `corduroy report`, a gate, a listener) wants to tell a
+command that failed from one that ran without reading the tool's text, and to tell a
+refusal from a timeout without matching words.
+
+*Direction.* Two levels, each said once. The call: `ok`, and where it is false, why, as a
+word from a closed list a reader can match (`error`). The result: what the tool says its
+work came to (`returned`), its own `code` and, only where the tool can tell, whether that
+was a `success`; a shell gives the code alone, since it cannot know what an exit status
+means for the command it ran. The model is shown the result's text as now, and only the call
+level marks a result as an error to it. Decide:
+
+- whether the call's kinds are a closed list (an enum, a reader taking a word it does not
+  know as `failed`) or open words, and whether an operation's refusal is `refused` or says
+  its own;
+- what `returned` holds beyond `code` and `success`, and whether a `code` may be text (an
+  `ENOENT`, an HTTP reason);
+- its name: *outcome*, *verdict* and *status* each mean something already;
+- how an add-on says it. `call-tool` returns its blocks or a `tool-error`, and an export
+  does not change, so an add-on would report what its work came to through a new import
+  interface it calls during the call, which needs no grant only if it reaches nothing beyond
+  the add-on, as `names` does. Until then the shipped `bash` cannot say its exit status.
+
+*Prototype.* [X42](prototypes.md#x42-a-call-apart-from-what-its-work-came-to): both
+levels in the core and the loop, as additions (`Failure`, `ToolResult::failure`,
+`Returned`, `ToolOutput::with_returned`, `errand::Done`), recorded on `tool/result`,
+`signal` and `message` and read back; `corduroy-web`'s tools and the web page's `bash`
+report an exit status. The add-on route is not built.
+
+*Found by use* (11 December 2026). A web page that drives the harness marked a call failed
+by reading the exit code out of its shell's JSON, which nothing else could read; asked
+whether a non-zero exit should make the call fail, the answer was neither yes nor no but
+that the two are different things.
+
 ## H. The standard set, the command and the agent file
 
 ### H3. What of the harness can the agent file set?

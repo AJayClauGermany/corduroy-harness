@@ -77,7 +77,12 @@ export function workspaceTools({ workspace, bash }) {
         const parts = [`exit ${result.exitCode}`];
         if (result.stdout) parts.push(result.stdout);
         if (result.stderr) parts.push(`stderr:\n${result.stderr}`);
-        return clipped(parts.join("\n"));
+        // The command ran, whatever its exit status: the call succeeded, and the status is
+        // what the work came to, which a reader can tell apart (a prototype: G34; X42).
+        return {
+          content: [{ type: "text", text: clipped(parts.join("\n")) }],
+          returned: { code: result.exitCode },
+        };
       },
     });
   }

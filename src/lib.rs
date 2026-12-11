@@ -119,7 +119,7 @@ pub use corduroy_core as core;
 pub use corduroy_core::{ModelInfo, ModelReply, ModelRequest, StopReason, Usage};
 #[cfg(feature = "wasm")]
 pub use corduroy_wasm as wasm;
-pub use errand::Errand;
+pub use errand::{Done, Errand};
 pub use gates::GateOperation;
 pub use harness::{Harness, HarnessError, OPERATIONS, Once, Operations, Outcome, Status, Stepped};
 pub use hearing::{CHECKPOINT_TOKENS, Checkpoints};

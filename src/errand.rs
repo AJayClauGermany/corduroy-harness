@@ -32,7 +32,9 @@ use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
-use corduroy_core::{Message, Part, SessionId, Tool, ToolError, ToolOutput, ToolSpec, call};
+use corduroy_core::{
+    Message, Part, Returned, SessionId, Tool, ToolError, ToolOutput, ToolSpec, call,
+};
 
 use crate::harness::{Harness, HarnessError, Outcome, Status};
 
@@ -51,6 +53,56 @@ pub struct Errand {
     pub input: String,
     /// The signal the call waits for: `<owner>/<call id>`.
     pub signal: String,
+}
+
+/// What an errand's work came to, as [`Harness::carry_out`] brings it.
+///
+/// The call's result as text, and, where the tool says, what that result came to
+/// ([`Returned`]: an exit status, say), which the `signal` and the call's `tool/result`
+/// record as `"returned"`. Text is one as it is.
+///
+/// **A prototype** (G34 in `docs/open-questions.md`; X42 in `docs/prototypes.md`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Done {
+    /// The call's result, as the model is shown it.
+    pub output: String,
+    /// What the tool says the result came to, if it says.
+    pub returned: Option<Returned>,
+}
+
+impl Done {
+    /// Work that came to `output`.
+    #[must_use]
+    pub fn new(output: impl Into<String>) -> Self {
+        Self {
+            output: output.into(),
+            returned: None,
+        }
+    }
+
+    /// The same, with what the tool says it came to; a report that says nothing is none.
+    #[must_use]
+    pub const fn with_returned(mut self, returned: Returned) -> Self {
+        self.returned = if returned.is_empty() {
+            None
+        } else {
+            Some(returned)
+        };
+        self
+    }
+}
+
+impl From<String> for Done {
+    fn from(output: String) -> Self {
+        Self::new(output)
+    }
+}
+
+impl From<&str> for Done {
+    fn from(output: &str) -> Self {
+        Self::new(output)
+    }
 }
 
 /// A tool that does nothing but wait for the host to do its work.
@@ -133,8 +185,9 @@ impl Harness {
 
     /// Do each errand of the plugin `owner` that `outcome` waits for with `work`, bring what
     /// it came to as the call's signal, and take the run on, until it waits for none of
-    /// them. `work` gives the call's result as text, or why it failed, which the model is
-    /// told as an error. Returns the outcome then: the run's end, or what else it waits for
+    /// them. `work` gives the call's result as text (or as a [`Done`], which may say what
+    /// the result came to, a prototype), or why it failed, which the model is told as an
+    /// error. Returns the outcome then: the run's end, or what else it waits for
     /// (a person's answer, another plugin's signal).
     ///
     /// Errands are done one at a time, in the order the model asked for them. The work is
@@ -144,7 +197,7 @@ impl Harness {
     ///
     /// As [`signal`](Self::signal): a run that could not be taken on, or a session that
     /// no longer waits for an errand's signal (it was stopped meanwhile).
-    pub async fn carry_out<F, W>(
+    pub async fn carry_out<F, W, D>(
         &self,
         owner: &str,
         mut outcome: Outcome,
@@ -152,7 +205,8 @@ impl Harness {
     ) -> Result<Outcome, HarnessError>
     where
         F: FnMut(Errand) -> W,
-        W: Future<Output = Result<String, String>>,
+        W: Future<Output = Result<D, String>>,
+        D: Into<Done>,
     {
         loop {
             let Some(errand) = self.errands(owner, &outcome)?.into_iter().next() else {
@@ -160,7 +214,11 @@ impl Harness {
             };
             let (session, name) = (errand.session.clone(), errand.signal.clone());
             outcome = match work(errand).await {
-                Ok(output) => self.signal(&session, &name, &output).await?,
+                Ok(done) => {
+                    let done: Done = done.into();
+                    self.signal_returned(&session, &name, &done.output, done.returned)
+                        .await?
+                }
                 Err(reason) => self.signal_failed(&session, &name, &reason).await?,
             };
         }

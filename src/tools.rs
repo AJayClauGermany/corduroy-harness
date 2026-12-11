@@ -12,7 +12,9 @@ use core::time::Duration;
 
 use anyhow::Result;
 use corduroy_core::call::Serve;
-use corduroy_core::{Message, ResultBudget, ToolCall, ToolError, ToolOutput, ToolResult, Tools};
+use corduroy_core::{
+    Failure, Message, ResultBudget, ToolCall, ToolError, ToolOutput, ToolResult, Tools,
+};
 
 use crate::bound::Bounds;
 use crate::hearing::Checkpoints;
@@ -111,7 +113,8 @@ impl PluginTools {
         stop: &Stop,
     ) -> Result<Called> {
         if stop.asked() {
-            return Ok(Called::new(ToolResult::failed(call.id, NOT_RUN), None));
+            let not_run = ToolResult::failed_as(call.id, Failure::NotRun, NOT_RUN);
+            return Ok(Called::new(not_run, None));
         }
         // Intent first: if this cannot be stored, the tool must not run.
         journal.start_call(&call.id)?;
@@ -150,6 +153,7 @@ impl PluginTools {
             Some(limit) => stop.call_within(limit, &ended, work).await,
             None => Some(work.await),
         };
+        let timed_out = done.is_none();
         let (outcome, waits) = match done {
             Some(Ok(done)) => done,
             Some(Err(panic)) => {
@@ -169,13 +173,9 @@ impl PluginTools {
                 budget,
             ));
         }
-        // A failed tool is data for the model, not an error for the run.
-        let (ok, output) = match outcome {
-            Ok(output) => (true, output),
-            Err(error) => (false, ToolOutput::text(error.to_string())),
-        };
-        journal.finish_call(&call.id, ok, &output, budget)?;
-        Ok(Called::new(ToolResult::new(call.id, ok, output), budget))
+        let result = answered(call.id, outcome, timed_out);
+        journal.finish_call(&result, budget)?;
+        Ok(Called::new(result, budget))
     }
 
     /// The message that carries `called` to the model, in the order given: each result
@@ -218,6 +218,17 @@ impl Called {
     #[must_use]
     pub const fn result(&self) -> &ToolResult {
         &self.result
+    }
+}
+
+/// The result of the call `id` that came to `outcome`. A failed tool is data for the model,
+/// not an error for the run; why it failed is kept apart from its text (a prototype: G34;
+/// X42), and a call the harness stopped waiting for, which `timed_out` says, failed so.
+fn answered(id: String, outcome: Result<ToolOutput, ToolError>, timed_out: bool) -> ToolResult {
+    match outcome {
+        Ok(output) => ToolResult::new(id, true, output),
+        Err(error) if timed_out => ToolResult::failed_as(id, Failure::TimedOut, error.to_string()),
+        Err(error) => ToolResult::failed_as(id, error.failure(), error.to_string()),
     }
 }
 

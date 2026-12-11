@@ -354,7 +354,7 @@ async fn a_continued_run_treats_each_call_by_how_far_it_got() {
             // Finished before the crash: its result is handed over from the log as it is.
             r#"{"id":"c1","tool":"launch","ok":true,"output":"done","bytes":4,"tokens":2}"#,
             // Running at the crash, and not safe to run twice.
-            r#"{"id":"c2","tool":"launch","ok":false,"output":"interrupted: the harness stopped while `launch` was running, and it is not safe to run twice. Check what it did before calling it again.","bytes":136,"tokens":46}"#,
+            r#"{"id":"c2","tool":"launch","ok":false,"output":"interrupted: the harness stopped while `launch` was running, and it is not safe to run twice. Check what it did before calling it again.","bytes":136,"tokens":46,"error":"interrupted"}"#,
             // Never started: run now.
             r#"{"id":"c3","tool":"launch","ok":true,"output":"done","bytes":4,"tokens":2}"#,
         ]

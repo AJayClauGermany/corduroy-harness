@@ -238,7 +238,135 @@ impl fmt::Display for Content {
     }
 }
 
-/// What a tool returned: [`Content`] blocks, in the order the model should see them.
+/// What a tool says its result came to, apart from the result itself.
+///
+/// The call succeeded (the tool ran and returned), and this says how the work it did went,
+/// for a reader that knows the tool. A shell's command that exited 1 is a call that
+/// succeeded with a `code` of 1.
+///
+/// **A prototype** (G34 in `docs/open-questions.md`; X42 in `docs/prototypes.md`). The
+/// model is not shown it: it reads the result's text, which says the same in its own words.
+/// The `tool/result` event records it as `"returned"`.
+///
+/// Every part is optional. `code` is the tool's own (an exit status, an HTTP status), and
+/// `success` is for a tool that knows what its result means: a shell does not know that
+/// `grep` exiting 1 means only that nothing matched, so it gives the code alone.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Returned {
+    /// The tool's own code for how the work went, such as an exit status.
+    pub code: Option<i64>,
+    /// Whether the work succeeded, where the tool can tell.
+    pub success: Option<bool>,
+}
+
+impl Returned {
+    /// A report that says nothing yet.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            code: None,
+            success: None,
+        }
+    }
+
+    /// The same, with the tool's own `code`.
+    #[must_use]
+    pub const fn with_code(mut self, code: i64) -> Self {
+        self.code = Some(code);
+        self
+    }
+
+    /// The same, saying whether the work succeeded.
+    #[must_use]
+    pub const fn with_success(mut self, success: bool) -> Self {
+        self.success = Some(success);
+        self
+    }
+
+    /// Whether it says nothing.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.code.is_none() && self.success.is_none()
+    }
+}
+
+/// Why a tool call failed, as a word a reader can tell apart without reading the text: the
+/// call level, beside [`Returned`], the result level. The `tool/result` of a failed call
+/// records it as `"error"`.
+///
+/// **A prototype** (G34 in `docs/open-questions.md`; X42 in `docs/prototypes.md`). The
+/// first four are a [`ToolError`]'s; the rest the harness says of a call it ran or did not.
+/// A reader takes a word it does not know as [`Failed`](Self::Failed).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Failure {
+    /// No tool is registered under the name the model asked for.
+    UnknownTool,
+    /// The tool rejected its input.
+    InvalidInput,
+    /// The tool, or what it waited for, could not complete.
+    Failed,
+    /// The add-on behind the tool lacks a capability the call needed.
+    Denied,
+    /// A gate, or the person, refused the call: it was not run.
+    Refused,
+    /// The call was not run, and was answered so (a stop came before it).
+    NotRun,
+    /// The call was running when its process ended, and is not safe to make again.
+    Interrupted,
+    /// The harness stopped waiting for the tool, which ran past its time.
+    TimedOut,
+    /// The call waited for a signal that will not come.
+    Lost,
+}
+
+impl Failure {
+    /// How the log writes it: `unknown-tool`, `invalid-input`, `failed`, `denied`,
+    /// `refused`, `not-run`, `interrupted`, `timed-out` or `lost`.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::UnknownTool => "unknown-tool",
+            Self::InvalidInput => "invalid-input",
+            Self::Failed => "failed",
+            Self::Denied => "denied",
+            Self::Refused => "refused",
+            Self::NotRun => "not-run",
+            Self::Interrupted => "interrupted",
+            Self::TimedOut => "timed-out",
+            Self::Lost => "lost",
+        }
+    }
+
+    /// The failure `word` names, as [`as_str`](Self::as_str) writes it; a word this version
+    /// does not know is [`Failed`](Self::Failed).
+    #[must_use]
+    pub fn parse(word: &str) -> Self {
+        [
+            Self::UnknownTool,
+            Self::InvalidInput,
+            Self::Denied,
+            Self::Refused,
+            Self::NotRun,
+            Self::Interrupted,
+            Self::TimedOut,
+            Self::Lost,
+        ]
+        .into_iter()
+        .find(|failure| failure.as_str() == word)
+        .unwrap_or(Self::Failed)
+    }
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// What a tool returned: [`Content`] blocks, in the order the model should see them, and
+/// what the tool says they came to, if it says ([`Returned`], a prototype).
 ///
 /// Most tools return text, and text is a result as it is: a `String` or `&str` becomes a
 /// result of one text block wherever a `ToolOutput` is wanted.
@@ -246,13 +374,39 @@ impl fmt::Display for Content {
 #[non_exhaustive]
 pub struct ToolOutput {
     content: Vec<Content>,
+    returned: Option<Returned>,
 }
 
 impl ToolOutput {
     /// A result made of `content`, in that order.
     #[must_use]
     pub const fn new(content: Vec<Content>) -> Self {
-        Self { content }
+        Self {
+            content,
+            returned: None,
+        }
+    }
+
+    /// The same result, with what the tool says it came to; a report that says nothing is
+    /// no report.
+    ///
+    /// **A prototype** (G34; X42).
+    #[must_use]
+    pub const fn with_returned(mut self, returned: Returned) -> Self {
+        self.returned = if returned.is_empty() {
+            None
+        } else {
+            Some(returned)
+        };
+        self
+    }
+
+    /// What the tool says the result came to, if it says.
+    ///
+    /// **A prototype** (G34; X42).
+    #[must_use]
+    pub const fn returned(&self) -> Option<&Returned> {
+        self.returned.as_ref()
     }
 
     /// A result that is one block of text.
@@ -344,6 +498,21 @@ impl fmt::Display for ToolError {
             Self::InvalidInput(reason) => write!(f, "invalid input: {reason}"),
             Self::Failed(reason) => write!(f, "tool failed: {reason}"),
             Self::Denied(reason) => write!(f, "permission denied: {reason}"),
+        }
+    }
+}
+
+impl ToolError {
+    /// Its kind, as the `tool/result` of the call records it.
+    ///
+    /// **A prototype** (G34; X42).
+    #[must_use]
+    pub const fn failure(&self) -> Failure {
+        match self {
+            Self::UnknownTool(_) => Failure::UnknownTool,
+            Self::InvalidInput(_) => Failure::InvalidInput,
+            Self::Failed(_) => Failure::Failed,
+            Self::Denied(_) => Failure::Denied,
         }
     }
 }

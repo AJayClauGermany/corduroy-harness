@@ -147,12 +147,12 @@ async fn only_a_result_that_is_more_than_one_text_is_recorded_block_by_block() {
             "content": [],
         })
     );
-    // A failure is its text.
+    // A failure is its text, and its kind (a prototype: G34; X42).
     assert_eq!(
         recorded[3],
         json!({
             "id": "c4", "tool": "broken", "ok": false, "output": "tool failed: no film",
-            "bytes": 20, "tokens": 7,
+            "bytes": 20, "tokens": 7, "error": "failed",
         })
     );
     assert_eq!(

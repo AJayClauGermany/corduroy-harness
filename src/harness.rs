@@ -18,10 +18,10 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use corduroy_core::call::Serve;
 use corduroy_core::sync::Lock;
 use corduroy_core::{
-    App, Asks, ContextError, EventId, EventStream, FiberId, GATES, Gates, HTTP, HttpClients,
-    LogError, MODELS, Message, ModelInfo, ModelReply, ModelRequest, Models, PROMPTS, Plugin,
-    Prompts, Registry, Role, SECRETS, SERVICES, Secrets, Services, SessionId, TOOLS, ToolCall,
-    ToolResult, Tools,
+    App, Asks, ContextError, EventId, EventStream, Failure, FiberId, GATES, Gates, HTTP,
+    HttpClients, LogError, MODELS, Message, ModelInfo, ModelReply, ModelRequest, Models, PROMPTS,
+    Plugin, Prompts, Registry, Role, SECRETS, SERVICES, Secrets, Services, SessionId, TOOLS,
+    ToolCall, ToolResult, Tools,
 };
 #[cfg(feature = "std")]
 use corduroy_core::{KERNELS, Kernels};
@@ -30,6 +30,7 @@ use crate::asks::{LogAsks, OpenAsk};
 use crate::bound::Bounds;
 use crate::children::{SESSION_START, SESSIONS, SessionsService};
 use crate::compact::CompactOperation;
+use crate::errand::Done;
 use crate::gates::GateOperation;
 use crate::hearing::{Checkpoints, Heard, Unanswered};
 use crate::live::Watch;
@@ -376,19 +377,20 @@ pub(crate) fn settled(
     for call in journal.session().pending_calls() {
         let result = match journal.progress(&call.id) {
             Progress::NotStarted if not_run.is_empty() => continue,
-            Progress::NotStarted => ToolResult::failed(call.id, not_run),
+            Progress::NotStarted => ToolResult::failed_as(call.id, Failure::NotRun, not_run),
             Progress::Started if not_run.is_empty() && replay_safe(&call.name) => {
                 continue;
             }
-            Progress::Started => ToolResult::failed(
+            Progress::Started => ToolResult::failed_as(
                 call.id,
+                Failure::Interrupted,
                 format!(
                     "interrupted: the harness stopped while `{}` was running, and it is \
                      not safe to run twice. Check what it did before calling it again.",
                     call.name
                 ),
             ),
-            Progress::Finished { ok, output } => ToolResult::new(call.id, ok, output),
+            Progress::Finished(result) => result,
         };
         results = results.result(result);
     }
@@ -1266,7 +1268,31 @@ impl Harness {
         name: &str,
         payload: &str,
     ) -> Result<Outcome, HarnessError> {
-        self.bring(session, name, Brought::Ok, payload).await
+        self.bring(session, name, Brought::Ok, Done::new(payload))
+            .await
+    }
+
+    /// [`signal`](Self::signal), with what the work the signal brings came to, as its tool
+    /// would say it ([`Returned`](corduroy_core::Returned)): the `signal` and each call's
+    /// `tool/result` record it as `"returned"`.
+    ///
+    /// **A prototype** (G34 in `docs/open-questions.md`; X42 in `docs/prototypes.md`).
+    ///
+    /// # Errors
+    ///
+    /// As [`signal`](Self::signal).
+    pub async fn signal_returned(
+        &self,
+        session: &SessionId,
+        name: &str,
+        payload: &str,
+        returned: Option<corduroy_core::Returned>,
+    ) -> Result<Outcome, HarnessError> {
+        let done = Done {
+            output: payload.to_owned(),
+            returned,
+        };
+        self.bring(session, name, Brought::Ok, done).await
     }
 
     /// Say to the calls of `session` waiting for the signal `name` that what they waited for
@@ -1282,20 +1308,21 @@ impl Harness {
         name: &str,
         reason: &str,
     ) -> Result<Outcome, HarnessError> {
-        self.bring(session, name, Brought::Failed, reason).await
+        self.bring(session, name, Brought::Failed, Done::new(reason))
+            .await
     }
 
-    /// Bring `brought` and `payload` to the calls of `session` waiting for `name`, and take
-    /// the run on.
+    /// Bring `brought` and what was `done` to the calls of `session` waiting for `name`, and
+    /// take the run on.
     async fn bring(
         &self,
         session: &SessionId,
         name: &str,
         brought: Brought,
-        payload: &str,
+        done: Done,
     ) -> Result<Outcome, HarnessError> {
         let journal = self.journal(session)?;
-        if !journal.bring(name, brought, payload)? {
+        if !journal.bring_returned(name, brought, &done.output, done.returned)? {
             return Err(HarnessError::Run(format!(
                 "nothing in session `{session}` waits for the signal `{name}`"
             )));

@@ -33,8 +33,9 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use corduroy_core::call;
 use corduroy_core::{
-    CallError, Content, Draft, EventStream, Gates, LogError, ModelError, ModelReply, ModelRequest,
-    Models, Role, SERVICE_CALL, Services, Source, TOOL_CALL, ToolError, ToolOutput, Tools, Verdict,
+    CallError, Content, Draft, EventStream, Failure, Gates, LogError, ModelError, ModelReply,
+    ModelRequest, Models, Role, SERVICE_CALL, Services, Source, TOOL_CALL, ToolError, ToolOutput,
+    Tools, Verdict,
 };
 use serde_json::{Value, json};
 
@@ -127,15 +128,21 @@ impl Reached {
         )
         .map_err(unrecorded)?;
         if let Some(refusal) = self.gate(&id, name, &arguments, tool.spec().read_only)? {
-            let result = result_payload(&id, name, false, &ToolOutput::text(&*refusal));
+            let said = ToolOutput::text(&*refusal);
+            let result = result_payload(&id, name, Some(Failure::Refused), &said);
             self.record(Source::Plugin(self.plugin.clone()), "tool/result", &result)
                 .map_err(unrecorded)?;
             return Err(ToolError::Denied(refusal));
         }
         let outcome = call::nested(|| tool.call(input));
         let result = match &outcome {
-            Ok(output) => result_payload(&id, name, true, output),
-            Err(error) => result_payload(&id, name, false, &ToolOutput::text(error.to_string())),
+            Ok(output) => result_payload(&id, name, None, output),
+            Err(error) => result_payload(
+                &id,
+                name,
+                Some(error.failure()),
+                &ToolOutput::text(error.to_string()),
+            ),
         };
         self.record(Source::Plugin(self.plugin.clone()), "tool/result", &result)
             .map_err(unrecorded)?;
@@ -278,12 +285,25 @@ fn unrecorded(error: LogError) -> ToolError {
 }
 
 /// A `tool/result` payload: the result's text as `output`, and its blocks as `content` when
-/// it is anything but one block of text.
-fn result_payload(id: &str, tool: &str, ok: bool, output: &ToolOutput) -> Value {
+/// it is anything but one block of text. A call that failed, for `failure`, says why as
+/// `error`; one whose tool said what its result came to says that as `returned` (a
+/// prototype: G34; X42).
+fn result_payload(id: &str, tool: &str, failure: Option<Failure>, output: &ToolOutput) -> Value {
+    let ok = failure.is_none();
     let mut payload = json!({"id": id, "tool": tool, "ok": ok, "output": output.to_text()});
-    if !matches!(output.content(), [Content::Text(_)])
-        && let Some(fields) = payload.as_object_mut()
-    {
+    let Some(fields) = payload.as_object_mut() else {
+        return payload;
+    };
+    if let Some(failure) = failure {
+        fields.insert("error".to_owned(), json!(failure.as_str()));
+    }
+    if let Some(returned) = output.returned() {
+        fields.insert(
+            "returned".to_owned(),
+            crate::session::returned_json(*returned),
+        );
+    }
+    if !matches!(output.content(), [Content::Text(_)]) {
         let blocks = output.content().iter().map(|block| match block {
             Content::Image { mime_type, data } => {
                 json!({"type": "image", "mime_type": mime_type, "data": BASE64.encode(data)})

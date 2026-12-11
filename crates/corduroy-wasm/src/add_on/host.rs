@@ -18,9 +18,9 @@ use corduroy_core::add_on::{
 };
 use corduroy_core::{
     ADD_ON_LOAD, Asked, CallError as CoreCallError, Content, Draft, Event, EventId, EventStream,
-    FiberId, Gates, Grants, HttpClients, HttpRequest, KernelError, Kernels, Message, ModelError,
-    ModelRequest, Models, Query, Requests, SERVICE_CALL, Scope, Secrets, Services, SessionId,
-    Source, TOOL_CALL, ToolError as CoreToolError, ToolOutput, Tools, Verdict, json,
+    Failure, FiberId, Gates, Grants, HttpClients, HttpRequest, KernelError, Kernels, Message,
+    ModelError, ModelRequest, Models, Query, Requests, SERVICE_CALL, Scope, Secrets, Services,
+    SessionId, Source, TOOL_CALL, ToolError as CoreToolError, ToolOutput, Tools, Verdict, json,
 };
 use serde_json::{Value, json};
 use wasmtime::StoreLimits;
@@ -567,11 +567,28 @@ fn content_for(block: Content) -> types::Content {
 /// and its blocks as `content` unless the result is one block of text, which `output`
 /// already is. The harness records the model's own calls in the same form; its `session`
 /// module says what that is.
-fn result_payload(id: &str, tool: &str, ok: bool, output: &ToolOutput) -> Value {
+fn result_payload(id: &str, tool: &str, failure: Option<Failure>, output: &ToolOutput) -> Value {
+    let ok = failure.is_none();
     let mut payload = json!({"id": id, "tool": tool, "ok": ok, "output": output.to_text()});
-    if !matches!(output.content(), [Content::Text(_)])
-        && let Some(fields) = payload.as_object_mut()
-    {
+    let Some(fields) = payload.as_object_mut() else {
+        return payload;
+    };
+    // Why a call failed, apart from what its tool said its result came to (a prototype: G34
+    // in `docs/open-questions.md`; X42 in `docs/prototypes.md`).
+    if let Some(failure) = failure {
+        fields.insert("error".to_owned(), json!(failure.as_str()));
+    }
+    if let Some(returned) = output.returned() {
+        let mut said = serde_json::Map::new();
+        if let Some(code) = returned.code {
+            said.insert("code".to_owned(), json!(code));
+        }
+        if let Some(success) = returned.success {
+            said.insert("success".to_owned(), json!(success));
+        }
+        fields.insert("returned".to_owned(), Value::Object(said));
+    }
+    if !matches!(output.content(), [Content::Text(_)]) {
         let blocks = output.content().iter().map(|block| match block {
             Content::Image { mime_type, data } => {
                 json!({"type": "image", "mime_type": mime_type, "data": BASE64.encode(data)})
@@ -665,15 +682,21 @@ impl tools::Host for HostState {
         );
         self.outbox.push(call);
         if let Some(refusal) = self.gate(&id, &name, &arguments, tool.spec().read_only) {
-            let result = result_payload(&id, &name, false, &ToolOutput::text(&*refusal));
+            let said = ToolOutput::text(&*refusal);
+            let result = result_payload(&id, &name, Some(Failure::Refused), &said);
             self.outbox.push(self.draft("tool/result", &result));
             return Err(ToolError::Denied(refusal));
         }
         // A call made inside the one the add-on serves: it cannot make that call wait.
         let outcome = corduroy_core::call::nested(|| tool.call(&input));
         let result = match &outcome {
-            Ok(output) => result_payload(&id, &name, true, output),
-            Err(error) => result_payload(&id, &name, false, &ToolOutput::text(error.to_string())),
+            Ok(output) => result_payload(&id, &name, None, output),
+            Err(error) => result_payload(
+                &id,
+                &name,
+                Some(error.failure()),
+                &ToolOutput::text(error.to_string()),
+            ),
         };
         self.outbox.push(self.draft("tool/result", &result));
         let blocks = outcome.map(|output| output.into_content().into_iter().map(content_for));

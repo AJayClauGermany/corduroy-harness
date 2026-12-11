@@ -183,6 +183,28 @@ describe("what an embedder hands the agent, and what it hands back", () => {
     assert.deepEqual(order, ["first begins", "first ends", "second begins", "second ends"]);
   });
 
+  test("a call that ran is told apart from one that failed and from what its work came to", async () => {
+    // A prototype (G34; X42): `grep` finding nothing exits 1, and the call still succeeded.
+    const model = scripted([
+      call("c1", "bash", { command: "grep nothing notes.md" }),
+      call("c2", "read", { path: "missing.md" }),
+      say("Nothing there."),
+    ]);
+    const { agent } = withWorkspace(model);
+
+    const outcome = await agent.run("look for nothing");
+
+    assert.equal(outcome.status, "finished");
+    const result = (id) =>
+      agent.events().find((event) => event.topic === "tool/result" && event.payload.id === id).payload;
+    assert.equal(result("c1").ok, true);
+    assert.equal(result("c1").error, undefined);
+    assert.deepEqual(result("c1").returned, { code: 1 });
+    assert.equal(result("c2").ok, false);
+    assert.equal(result("c2").error, "failed");
+    assert.equal(result("c2").returned, undefined);
+  });
+
   test("a budget of none is kept: no model request at all", async () => {
     const model = scripted([say("never")]);
     const outcome = await new Agent({ provider: model, maxTurns: 0 }).run("go");

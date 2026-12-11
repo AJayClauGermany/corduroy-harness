@@ -13,7 +13,9 @@ use alloc::vec::Vec;
 use anyhow::{Context as _, Result, anyhow, bail};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use corduroy_core::{Content, Message, Part, Role, ToolCall, ToolOutput, ToolResult};
+use corduroy_core::{Content, Failure, Message, Part, Role, ToolCall, ToolOutput, ToolResult};
+
+use crate::session::{returned_json, returned_read};
 use serde_json::{Map, Value, json};
 
 /// `message` as the JSON value a `message` event holds.
@@ -46,12 +48,25 @@ fn encode_part(part: &Part) -> Option<Value> {
                 .unwrap_or_else(|_| Value::String(call.input.clone()));
             json!({"type": "tool_call", "id": call.id, "name": call.name, "input": input})
         }
-        Part::ToolResult(result) => json!({
-            "type": "tool_result",
-            "id": result.id,
-            "ok": result.ok,
-            "content": encode_content(&result.output),
-        }),
+        Part::ToolResult(result) => {
+            let mut part = json!({
+                "type": "tool_result",
+                "id": result.id,
+                "ok": result.ok,
+                "content": encode_content(&result.output),
+            });
+            // Why the call failed, and what its tool said the result came to, as the
+            // `tool/result` records them (a prototype: G34; X42). The model is shown neither.
+            if let Some(fields) = part.as_object_mut() {
+                if let Some(failure) = result.failure.filter(|_| !result.ok) {
+                    fields.insert("error".to_owned(), json!(failure.as_str()));
+                }
+                if let Some(returned) = result.output.returned() {
+                    fields.insert("returned".to_owned(), returned_json(*returned));
+                }
+            }
+            part
+        }
         // A kind of part this version does not know how to write.
         _ => return None,
     })
@@ -151,11 +166,16 @@ fn decode_part(part: &Value) -> Result<Option<Part>> {
                 .get("content")
                 .and_then(Value::as_array)
                 .map_or(&[][..], Vec::as_slice);
-            Part::ToolResult(ToolResult::new(
+            let returned = returned_read(part.get("returned")).unwrap_or_default();
+            let mut result = ToolResult::new(
                 text(part, "id"),
                 part.get("ok").and_then(Value::as_bool) != Some(false),
-                decode_content(blocks)?,
-            ))
+                decode_content(blocks)?.with_returned(returned),
+            );
+            if let Some(error) = part.get("error").and_then(Value::as_str) {
+                result = result.with_failure(Failure::parse(error));
+            }
+            Part::ToolResult(result)
         }
         // A kind of part a later version wrote.
         _ => return Ok(None),

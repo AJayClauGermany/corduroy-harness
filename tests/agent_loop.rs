@@ -147,8 +147,8 @@ async fn tool_failures_go_back_to_the_model_as_data() {
     assert_eq!(
         tool_results(&harness),
         [
-            r#"{"id":"c1","tool":"calculator","ok":false,"output":"unknown tool `calculator`","bytes":25,"tokens":9}"#,
-            r#"{"id":"c2","tool":"add","ok":false,"output":"invalid input: `terms` must be a list","bytes":37,"tokens":13}"#,
+            r#"{"id":"c1","tool":"calculator","ok":false,"output":"unknown tool `calculator`","bytes":25,"tokens":9,"error":"unknown-tool"}"#,
+            r#"{"id":"c2","tool":"add","ok":false,"output":"invalid input: `terms` must be a list","bytes":37,"tokens":13,"error":"invalid-input"}"#,
             r#"{"id":"c3","tool":"add","ok":true,"output":"5","bytes":1,"tokens":1}"#,
         ]
     );
@@ -238,7 +238,7 @@ async fn a_custom_operation_can_step_in_before_tools_run() {
     assert_eq!(
         tool_results(&harness),
         [
-            r#"{"id":"c1","tool":"add","ok":false,"output":"not allowed here","bytes":16,"tokens":6}"#
+            r#"{"id":"c1","tool":"add","ok":false,"output":"not allowed here","bytes":16,"tokens":6,"error":"failed"}"#
         ]
     );
 }
@@ -267,7 +267,7 @@ async fn an_extension_contributes_a_step_that_leaves_with_it() {
     assert_eq!(
         tool_results(&harness),
         [
-            r#"{"id":"c1","tool":"add","ok":false,"output":"not allowed here","bytes":16,"tokens":6}"#,
+            r#"{"id":"c1","tool":"add","ok":false,"output":"not allowed here","bytes":16,"tokens":6,"error":"failed"}"#,
             r#"{"id":"c2","tool":"add","ok":true,"output":"4","bytes":1,"tokens":1}"#
         ]
     );
