@@ -558,6 +558,20 @@ impl EventStream {
         self
     }
 
+    /// What the stream's clock reads now, in milliseconds since the Unix epoch: the clock
+    /// given with [`with_clock`](Self::with_clock), or else the system's. Without the
+    /// standard library and with no clock given, always 0. Nothing is committed, and the
+    /// reading is not held to the time of the last commit.
+    ///
+    /// This is the clock a host without the standard library hands in, so whatever keeps
+    /// time on the stream's behalf (a run's time limit) reads it here.
+    #[must_use]
+    pub fn now(&self) -> u64 {
+        // Read outside the lock: a clock may look at the stream.
+        let clock = self.inner.with(|inner| inner.clock.clone());
+        clock.map_or_else(system_clock, |clock| clock())
+    }
+
     /// Store every future commit in `log` before it is added to the stream.
     ///
     /// Events already in the stream are not written: a log is attached to an empty stream, or
@@ -967,6 +981,8 @@ mod tests {
         let restored = EventStream::load(stream.events()).with_clock(|| 5);
         restored.emit(user("e")).unwrap();
         assert_eq!(restored.events()[4].time, 30);
+        // Asked what its clock reads, it says so, not held to its last commit.
+        assert_eq!(restored.now(), 5);
     }
 
     #[test]

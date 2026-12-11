@@ -18,10 +18,10 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use corduroy_core::call::Serve;
 use corduroy_core::sync::Lock;
 use corduroy_core::{
-    App, Asks, ContextError, EventId, EventStream, FiberId, GATES, Gates, HTTP, HttpClients,
-    LogError, MODELS, Message, ModelInfo, ModelReply, ModelRequest, Models, PROMPTS, Plugin,
-    Prompts, Registry, Role, SECRETS, SERVICES, Secrets, Services, SessionId, TOOLS, ToolCall,
-    ToolResult, Tools,
+    App, Asks, ContextError, EventId, EventStream, Failure, FiberId, GATES, Gates, HTTP,
+    HttpClients, LogError, MODELS, Message, ModelInfo, ModelReply, ModelRequest, Models, PROMPTS,
+    Plugin, Prompts, Registry, Role, SECRETS, SERVICES, Secrets, Services, SessionId, TOOLS,
+    ToolCall, ToolResult, Tools,
 };
 #[cfg(feature = "std")]
 use corduroy_core::{KERNELS, Kernels};
@@ -30,6 +30,7 @@ use crate::asks::{LogAsks, OpenAsk};
 use crate::bound::Bounds;
 use crate::children::{SESSION_START, SESSIONS, SessionsService};
 use crate::compact::CompactOperation;
+use crate::errand::Done;
 use crate::gates::GateOperation;
 use crate::hearing::{Checkpoints, Heard, Unanswered};
 use crate::live::Watch;
@@ -376,19 +377,20 @@ pub(crate) fn settled(
     for call in journal.session().pending_calls() {
         let result = match journal.progress(&call.id) {
             Progress::NotStarted if not_run.is_empty() => continue,
-            Progress::NotStarted => ToolResult::failed(call.id, not_run),
+            Progress::NotStarted => ToolResult::failed_as(call.id, Failure::NotRun, not_run),
             Progress::Started if not_run.is_empty() && replay_safe(&call.name) => {
                 continue;
             }
-            Progress::Started => ToolResult::failed(
+            Progress::Started => ToolResult::failed_as(
                 call.id,
+                Failure::Interrupted,
                 format!(
                     "interrupted: the harness stopped while `{}` was running, and it is \
                      not safe to run twice. Check what it did before calling it again.",
                     call.name
                 ),
             ),
-            Progress::Finished { ok, output } => ToolResult::new(call.id, ok, output),
+            Progress::Finished(result) => result,
         };
         results = results.result(result);
     }
@@ -616,8 +618,10 @@ impl Harness {
     /// runs on the way: time spent waiting for a person, or between a crash and being
     /// picked up, is not counted, and a run picked up again has the whole of it. A host
     /// that takes steps itself ([`step`](Self::step)) keeps its own time. A tool call
-    /// under way is not cut short. Without the `std` feature there is no clock, and the
-    /// limit is not kept.
+    /// under way is not cut short. Without the `std` feature the time is read from the
+    /// event stream's clock ([`EventStream::with_clock`], the clock a host hands in) and
+    /// looked at before each step: the limit is kept between steps, a request under way is
+    /// not dropped, and with no clock handed in it is not kept at all.
     #[must_use]
     pub const fn with_time_limit(mut self, limit: Duration) -> Self {
         self.budget.time = Some(limit);
@@ -995,7 +999,7 @@ impl Harness {
             return Err(HarnessError::Unfinished(session.clone()));
         }
         journal.record(&message)?;
-        self.drive(&journal, &Stop::default()).await
+        self.drive(&journal, &self.stop_now()).await
     }
 
     /// As [`run_message_in`](Self::run_message_in), for a message the host was given with
@@ -1032,7 +1036,7 @@ impl Harness {
             return Err(HarnessError::Unfinished(session.clone()));
         }
         journal.record_given(&message, None, Some(id))?;
-        Ok(Once::Ran(self.drive(&journal, &Stop::default()).await?))
+        Ok(Once::Ran(self.drive(&journal, &self.stop_now()).await?))
     }
 
     /// Whether `session` already holds a message the host was given with the message id
@@ -1129,7 +1133,7 @@ impl Harness {
     ///
     /// As [`run_in`](Self::run_in), except that an unfinished run is what this is for.
     pub async fn continue_run(&self, session: &SessionId) -> Result<Outcome, HarnessError> {
-        self.continue_with(session, &Stop::default()).await
+        self.continue_with(session, &self.stop_now()).await
     }
 
     async fn continue_with(
@@ -1246,7 +1250,7 @@ impl Harness {
         if idle && (matches!(journal.ended(), Some(End::Stopped)) || !journal.begin_queued()?) {
             return Ok(self.outcome_of(&journal));
         }
-        let stop = Stop::default();
+        let stop = self.stop_now();
         let outcome = self.drive(&journal, &stop).await?;
         self.resume_parents(session, outcome, &stop).await
     }
@@ -1264,7 +1268,31 @@ impl Harness {
         name: &str,
         payload: &str,
     ) -> Result<Outcome, HarnessError> {
-        self.bring(session, name, Brought::Ok, payload).await
+        self.bring(session, name, Brought::Ok, Done::new(payload))
+            .await
+    }
+
+    /// [`signal`](Self::signal), with what the work the signal brings came to, as its tool
+    /// would say it ([`Returned`](corduroy_core::Returned)): the `signal` and each call's
+    /// `tool/result` record it as `"returned"`.
+    ///
+    /// **A prototype** (G34 in `docs/open-questions.md`; X42 in `docs/prototypes.md`).
+    ///
+    /// # Errors
+    ///
+    /// As [`signal`](Self::signal).
+    pub async fn signal_returned(
+        &self,
+        session: &SessionId,
+        name: &str,
+        payload: &str,
+        returned: Option<corduroy_core::Returned>,
+    ) -> Result<Outcome, HarnessError> {
+        let done = Done {
+            output: payload.to_owned(),
+            returned,
+        };
+        self.bring(session, name, Brought::Ok, done).await
     }
 
     /// Say to the calls of `session` waiting for the signal `name` that what they waited for
@@ -1280,25 +1308,26 @@ impl Harness {
         name: &str,
         reason: &str,
     ) -> Result<Outcome, HarnessError> {
-        self.bring(session, name, Brought::Failed, reason).await
+        self.bring(session, name, Brought::Failed, Done::new(reason))
+            .await
     }
 
-    /// Bring `brought` and `payload` to the calls of `session` waiting for `name`, and take
-    /// the run on.
+    /// Bring `brought` and what was `done` to the calls of `session` waiting for `name`, and
+    /// take the run on.
     async fn bring(
         &self,
         session: &SessionId,
         name: &str,
         brought: Brought,
-        payload: &str,
+        done: Done,
     ) -> Result<Outcome, HarnessError> {
         let journal = self.journal(session)?;
-        if !journal.bring(name, brought, payload)? {
+        if !journal.bring_returned(name, brought, &done.output, done.returned)? {
             return Err(HarnessError::Run(format!(
                 "nothing in session `{session}` waits for the signal `{name}`"
             )));
         }
-        let stop = Stop::default();
+        let stop = self.stop_now();
         let outcome = self.drive(&journal, &stop).await?;
         self.resume_parents(session, outcome, &stop).await
     }
@@ -1331,6 +1360,12 @@ impl Harness {
             outcome = Box::pin(self.drive(&journal, stop)).await?;
             current = parent;
         }
+    }
+
+    /// A stop for a run taken on now: its time limit is counted from here, by the event
+    /// stream's clock where there is no system clock.
+    fn stop_now(&self) -> Stop {
+        Stop::begun(|| self.events.now())
     }
 
     fn replay_safe(&self, tool: &str) -> bool {
@@ -1449,7 +1484,11 @@ impl Harness {
         }
         // The time limit holds whichever loop takes the step, one that never asks the model
         // included: looked at here, before every step, and not only before a request.
-        if self.budget.time.is_some_and(|limit| stop.driven_for(limit)) {
+        if self
+            .budget
+            .time
+            .is_some_and(|limit| stop.driven_for(limit, || self.events.now()))
+        {
             return Ok(Step::End(End::TimeLimit));
         }
         if self.steered(journal)? {
@@ -1735,7 +1774,11 @@ impl Harness {
     /// The limit a run has used up, if it has: its time, as `stop` has counted it, or what
     /// the model may write.
     fn spent(&self, journal: &Journal, stop: &Stop) -> Option<End> {
-        if self.budget.time.is_some_and(|limit| stop.driven_for(limit)) {
+        if self
+            .budget
+            .time
+            .is_some_and(|limit| stop.driven_for(limit, || self.events.now()))
+        {
             return Some(End::TimeLimit);
         }
         let written = journal.session().turn_output_tokens();

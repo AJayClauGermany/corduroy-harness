@@ -134,6 +134,169 @@ describe("the loop in a web page", () => {
   });
 });
 
+describe("what an embedder hands the agent, and what it hands back", () => {
+  const tool = (name, run, more = {}) => ({ name, description: name, inputSchema: { type: "object" }, run, ...more });
+  const later = (value) => new Promise((resolve) => setTimeout(() => resolve(value), 1));
+  const result = (agent, call) =>
+    agent.events().find((event) => event.topic === "tool/result" && event.payload.id === call)?.payload;
+
+  test("a promise's result is held to its tool's budget, and a rejection is a failed call", async () => {
+    const model = scripted([call("c1", "dump", {}), call("c2", "refuse", {}), say("ok")]);
+    const agent = new Agent({ provider: model });
+    agent.extension("page", {
+      tools: [
+        tool("dump", () => later("x".repeat(20_000)), { resultTokens: 100, keep: "tail" }),
+        tool("refuse", () => Promise.reject(new Error("not allowed"))),
+      ],
+    });
+
+    const outcome = await agent.run("go");
+
+    assert.equal(outcome.status, "finished");
+    const [dumped, refused] = shown(model);
+    assert.ok(dumped.length < 1_000, `cut to the budget: ${dumped.length} bytes`);
+    assert.equal(result(agent, "c1").cut, true);
+    assert.equal(result(agent, "c2").ok, false);
+    assert.match(refused, /not allowed/);
+  });
+
+  test("an errand's run is called when it is carried out: a step's calls do not overlap", async () => {
+    const both = { role: "assistant", content: "", tool_calls: [
+      { id: "c1", type: "function", function: { name: "first", arguments: "{}" } },
+      { id: "c2", type: "function", function: { name: "second", arguments: "{}" } },
+    ] };
+    const order = [];
+    const step = (name) => async () => {
+      order.push(`${name} begins`);
+      await later();
+      order.push(`${name} ends`);
+      return name;
+    };
+    const agent = new Agent({ provider: scripted([both, say("ok")]), maxTurns: 3 });
+    agent.extension("page", {
+      tools: [tool("first", step("first"), { errand: true }), tool("second", step("second"), { errand: true })],
+    });
+
+    const outcome = await agent.run("go");
+
+    assert.equal(outcome.status, "finished");
+    assert.deepEqual(order, ["first begins", "first ends", "second begins", "second ends"]);
+  });
+
+  test("a call that ran is told apart from one that failed and from what its work came to", async () => {
+    // A prototype (G34; X42): `grep` finding nothing exits 1, and the call still succeeded.
+    const model = scripted([
+      call("c1", "bash", { command: "grep nothing notes.md" }),
+      call("c2", "read", { path: "missing.md" }),
+      say("Nothing there."),
+    ]);
+    const { agent } = withWorkspace(model);
+
+    const outcome = await agent.run("look for nothing");
+
+    assert.equal(outcome.status, "finished");
+    const result = (id) =>
+      agent.events().find((event) => event.topic === "tool/result" && event.payload.id === id).payload;
+    assert.equal(result("c1").ok, true);
+    assert.equal(result("c1").error, undefined);
+    assert.deepEqual(result("c1").returned, { code: 1 });
+    assert.equal(result("c2").ok, false);
+    assert.equal(result("c2").error, "failed");
+    assert.equal(result("c2").returned, undefined);
+  });
+
+  test("a budget of none is kept: no model request at all", async () => {
+    const model = scripted([say("never")]);
+    const outcome = await new Agent({ provider: model, maxTurns: 0 }).run("go");
+
+    assert.equal(outcome.status, "turn-limit");
+    assert.equal(model.asked.length, 0);
+  });
+
+  test("the run's budgets are kept: output by what each reply cost", async () => {
+    const costly = {
+      asked: [],
+      async complete(request) {
+        this.asked.push(request);
+        const message = call(`c${this.asked.length}`, "noop", {});
+        return { choices: [{ message, finish_reason: "tool_calls" }], usage: { completion_tokens: 60 } };
+      },
+    };
+    const agent = new Agent({ provider: costly, maxOutputTokens: 100, maxSeconds: 60 });
+    agent.extension("page", { tools: [tool("noop", () => "done")] });
+
+    const outcome = await agent.run("go");
+
+    assert.equal(outcome.status, "output-limit");
+    assert.equal(costly.asked.length, 2);
+  });
+
+  test("a watcher is shown what the model writes, and a retry is recorded", async () => {
+    const retrying = {
+      async complete(request, onPiece, onRetry) {
+        onPiece({ type: "text", text: "lost" });
+        onRetry(new Error("WebGPU failed"));
+        onPiece({ type: "text", text: "Hello" });
+        await later();
+        return { choices: [{ message: say("Hello"), finish_reason: "stop" }] };
+      },
+    };
+    const agent = new Agent({ provider: retrying });
+    const seen = [];
+    const watcher = agent.watch(null, (shown) => seen.push(shown));
+
+    await agent.run("hi");
+    await later();
+    agent.unwatch(watcher);
+
+    assert.deepEqual(
+      seen.map(({ type, text }) => (text ? `${type}:${text}` : type)),
+      ["text:lost", "restarted", "text:Hello"],
+    );
+    assert.equal(seen[0].session, "main");
+    const retry = agent.events().find((event) => event.topic === "model/retry");
+    assert.equal(retry.payload.attempt, 1);
+    assert.match(retry.payload.reason, /WebGPU failed/);
+  });
+
+  /** An agent whose `slow` tools never answer: the web page is loaded again meanwhile. */
+  async function reloaded(replaySafe) {
+    const storage = new MemoryStorage();
+    const first = storedEvents(storage);
+    const model = scripted([call("c1", "slow", { n: 1 })]);
+    const agent = new Agent({ provider: model, events: first.events, store: first });
+    agent.extension("page", { tools: [tool("slow", () => new Promise(() => {}), { replaySafe })] });
+    agent.run("go");
+    while (!agent.events().some((event) => event.topic === "tool/wait")) await later();
+
+    const kept = storedEvents(storage);
+    const model2 = scripted([say("done")]);
+    const again = new Agent({ provider: model2, events: kept.events, store: kept });
+    const made = [];
+    again.extension("page", {
+      tools: [tool("slow", (input) => (made.push(input), later("made again")), { replaySafe })],
+    });
+    return { again, made, outcome: await again.continueRun() };
+  }
+
+  test("after the web page is loaded again, a call still waiting is made again if it may be", async () => {
+    const { again, made, outcome } = await reloaded(true);
+
+    assert.equal(outcome.status, "finished");
+    assert.deepEqual(made, [{ n: 1 }]);
+    assert.equal(result(again, "c1").ok, true);
+  });
+
+  test("and fails, told to the model, if making it twice is not making it once", async () => {
+    const { again, made, outcome } = await reloaded(false);
+
+    assert.equal(outcome.status, "finished");
+    assert.deepEqual(made, []);
+    assert.equal(result(again, "c1").ok, false);
+    assert.match(result(again, "c1").output ?? result(again, "c1").error, /loaded again/);
+  });
+});
+
 describe("secrets in sessionStorage, and an API simulated in the web page", () => {
   const key = "sk-test-123";
   const make = (hosts) => {

@@ -139,3 +139,27 @@ prototype (X33), off unless the switch `tool_progress` is on.
 - **Not** *progress* at the terminal, every line the command writes that is not the
   agent's answer ([progress](command.md#answer-and-progress)), though reports are shown
   among it.
+
+### call failure
+
+Why a tool call failed, as a word a reader can match without reading the result's text
+(`Failure`, recorded on a failed `tool/result` as `"error"`): the tool's own error
+(`unknown-tool`, `invalid-input`, `failed`, `denied`), or the harness's word for a call it
+did not run or gave up on (`refused`, `not-run`, `interrupted`, `timed-out`, `lost`). It is
+about the call: the tool could not do what it was asked. A prototype (X42).
+
+- **Not** what the work came to ([returned](#returned)): a command that ran and exited 1 is
+  a call that succeeded.
+- **Not** a run's [failure kind](runs.md#failure-kind) (`run/end`), which says why the
+  model gave no answer.
+
+### returned
+
+What a tool says its result came to, apart from the result itself (`Returned`, recorded on
+a `tool/result` as `"returned"`): its own `code` (an exit status, an HTTP status) and, where
+the tool can tell, whether that was a `success`. It leaves the call a success, and the model
+is not shown it: the result's text says the same in the tool's words. A shell gives the code
+alone, since it cannot know what an exit status means for the command it ran. A prototype
+(X42); the name is still open.
+
+- **Not** the [call failure](#call-failure), which is about the call.

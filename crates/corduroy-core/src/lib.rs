@@ -124,6 +124,6 @@ pub use registry::{Duplicate, Registry};
 pub use secret::{SECRETS, Secret, Secrets};
 pub use service::{CallError, SERVICE_CALL, SERVICES, Service, Services};
 pub use tool::{
-    BYTES_PER_TOKEN, Content, FnTool, Keep, ResultBudget, TOOLS, Tool, ToolError, ToolOutput,
-    ToolSpec, Tools, tool_fn,
+    BYTES_PER_TOKEN, Content, Failure, FnTool, Keep, ResultBudget, Returned, TOOLS, Tool,
+    ToolError, ToolOutput, ToolSpec, Tools, tool_fn,
 };

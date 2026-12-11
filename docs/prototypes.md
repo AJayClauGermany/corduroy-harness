@@ -70,6 +70,8 @@ The rules a prototype is held to:
 | [X38](#x38-an-add-on-replaced-while-the-agent-runs) | [F8](open-questions.md#f8-can-an-add-on-be-replaced-while-the-agent-runs) | `App::replace`, a plugin put in another's place in the tree, and the command replacing an add-on whose code changed before the next run | `corduroy-core` (`context`), `corduroy-cli` (`agent`, `command`, `experimental`) |
 | [X39](#x39-a-guard-declared-before-it-starts) | [D13](open-questions.md#d13-is-what-an-add-on-hears-granted), [H19](open-questions.md#h19-may-a-run-go-on-without-a-part-that-did-not-start) | An add-on gates only the points its entry lists in `gates`, one an add-on loads only what its loader may; and every load shows the gates the loads that led to it | `corduroy-core` (`add_on::undeclared`, `Load`), `corduroy-wasm` (`WasmRuntime::with_declared_guards`), `corduroy-cli` (`experimental`, the default agent) |
 | [X40](#x40-the-harness-in-a-web-page) | [P14](open-questions.md#p14-how-does-it-reach-people), [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives), [F7](open-questions.md#f7-is-the-contract-of-every-add-on-host-written-in-the-core) | The core and the loop built for `wasm32-unknown-unknown` and bound to JavaScript, a web page as the host, and the shipped add-ons on the browser's own WebAssembly engine | `crates/corduroy-web`, `web/`, `scripts/web.sh`, `.github/workflows/web.yml` |
+| [X41](#x41-errands-a-tools-work-done-by-the-host) | [G29](open-questions.md#g29-how-does-a-tool-do-work-that-outlasts-its-call), [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives) | A tool whose work the host does: it only waits, the host lists such calls from the log and `carry_out` brings what each came to | `src/errand.rs`, `tests/errands.rs` |
+| [X42](#x42-a-call-apart-from-what-its-work-came-to) | [G34](open-questions.md#g34-is-a-tool-call-that-ran-apart-from-what-its-work-came-to) | A failed call says why as a word (`error`), and a call that ran may say what its work came to (`returned`: an exit status), which leaves it a success | `corduroy-core` (`Failure`, `Returned`), `src/session.rs`, `src/tools.rs`, `src/errand.rs` (`Done`), `crates/corduroy-web`, `web/src/tools.js`, `tests/tool_results.rs` |
 
 [What is missing](#what-is-missing) gathers, in one list to work from, what X10 to X12,
 X20, X21 and X25 to X27 found the core and the loop do not give yet.
@@ -3070,9 +3072,11 @@ open `demo/index.html`. The `Web` workflow does the same on every change and kee
    `bash` as a tool of the web page's does, by waiting for a signal. A kernel cell that could
    wait, or the browser's JavaScript Promise Integration (not in every browser), would close
    it. The same holds for `llm` and `http`, not offered here.
-3. *Without `std` the loop has no timer.* A run's time limit and the bound on a tool call
-   are not kept, and work that blocks runs in place, on the web page's one thread; a tool of
-   the web page's that is slow and synchronous freezes it. This is G26's trait, met.
+3. *Without `std` the loop has no timer.* The bound on a tool call is not kept, and work
+   that blocks runs in place, on the web page's one thread; a tool of the web page's that
+   is slow and synchronous freezes it. This is G26's trait, met. *Since X41*, a run's time
+   limit is kept between steps by the event stream's clock (`maxSeconds`); a model that is
+   slow to answer is still the web page's to cut.
 4. *Small models in a browser speak tools as text.* WebLLM offers function calling for few
    models, so tools are offered in the system prompt in the form Qwen's and Hermes' chat
    templates teach and read back from `<tool_call>` blocks and `<think>`. That is the
@@ -3085,10 +3089,158 @@ open `demo/index.html`. The `Web` workflow does the same on every change and kee
    only for a model on WebGPU), and a model of 0.6 to 1.2 billion parameters about half to
    one gigabyte, kept in the browser's cache after the first load.
 
+**Since: what a second web page needed.** Moving the workbench (the web page of
+[X41](#x41-errands-a-tools-work-done-by-the-host)) onto `Agent` asked for what it had
+written in its own glue, each added to `Agent` and tested from `web/`:
+
+- *Tools that answer with a promise are errands.* `settled` carries them out with
+  `Harness::carry_out`, one extension at a time; `bridge` holds only each call's promise,
+  under its signal. A tool that answers at once still does not wait.
+- *A step's calls overlapped.* A tool's `run` is called when the model's call is made, and
+  the step makes its calls one after another without waiting for a promise, so a `write`, an
+  `edit` of the same file and a `bash` that reads it all began at once. A tool marked
+  `errand: true` only waits when called, and `run` is called as the agent carries it out,
+  one at a time in the order asked: what `errand::tool` gives a host in Rust.
+- *A reload no longer leaves a run waiting for ever.* `continueRun()` takes a session on
+  where the log left it: a call still waiting on a promise lost with the web page is made
+  again if its tool says `replaySafe`, and fails otherwise, with a reason the model is told.
+- *The run's budgets and a tool's.* `maxSeconds` and `maxOutputTokens` beside `maxTurns`
+  (the second needs the reply's `usage.completion_tokens`; any of them may be 0); `resultTokens` and `keep` on a
+  tool, which hold its result, a promise's included, to that budget.
+- *The live channel.* `watch(session, fn)` and `unwatch`: what the model is writing
+  (`record::shown`), never recorded, so a web page shows a reply as it comes without
+  writing every piece into its log. `Shown::new` was added to the loop to test it.
+- *A retry is told.* The provider's `complete(request, onPiece, onRetry)`: `onRetry(why)`
+  records `model/retry` and voids what the live channel showed, for a web page that makes
+  the request again on another device.
+
 **Still to decide.** Whether a browser is a platform 1.0 says anything of
 ([H10](open-questions.md#h10-which-platforms-does-10-promise)); whether the contract of an
 add-on host moves out from behind `std` (1); whether a kernel cell may wait (2); and the
 trait G26 asks for (3).
+
+## X41. Errands: a tool's work done by the host
+
+*For:* [G29](open-questions.md#g29-how-does-a-tool-do-work-that-outlasts-its-call), whose
+direction asks whether the loop gives a host "stay with a run that waits for a signal" or
+each host writes it; and [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives),
+since a host whose tools answer later (a web page) cannot run them where the loop calls a
+tool.
+
+**Found by reading** a second web page built on the loop (the "workbench", outside this
+repository), against three logs of a small model (LFM3 1.7B, in the browser) driving it.
+Its glue and [X40](#x40-the-harness-in-a-web-page)'s `corduroy-web` had each written the same
+driver, about thirty lines apiece: a tool that waits for `<plugin>/<call id>` and notes what
+it was asked in memory, then a loop that takes the note, does the work, brings the signal
+and does it again until nothing waits. The workbench's copy also cut each result to
+`call::budget` by hand, and brought a failure as `ok` with the text `Tool failed: …`, so the
+model, and the log, were told that a refused write had worked; the model then told the
+person it had deleted `corduroy.toml`, which the web page had refused.
+
+**The form tried.** `corduroy_harness::errand`, in the loop, off unless a host makes a tool
+with it:
+
+- `errand::tool(spec, owner)`: a tool that only waits for the signal `<owner>/<call id>`.
+- `Harness::errands(owner, &outcome)`: the calls of a waiting outcome that wait so, each an
+  `Errand` (session, call, tool, the model's input, signal), in the order the model asked.
+  Read from the log, not kept in memory.
+- `Harness::carry_out(owner, outcome, work)`: does each errand with the host's `work` (an
+  `async` function giving the result as text or why it failed; not held to `Send`), brings
+  it as `signal` or `signal_failed`, and goes on until the run waits for none of them.
+
+`tests/errands.rs` holds it.
+
+**What building it answered.**
+
+1. *The driver is the loop's to give.* A host's tool becomes one line and its driver one
+   call; the trail, the failure as an error and the result's bound are the harness's.
+2. *A result a signal brings was not held to its call's budget.* The bound was applied to
+   the placeholder, and the signal's payload then took its place whole, so any call that
+   waited (a child session's answer, a connected harness's) could put as much as it liked
+   before the model. Mended for every wait, not only errands: `tool/wait` records the
+   call's `budget` and `keep`, the conversation rebuilt from the log cuts what the signal
+   brought to it, and the `tool/result` says `budget` and `cut`. The share of a step's
+   results together is not applied to it.
+3. *Read from the log, an errand outlives the process.* A web page reloaded in the middle of
+   one opens the log again and finds it still to do, where a note in memory (a promise) is
+   lost and the run waits for ever.
+
+**What it found.**
+
+1. *An errand found again after a reload may have been done already.* Nothing says whether
+   the work began; `work` decides, as `continue_run` decides for a call that started and
+   did not finish (by `replay_safe`). The errand does not carry the tool's `replay_safe`.
+2. *A tool that can answer at once still waits.* `corduroy-web`'s tools call the web page's
+   function inside the call and wait only when it returns a promise; an errand always waits,
+   which costs a `tool/wait` and a `signal` per call in the log.
+3. *Errands are done one at a time*, in the order asked. Doing them side by side is
+   [G25](open-questions.md#g25-may-a-loop-run-the-calls-of-one-step-side-by-side)'s.
+
+**Since.** `corduroy-web`'s driver (`settled`) is moved onto it, keeping its own tools:
+they call the web page's function inside the call and wait, by the errand's signal, only
+when it returns a promise, which answers (2) for a host that can tell. It answers (1) by
+`replay_safe`: after a reload a waiting call is made again only if its tool says so (X40).
+One thing it met: `carry_out` takes one owner, so a host with several (one per extension)
+loops over them until none has an errand left.
+
+*Decided since* (11 December 2026): (1) is answered as `corduroy-web` answers it, by the
+tool's `replay_safe` (G29). The loop is not yet made to match: an errand does not carry it.
+
+**Still to decide.** G29's question: whether the loop gives this, and whether it is the form
+(an owner's signals, a function of the host's) or `Outcome` should list what each wait
+asked for.
+
+## X42. A call apart from what its work came to
+
+*For:* [G34](open-questions.md#g34-is-a-tool-call-that-ran-apart-from-what-its-work-came-to),
+which asks whether a tool call that ran is told apart from what its work came to.
+
+**Found by use.** The workbench (a second web page on the loop, outside this repository)
+marked a `bash` call failed by reading `exitCode` out of its shell's JSON result, which
+nothing but its own page could read, while the log said `"ok": true`. Making a non-zero exit
+fail the call would have told the model "error" for `grep` finding nothing.
+
+**The form tried.** Two levels, each an addition, on whatever records a `tool/result`:
+
+- *The call.* `ToolResult` gains `failure`, a `Failure` (`unknown-tool`, `invalid-input`,
+  `failed`, `denied` from a `ToolError`'s kind, `ToolError::failure`; `refused`, `not-run`,
+  `interrupted`, `timed-out` and `lost` from the harness), made with
+  `ToolResult::failed_as`. A failed call's `tool/result` says it as `"error"`, `failed` where
+  nothing said; a reader takes a word it does not know as `failed`.
+- *The result.* `ToolOutput` gains `returned`, a `Returned` (`code`, `success`, each
+  optional), set by `ToolOutput::with_returned` and recorded as `"returned"`. The call stays
+  a success. A signal brings one through `errand::Done` (what `carry_out`'s work may give in
+  place of text) or `Harness::signal_returned`, and the `signal` records it too.
+- Both are written on the `message` that carries the results and read back, so a
+  conversation rebuilt from the log equals the one in memory. The model is shown neither:
+  its result's text says the same in the tool's words, and a provider marks an error by
+  `ok` alone.
+- `corduroy-web`: a tool may return `{"content": [...], "returned": {"code", "success"}}`,
+  through an errand as well, and the web page's `bash` returns its exit status so.
+
+`tests/tool_results.rs` holds both levels (a command that exited 1, a gate's refusal, a tool
+that is not there, an errand that brings an exit status), and `web/test/agent.test.mjs` the
+same on a web page.
+
+**What it found.**
+
+1. *The kind was always known and never kept.* Every place that makes a failed result knew
+   why (a `ToolError`'s variant, a gate's refusal, a call given up on); each wrote it into
+   the text alone. Keeping it needed no new knowledge, only a field.
+2. *A refusal made by an operation is `failed`* unless it says `refused`
+   (`ToolResult::failed_as`): the operation in `operation.rs`'s example, and those in the
+   tests, use `ToolResult::failed`, and their pinned results now read `"error": "failed"`.
+3. *A `tool/result` is written in three places,* the loop (`src/session.rs`), a plugin's own
+   call (`src/reach.rs`) and the add-on host's `tools.call`, each with its own copy of the
+   payload, and each had to learn both fields. Nothing holds the three to one shape.
+4. *A signal says what the work came to only from the host.* `Outside::signal` and the
+   `sessions` service bring text and `ok` or `failed`, so a front end or an add-on cannot.
+5. *An add-on cannot say it.* `call-tool` returns blocks or a `tool-error`, and the shipped
+   `bash` (`pi-tools`, `lean-shell`) still writes `[exit status N]` into its text alone. The
+   WIT world is not changed by a prototype; G34 says what an addition would be.
+
+**Still to decide.** G34's questions: the list of kinds and who may add to it, what
+`returned` holds and its name, and the add-on route.
 
 ## What is missing
 
@@ -3097,7 +3249,8 @@ What [X10](#x10-an-agent-built-from-the-core-and-the-loop-alone),
 [X20](#x20-the-agent-driven-over-the-agent-client-protocol),
 [X21](#x21-another-harness-connected-as-a-plugin),
 [X25](#x25-the-pages-reads-as-json-for-another-front-end), [X26](#x26-packages-the-agent-writes)
-[X27](#x27-a-tool-call-that-waits-for-a-time) and [X40](#x40-the-harness-in-a-web-page) found the core and the loop do not give
+[X27](#x27-a-tool-call-that-waits-for-a-time), [X40](#x40-the-harness-in-a-web-page) and
+[X42](#x42-a-call-apart-from-what-its-work-came-to) found the core and the loop do not give
 yet, gathered to be worked from. The surface was
 enough to build a second kind of agent and a second store; these are the gaps that
 building them met. Each is still a question or a piece of work, not a decision, and an
@@ -3144,7 +3297,8 @@ what an embedder meets early, then what is only untidy.
 | 37 | **A running add-on's grants change only by replacing it,** and a replaced or suspended loader loses what it loaded, for good: the add-ons below it are disposed and nothing loads them again, so withdrawing an extension an add-on injects takes its whole subtree. | `as_it_stands_a_loader_replaced_with_narrower_grants_loses_the_add_ons_it_loaded` (same file) | [F8](open-questions.md#f8-can-an-add-on-be-replaced-while-the-agent-runs) ([X38](#x38-an-add-on-replaced-while-the-agent-runs), 3), [E16](open-questions.md#e16-are-loads-by-an-add-on-durable) |
 | 38 | **The contract of an add-on host needs the standard library.** `AddOnHost`, `Load` and the path rules (`resolve`, `protects`, `scope_key`) are behind `std`, so an add-on host in a build without it cannot implement the trait, and writes the rules again. | nothing | [F7](open-questions.md#f7-is-the-contract-of-every-add-on-host-written-in-the-core) ([X40](#x40-the-harness-in-a-web-page)) |
 | 39 | **A kernel cell cannot wait,** so an add-on's `kernel` cannot reach a shell that answers later (a web page's), and `pi_tools`' `bash` does not work there. A tool of the host's that waits for a signal does. | nothing | [B6](open-questions.md#b6-what-does-a-cell-return-and-what-can-a-spawned-process-be-given), [E6](open-questions.md#e6-can-an-add-ons-tool-call-wait-for-a-signal) ([X40](#x40-the-harness-in-a-web-page)) |
-| 40 | **Without the standard library no limit of time is kept,** neither a run's nor a tool call's bound, and work that blocks runs where the loop runs. | nothing | [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives) ([X40](#x40-the-harness-in-a-web-page)) |
+| 40 | **Without the standard library no limit of time is kept but between steps,** by the event stream's clock (the one a host hands in, `EventStream::now`): a model's answer under way is not cut short, a tool call's bound is not kept, and work that blocks runs where the loop runs. | nothing | [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives) ([X40](#x40-the-harness-in-a-web-page)) |
+| 41 | **A `tool/result` is written in three places** (the loop, a plugin's own call, the add-on host's `tools.call`), each with its own copy of the payload, and nothing holds them to one shape. | nothing | [G34](open-questions.md#g34-is-a-tool-call-that-ran-apart-from-what-its-work-came-to) ([X42](#x42-a-call-apart-from-what-its-work-came-to), 3) |
 
 One of these has no open question of its own (17) and is kept here until one is written
 or it is built. Lines 29 to 33 were found by `tests/composition.rs`,

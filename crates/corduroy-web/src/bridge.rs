@@ -6,10 +6,11 @@
 //! with it.
 //!
 //! A tool written in JavaScript may answer later, with a `Promise`. The harness's tool calls
-//! are synchronous, so such a call [waits for a signal](corduroy_core::call::wait_for)
-//! named `<extension>/<call id>`: the run waits in the log, and once the promise settles
-//! the agent brings the signal ([`Harness::signal`](corduroy_harness::Harness::signal)) and
-//! the run goes on. A promise is never awaited inside a call.
+//! are synchronous, so such a call is an [errand]: it waits for the
+//! signal `<extension>/<call id>`, the run waits in the log, and the agent
+//! [carries it out](corduroy_harness::Harness::carry_out) by awaiting the promise, held here
+//! under that signal, and bringing what it settled to. A promise is never awaited inside a
+//! call.
 //!
 //! [`Agent`]: crate::Agent
 
@@ -18,13 +19,12 @@ use std::collections::BTreeMap;
 use std::future::poll_fn;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Poll, Waker};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use corduroy_core::call;
-use corduroy_core::{
-    Event, Log, LogError, SessionId, Tool, ToolError, ToolOutput, ToolSpec, Verdict,
-};
-use corduroy_harness::{ModelReply, ModelRequest, Provider, ProviderError, Reports};
+use corduroy_core::{Event, Log, LogError, Tool, ToolError, ToolOutput, ToolSpec, Verdict};
+use corduroy_harness::{ModelReply, ModelRequest, Provider, ProviderError, Reports, Retry, errand};
 use js_sys::{Function, JSON, Promise, Reflect};
 use serde_json::Value;
 use wasm_bindgen::prelude::*;
@@ -39,22 +39,12 @@ pub struct Handle {
     number: u32,
 }
 
-/// A tool call that waits for a promise to settle.
-#[derive(Debug)]
-pub struct Pending {
-    /// The session the call is in.
-    pub session: SessionId,
-    /// The signal the call waits for.
-    pub signal: String,
-    /// What it waits on.
-    pub promise: Promise,
-}
-
 #[derive(Default)]
 struct Held {
     next: u32,
     values: BTreeMap<(u32, u32), JsValue>,
-    pending: Vec<(u32, Pending)>,
+    /// What tool calls wait on, by agent and the signal each call waits for.
+    waiting: BTreeMap<(u32, String), Waiting>,
 }
 
 thread_local! {
@@ -76,24 +66,41 @@ pub fn hold(agent: u32, value: JsValue) -> Handle {
 pub fn release(agent: u32) {
     HELD.with_borrow_mut(|held| {
         held.values.retain(|&(owner, _), _| owner != agent);
-        held.pending.retain(|(owner, _)| *owner != agent);
+        held.waiting.retain(|(owner, _), _| *owner != agent);
     });
 }
 
-/// The calls of `agent` that wait on a promise, taken.
-#[must_use]
-pub fn take_pending(agent: u32) -> Vec<Pending> {
-    HELD.with_borrow_mut(|held| {
-        let (mine, others) = std::mem::take(&mut held.pending)
-            .into_iter()
-            .partition(|(owner, _)| *owner == agent);
-        held.pending = others;
-        mine.into_iter().map(|(_, pending)| pending).collect()
-    })
+/// What a tool call of the web page's waits on.
+#[derive(Debug)]
+pub enum Waiting {
+    /// The promise its `run` returned.
+    On(Promise),
+    /// Nothing yet: its tool is an errand, whose `run` is called when the agent carries the
+    /// call out, one call at a time in the order the model asked.
+    Later,
 }
 
-fn pend(agent: u32, pending: Pending) {
-    HELD.with_borrow_mut(|held| held.pending.push((agent, pending)));
+/// What the call of `agent` waiting for `signal` waits on, taken: nothing if the call was
+/// made before the web page was loaded again.
+#[must_use]
+pub fn take_waiting(agent: u32, signal: &str) -> Option<Waiting> {
+    HELD.with_borrow_mut(|held| held.waiting.remove(&(agent, signal.to_owned())))
+}
+
+fn pend(agent: u32, signal: String, waiting: Waiting) {
+    HELD.with_borrow_mut(|held| held.waiting.insert((agent, signal), waiting));
+}
+
+/// Call the tool function `run` finds with `input`, parsed where it is JSON: what it returned,
+/// a promise or a value, or what it threw.
+///
+/// # Errors
+///
+/// What the function threw, or that `run` finds no function.
+pub fn invoke(run: Handle, input: &str) -> Result<JsValue, String> {
+    let parsed = serde_json::from_str::<Value>(input)
+        .map_or_else(|_| JsValue::from_str(input), |input| js_of(&input));
+    call_with(run, &[parsed])
 }
 
 /// The value `handle` finds: `undefined` once it has been let go.
@@ -166,9 +173,11 @@ fn call_method(handle: Handle, name: &str, arguments: &[JsValue]) -> Result<JsVa
 
 /// A model the web page holds.
 ///
-/// It is an object with `complete(request, onPiece)`, which takes a request in the
+/// It is an object with `complete(request, onPiece, onRetry)`, which takes a request in the
 /// chat-completions shape ([`chat::request`]) and returns a promise of its reply
-/// ([`chat::reply`]), calling `onPiece({type, text})` as the answer is written.
+/// ([`chat::reply`]), calling `onPiece({type, text})` as the answer is written and
+/// `onRetry(why)` when an attempt failed and it makes the request again (on another device,
+/// say): what it wrote before is void, and the retry is recorded.
 #[derive(Debug)]
 pub struct PageModel {
     model: Handle,
@@ -182,12 +191,18 @@ impl PageModel {
     }
 }
 
-/// Where a reply arrives: the pieces told so far, and the reply once it is whole.
+/// Where a reply arrives: what was told so far, and the reply once it is whole.
 #[derive(Default)]
 struct Slot {
-    pieces: Vec<Value>,
+    pieces: Vec<Told>,
     reply: Option<Result<Value, String>>,
     waker: Option<Waker>,
+}
+
+/// What the web page's model told while it answered.
+enum Told {
+    Piece(Value),
+    Retry(String),
 }
 
 type Shared = Arc<Mutex<Slot>>;
@@ -211,19 +226,28 @@ fn tell(slot: &Shared, work: impl FnOnce(&mut Slot)) {
 fn ask(model: Handle, request: &Value, slot: &Shared) -> Result<(), String> {
     let pieces = Arc::clone(slot);
     let on_piece = Closure::<dyn FnMut(JsValue)>::new(move |piece: JsValue| {
-        let piece = json_of(&piece);
+        let piece = Told::Piece(json_of(&piece));
         tell(&pieces, |slot| slot.pieces.push(piece));
+    });
+    let retries = Arc::clone(slot);
+    let on_retry = Closure::<dyn FnMut(JsValue)>::new(move |why: JsValue| {
+        let retry = Told::Retry(said(&why));
+        tell(&retries, |slot| slot.pieces.push(retry));
     });
     let returned = call_method(
         model,
         "complete",
-        &[js_of(request), on_piece.as_ref().clone()],
+        &[
+            js_of(request),
+            on_piece.as_ref().clone(),
+            on_retry.as_ref().clone(),
+        ],
     )?;
     let slot = Arc::clone(slot);
     spawn_local(async move {
         let settled = JsFuture::from(Promise::resolve(&returned)).await;
-        // Pieces may be told until the promise settles, and not after.
-        drop(on_piece);
+        // Pieces and retries may be told until the promise settles, and not after.
+        drop((on_piece, on_retry));
         let reply = settled
             .map(|reply| json_of(&reply))
             .map_err(|thrown| said(&thrown));
@@ -245,6 +269,7 @@ impl Provider for PageModel {
     ) -> Result<ModelReply, ProviderError> {
         let slot = Shared::default();
         ask(self.model, &chat::request(request), &slot).map_err(ProviderError::new)?;
+        let mut attempt = 0_u32;
         let reply = poll_fn(|context| {
             let (pieces, reply) = with_slot(&slot, |slot| {
                 let reply = slot.reply.take();
@@ -253,8 +278,19 @@ impl Provider for PageModel {
                 }
                 (std::mem::take(&mut slot.pieces), reply)
             });
-            for piece in pieces.iter().filter_map(chat::piece) {
-                reports.piece(&piece);
+            for told in pieces {
+                match told {
+                    Told::Piece(piece) => {
+                        if let Some(piece) = chat::piece(&piece) {
+                            reports.piece(&piece);
+                        }
+                    }
+                    Told::Retry(why) => {
+                        attempt = attempt.saturating_add(1);
+                        let error = ProviderError::new(why);
+                        reports.retry(&Retry::new(attempt, error, Duration::ZERO));
+                    }
+                }
             }
             reply.map_or(Poll::Pending, Poll::Ready)
         })
@@ -270,11 +306,16 @@ impl Provider for PageModel {
 
 /// A tool the web page wrote: a function of the parsed input that returns its result (text,
 /// `{content: [...]}`, or any JSON) or a promise of it.
+///
+/// Its `run` is called when the model's call is made, and a step's calls are made one after
+/// another without waiting for a promise, so their work overlaps. An [errand](Self::errand)'s
+/// is not: its call only waits, and `run` is called when the agent carries it out.
 #[derive(Debug)]
 pub struct PageTool {
     spec: ToolSpec,
     run: Handle,
     extension: String,
+    errand: bool,
 }
 
 impl PageTool {
@@ -285,7 +326,18 @@ impl PageTool {
             spec,
             run,
             extension,
+            errand: false,
         }
+    }
+
+    /// The same tool, done as an errand if `errand`: each call waits, and the agent calls
+    /// `run` when it carries the call out, one at a time in the order the model asked, so
+    /// that work which must not overlap (writing a file, then running a command on it) does
+    /// not.
+    #[must_use]
+    pub const fn errand(mut self, errand: bool) -> Self {
+        self.errand = errand;
+        self
     }
 }
 
@@ -295,36 +347,29 @@ impl Tool for PageTool {
     }
 
     fn call(&self, input: &str) -> Result<ToolOutput, ToolError> {
-        let parsed = serde_json::from_str::<Value>(input)
-            .map_or_else(|_| JsValue::from_str(input), |input| js_of(&input));
-        let returned = call_with(self.run, &[parsed]).map_err(ToolError::Failed)?;
-        if !returned.is_instance_of::<Promise>() {
-            return record::output(&json_of(&returned)).map_err(ToolError::Failed);
-        }
-        let current = call::current();
-        let Some((session, id)) =
-            current.and_then(|current| Some((current.session, current.call?)))
-        else {
+        let waiting = if self.errand {
+            Waiting::Later
+        } else {
+            let returned = invoke(self.run, input).map_err(ToolError::Failed)?;
+            if !returned.is_instance_of::<Promise>() {
+                return record::output(&json_of(&returned)).map_err(ToolError::Failed);
+            }
+            Waiting::On(returned.unchecked_into())
+        };
+        let Some(id) = call::current().and_then(|current| current.call) else {
             return Err(ToolError::Failed(
                 "a tool that answers later can only be called as a tool call".to_owned(),
             ));
         };
-        let signal = format!("{}/{id}", self.extension);
+        let signal = errand::signal(&self.extension, &id);
         if !call::wait_for(&signal) {
             return Err(ToolError::Failed(
                 "this call cannot wait for its answer".to_owned(),
             ));
         }
-        pend(
-            self.run.agent,
-            Pending {
-                session,
-                signal,
-                promise: returned.unchecked_into(),
-            },
-        );
-        // Not the result: the signal's payload will be.
-        Ok("waiting for the web page".into())
+        pend(self.run.agent, signal, waiting);
+        // Not the result: the signal brings that, once the agent has awaited the promise.
+        Ok(ToolOutput::text(""))
     }
 }
 
@@ -387,12 +432,16 @@ impl Log for PageStore {
     }
 }
 
+/// Hand `value` to the function `hear` finds. What it throws is dropped: whoever is handed
+/// something only tells.
+pub fn hand(hear: Handle, value: &Value) {
+    if let Err(thrown) = call_with(hear, &[js_of(value)]) {
+        drop(thrown);
+    }
+}
+
 /// A listener the web page wrote: a function of each event it hears. What it throws is dropped:
 /// a listener only tells.
 pub fn listener(hear: Handle) -> impl Fn(&Event) + Send + Sync {
-    move |event| {
-        if let Err(thrown) = call_with(hear, &[js_of(&record::event(event))]) {
-            drop(thrown);
-        }
-    }
+    move |event| hand(hear, &record::event(event))
 }

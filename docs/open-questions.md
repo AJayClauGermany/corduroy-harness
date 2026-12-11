@@ -1965,7 +1965,9 @@ item ([G8](#g8-may-the-api-differ-by-feature)).
 *Prototype.* [X40](prototypes.md#x40-the-harness-in-a-web-page) met it in a browser: the
 clock handed in (`EventStream::with_clock`), no timer, so no limit of time is kept, and a
 tool that answers later made to wait for a signal rather than block; a tool of the host's
-that is slow and synchronous holds the web page's one thread.
+that is slow and synchronous holds the web page's one thread. Since then the clock handed
+in is the one a run's time limit is read from without `std` (`EventStream::now`), so the
+limit is kept between steps; a timer is still what would cut a model's answer short.
 
 ### G27. Who runs the children of a waiting run together?
 
@@ -2043,6 +2045,24 @@ call as one that was started and never finished: made again if its tool says tha
 and answered as interrupted otherwise. And whether the loop gives a host "stay with a run
 that waits for a signal", or each host writes it. A tool made of an asynchronous function
 is then a few lines of an extension, and need not be shipped.
+
+*Prototype.* [X41](prototypes.md#x41-errands-a-tools-work-done-by-the-host): the loop
+gives the host's side, for work the host does itself. A tool that only waits
+(`errand::tool`), the calls that wait so read from the log with what the model asked
+(`Harness::errands`), and `Harness::carry_out`, which does each with the host's function and
+brings it as `ok` or `failed` until none is left. Two hosts had each written it. It found
+that a signal's payload was shown to the model whole, past its call's budget (mended).
+`corduroy-web` now drives its tools that answer with a promise through it, and after a
+reload makes a call that still waits again only if its tool is `replay_safe`, as
+`continue_run` does for a call that started.
+
+*Decided since* (11 December 2026), the second of the three: a call that waits for work the
+host does itself, found waiting by a process that did not record it, is a call that started
+and never finished. It is made again if its tool is `replay_safe`, and answered as
+interrupted otherwise, with a reason the model is told. `corduroy-web`'s `continueRun`
+keeps it; the loop does not yet (`Harness::errands` hands a host every waiting call, and the
+errand does not carry its tool's `replay_safe`). Whether a signal brings what a tool
+returns, and whether the loop stays with a run that waits, are still open.
 
 *Prototype.* [X27](prototypes.md#x27-a-tool-call-that-waits-for-a-time): a wait that
 outlasts its process because what it waits for can be rebuilt from the log (the time is in
@@ -2147,6 +2167,52 @@ an agent-file key or only the host's.
 *Found by* `tests/composition.rs` (6 December 2026), which holds it down:
 `as_it_stands_steps_that_never_ask_the_model_are_not_bounded_by_the_turn_limit`.
 `the_time_limit_ends_a_run_whose_steps_never_ask_the_model` holds the part that is built.
+
+### G34. Is a tool call that ran apart from what its work came to?
+
+A call's `tool/result` has one flag, `ok`, and it means two things. That the call failed
+(the tool could not do what it was asked: unknown, refused, timed out) and that the work it
+did went badly (a command that exited 1, a page that answered 404) are told the same way, or
+not at all. The shipped `bash` makes a non-zero exit `"ok": true` and writes `[exit status
+N]` into its text; a web page's shell wrote its exit code into its own JSON, which only its
+own page read. Why a call failed is known where the result is made (a `ToolError`'s kind, a
+gate's refusal, a call given up on) and kept only as the start of its text.
+
+The two are worth keeping apart. A non-zero exit is often an answer, not a failure: `grep`
+finding nothing, `diff` finding a difference, `test -f` on a file that is not there. A model
+told "error" for those retries or gives up when it should not, and a small one most. Yet a
+reader of the log (a front end, `corduroy report`, a gate, a listener) wants to tell a
+command that failed from one that ran without reading the tool's text, and to tell a
+refusal from a timeout without matching words.
+
+*Direction.* Two levels, each said once. The call: `ok`, and where it is false, why, as a
+word from a closed list a reader can match (`error`). The result: what the tool says its
+work came to (`returned`), its own `code` and, only where the tool can tell, whether that
+was a `success`; a shell gives the code alone, since it cannot know what an exit status
+means for the command it ran. The model is shown the result's text as now, and only the call
+level marks a result as an error to it. Decide:
+
+- whether the call's kinds are a closed list (an enum, a reader taking a word it does not
+  know as `failed`) or open words, and whether an operation's refusal is `refused` or says
+  its own;
+- what `returned` holds beyond `code` and `success`, and whether a `code` may be text (an
+  `ENOENT`, an HTTP reason);
+- its name: *outcome*, *verdict* and *status* each mean something already;
+- how an add-on says it. `call-tool` returns its blocks or a `tool-error`, and an export
+  does not change, so an add-on would report what its work came to through a new import
+  interface it calls during the call, which needs no grant only if it reaches nothing beyond
+  the add-on, as `names` does. Until then the shipped `bash` cannot say its exit status.
+
+*Prototype.* [X42](prototypes.md#x42-a-call-apart-from-what-its-work-came-to): both
+levels in the core and the loop, as additions (`Failure`, `ToolResult::failure`,
+`Returned`, `ToolOutput::with_returned`, `errand::Done`), recorded on `tool/result`,
+`signal` and `message` and read back; `corduroy-web`'s tools and the web page's `bash`
+report an exit status. The add-on route is not built.
+
+*Found by use* (11 December 2026). A web page that drives the harness marked a call failed
+by reading the exit code out of its shell's JSON, which nothing else could read; asked
+whether a non-zero exit should make the call fail, the answer was neither yes nor no but
+that the two are different things.
 
 ## H. The standard set, the command and the agent file
 

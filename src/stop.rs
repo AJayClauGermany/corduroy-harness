@@ -4,9 +4,12 @@
 //! Waiting for a stop needs no particular executor: whoever waits leaves its waker, and
 //! asking wakes them all.
 //!
-//! The same flag knows since when the run has been driven, where there is a clock to read
-//! (the `std` feature), which is what a run's time limit is held against
-//! ([`Harness::with_time_limit`](crate::Harness::with_time_limit)).
+//! The same flag knows since when the run has been driven, which is what a run's time limit
+//! is held against ([`Harness::with_time_limit`](crate::Harness::with_time_limit)): by the
+//! system's clock with the `std` feature, and without it by the event stream's
+//! ([`EventStream::now`](corduroy_core::EventStream::now)), the clock a host hands in. Only
+//! the system's rings an alarm: without `std` the limit is looked at between steps, and a
+//! model's answer under way is not cut short.
 
 use alloc::sync::Arc;
 use alloc::vec::Vec;
@@ -34,6 +37,10 @@ pub(crate) struct Stop {
     /// When whoever drives the run took it on.
     #[cfg(feature = "std")]
     began: Instant,
+    /// When whoever drives the run took it on, by the event stream's clock, in
+    /// milliseconds: `None` where nobody said.
+    #[cfg(not(feature = "std"))]
+    began: Option<u64>,
 }
 
 #[cfg(feature = "std")]
@@ -48,6 +55,23 @@ impl Default for Stop {
 }
 
 impl Stop {
+    /// A stop for a run taken on now. Where there is no system clock, `now` reads the event
+    /// stream's (in milliseconds), and the run's time limit is held against that.
+    #[cfg(not(feature = "std"))]
+    pub(crate) fn begun(now: impl FnOnce() -> u64) -> Self {
+        Self {
+            began: Some(now()),
+            ..Self::default()
+        }
+    }
+
+    /// A stop for a run taken on now, by the system's clock: `now` is not read.
+    #[cfg(feature = "std")]
+    pub(crate) fn begun(now: impl FnOnce() -> u64) -> Self {
+        drop(now);
+        Self::default()
+    }
+
     /// Ask the run to stop. Whatever waits in [`asked_now`](Self::asked_now) wakes.
     pub(crate) fn ask(&self) {
         // Through the core, so that work told of a stop ([`corduroy_core::call::on_stop`],
@@ -103,17 +127,20 @@ impl Stop {
 }
 
 impl Stop {
-    /// Whether the run has been driven for `limit`, by whoever took it on with this stop.
+    /// Whether the run has been driven for `limit`, by whoever took it on with this stop,
+    /// by the system's clock: `now` is not read.
     #[cfg(feature = "std")]
-    pub(crate) fn driven_for(&self, limit: Duration) -> bool {
+    pub(crate) fn driven_for(&self, limit: Duration, now: impl FnOnce() -> u64) -> bool {
+        drop(now);
         self.began.elapsed() >= limit
     }
 
-    /// Whether the run has been driven for `limit`: never, where there is no clock to read.
+    /// Whether the run has been driven for `limit`, by the event stream's clock, which `now`
+    /// reads: never where the stop was not stamped with a start ([`begun`](Self::begun)), or
+    /// the clock stands still (no clock was given).
     #[cfg(not(feature = "std"))]
-    pub(crate) const fn driven_for(&self, limit: Duration) -> bool {
-        let _: (&Self, Duration) = (self, limit);
-        false
+    pub(crate) fn driven_for(&self, limit: Duration, now: impl FnOnce() -> u64) -> bool {
+        self.began.is_some_and(|began| past(began, now(), limit))
     }
 
     /// Wait for `work`, unless the run has been driven for `limit` first: then `None`, and
@@ -132,6 +159,14 @@ impl Stop {
         let _: Option<Duration> = limit;
         Some(work.await)
     }
+}
+
+/// Whether a run begun at `began` has been driven for `limit` at `now`, both milliseconds by
+/// one clock. A clock that went back says not yet.
+#[cfg(any(not(feature = "std"), test))]
+fn past(began: u64, now: u64, limit: Duration) -> bool {
+    let limit = u64::try_from(limit.as_millis()).unwrap_or(u64::MAX);
+    now.checked_sub(began).is_some_and(|driven| driven >= limit)
 }
 
 impl Stop {
@@ -265,12 +300,22 @@ mod tests {
         let never = stop.within(limit, core::future::pending::<()>()).await;
 
         assert_eq!(never, None);
-        assert!(stop.driven_for(Duration::from_millis(20)));
+        assert!(stop.driven_for(Duration::from_millis(20), || 0));
         // Work that is done in time is waited for, and so is any work without a limit.
         let stop = Stop::default();
         let hour = Some(Duration::from_secs(3600));
         assert_eq!(stop.within(hour, async { 1 }).await, Some(1));
         assert_eq!(stop.within(None, async { 2 }).await, Some(2));
+    }
+
+    #[test]
+    fn a_limit_by_milliseconds_of_one_clock_is_reached_once_that_long_has_gone() {
+        let limit = Duration::from_millis(1500);
+        assert!(!past(1_000, 2_499, limit));
+        assert!(past(1_000, 2_500, limit));
+        // A clock that went back has not reached it, and one that stands still never does.
+        assert!(!past(5_000, 4_000, limit));
+        assert!(!past(0, 0, limit));
     }
 
     #[tokio::test]

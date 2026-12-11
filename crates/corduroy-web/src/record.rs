@@ -5,8 +5,10 @@
 
 use std::str::FromStr as _;
 
-use corduroy_core::{Event, EventId, Grants, Scope, SessionId, Source, ToolOutput, Verdict};
-use corduroy_harness::{Answer, Outcome, Status};
+use corduroy_core::{
+    Event, EventId, Grants, Returned, Scope, SessionId, Source, ToolOutput, Verdict,
+};
+use corduroy_harness::{Answer, Outcome, Piece, Seen, Shown, Status};
 use serde_json::{Value, json};
 
 /// `event` as the web page is handed it: its payload parsed where it is JSON, as the log's own
@@ -62,6 +64,42 @@ pub fn parse_event(value: &Value) -> Result<Event, String> {
         topic: topic.to_owned(),
         payload,
     })
+}
+
+/// Something the [live channel](corduroy_harness::live) showed, as a web page's watcher is
+/// handed it.
+///
+/// It is `{session, type, ...}`, where `type` is `text` or `thinking` (with `text`),
+/// `call` (`id`, `name`, `arguments`: more of a tool call being written), `usage`
+/// (`input_tokens`, `output_tokens`), `progress` (`call`, `text`: a running tool call's),
+/// `restarted` (what was shown of the answer is void) or `missed` (the watcher read too
+/// slowly and pieces were let go). Never recorded: the reply is the `message` event.
+#[must_use]
+pub fn shown(shown: &Shown) -> Value {
+    let mut out = match &shown.seen {
+        Seen::Piece(Piece::Text(text)) => json!({ "type": "text", "text": text }),
+        Seen::Piece(Piece::Thinking(text)) => json!({ "type": "thinking", "text": text }),
+        Seen::Piece(Piece::Call(call)) => json!({
+            "type": "call",
+            "id": call.id,
+            "name": call.name,
+            "arguments": call.arguments,
+        }),
+        Seen::Piece(Piece::Usage(usage)) => json!({
+            "type": "usage",
+            "input_tokens": usage.input_tokens,
+            "output_tokens": usage.output_tokens,
+        }),
+        Seen::Restarted => json!({ "type": "restarted" }),
+        Seen::Missed => json!({ "type": "missed" }),
+        Seen::Progress { call, text } => json!({ "type": "progress", "call": call, "text": text }),
+        // What a later version shows that this one does not know: said, so it is not lost.
+        other => json!({ "type": "other", "text": format!("{other:?}") }),
+    };
+    if let Some(fields) = out.as_object_mut() {
+        fields.insert("session".to_owned(), Value::from(shown.session.as_str()));
+    }
+    out
 }
 
 /// How a run ended, as the web page is handed it: `status`, and what goes with it.
@@ -140,8 +178,12 @@ pub fn answer(value: &Value) -> Answer {
     }
 }
 
-/// What a tool written in JavaScript returned, as its result: text as it is, `{"content":
-/// [...]}` as the log's content blocks, and anything else as its JSON.
+/// What a tool written in JavaScript returned, as its result.
+///
+/// Text is as it is, `{"content": [...]}` the log's content blocks, and anything else its
+/// JSON. With the blocks, `"returned": {"code", "success"}` says what the work came to (an
+/// exit status, say), which leaves the call a success (a prototype: G34 in
+/// `docs/open-questions.md`; X42 in `docs/prototypes.md`).
 ///
 /// # Errors
 ///
@@ -153,10 +195,30 @@ pub fn output(value: &Value) -> Result<ToolOutput, String> {
         other => other.get("content").and_then(Value::as_array).map_or_else(
             || Ok(other.to_string().into()),
             |blocks| {
-                corduroy_harness::message::decode_content(blocks).map_err(|error| error.to_string())
+                let output = corduroy_harness::message::decode_content(blocks)
+                    .map_err(|error| error.to_string())?;
+                Ok(output.with_returned(returned(other.get("returned"))))
             },
         ),
     }
+}
+
+/// What `{"code", "success"}` says a tool's work came to; anything else in it is left out.
+fn returned(value: Option<&Value>) -> Returned {
+    let mut returned = Returned::new();
+    if let Some(code) = value
+        .and_then(|value| value.get("code"))
+        .and_then(Value::as_i64)
+    {
+        returned = returned.with_code(code);
+    }
+    if let Some(success) = value
+        .and_then(|value| value.get("success"))
+        .and_then(Value::as_bool)
+    {
+        returned = returned.with_success(success);
+    }
+    returned
 }
 
 /// Grants as the web page writes them: each capability's scope as a list of patterns it
@@ -209,6 +271,22 @@ pub fn grants(value: &Value) -> Result<Grants, String> {
 mod tests {
     use super::*;
     use corduroy_core::Draft;
+
+    #[test]
+    fn a_result_with_its_blocks_may_say_what_the_work_came_to() {
+        let said =
+            json!({"content": [{"type": "text", "text": "exit 1"}], "returned": {"code": 1}});
+        let output = output(&said).unwrap();
+        assert_eq!(output.to_text(), "exit 1");
+        assert_eq!(output.returned(), Some(&Returned::new().with_code(1)));
+        // Without blocks it is only JSON, as before.
+        let plain = output_of(&json!({"returned": {"code": 1}}));
+        assert_eq!(plain.returned(), None);
+    }
+
+    fn output_of(value: &Value) -> ToolOutput {
+        output(value).unwrap()
+    }
 
     #[test]
     fn an_event_reads_back_as_it_was_written() {
@@ -265,6 +343,24 @@ mod tests {
         assert!(grants.check("fs-write", "secret.md").is_err());
         assert!(grants.check("http", "example.com").is_err());
         assert!(super::grants(&json!({"fs-read": 3})).is_err());
+    }
+
+    #[test]
+    fn what_the_live_channel_shows_is_handed_over_with_its_session() {
+        let text = Shown::new(
+            SessionId::new("main"),
+            Seen::Piece(Piece::Text("Hel".into())),
+        );
+        let restarted = Shown::new(SessionId::new("child"), Seen::Restarted);
+
+        assert_eq!(
+            shown(&text),
+            json!({"session": "main", "type": "text", "text": "Hel"})
+        );
+        assert_eq!(
+            shown(&restarted),
+            json!({"session": "child", "type": "restarted"})
+        );
     }
 
     #[test]

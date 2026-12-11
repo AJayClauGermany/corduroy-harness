@@ -1,0 +1,250 @@
+//! Errands: tool calls whose work the host does, outside the loop.
+//!
+//! **A prototype, promised to nobody** (G29 in `docs/open-questions.md`, whether the loop gives
+//! a host "stay with a run that waits for a signal"; `docs/prototypes.md`, X41, says what it
+//! found).
+//!
+//! A host whose tools answer later (a web page's promise, a worker on another thread, a
+//! process at the other end of a pipe) cannot run them where the loop calls a tool, which is
+//! synchronous. It can already make each call wait for a signal and bring the signal once the
+//! work is done, and every host that did so wrote the same driver: note what each call asked
+//! for, take the run on with each signal, and do it again until nothing waits. An errand is
+//! that, once, in the loop.
+//!
+//! A tool made with [`tool`] does nothing when it is called but wait for the signal
+//! `<owner>/<call id>`, named under the plugin that owns it. The run waits in the log, as for
+//! any signal. [`Harness::errands`] lists the calls of an [`Outcome`] that wait so, each with
+//! the input the model gave, read back from the session; [`Harness::carry_out`] does each
+//! one's work with a function of the host's, brings what it came to (a failure as a failed
+//! signal, which the model is told as an error), and goes on until the run waits for none.
+//!
+//! What a host gets for nothing:
+//!
+//! * the call's trail (`tool/start`, `tool/wait`, `signal`, `tool/result`) is the harness's,
+//!   and its result is held to the tool's budget like any other;
+//! * nothing is kept in memory: the errands are read from the log, so a host that opens the
+//!   log again (a reloaded web page, a restarted process) finds the same ones still to do;
+//! * the host's work needs no particular executor, and need not be `Send`.
+
+use alloc::borrow::ToOwned;
+use alloc::format;
+use alloc::string::String;
+use alloc::sync::Arc;
+use alloc::vec::Vec;
+
+use corduroy_core::{
+    Message, Part, Returned, SessionId, Tool, ToolError, ToolOutput, ToolSpec, call,
+};
+
+use crate::harness::{Harness, HarnessError, Outcome, Status};
+
+/// A tool call whose work the host does: what the model asked of which tool, and the signal
+/// that brings the call its result.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Errand {
+    /// The session the call is in.
+    pub session: SessionId,
+    /// The tool call's id.
+    pub call: String,
+    /// The tool that was called.
+    pub tool: String,
+    /// The input the model gave, as JSON text.
+    pub input: String,
+    /// The signal the call waits for: `<owner>/<call id>`.
+    pub signal: String,
+}
+
+/// What an errand's work came to, as [`Harness::carry_out`] brings it.
+///
+/// The call's result as text, and, where the tool says, what that result came to
+/// ([`Returned`]: an exit status, say), which the `signal` and the call's `tool/result`
+/// record as `"returned"`. Text is one as it is.
+///
+/// **A prototype** (G34 in `docs/open-questions.md`; X42 in `docs/prototypes.md`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Done {
+    /// The call's result, as the model is shown it.
+    pub output: String,
+    /// What the tool says the result came to, if it says.
+    pub returned: Option<Returned>,
+}
+
+impl Done {
+    /// Work that came to `output`.
+    #[must_use]
+    pub fn new(output: impl Into<String>) -> Self {
+        Self {
+            output: output.into(),
+            returned: None,
+        }
+    }
+
+    /// The same, with what the tool says it came to; a report that says nothing is none.
+    #[must_use]
+    pub const fn with_returned(mut self, returned: Returned) -> Self {
+        self.returned = if returned.is_empty() {
+            None
+        } else {
+            Some(returned)
+        };
+        self
+    }
+}
+
+impl From<String> for Done {
+    fn from(output: String) -> Self {
+        Self::new(output)
+    }
+}
+
+impl From<&str> for Done {
+    fn from(output: &str) -> Self {
+        Self::new(output)
+    }
+}
+
+/// A tool that does nothing but wait for the host to do its work.
+///
+/// When called, it waits for the signal `<owner>/<call id>`, which
+/// [`Harness::carry_out`] brings. `owner` is the name of the plugin that registers it.
+#[must_use]
+pub fn tool(spec: ToolSpec, owner: impl Into<String>) -> Arc<dyn Tool> {
+    Arc::new(ErrandTool {
+        spec,
+        owner: owner.into(),
+    })
+}
+
+/// The signal an errand of `owner` for the tool call `call` waits for.
+#[must_use]
+pub fn signal(owner: &str, call: &str) -> String {
+    format!("{owner}/{call}")
+}
+
+struct ErrandTool {
+    spec: ToolSpec,
+    owner: String,
+}
+
+impl Tool for ErrandTool {
+    fn spec(&self) -> ToolSpec {
+        self.spec.clone()
+    }
+
+    fn call(&self, _input: &str) -> Result<ToolOutput, ToolError> {
+        let id = call::current()
+            .and_then(|current| current.call)
+            .ok_or_else(|| ToolError::Failed("an errand runs only as a tool call".to_owned()))?;
+        if call::wait_for(&signal(&self.owner, &id)) {
+            // What a call returns once it waits is not its result: the signal brings that.
+            Ok(ToolOutput::text(""))
+        } else {
+            Err(ToolError::Failed(
+                "an errand runs only as a tool call".to_owned(),
+            ))
+        }
+    }
+}
+
+impl Harness {
+    /// The errands of the plugin `owner` that `outcome` waits for, in the order the model
+    /// asked for them: none unless it is [waiting](Status::Waiting).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`HarnessError::Run`] if a waiting call's session cannot be read.
+    pub fn errands(&self, owner: &str, outcome: &Outcome) -> Result<Vec<Errand>, HarnessError> {
+        let Status::Waiting { waits, .. } = &outcome.status else {
+            return Ok(Vec::new());
+        };
+        let mut found = Vec::new();
+        for wait in waits {
+            if wait.signal != signal(owner, &wait.call) {
+                continue;
+            }
+            let session = self.journal(&wait.session)?.session();
+            let Some((place, input)) = asked(session.conversation(), &wait.call) else {
+                continue;
+            };
+            found.push((
+                (wait.session.clone(), place),
+                Errand {
+                    session: wait.session.clone(),
+                    call: wait.call.clone(),
+                    tool: wait.tool.clone(),
+                    input,
+                    signal: wait.signal.clone(),
+                },
+            ));
+        }
+        found.sort_by(|(one, _), (other, _)| one.cmp(other));
+        Ok(found.into_iter().map(|(_, errand)| errand).collect())
+    }
+
+    /// Do each errand of the plugin `owner` that `outcome` waits for with `work`, bring what
+    /// it came to as the call's signal, and take the run on, until it waits for none of
+    /// them. `work` gives the call's result as text (or as a [`Done`], which may say what
+    /// the result came to, a prototype), or why it failed, which the model is told as an
+    /// error. Returns the outcome then: the run's end, or what else it waits for
+    /// (a person's answer, another plugin's signal).
+    ///
+    /// Errands are done one at a time, in the order the model asked for them. The work is
+    /// awaited where this is, on whatever executor runs it, and need not be `Send`.
+    ///
+    /// # Errors
+    ///
+    /// As [`signal`](Self::signal): a run that could not be taken on, or a session that
+    /// no longer waits for an errand's signal (it was stopped meanwhile).
+    pub async fn carry_out<F, W, D>(
+        &self,
+        owner: &str,
+        mut outcome: Outcome,
+        mut work: F,
+    ) -> Result<Outcome, HarnessError>
+    where
+        F: FnMut(Errand) -> W,
+        W: Future<Output = Result<D, String>>,
+        D: Into<Done>,
+    {
+        loop {
+            let Some(errand) = self.errands(owner, &outcome)?.into_iter().next() else {
+                return Ok(outcome);
+            };
+            let (session, name) = (errand.session.clone(), errand.signal.clone());
+            outcome = match work(errand).await {
+                Ok(done) => {
+                    let done: Done = done.into();
+                    self.signal_returned(&session, &name, &done.output, done.returned)
+                        .await?
+                }
+                Err(reason) => self.signal_failed(&session, &name, &reason).await?,
+            };
+        }
+    }
+}
+
+/// Where a tool call was asked for: the message's place in the conversation, and the call's
+/// in the message.
+type Place = (usize, usize);
+
+/// Where in `conversation` the tool call `id` was asked for, latest first, and its input.
+fn asked(conversation: &[Message], id: &str) -> Option<(Place, String)> {
+    conversation
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(index, message)| {
+            message
+                .parts
+                .iter()
+                .enumerate()
+                .find_map(|(part, piece)| match piece {
+                    Part::ToolCall(called) if called.id == id => {
+                        Some(((index, part), called.input.clone()))
+                    }
+                    _ => None,
+                })
+        })
+}

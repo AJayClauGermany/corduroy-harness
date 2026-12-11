@@ -11,7 +11,7 @@ use anyhow::Result;
 use async_trait::async_trait;
 use corduroy_core::call::Serve;
 use corduroy_core::{
-    Decision, Gates, Message, Role, TOOL_CALL, ToolCall, ToolResult, Tools, Verdict,
+    Decision, Failure, Gates, Message, Role, TOOL_CALL, ToolCall, ToolResult, Tools, Verdict,
 };
 use serde_json::{Value, json};
 
@@ -123,11 +123,13 @@ impl Operation for GateOperation {
                     // that a model takes the reason as their word and not a stranger's.
                     let reason =
                         format!("the person you are working for declined this call: {reason}");
-                    refusals = refusals.result(ToolResult::failed(call.id, reason));
+                    let refused = ToolResult::failed_as(call.id, Failure::Refused, reason);
+                    refusals = refusals.result(refused);
                 }
                 (Verdict::Deny(reason), _) => {
                     let reason = format!("denied by gate `{}`: {reason}", gated.gate);
-                    refusals = refusals.result(ToolResult::failed(call.id, reason));
+                    let refused = ToolResult::failed_as(call.id, Failure::Refused, reason);
+                    refusals = refusals.result(refused);
                 }
             }
         }
