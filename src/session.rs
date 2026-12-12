@@ -16,7 +16,7 @@
 //! | `gate/decision` | `harness` | `{"point", "id", "tool", "verdict", "reason", "gate", "caller"}`, caused by its `tool/call`: what the gates said |
 //! | `gate/answer` | `user` | `{"id", "tool", "allow", "reason"}`, caused by its `tool/call`: a person's answer to a gate that asked |
 //! | `tool/start` | `harness` | `{"id", "tool"}`, caused by its `tool/call`: the tool is about to run |
-//! | `tool/result` | `environment` | `{"id", "tool", "ok", "output", "bytes", "tokens"}`, and `"content"` when the result is not one block of text, caused by its `tool/call`; with `"signal"` where the call waited and this is what the signal of that name brought; `bytes` and `tokens` are the size of its text, and where the call had a bound `"budget"` is the tokens the model is shown at most and `"cut": true` says the result is longer; a prototype (G34; X42) adds `"error"` to a failed call (why it failed: `unknown-tool`, `invalid-input`, `failed`, `denied`, `refused`, `not-run`, `interrupted`, `timed-out` or `lost`) and `"returned"` (`{"code", "success"}`) where the tool said what its work came to |
+//! | `tool/result` | `environment` | `{"id", "tool", "ok", "output", "bytes", "tokens"}`, and `"content"` when the result is not one block of text, caused by its `tool/call`; with `"signal"` where the call waited and this is what the signal of that name brought; `bytes` and `tokens` are the size of its text, and where the call had a bound `"budget"` is the tokens the model is shown at most and `"cut": true` says the result is longer; a failed call has `"error"` (why it failed: `unknown-tool`, `invalid-input`, `failed`, `denied`, `refused`, `not-run`, `interrupted`, `timed-out` or `lost`) and `"returned"` (`{"code", "success"}`) where the tool said what its work came to |
 //! | `model/request` | `harness` | `{"provider", "model", "messages", "tools", "estimated_tokens"}`: the model is about to be asked, with that many messages and tools, reckoned to take that many tokens; with `"system_hash"` and `"tools_hash"` naming what it carried (see `model/shown`), and `"max_tokens"`, `"temperature"`, `"thinking"` and `"timeout_ms"` where the provider says what it adds; what follows it in the session (the model's `message`, or a `run/end`) says when the answer came |
 //! | `model/shown` | `harness` | `{"hash", "kind"}` with `"text"` (`kind` `system`) or `"tools"` (`kind` `tools`): a system prompt or a set of tool declarations a model was shown, recorded once for a log under the hash the requests that carried it name; of no session |
 //! | `model/retry` | `harness` | `{"provider", "model", "attempt", "kind", "reason", "delay_ms", "by"}`: an attempt at the request failed for `reason` (of `kind`, as a failed `run/end` names them) and it is made again after `delay_ms`; `attempt` counts the retries from 1, and `by` says who retries (`provider`, or `client` for the HTTP client beneath it) |
@@ -29,7 +29,7 @@
 //! | `run/restart` | `harness` | `{"attempt"}`: an unfinished run was picked up again |
 //! | `run/stop` | `user` | `{}`: a person asked the run to stop |
 //! | `tool/wait` | `harness` | `{"id", "tool", "signal"}`, caused by its `tool/call`: the call's result comes with the signal; `"budget"` and `"keep"` where the call had a bound, which what the signal brings is held to |
-//! | `signal` | `environment` | `{"name", "brought", "payload"}`: what a waiting call was waiting for, and whether it came (`ok`), came and failed (`failed`) or will not come (`lost`, which only the harness says), with `"returned"` where whoever brought it said what the work came to (a prototype: G34; X42); the `tool/result` of each call that waited follows it in the same commit |
+//! | `signal` | `environment` | `{"name", "brought", "payload"}`: what a waiting call was waiting for, and whether it came (`ok`), came and failed (`failed`) or will not come (`lost`, which only the harness says), with `"returned"` where whoever brought it said what the work came to; the `tool/result` of each call that waited follows it in the same commit |
 //! | `compaction` | `harness` | `{"summary", "keep_from", "by"}`: the messages before the `message` event `keep_from` are summarised |
 //!
 //! Two belong to no session: each process that opens the log records what it runs as, and a
@@ -97,16 +97,16 @@ use anyhow::{Context as _, Result};
 use corduroy_core::ModelRequest;
 use corduroy_core::sync::Lock;
 use corduroy_core::{
-    BYTES_PER_TOKEN, Content, Decision, Draft, Event, EventId, EventStream, Keep, LogError,
-    Message, Part, Pattern, Query, ResultBudget, Role, SessionId, Source, StopReason, TOOL_CALL,
-    ToolCall, ToolOutput, ToolResult, Usage, Verdict,
+    BYTES_PER_TOKEN, Decision, Draft, Event, EventId, EventStream, Keep, LogError, Message, Part,
+    Pattern, Query, ResultBudget, Role, SessionId, Source, StopReason, TOOL_CALL, ToolCall,
+    ToolOutput, ToolResult, Usage, Verdict,
 };
 use corduroy_core::{Failure, Returned};
 use serde_json::{Value, json};
 
 use crate::bound::{kept, text_bytes};
 use crate::harness::HarnessError;
-use crate::message::{decode, decode_content, encode, encode_content};
+use crate::message::{decode, decode_content, encode};
 use crate::provider::{Asking, ProviderError, ProviderErrorKind, Retry};
 use crate::shape::Shaped;
 
@@ -238,8 +238,7 @@ impl Brought {
         matches!(self, Self::Ok)
     }
 
-    /// Why the call that waited failed, if it did: `failed` or `lost` (a prototype: G34;
-    /// X42).
+    /// Why the call that waited failed, if it did: `failed` or `lost`.
     #[must_use]
     pub const fn failure(self) -> Option<Failure> {
         match self {
@@ -2927,16 +2926,11 @@ fn usage_payload(model: &str, usage: Usage, stop: Option<StopReason>) -> Value {
     Value::Object(payload)
 }
 
-/// The payload of the `tool/result` event for the call `id`: the result's text as `output`,
-/// and its blocks as `content` unless the result is one block of text, which `output`
-/// already is. [`recorded_output`] reads it back.
-///
-/// It says how large the result is as a model reads it: the `bytes` of its text, and the
-/// `tokens` those are counted as.
-///
-/// A prototype (G34; X42) keeps the call apart from what its work came to: a failed call says
-/// why as `error` (`failure`, or else `failed`), and a result its tool reported on says what
-/// as `returned`.
+/// The payload of the `tool/result` event for the call `id`, as the core writes it for every
+/// call ([`corduroy_core::tool::result_payload`]): the result's text as `output`, its size,
+/// its blocks as `content` unless it is one block of text, why a failed call failed as
+/// `error` (`failure`, or else `failed`) and what its tool said it came to as `returned`.
+/// [`recorded_output`] reads it back.
 fn result_payload(
     id: &str,
     tool: &str,
@@ -2944,38 +2938,15 @@ fn result_payload(
     failure: Option<Failure>,
     output: &ToolOutput,
 ) -> Value {
-    let bytes = text_bytes(output);
-    let mut payload = json!({
-        "id": id, "tool": tool, "ok": ok, "output": output.to_text(),
-        "bytes": bytes, "tokens": estimate(bytes),
-    });
-    let Some(fields) = payload.as_object_mut() else {
-        return payload;
-    };
-    if !ok {
-        let failure = failure.unwrap_or(Failure::Failed);
-        fields.insert("error".to_owned(), json!(failure.as_str()));
-    }
-    if let Some(returned) = output.returned() {
-        fields.insert("returned".to_owned(), returned_json(*returned));
-    }
-    if !matches!(output.content(), [Content::Text(_)]) {
-        fields.insert("content".to_owned(), encode_content(output));
-    }
-    payload
+    let failure = (!ok).then(|| failure.unwrap_or(Failure::Failed));
+    let written = corduroy_core::tool::result_payload(id, tool, failure, output);
+    serde_json::from_str(&written).unwrap_or(Value::Null)
 }
 
 /// What a tool says its result came to, as `"returned"` holds it: `{"code", "success"}`,
-/// each where it was said (a prototype: G34; X42).
+/// each where it was said ([`Returned::to_json`]).
 pub(crate) fn returned_json(returned: Returned) -> Value {
-    let mut fields = serde_json::Map::new();
-    if let Some(code) = returned.code {
-        fields.insert("code".to_owned(), json!(code));
-    }
-    if let Some(success) = returned.success {
-        fields.insert("success".to_owned(), json!(success));
-    }
-    Value::Object(fields)
+    serde_json::from_str(&returned.to_json()).unwrap_or(Value::Null)
 }
 
 /// What `"returned"` says, read back; anything else in it is left out.
@@ -3007,6 +2978,8 @@ fn recorded_output(id: EventId, payload: &Value) -> Result<ToolOutput> {
 #[cfg(test)]
 mod tests {
     use alloc::vec;
+
+    use corduroy_core::Content;
 
     use super::*;
 

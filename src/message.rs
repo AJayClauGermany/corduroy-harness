@@ -56,7 +56,7 @@ fn encode_part(part: &Part) -> Option<Value> {
                 "content": encode_content(&result.output),
             });
             // Why the call failed, and what its tool said the result came to, as the
-            // `tool/result` records them (a prototype: G34; X42). The model is shown neither.
+            // `tool/result` records them. The model is shown neither.
             if let Some(fields) = part.as_object_mut() {
                 if let Some(failure) = result.failure.filter(|_| !result.ok) {
                     fields.insert("error".to_owned(), json!(failure.as_str()));
@@ -73,20 +73,11 @@ fn encode_part(part: &Part) -> Option<Value> {
 }
 
 /// The blocks of a tool's output as JSON: `{"type": "text", "text"}` and
-/// `{"type": "image", "mime_type", "data"}`, the image in base64.
+/// `{"type": "image", "mime_type", "data"}`, the image in base64, as the core writes them
+/// ([`ToolOutput::content_json`]).
 #[must_use]
 pub fn encode_content(output: &ToolOutput) -> Value {
-    let blocks: Vec<Value> = output
-        .content()
-        .iter()
-        .map(|block| match block {
-            Content::Image { mime_type, data } => {
-                json!({"type": "image", "mime_type": mime_type, "data": BASE64.encode(data)})
-            }
-            text => json!({"type": "text", "text": text.to_string()}),
-        })
-        .collect();
-    Value::Array(blocks)
+    serde_json::from_str(&output.content_json()).unwrap_or(Value::Null)
 }
 
 /// Read the blocks [`encode_content`] wrote. A kind of block this version does not know

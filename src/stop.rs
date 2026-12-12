@@ -26,6 +26,8 @@ use std::time::Instant;
 
 use corduroy_core::sync::Lock;
 
+use crate::timer::{Bell, Timer};
+
 /// Shared by a run, the child sessions it runs and the tools it calls: once asked, each of
 /// them finishes what it can and the run ends as stopped.
 #[derive(Debug, Clone)]
@@ -158,6 +160,68 @@ impl Stop {
         #[cfg(not(feature = "std"))]
         let _: Option<Duration> = limit;
         Some(work.await)
+    }
+}
+
+impl Stop {
+    /// How much of `limit` is left of the run's time: by the system's clock with `std`, by
+    /// `now` (the event stream's, in milliseconds) without it. `None` where there is no
+    /// start to count from.
+    #[cfg_attr(
+        feature = "std",
+        expect(
+            clippy::unnecessary_wraps,
+            reason = "without `std` there may be no start to count from"
+        )
+    )]
+    fn left(&self, limit: Duration, now: &(dyn Fn() -> u64 + Sync)) -> Option<Duration> {
+        #[cfg(feature = "std")]
+        {
+            let _: &(dyn Fn() -> u64 + Sync) = now;
+            Some(limit.saturating_sub(self.began.elapsed()))
+        }
+        #[cfg(not(feature = "std"))]
+        {
+            let driven = now().checked_sub(self.began?).unwrap_or_default();
+            Some(limit.saturating_sub(Duration::from_millis(driven)))
+        }
+    }
+
+    /// [`within`](Self::within), woken by the host's `timer` rather than a thread of the
+    /// harness's, and so kept without `std` as well: `None` once the run has been driven for
+    /// `limit`, by the harness's clock (`now` without `std`), and `work` is dropped where it
+    /// stood. Without a limit, or with no start to count from, `work` is simply waited for.
+    ///
+    /// A prototype (G26 in `docs/open-questions.md`): see [`crate::timer`].
+    pub(crate) async fn within_timed<T>(
+        &self,
+        limit: Option<Duration>,
+        timer: &dyn Timer,
+        now: &(dyn Fn() -> u64 + Sync),
+        work: impl Future<Output = T>,
+    ) -> Option<T> {
+        let Some(limit) = limit else {
+            return Some(work.await);
+        };
+        let bell = Bell::new();
+        let ring = Waker::from(Arc::clone(&bell));
+        let mut work = pin!(work);
+        poll_fn(|cx| {
+            if let Poll::Ready(done) = work.as_mut().poll(cx) {
+                return Poll::Ready(Some(done));
+            }
+            let Some(left) = self.left(limit, now) else {
+                return Poll::Pending;
+            };
+            if left.is_zero() {
+                return Poll::Ready(None);
+            }
+            if bell.wait(cx.waker()) {
+                timer.wake_after(left, ring.clone());
+            }
+            Poll::Pending
+        })
+        .await
     }
 }
 

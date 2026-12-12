@@ -677,7 +677,6 @@ version = "0.1.0"
 name = "corduroy-wasm"
 version = "0.1.0"
 dependencies = [
- "base64 0.23.1",
  "corduroy-core",
  "corduroy-shell",
  "corduroy-test-support",

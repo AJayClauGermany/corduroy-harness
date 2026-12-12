@@ -10,8 +10,6 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD as BASE64;
 use corduroy_core::add_on::{
     self as contract, AddOnHost, CAPABILITY_DENIED, Load, REQUESTED, STATE_REMOVE, STATE_SET,
     bounded, narrowed,
@@ -563,41 +561,13 @@ fn content_for(block: Content) -> types::Content {
     }
 }
 
-/// The payload of the `tool/result` event for the call `id`: the result's text as `output`,
-/// and its blocks as `content` unless the result is one block of text, which `output`
-/// already is. The harness records the model's own calls in the same form; its `session`
-/// module says what that is.
+/// The payload of the `tool/result` event for the call `id`, in the one shape the core writes
+/// for every call, the harness's own included ([`corduroy_core::tool::result_payload`]).
 fn result_payload(id: &str, tool: &str, failure: Option<Failure>, output: &ToolOutput) -> Value {
-    let ok = failure.is_none();
-    let mut payload = json!({"id": id, "tool": tool, "ok": ok, "output": output.to_text()});
-    let Some(fields) = payload.as_object_mut() else {
-        return payload;
-    };
-    // Why a call failed, apart from what its tool said its result came to (a prototype: G34
-    // in `docs/open-questions.md`; X42 in `docs/prototypes.md`).
-    if let Some(failure) = failure {
-        fields.insert("error".to_owned(), json!(failure.as_str()));
-    }
-    if let Some(returned) = output.returned() {
-        let mut said = serde_json::Map::new();
-        if let Some(code) = returned.code {
-            said.insert("code".to_owned(), json!(code));
-        }
-        if let Some(success) = returned.success {
-            said.insert("success".to_owned(), json!(success));
-        }
-        fields.insert("returned".to_owned(), Value::Object(said));
-    }
-    if !matches!(output.content(), [Content::Text(_)]) {
-        let blocks = output.content().iter().map(|block| match block {
-            Content::Image { mime_type, data } => {
-                json!({"type": "image", "mime_type": mime_type, "data": BASE64.encode(data)})
-            }
-            text => json!({"type": "text", "text": text.to_string()}),
-        });
-        fields.insert("content".to_owned(), blocks.collect());
-    }
-    payload
+    serde_json::from_str(&corduroy_core::tool::result_payload(
+        id, tool, failure, output,
+    ))
+    .unwrap_or(Value::Null)
 }
 
 impl HostState {

@@ -33,6 +33,7 @@
 //! hearing = "granted"           # an add-on hears only what its `log-read` grant reaches
 //! guards = "declared"           # an add-on gates only the points its entry lists in `gates`
 //! replace_add_ons = true        # an add-on whose code changed is replaced before the next run
+//! step_limit = 200              # a run ends after this many steps in a row ask the model nothing
 //! ```
 //!
 //! **Nothing in the table is promised.** A key may change or go, and each is listed in
@@ -152,6 +153,10 @@ pub struct Experimental {
     /// not start.
     #[serde(default)]
     pub replace_add_ons: Option<bool>,
+    /// How many steps in a row may ask the model nothing before the run is ended as
+    /// failed. 0, or left out, bounds them only by the run's time.
+    #[serde(default)]
+    pub step_limit: Option<u32>,
 }
 
 /// One `[experimental.harnesses.<name>]` entry: another harness this agent hands tasks to.
@@ -198,7 +203,7 @@ pub struct Switch {
 }
 
 /// Every switch, in the order `corduroy experiments` lists them.
-pub const SWITCHES: [Switch; 22] = [
+pub const SWITCHES: [Switch; 23] = [
     Switch {
         key: "tool_seconds",
         question: "G15",
@@ -375,6 +380,14 @@ pub const SWITCHES: [Switch; 22] = [
                its state read back from the log. Where the new code does not start, the old \
                goes on and the command says why",
     },
+    Switch {
+        key: "step_limit",
+        question: "G33",
+        takes: "steps in a row; 0 is off",
+        does: "a run ends as failed once this many steps in a row have asked the model \
+               nothing (an operation, the gates, the tools or a loop that never asks), with \
+               a reason that names what took the last step; a model turn counts again",
+    },
 ];
 
 /// The name of the front end `corduroy acp` loads, where the agent file has none of its
@@ -504,6 +517,7 @@ impl Experimental {
             self.replace_add_ons
                 .filter(|on| *on)
                 .map(|on| on.to_string()),
+            count(self.step_limit.map(u64::from)),
         ];
         SWITCHES
             .iter()
@@ -682,8 +696,8 @@ impl Experimental {
     }
 
     /// `harness` with what the table sets on it before anything is loaded: the bound on a
-    /// tool call, the loop, the provider the loop asks where one falls back, and the order
-    /// of the prompt parts.
+    /// tool call, the loop, the provider the loop asks where one falls back, the order of
+    /// the prompt parts and the bound on steps that ask the model nothing.
     pub(crate) fn settings(&self, mut harness: Harness, file: &AgentFile) -> Harness {
         if let Some(seconds) = self.tool_seconds.filter(|seconds| *seconds > 0) {
             harness = harness.with_tool_limit(Duration::from_secs(seconds));
@@ -702,6 +716,9 @@ impl Experimental {
         }
         if self.prompt_order.as_deref() == Some("steady-first") {
             harness = harness.with_prompt_order(PromptOrder::SteadyFirst);
+        }
+        if let Some(steps) = self.step_limit.filter(|steps| *steps > 0) {
+            harness = harness.with_step_limit(steps);
         }
         harness
     }
@@ -845,7 +862,7 @@ mod tests {
              packages = true\nscheduler = true\nshaping = true\npage_json = true\n\
              prompt_order = \"steady-first\"\ncalls = \"together\"\ntool_progress = true\n\
              ask_again = 1\njs_add_ons = true\nhearing = \"granted\"\n\
-             guards = \"declared\"\nreplace_add_ons = true\n\
+             guards = \"declared\"\nreplace_add_ons = true\nstep_limit = 200\n\
              [experimental.harnesses.other]\ncommand = \"corduroy\"\nargs = [\"acp\"]\n",
         )
         .unwrap();
@@ -922,7 +939,7 @@ mod tests {
              store = \"file\"\nloop = \"\"\nharnesses = {}\n\
              packages = false\nscheduler = false\nshaping = false\n\
              prompt_order = \"names\"\ncalls = \"in-order\"\ntool_progress = false\n\
-             ask_again = 0\njs_add_ons = false\n",
+             ask_again = 0\njs_add_ons = false\nstep_limit = 0\n",
         )
         .unwrap();
 

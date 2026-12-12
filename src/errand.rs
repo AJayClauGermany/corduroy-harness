@@ -1,8 +1,8 @@
 //! Errands: tool calls whose work the host does, outside the loop.
 //!
-//! **A prototype, promised to nobody** (G29 in `docs/open-questions.md`, whether the loop gives
-//! a host "stay with a run that waits for a signal"; `docs/prototypes.md`, X41, says what it
-//! found).
+//! The loop gives a host this, and each host does not write it again (decided 12 December
+//! 2026: G29, from X41 in `docs/prototypes.md`, which two web pages drove their tools
+//! through).
 //!
 //! A host whose tools answer later (a web page's promise, a worker on another thread, a
 //! process at the other end of a pipe) cannot run them where the loop calls a tool, which is
@@ -53,6 +53,14 @@ pub struct Errand {
     pub input: String,
     /// The signal the call waits for: `<owner>/<call id>`.
     pub signal: String,
+    /// Whether the tool says calling it twice is calling it once
+    /// ([`ToolSpec::replay_safe`]), as it is plugged in now.
+    ///
+    /// An errand a host finds without the work it began (a web page loaded again, a process
+    /// started again) may have been done already. The host makes it again only if this is
+    /// true, and otherwise fails it with a reason the model is told, as `continue_run` does
+    /// for a call that started and never finished (decided: G29).
+    pub replay_safe: bool,
 }
 
 /// What an errand's work came to, as [`Harness::carry_out`] brings it.
@@ -60,8 +68,6 @@ pub struct Errand {
 /// The call's result as text, and, where the tool says, what that result came to
 /// ([`Returned`]: an exit status, say), which the `signal` and the call's `tool/result`
 /// record as `"returned"`. Text is one as it is.
-///
-/// **A prototype** (G34 in `docs/open-questions.md`; X42 in `docs/prototypes.md`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Done {
@@ -176,6 +182,7 @@ impl Harness {
                     tool: wait.tool.clone(),
                     input,
                     signal: wait.signal.clone(),
+                    replay_safe: self.replay_safe(&wait.tool),
                 },
             ));
         }
@@ -186,8 +193,7 @@ impl Harness {
     /// Do each errand of the plugin `owner` that `outcome` waits for with `work`, bring what
     /// it came to as the call's signal, and take the run on, until it waits for none of
     /// them. `work` gives the call's result as text (or as a [`Done`], which may say what
-    /// the result came to, a prototype), or why it failed, which the model is told as an
-    /// error. Returns the outcome then: the run's end, or what else it waits for
+    /// the result came to), or why it failed, which the model is told as an error. Returns the outcome then: the run's end, or what else it waits for
     /// (a person's answer, another plugin's signal).
     ///
     /// Errands are done one at a time, in the order the model asked for them. The work is
