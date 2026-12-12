@@ -3,7 +3,7 @@
 //! **A prototype** of one answer to G25 in `docs/open-questions.md` (may a loop run the
 //! calls of one step side by side?); X31 in `docs/prototypes.md` says what it found. It is
 //! the standard step but where it makes the calls the model asked for ([`Loop::take`] of
-//! [`Due::Calls`], a prototype of X35): those are
+//! [`Due::Calls`]): those are
 //! taken in the model's order, and each run of calls next to one another whose tools say
 //! they are [read-only](corduroy_harness::core::ToolSpec::read_only) is made together. A
 //! call to any other tool is made alone, after the calls before it and before those after

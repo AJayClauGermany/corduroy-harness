@@ -11,7 +11,8 @@
 //! from the program's own, which is where a model provider's key is. It is given the plain
 //! variables a process needs to run at all ([`PLAIN`]), each as the program itself has it,
 //! and beyond those only what it was told to: [`ShellKernel::with_env`] sets a variable, and
-//! [`ShellKernel::passing`] hands one of the program's own through by name.
+//! [`ShellKernel::passing`] hands one of the program's own through by name. On macOS,
+//! a confined kernel searches the system directories first unless given an explicit `PATH`.
 
 #![expect(
     clippy::multiple_crate_versions,
@@ -23,7 +24,7 @@ use std::fmt;
 use std::io::{BufRead as _, BufReader, Read, Write};
 use std::mem;
 use std::path::PathBuf;
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -287,6 +288,17 @@ impl ShellKernel {
                 command.env(name, value);
             }
         }
+        // Seatbelt may let a shell on the inherited PATH start and then deny its
+        // libraries (for example, a Nix sh). Prefer the system tools it can read.
+        #[cfg(target_os = "macos")]
+        if self.confined.is_some() && !self.passed.iter().any(|name| name == "PATH") {
+            let mut path = std::ffi::OsString::from("/bin:/usr/bin:/sbin:/usr/sbin");
+            if let Some(rest) = std::env::var_os("PATH").filter(|rest| !rest.is_empty()) {
+                path.push(":");
+                path.push(rest);
+            }
+            command.env("PATH", path);
+        }
         command.envs(self.env.iter().map(|(name, value)| (name, value)));
     }
 
@@ -301,16 +313,21 @@ impl ShellKernel {
                 .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "-"])
                 .env("TERM", "dumb");
         }
-        command
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null());
+        // A launcher such as sandbox-exec can fail before the shell redirects its
+        // diagnostics. Keep those on the same pipe so they arrive before end of output.
+        let (stdout, writer) = std::io::pipe().map_err(unavailable)?;
+        let stderr = if self.prefix.is_empty() {
+            Stdio::null()
+        } else {
+            Stdio::from(writer.try_clone().map_err(unavailable)?)
+        };
+        command.stdin(Stdio::piped()).stdout(writer).stderr(stderr);
         if let Some(dir) = &self.dir {
             command.current_dir(dir);
         }
         own_process_group(&mut command);
         let mut child = self.launch(command).map_err(unavailable)?;
-        let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+        let Some(mut stdin) = child.stdin.take() else {
             return Err(KernelError::Unavailable("shell has no pipes".to_owned()));
         };
         let preamble: &[u8] = match self.dialect {
@@ -597,7 +614,7 @@ impl Drop for Session {
 }
 
 /// Forward the shell's output line by line from a thread, so reads can time out.
-fn read_lines(stdout: ChildStdout) -> Receiver<String> {
+fn read_lines(stdout: std::io::PipeReader) -> Receiver<String> {
     let (sender, receiver) = mpsc::channel();
     thread::spawn(move || {
         let mut reader = BufReader::new(stdout);
@@ -772,6 +789,21 @@ mod tests {
         assert!(process.running());
         process.kill();
         assert!(!process.running());
+    }
+
+    #[test]
+    fn a_launcher_that_exits_before_the_shell_starts_says_why() {
+        let mut kernel = ShellKernel::new().with_prefix(vec![
+            "sh".into(),
+            "-c".into(),
+            "read -r preamble; read -r home; read -r cell; echo refused >&2; exit 1".into(),
+        ]);
+        assert_eq!(
+            kernel.exec("echo unreachable", Duration::from_secs(5)),
+            Err(KernelError::Exited {
+                output: "refused\n".into()
+            })
+        );
     }
 
     #[test]

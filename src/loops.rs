@@ -114,7 +114,8 @@ pub trait Loop: Send + Sync {
     /// step takes only that part and leaves the rest, so that loops made this way can be
     /// layered ([`Run::take_with`]). Leaves everything unless a loop says otherwise.
     ///
-    /// **A prototype** (G5 in `docs/open-questions.md`; X35 in `docs/prototypes.md`).
+    /// The first layer to return [`Taken::Step`] finishes the step. Completed
+    /// operations have already committed their effects and bypass all layers.
     ///
     /// # Errors
     ///
@@ -127,8 +128,6 @@ pub trait Loop: Send + Sync {
 /// What the standard step would do now, worked out and not yet done
 /// ([`Run::due`]). An operation that did something has done it already: its step is
 /// [`Done`](Self::Done), and nothing is left to take.
-///
-/// **A prototype** (G5 in `docs/open-questions.md`; X35 in `docs/prototypes.md`).
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum Due {
@@ -144,7 +143,7 @@ pub enum Due {
     Ask(Shaped),
 }
 
-/// What a loop did with what was [due](Due) ([`Loop::take`]). A prototype (G5; X35).
+/// What a loop did with what was [due](Due) ([`Loop::take`]).
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum Taken {
@@ -216,9 +215,6 @@ impl<'run> Run<'run> {
     /// operation's step is done: [`perform`](Self::perform) does the rest, or a loop does
     /// it its own way.
     ///
-    /// **A prototype** (G5 in `docs/open-questions.md`; X35 in `docs/prototypes.md`): the
-    /// standard step split in two, so that a loop can change one part of it.
-    ///
     /// # Errors
     ///
     /// As [`operate`](Self::operate).
@@ -250,7 +246,7 @@ impl<'run> Run<'run> {
 
     /// Do `due` as the standard step does: make the calls one after another
     /// ([`call_tools`](Self::call_tools)), wait, end, or ask the model
-    /// ([`ask_shaped`](Self::ask_shaped)). A prototype (G5; X35).
+    /// ([`ask_shaped`](Self::ask_shaped)).
     ///
     /// # Errors
     ///
@@ -265,10 +261,9 @@ impl<'run> Run<'run> {
         }
     }
 
-    /// One step taken by `layers`: what is [due](Self::due) is offered to each in turn
-    /// ([`Loop::take`]), the first that takes it makes the step, and what none takes is
-    /// [performed](Self::perform) as the standard step would. With no layers, this is the
-    /// standard step. A prototype (G5; X35).
+    /// Return a completed operation's step directly. Otherwise offer the pending
+    /// action to each layer in order ([`Loop::take`]). The first to take it makes the
+    /// step. If all pass, [perform](Self::perform) what the last layer left.
     ///
     /// # Errors
     ///
@@ -276,6 +271,10 @@ impl<'run> Run<'run> {
     pub async fn take_with(&self, layers: &[&dyn Loop]) -> Result<Step, HarnessError> {
         let mut due = self.due().await?;
         for layer in layers {
+            // The operation already committed its effects, including any gate decision.
+            if let Due::Done(step) = due {
+                return Ok(step);
+            }
             match layer.take(self, due).await? {
                 Taken::Step(step) => return Ok(step),
                 Taken::Left(left) => due = left,
@@ -452,7 +451,7 @@ impl<'run> Run<'run> {
 ///
 /// A loop of one's own can wrap this one, to watch or adjust its steps, or take its parts
 /// from [`Run`] and order them differently. It is [`Run::due`] then [`Run::perform`], so a
-/// loop that changes one part takes only that part ([`Loop::take`], a prototype).
+/// loop that changes one part takes only that part ([`Loop::take`]).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct StandardLoop;
 

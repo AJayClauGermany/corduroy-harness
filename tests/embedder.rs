@@ -907,8 +907,8 @@ async fn as_it_stands_nothing_ends_a_tool_that_does_not_look() {
     let outcome = harness.run("work").await.unwrap();
 
     // The run's time was up after 20 ms. It ended when the tool chose to return, ten
-    // times later: a run's time is looked at where the model is asked, and a tool call has
-    // no bound of the harness's (G15).
+    // times later. The run's limit is checked between steps and no separate tool
+    // deadline was configured (G15).
     assert_eq!(outcome.status, Status::TimeLimitReached);
     assert!(began.elapsed() >= Duration::from_millis(200));
 }

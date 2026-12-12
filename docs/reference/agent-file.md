@@ -62,6 +62,8 @@ does not: the provider is built without its HTTP client, so `corduroy check` and
 else asks no model still work, and the first request fails saying why, naming
 `SSL_CERT_FILE` or `SSL_CERT_DIR` where one is set and nothing could be read from it. That
 holds for a provider at `http://127.0.0.1` too, whose client is set up the same way.
+On macOS and Windows the client uses the system trust store, so a missing file or
+directory named by those variables alone does not prevent a request.
 
 A request that fails in a way worth trying again (a rate limit, a server error, a dropped
 connection) is made again three times at most, each time recorded as
@@ -125,6 +127,11 @@ is. They are given the plain variables a process needs to run (`PATH`, `HOME`, `
 as you have it, and beyond those only what `env` sets and `pass` names. Whatever is given
 this way is in the open: a command can print it, and what it prints is in the log. So
 `pass` a credential only when a command needs the value itself.
+
+On macOS, a `confined` kernel searches `/bin:/usr/bin:/sbin:/usr/sbin` before the
+inherited `PATH` so the shell and its tools can load their libraries under Seatbelt.
+Set `env.PATH` to choose a different order or use `pass = ["PATH"]` to keep your own.
+For a custom toolchain, include its programs and libraries in `read`.
 
 A `shell` or `powershell` kernel without a sandbox launcher can do whatever the account
 running `corduroy` can. `prefix` can put its processes under an OS sandbox; it does not
@@ -369,7 +376,7 @@ line beginning `trying` for each that is.
 | `hearing` | string | `"open"`, or left out | `"granted"`: a WebAssembly add-on hears only what its `log-read` grant reaches, as `log-read.read` would return it, in the sessions and topics the grant names. A subscription the grant reaches nothing of refuses the add-on as it starts, saying which. Without a grant an add-on hears its own topics (`<add-on>/…`) and the `tool/*` events of its own tools. The default agent's `inspect` and `skills` hold the grant they need. ([X37](../prototypes.md#x37-what-an-add-on-hears-held-to-its-grant)) |
 | `guards` | string | `"open"`, or left out | `"declared"`: a WebAssembly add-on gates only the decision points its [`[[add-ons]]`](#add-ons) entry lists in `gates`; one that answers for another point as it starts is refused, saying which and the line to add. An add-on loaded by an add-on may guard only what its loader may, which is nothing unless the loader's own entry lists it, and a package may guard nothing. The `add-on/load` request shows the gates what the add-on may guard, as `guards`. The default agent's `approval` and `inspect` list `tool/call`. ([X39](../prototypes.md#x39-a-guard-declared-before-it-starts)) |
 | `replace_add_ons` | boolean | `false`, or left out | Before each run of a command that stays up, where the agent file is read again, an add-on whose code file changed and whose entry did not is replaced in place: the same name, grants and bare names, its `state` read back from the log, and `plugin/replaced` recorded. Where the new code does not start (it asks for what the entry does not grant, say), the old code goes on and the command says why. Without it, new code behind the same entry waits for a restart. ([X38](../prototypes.md#x38-an-add-on-replaced-while-the-agent-runs)) |
-| `step_limit` | integer | `0`, or left out | A run ends as `failed` once this many steps in a row have asked the model nothing: an operation, the gates, the tools or a loop that never asks did something, and again, with no model turn between. The reason names what took the last step. A model turn, or a message that waited beginning the run's next part, counts again from nothing. An ordinary run takes one or two such steps between turns. Without it, such steps are bounded only by `max_seconds`. ([X43](../prototypes.md#x43-a-bound-on-steps-that-ask-the-model-nothing)) |
+| `step_limit` | integer | `0`, or left out | Counts consecutive applied steps without a new model turn. The first step over the limit runs before the harness ends the run as `failed` and names that step. Its effects remain. A new model turn or a queued message starting the next part of a run resets the count. Retries inside one step do not count separately. See [X43](../prototypes.md#x43-a-bound-on-steps-that-ask-the-model-nothing). |
 
 An entry of `harnesses` has these keys, and refuses any other:
 

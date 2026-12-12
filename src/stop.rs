@@ -240,8 +240,7 @@ impl Stop {
     /// comes first, so a tool that looks ends early either way. Without a clock the work
     /// is simply waited for.
     ///
-    /// A prototype (G15 in `docs/open-questions.md`): see
-    /// [`Harness::with_tool_limit`](crate::Harness::with_tool_limit).
+    /// See [`Harness::with_tool_limit`](crate::Harness::with_tool_limit).
     pub(crate) async fn call_within<T>(
         &self,
         limit: Duration,

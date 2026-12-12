@@ -37,8 +37,9 @@ harness.plugin(
 );
 ```
 
-An add-on that imports an interface it was not granted is never instantiated; a call outside a
-grant's scope is refused and recorded on the event stream. Its tools are named
+**What can the add-on do?** A capability defines operations and a grant limits their reach.
+Here `fs-read` lets the add-on read under `/work`. An add-on missing a required grant never
+starts. The host refuses and records calls outside the grant's scope. The add-on's tools are named
 `pi_tools__read` and so on (`<add-on>__<tool>`), unless given a bare name (`.bare(..)`, the
 agent file's `[tools]`).
 
@@ -55,8 +56,11 @@ Each tool call is logged when it starts and when it returns, so after a crash a 
 call's result is reused, a call that never started simply runs, and the one that was running
 is repeated only if its tool says that is safe; otherwise the model is told and decides.
 
-**Gates** decide whether a tool call may run. Any plugin can be one, add-ons included;
-the strictest answer wins, and an "ask" makes the run wait, across restarts, for a person:
+**May this call proceed?** A gate can deny a call to the read tool even for a file under
+`/work`. Approving the call cannot extend the tool's `fs-read` grant. See
+[capabilities, grants and gates](docs/explanation/security-model.md#capabilities-grants-and-gates).
+Any plugin can be a gate, add-ons included. The strictest answer wins, and an "ask" makes
+the run wait, across restarts, for a person:
 
 ```rust
 harness.plugin(runtime.load("add-ons/…/approval.wasm")?.config(r#"{"mode":"smart"}"#));

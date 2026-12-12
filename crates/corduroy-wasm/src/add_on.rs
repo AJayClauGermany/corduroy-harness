@@ -306,8 +306,8 @@ impl WasmAddOn {
         }
     }
 
-    /// Instantiate the component with exactly the granted interfaces linked.
-    fn instantiate(&self, ctx: &Context<'_>) -> Result<Instance, PluginError> {
+    /// Prepare the component with exactly the granted interfaces linked.
+    fn prepare(&self, ctx: &Context<'_>) -> Result<Instance, PluginError> {
         let missing = contract::missing(&self.requires, &self.grants);
         if !missing.is_empty() {
             return Err(PluginError::new(format!(
@@ -362,8 +362,7 @@ impl WasmAddOn {
             config: self.config.clone(),
             tools: self.tool_names(),
         };
-        let inner = blueprint.instantiate().map_err(PluginError::new)?;
-        Ok(Instance::new(blueprint, inner, ctx.events()))
+        Ok(Instance::new(blueprint, ctx.events()))
     }
 }
 
@@ -391,7 +390,7 @@ impl Plugin for WasmAddOn {
     }
 
     fn apply(&mut self, ctx: &mut Context<'_>) -> Result<(), PluginError> {
-        let instance = Arc::new(self.instantiate(ctx)?);
+        let instance = Arc::new(self.prepare(ctx)?);
         let info = instance
             .call(|add_on, store| add_on.call_activate(store, &self.config))
             .map_err(PluginError::new)?

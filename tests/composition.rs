@@ -22,9 +22,9 @@ use corduroy_harness::core::{
 };
 use corduroy_harness::scripted::{ScriptedProvider, call as ask_call, say};
 use corduroy_harness::{
-    Answer, DEFAULT_PROVIDER, Due, Effect, Harness, HarnessError, LOOPS, Loop, Loops, MAIN, Next,
-    OPERATIONS, OUTSIDE, Operation, Operations, Outside, Provider, Queueing, REACH, Reach, Reached,
-    Run, SHAPERS, Session, Shapers, Status, Step, Taken, as_model,
+    Answer, DEFAULT_PROVIDER, Due, Effect, End, Harness, HarnessError, LOOPS, Loop, Loops, MAIN,
+    Next, OPERATIONS, OUTSIDE, Operation, Operations, Outside, Provider, Queueing, REACH, Reach,
+    Reached, Run, SHAPERS, Session, Shapers, Status, Step, Taken, as_model,
 };
 use serde_json::{Value, json};
 
@@ -651,6 +651,48 @@ impl Loop for Stamping {
             other => other,
         }))
     }
+}
+
+/// Finish once the deterministic operations have no more work. Both layers would
+/// take the request, but only the first should ever see it.
+struct Finish(Trace, &'static str);
+
+#[async_trait::async_trait]
+impl Loop for Finish {
+    async fn step(&self, run: &Run<'_>) -> Result<Step, HarnessError> {
+        let second = Self(Arc::clone(&self.0), "second");
+        run.take_with(&[self, &second]).await
+    }
+
+    async fn take(&self, _run: &Run<'_>, due: Due) -> Result<Taken, HarnessError> {
+        assert!(matches!(due, Due::Ask(_)), "already completed: {due:?}");
+        note(&self.0, self.1);
+        Ok(Taken::Step(Step::End(End::Yielded)))
+    }
+}
+
+#[tokio::test]
+async fn completed_operations_bypass_layers_and_the_first_taker_can_finish_without_a_model() {
+    let trace: Trace = Arc::default();
+    let harness = Harness::open(Arc::default())
+        .unwrap()
+        .with_operation(Arc::new(Noting(Arc::clone(&trace))))
+        .with_operation(repeating("check", 1, || Next::Continue(Vec::new())))
+        .with_loop("finish");
+    harness
+        .loops()
+        .insert("finish", Arc::new(Finish(Arc::clone(&trace), "first")))
+        .unwrap();
+
+    let outcome = harness.run("check").await.unwrap();
+
+    assert_eq!(outcome.status, Status::Yielded);
+    assert_eq!(recorded(&trace), ["operation", "operation", "first"]);
+    assert_eq!(
+        payloads(&harness, &main_session(), "model/request"),
+        Vec::<Value>::new()
+    );
+    assert_eq!(payloads(&harness, &main_session(), "run/end").len(), 1);
 }
 
 /// An operation, a shaper and a layered loop, each from a plugin of its own, see one step

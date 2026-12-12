@@ -780,10 +780,10 @@ fn check_says_what_the_agent_has_and_an_add_on_cannot_read_the_agent_file() {
 }
 
 #[test]
-fn certificates_that_cannot_be_read_stop_a_request_and_not_the_command() {
+fn missing_certificate_paths_leave_check_working_and_only_affect_clients_that_use_them() {
     let workspace = scratch("cli-certificates");
     let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
-    let (address, _seen) = model(vec![answer("never asked")]).unwrap();
+    let (address, seen) = model(vec![answer("Reached the model.")]).unwrap();
     fs::write(
         workspace.join("corduroy.toml"),
         agent_file(address, &add_ons),
@@ -802,12 +802,22 @@ fn certificates_that_cannot_be_read_stop_a_request_and_not_the_command() {
     assert!(check.status.success(), "{report}\n{}", text(&check.stderr));
     assert!(report.contains("tool      read (read-only)"), "{report}");
 
-    // The first request is where it fails, saying which variable to look at.
+    assert!(seen.lock().unwrap().is_empty(), "check asked the model");
+
     let run = corduroy_with(&workspace, &["run", "hi"], "", &env).unwrap();
     let said = format!("{}{}", text(&run.stdout), text(&run.stderr));
-    assert_eq!(run.status.code(), Some(1), "{said}");
-    assert!(said.contains("SSL_CERT_FILE names"), "{said}");
-    assert!(said.contains("no-such-certificates.pem"), "{said}");
+    if cfg!(any(target_vendor = "apple", windows)) {
+        // The native verifier uses the system trust store. These paths do not break it.
+        assert!(run.status.success(), "{said}");
+        assert!(said.contains("Reached the model."), "{said}");
+        assert_eq!(seen.lock().unwrap().len(), 1);
+    } else {
+        // Where the paths supply the roots, building the client fails before sending.
+        assert_eq!(run.status.code(), Some(1), "{said}");
+        assert!(said.contains("SSL_CERT_FILE names"), "{said}");
+        assert!(said.contains("no-such-certificates.pem"), "{said}");
+        assert!(seen.lock().unwrap().is_empty(), "the model was asked");
+    }
 }
 
 #[test]
@@ -1319,7 +1329,13 @@ fn the_confined_shell_writes_the_workspace_and_says_what_it_does_not_hold() {
     if cfg!(target_os = "linux") {
         assert!(stdout.contains("! kernel shell holds less"), "{stdout}");
     }
-    assert_eq!(fs::read_to_string(workspace.join("made")).unwrap(), "in\n");
+    let made = fs::read_to_string(workspace.join("made")).unwrap_or_else(|error| {
+        panic!(
+            "could not read made: {error}\n{stdout}\n{}",
+            text(&output.stderr)
+        );
+    });
+    assert_eq!(made, "in\n");
     assert!(!elsewhere.join("made").exists());
 }
 

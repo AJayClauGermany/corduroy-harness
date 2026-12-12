@@ -41,7 +41,7 @@ pub(super) struct Blueprint {
 
 impl Blueprint {
     /// A new store and instance, not yet activated.
-    pub(super) fn instantiate(&self) -> Result<Inner, String> {
+    fn instantiate(&self) -> wasmtime::Result<Inner> {
         let mut store = Store::new(
             &self.engine,
             HostState {
@@ -65,17 +65,14 @@ impl Blueprint {
             },
         );
         store.limiter(|state| &mut state.limits);
-        store
-            .set_fuel(self.limits.fuel_per_call)
-            .map_err(|error| format!("{error:#}"))?;
-        let exports = bindings::AddOn::instantiate(&mut store, &self.component, &self.linker)
-            .map_err(|error| format!("{error:#}"))?;
+        store.set_fuel(self.limits.fuel_per_call)?;
+        let exports = bindings::AddOn::instantiate(&mut store, &self.component, &self.linker)?;
         Ok(Inner { store, exports })
     }
 }
 
 /// A store and the exports of the component instantiated in it.
-pub(super) struct Inner {
+struct Inner {
     store: Store<HostState>,
     exports: bindings::AddOn,
 }
@@ -201,8 +198,7 @@ impl Refused {
 
 /// The instance, if it is alive, how often it has trapped, and whether a call has it.
 struct Slot {
-    /// `None` once a call has trapped: a trapped component instance cannot be entered again.
-    /// Also `None` while a call has taken it out to run.
+    /// Empty before activation, while a call holds the instance, and after a trap.
     live: Option<Inner>,
     traps: u32,
     /// A call is running. Others wait on [`Instance::freed`].
@@ -264,12 +260,12 @@ pub(super) struct Instance {
 }
 
 impl Instance {
-    pub(super) fn new(blueprint: Blueprint, inner: Inner, events: Arc<EventStream>) -> Self {
+    pub(super) fn new(blueprint: Blueprint, events: Arc<EventStream>) -> Self {
         Self {
             id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
             blueprint,
             slot: Mutex::new(Slot {
-                live: Some(inner),
+                live: None,
                 traps: 0,
                 busy: false,
                 missed: VecDeque::new(),
@@ -340,7 +336,7 @@ impl Instance {
     ) -> Result<T, String> {
         let link = Link::push(self.id);
         let mut raised = Vec::new();
-        let result = self.revive(&mut claim, &mut raised).and_then(|mut inner| {
+        let result = self.ready(&mut claim, &mut raised).and_then(|mut inner| {
             let ran = inner.run(self.blueprint.limits.fuel_per_call, call);
             raised.extend(ran.events);
             match ran.result {
@@ -516,12 +512,22 @@ impl Instance {
         })
     }
 
-    /// The claimed instance, or a new one if the last call trapped.
-    fn revive(&self, claim: &mut Claim<'_>, raised: &mut Vec<Draft>) -> Result<Inner, String> {
+    /// Instantiate inside the call so traps in the component's start code are recorded too.
+    fn ready(&self, claim: &mut Claim<'_>, raised: &mut Vec<Draft>) -> Result<Inner, String> {
         if let Some(inner) = claim.live.take() {
             return Ok(inner);
         }
-        let mut inner = self.blueprint.instantiate()?;
+        let mut inner = self.blueprint.instantiate().map_err(|error| {
+            if error.is::<wasmtime::Trap>() {
+                self.trapped(&mut claim.traps, &error, raised)
+            } else {
+                format!("{error:#}")
+            }
+        })?;
+        // The first call is activation itself. Only a restart needs to repeat it here.
+        if claim.traps == 0 {
+            return Ok(inner);
+        }
         let ran = inner.run(self.blueprint.limits.fuel_per_call, |add_on, store| {
             add_on.call_activate(store, &self.blueprint.config)
         });

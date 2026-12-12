@@ -133,8 +133,10 @@ A plugin that gates a decision point, seen as something that stands in for the p
 (`approval`, `inspect`). `AddOnInfo::guard("tool/call")` is how a Rust add-on says it
 gates a point.
 
-- **Planned:** adding a guard is free, since it only narrows. Removing or replacing one is
-  asked of the person, by the host, and of no gate.
+- **Planned.** The agent can propose a guard. The operator must
+  [approve it before it takes effect](../design.md#who-asks-who-answers-and-who-speaks).
+  The host asks the person directly about removal or replacement. A guard has no say
+  over its own removal.
 - **Decided, not built; a prototype:** a guard is known to be one before it starts, by the
   `gates` key of its entry, and one that answers for a point its entry does not list is
   refused. [X39](../prototypes.md#x39-a-guard-declared-before-it-starts) holds an add-on to

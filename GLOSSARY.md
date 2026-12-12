@@ -35,6 +35,10 @@ The rest: [plugins](docs/glossary/plugins.md), [add-ons](docs/glossary/add-ons.m
 
 ## Capabilities
 
+**Can** and **may** answer different questions. A capability and its grant define what an
+add-on **can** do. At a decision point, gates decide whether a particular action **may**
+proceed. See the [file read example](docs/explanation/security-model.md#capabilities-grants-and-gates).
+
 | Word | Means here |
 | --- | --- |
 | **capability** | One host interface of the add-on world (`wit/corduroy.wit`, the typed boundary between the add-on host and an add-on) that an add-on may import: `fs-read`, `kernel`, `http` and thirteen more. An add-on reaches nothing any other way. Capabilities are for add-ons only: an extension is checked by nothing. |
@@ -50,7 +54,7 @@ The rest: [capabilities](docs/glossary/capabilities.md).
 | **tool** | Something the model can ask the harness to do, registered by a plugin under a name. The harness has none of its own. A tool that fails gives an error result that goes back to the model: it is data, not a failure of the run. |
 | **kernel** | A long-lived interpreter that keeps its state between calls: in what ships, a persistent shell. It is also the only way a process is started. Not the operating system's kernel, and not a sandbox: which kernel an add-on may use is the security decision. |
 | **gate** | A plugin asked, before something happens, whether it may. It is asked at a *decision point* (`tool/call`, `add-on/load`, `session/start`) and answers with a *verdict*: allow, ask or deny. The strictest verdict wins and is recorded before the thing happens. Gates decide, and events only observe. |
-| **model** | What is asked and answers, named `<provider>/<model>` wherever a plugin or a grant names one. It is never trusted: the limits are on what its tools reach, never on what it is told. |
+| **model** | Something a loop or plugin can ask for a result, such as a decision, an embedding or a written answer. A [run can finish without one](docs/design.md#what-it-is-for). A plugin or grant names one as `<provider>/<model>`. A model is never trusted. The limits are on what its tools reach. |
 | **provider** | A named source of models: a `[providers.<name>]` entry of the agent file, which the loop asks by name on every request. Not the *provider of a service*, which is whichever plugin provides it. |
 
 The rest: [tools](docs/glossary/tools.md), [kernels](docs/glossary/kernels.md),

@@ -347,8 +347,7 @@ struct Budget {
     time: Option<Duration>,
     /// How many tokens the model may write in it.
     output: Option<u64>,
-    /// For how long one tool call is waited for. A prototype: see
-    /// [`Harness::with_tool_limit`].
+    /// How long the harness waits for one tool call. See [`Harness::with_tool_limit`].
     tool: Option<Duration>,
     /// How many steps in a row may ask the model nothing. A prototype: see
     /// [`Harness::with_step_limit`].
@@ -490,9 +489,10 @@ impl Harness {
         Ok(harness)
     }
 
-    /// A harness over `events` with no plugins at all, not even a provider: the model comes
-    /// from a plugin registered in [`Models`], such as [`provider`](crate::provider()).
-    /// Until one is there, every model request fails and the run ends as [`Status::Failed`].
+    /// Open a harness over `events` without a provider. A loop can complete deterministic
+    /// work without asking a model. To make model requests, register a plugin in
+    /// [`Models`], such as [`provider`](crate::provider()). Asking for a missing provider
+    /// ends the run as [`Status::Failed`].
     ///
     /// # Errors
     ///
@@ -716,12 +716,11 @@ impl Harness {
     /// what it returns then is dropped. A call that waits for a signal has returned, and
     /// is not held to this.
     ///
-    /// **A prototype** of one answer to G15 in `docs/open-questions.md` (whether a bound on
-    /// a tool call is the harness's or each tool's): nothing here is promised, and
-    /// `docs/prototypes.md` says what it found. Without it a call is waited for until its
-    /// tool returns. Without the `std` feature there is no clock, and the bound is not
-    /// kept; where the loop runs on no tokio runtime a tool runs where the loop does, and
-    /// cannot be given up on.
+    /// The record says `"error": "timed-out"` when the harness stops waiting. The tool
+    /// may still be running and its effects remain. By default there is no call limit.
+    /// Enforcing this limit requires a timer and a separate thread for blocking work.
+    /// Today that requires the `tokio` feature and a Tokio runtime. A tool running
+    /// synchronously on the loop's thread can hold the loop until it returns.
     #[must_use]
     pub const fn with_tool_limit(mut self, limit: Duration) -> Self {
         self.budget.tool = Some(limit);
@@ -743,7 +742,7 @@ impl Harness {
         self
     }
 
-    /// For how long a tool call is waited for, if that is limited. A prototype: see
+    /// How long the harness waits for a tool call, if limited. See
     /// [`with_tool_limit`](Self::with_tool_limit).
     #[must_use]
     pub const fn tool_limit(&self) -> Option<Duration> {

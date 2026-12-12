@@ -4,7 +4,7 @@
 //! **A prototype** of one answer to G28 in `docs/open-questions.md` (can a loop ask the
 //! model and look before the answer is recorded?); X34 in `docs/prototypes.md` says what it
 //! found. It is the standard step but where it asks the model ([`Loop::take`] of
-//! [`Due::Ask`], a prototype of X35): the answer comes
+//! [`Due::Ask`]): the answer comes
 //! back unrecorded ([`Run::ask_aside`]). An answer whose every call is to a tool the
 //! request offered, with an input that is a JSON object, is kept ([`Run::keep`]) as the
 //! standard loop would have recorded it. Any other is set aside ([`Run::set_aside`]): in

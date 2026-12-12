@@ -156,9 +156,9 @@ that way round?
 
 ---
 
-## T9. Should the harness give up on a tool call?
+## T9. When should a tool call time out?
 
-*Answers:* [G15](open-questions.md#g15-does-the-harness-bound-a-tool-call), by
+*Answers:* [G15](open-questions.md#g15-how-does-the-harness-bound-a-tool-call), by
 [X13](prototypes.md#x13-a-bound-on-a-tool-call). Without the key a call is waited for until
 its tool returns, however long.
 
@@ -781,7 +781,7 @@ outside the grant is refused as it is for a component.
 
 ## T30. What an add-on hears
 
-*Answers:* [D13](open-questions.md#d13-is-what-an-add-on-hears-granted), by
+*Answers:* [D13](open-questions.md#d13-how-do-session-grants-narrow-event-delivery), by
 [X37](prototypes.md#x37-what-an-add-on-hears-held-to-its-grant). Without the key an add-on
 hears whatever it subscribes to; with it, only what its `log-read` grant reaches.
 
@@ -831,7 +831,7 @@ running.
 
 ## T32. A guard declared before it starts
 
-*Answers:* [D13](open-questions.md#d13-is-what-an-add-on-hears-granted) and
+*Answers:* [D13](open-questions.md#d13-how-do-session-grants-narrow-event-delivery) and
 [H19](open-questions.md#h19-may-a-run-go-on-without-a-part-that-did-not-start), by
 [X39](prototypes.md#x39-a-guard-declared-before-it-starts). Without the key an add-on gates
 whatever points it names as it starts; with it, only those its entry lists in `gates`.
@@ -850,9 +850,9 @@ and the reason names the point and the line to add. With `add-on-manager` on, as
 to load `approval.wasm`: the load is shown to the gates with `"guards": []`, and the add-on
 does not start.
 
-*Look at:* whether a line per guard is one too many to write; whether a guard that does not
-start should stop every run (it does, as any part that does not start); and whether a
-package the agent writes should ever be able to guard.
+*Look at* whether the refusal identifies the add-on, the decision point and the entry
+that needs changing. This trial checks declarations. [Operator approval for a new
+guard](design.md#who-asks-who-answers-and-who-speaks) still needs to be built.
 
 > Found:
 
@@ -861,8 +861,9 @@ package the agent writes should ever be able to guard.
 *Answers:* [G33](open-questions.md#g33-what-bounds-a-runs-steps), by
 [X43](prototypes.md#x43-a-bound-on-steps-that-ask-the-model-nothing). Without the key a run
 whose steps never ask the model (an operation that always has something to do, a loop
-that never asks) goes on until `max_seconds`, or for ever; with it, the run ends as failed
-after that many such steps in a row, saying what took the last.
+that never asks) can go on until `max_seconds`, or for ever. With the key, the harness
+ends the run as failed after the first step over the limit and names what took that step.
+The step has already run, so its effects remain.
 
 ```toml
 [experimental]
@@ -873,9 +874,18 @@ step_limit = 20
 corduroy run "list the files here, then read the largest"
 ```
 
-An ordinary run finishes as before: `corduroy report` shows one or two steps between model
-turns. To see it end one, set `ask_again = 5` beside it and a small `step_limit` (`2`),
-with a model that calls tools it was not offered.
+For a repeatable comparison without a model server, run the two cases in
+[`tests/composition.rs`](../tests/composition.rs).
+
+```bash
+cargo test -p corduroy-harness --test composition a_step_limit_
+```
+
+The `busy` operation repeats until it exceeds a limit of 50 without asking the model.
+The other run completes three tool calls under a limit of one because each new model
+turn resets the count. Retries in [X34](prototypes.md#x34-an-answer-looked-at-before-it-is-recorded)
+all happen inside a single step, so increasing `ask_again` cannot simulate a repeating
+operation.
 
 *Look at:* whether a step limit is a figure you would ever set, or only the harness's;
 whether a run ended so should be `failed` or a status of its own, as `turn-limit` is; and
