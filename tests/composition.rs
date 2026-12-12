@@ -1145,6 +1145,61 @@ async fn as_it_stands_steps_that_never_ask_the_model_are_not_bounded_by_the_turn
     );
 }
 
+/// A prototype of one answer to G33 (`docs/prototypes.md`, X43): a bound the harness keeps
+/// on steps in a row that ask the model nothing ends the same run as failed, naming the
+/// operation that took the last step, and the model is never asked.
+#[tokio::test]
+async fn a_step_limit_ends_a_run_whose_steps_never_ask_the_model() {
+    let model = scripted([say("Never asked.")]);
+    let harness = Harness::new(Arc::<ScriptedProvider>::clone(&model))
+        .unwrap()
+        .with_max_turns(2)
+        .with_step_limit(50)
+        .with_operation(repeating("busy", 500, || Next::Continue(Vec::new())));
+
+    let outcome = harness.run("go").await.unwrap();
+
+    let Status::Failed { reason } = &outcome.status else {
+        panic!("{:?}", outcome.status);
+    };
+    assert!(
+        reason.contains("50 steps") && reason.contains("`busy`"),
+        "{reason}"
+    );
+    assert_eq!(model.requests().len(), 0);
+    assert!(!harness.journal(&main_session()).unwrap().unfinished());
+}
+
+/// The bound counts steps in a row: a model turn starts the count again, so an agent whose
+/// every answer calls tools runs to its end under a bound of one step between turns.
+#[tokio::test]
+async fn a_step_limit_counts_again_from_each_model_turn() {
+    let model = scripted([
+        ask_call("c1", "push", &json!({})),
+        ask_call("c2", "push", &json!({})),
+        ask_call("c3", "push", &json!({})),
+        say("Pushed three times."),
+    ]);
+    let harness = Harness::new(Arc::<ScriptedProvider>::clone(&model))
+        .unwrap()
+        .with_step_limit(1);
+    harness.plugin(plugin_fn("pusher", &[TOOLS], |ctx| {
+        let pushed = tool_fn(spec("push"), |_| Ok("pushed"));
+        ctx.injected::<Tools>(TOOLS)?
+            .register(ctx, "push", Arc::new(pushed))?;
+        Ok(())
+    }));
+
+    let outcome = harness.run("push thrice").await.unwrap();
+
+    assert!(
+        matches!(outcome.status, Status::Finished { .. }),
+        "{:?}",
+        outcome.status
+    );
+    assert_eq!(model.requests().len(), 4);
+}
+
 /// The time limit holds before every step, not only before the model is asked: a run
 /// whose operation keeps it going without ever asking the model ends at its time.
 #[tokio::test]

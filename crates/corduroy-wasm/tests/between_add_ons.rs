@@ -267,7 +267,8 @@ fn an_add_on_that_calls_a_tool_receives_its_content_blocks() {
         })
     );
     assert_eq!(peeked, json!({"ok": "peek"}));
-    // The add-on host recorded each result: the image block by block, the text as it always was.
+    // The add-on host recorded each result in the one shape every call's has: the image block
+    // by block, the text as it always was, and the size of the text as a model reads it.
     assert_eq!(
         payloads(&host.app, "tool/result"),
         [
@@ -276,12 +277,17 @@ fn an_add_on_that_calls_a_tool_receives_its_content_blocks() {
                 "tool": "snap",
                 "ok": true,
                 "output": "the view\n[image: image/png, 8 bytes]",
+                "bytes": 8,
+                "tokens": 3,
                 "content": [
                     {"type": "text", "text": "the view"},
                     {"type": "image", "mime_type": "image/png", "data": "iVBORw0KGgo="},
                 ],
             }),
-            json!({"id": "plugin:testbed:2", "tool": "peek", "ok": true, "output": "peek"}),
+            json!({
+                "id": "plugin:testbed:2", "tool": "peek", "ok": true, "output": "peek",
+                "bytes": 4, "tokens": 2,
+            }),
         ]
     );
 }

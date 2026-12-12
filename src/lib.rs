@@ -109,6 +109,7 @@ pub mod scripted;
 pub mod session;
 pub mod shape;
 pub mod stop;
+pub mod timer;
 pub mod tool_progress;
 pub mod tools;
 
@@ -119,7 +120,7 @@ pub use corduroy_core as core;
 pub use corduroy_core::{ModelInfo, ModelReply, ModelRequest, StopReason, Usage};
 #[cfg(feature = "wasm")]
 pub use corduroy_wasm as wasm;
-pub use errand::{Done, Errand};
+pub use errand::{Done, Errand, Undone};
 pub use gates::GateOperation;
 pub use harness::{Harness, HarnessError, OPERATIONS, Once, Operations, Outcome, Status, Stepped};
 pub use hearing::{CHECKPOINT_TOKENS, Checkpoints};
@@ -140,4 +141,5 @@ pub use session::{
     SessionInfo, Sessions, TOOL_PROGRESS, TURN_END, Wait, ends_run, removal,
 };
 pub use shape::{SHAPERS, Shape, Shaped, Shapers};
+pub use timer::Timer;
 pub use tools::Called;

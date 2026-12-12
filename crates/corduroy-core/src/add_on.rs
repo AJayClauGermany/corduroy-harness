@@ -52,9 +52,12 @@ pub const CAPABILITIES: &[&str] = &[
     "service", "add-ons", "llm", "secret", "http", "log-read", "session",
 ];
 
-/// What an add-on may reach with no grant, since it reaches nothing outside the add-on
-/// itself: `names`, what the add-on's own tools go by.
-pub const UNGRANTED: &[&str] = &["names"];
+/// What an add-on may reach with no grant.
+///
+/// Each reaches nothing outside the add-on itself and the call it serves: `names`, what the
+/// add-on's own tools go by, and `returned`, what the work of the tool call it serves came
+/// to.
+pub const UNGRANTED: &[&str] = &["names", "returned"];
 
 /// The capabilities that reach a registry the host provides, and the name it is provided
 /// under: an add-on that holds one needs that registry.

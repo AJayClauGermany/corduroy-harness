@@ -23,11 +23,19 @@
 //! | [`page_json`] | P14 | the `page` kind, built with what the page reads served as JSON as well, for another front end |
 //!
 //! Each is an extension like any other (a plugin compiled in, registered through its
-//! `Context`), and each but the last is an extension kind of the [`Standard`](crate::Standard),
-//! under a name that begins with `x-` so that nobody takes it for part of what is promised.
+//! `Context`), and each but the last is an extension kind under a name that begins with `x-`
+//! ([`kinds`]), so that nobody takes it for part of what is promised. They are a crate of
+//! their own, apart from the standard set (`corduroy-std`), which holds only what ships
+//! promised: the command adds these kinds to its [`Standard`](corduroy_std::Standard) as it
+//! reads an agent file's `[experimental]` table.
 //! The last is no extension of its own: it changes how the page is built, so a switch puts
-//! it in place of the [`PAGE`](crate::extension::PAGE) kind, and the page's entry in an
+//! it in place of the [`PAGE`](corduroy_std::extension::PAGE) kind, and the page's entry in an
 //! agent file stays as it is.
+
+#![expect(
+    clippy::multiple_crate_versions,
+    reason = "the wasmtime and oi-kit dependency trees each pull several versions of shared crates"
+)]
 
 pub mod ask_again;
 pub mod fallback;
@@ -47,8 +55,8 @@ use corduroy_acp::{Connect, Permissions};
 use corduroy_harness::core::Spawn;
 use serde_json::Value;
 
-use crate::extension::{Asked, Built, Extensions};
-use crate::places::Places;
+use corduroy_std::Places;
+use corduroy_std::{Asked, Built, Extensions};
 
 /// The extension kind of [`input::tool_input`].
 pub const TOOL_INPUT: &str = "x-tool-input";
@@ -96,13 +104,13 @@ pub const LAYERS: &str = "x-layers";
 
 /// The page, with what it reads served as JSON as well.
 ///
-/// It is the [`PAGE`](crate::extension::PAGE) kind as the standard set has it, but for
+/// It is the [`PAGE`](corduroy_std::extension::PAGE) kind as the standard set has it, but for
 /// that. **A prototype** (P14 in `docs/open-questions.md`; X25 in `docs/prototypes.md`):
 /// the switch `page_json` puts it in place of the standard kind.
 #[must_use]
 pub fn page_json() -> Extensions {
-    Extensions::none().kind(crate::extension::PAGE, |asked| {
-        let config = crate::extension::page_config(asked)?.json(true);
+    Extensions::none().kind(corduroy_std::extension::PAGE, |asked| {
+        let config = corduroy_std::extension::page_config(asked)?.json(true);
         Ok(Box::new(corduroy_page::page(asked.name, config)))
     })
 }

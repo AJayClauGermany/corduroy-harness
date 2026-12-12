@@ -1,0 +1,33 @@
+[package]
+name = "corduroy-experimental"
+description = "A prototype: the prototypes a person switches on from an agent file's [experimental] table, each an extension kind beginning with x-, promised to nobody."
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+corduroy-harness = { workspace = true, features = ["tokio", "wasm"] }
+corduroy-std = { workspace = true }
+corduroy-page = { workspace = true }
+# The Agent Client Protocol, spoken as the agent and as the client.
+corduroy-acp = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["std"] }
+# `packages`: a package's manifest, and the hash of what it holds.
+sha2 = { workspace = true }
+toml = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
+corduroy-test-support = { workspace = true }

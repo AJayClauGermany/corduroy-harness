@@ -66,13 +66,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use corduroy_experimental::packages;
 use corduroy_harness::core::add_on::{AddOnHost, CAPABILITIES, Load};
 use corduroy_harness::core::{FiberId, FiberState, Grants, ModelInfo, Plugin, Scope};
 use corduroy_harness::wasm::WORLD;
 use corduroy_harness::{Harness, ProcessInfo, provider};
 use corduroy_providers::ProviderSpec;
 use corduroy_std::add_on_host::{self, Setup};
-use corduroy_std::experimental::packages;
 pub use corduroy_std::{DATA_DIR, Places};
 use corduroy_std::{KEYRING_SECRET, MCP, OLD_KEYRING, Standard, kernel_kind, secret_kind};
 use serde::{Deserialize, Serialize};

@@ -222,8 +222,8 @@ impl Called {
 }
 
 /// The result of the call `id` that came to `outcome`. A failed tool is data for the model,
-/// not an error for the run; why it failed is kept apart from its text (a prototype: G34;
-/// X42), and a call the harness stopped waiting for, which `timed_out` says, failed so.
+/// not an error for the run; why it failed is kept apart from its text (`Failure`), and a
+/// call the harness stopped waiting for, which `timed_out` says, failed so.
 fn answered(id: String, outcome: Result<ToolOutput, ToolError>, timed_out: bool) -> ToolResult {
     match outcome {
         Ok(output) => ToolResult::new(id, true, output),

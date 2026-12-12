@@ -7,14 +7,14 @@ use std::fs;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use corduroy_experimental::CALLS_TOGETHER;
+use corduroy_experimental::together::TOGETHER;
 use corduroy_harness::core::{
     Message, Pattern, Scope, TOOLS, ToolCall, ToolSpec, Tools, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, say};
 use corduroy_harness::wasm::WasmRuntime;
 use corduroy_harness::{Harness, Status};
-use corduroy_std::experimental::CALLS_TOGETHER;
-use corduroy_std::experimental::together::TOGETHER;
 use corduroy_std::{Asked, Extensions, Places};
 use corduroy_test_support::{add_on, scratch};
 use serde_json::{Value, json};
@@ -55,7 +55,7 @@ fn agent(
             config: &config,
             places: &places,
         };
-        let plugin = Extensions::builtin()
+        let plugin = corduroy_experimental::kinds(Extensions::builtin())
             .build(CALLS_TOGETHER, &asked)
             .ok_or("no kind")??;
         harness.plugin(plugin);

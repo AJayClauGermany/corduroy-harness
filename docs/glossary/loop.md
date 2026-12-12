@@ -120,3 +120,17 @@ steps of the loop: an empty answer is asked for once more, and a call repeated w
 same input and the same result (alone, or in a short cycle with others) is no longer
 run. The `skills` add-on's reminder to save a
 skill is also called a nudge.
+
+### timer (the host's)
+
+What the host hands the harness to be woken after a while (`Timer`, `Harness::with_timer`):
+"wake this task once that long has passed". The harness still reads the time from its own
+clock (the system's, or without `std` the event stream's), so a timer only wakes, and one
+that wakes early is asked again. With it, a model request still being answered at the
+run's time limit is dropped there on any build, and not only where the harness can start a
+thread to sleep. A prototype
+([X44](../prototypes.md#x44-a-timer-the-host-hands-in)).
+
+- **Not** the event stream's clock (`EventStream::with_clock`), which says what time it is
+  and wakes nobody.
+- **Not** a [limit of a run](runs.md#limits-of-a-run), which the timer helps keep.

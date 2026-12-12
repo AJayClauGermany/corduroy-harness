@@ -10,8 +10,6 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD as BASE64;
 use corduroy_core::add_on::{
     self as contract, AddOnHost, CAPABILITY_DENIED, Load, REQUESTED, STATE_REMOVE, STATE_SET,
     bounded, narrowed,
@@ -19,8 +17,9 @@ use corduroy_core::add_on::{
 use corduroy_core::{
     ADD_ON_LOAD, Asked, CallError as CoreCallError, Content, Draft, Event, EventId, EventStream,
     Failure, FiberId, Gates, Grants, HttpClients, HttpRequest, KernelError, Kernels, Message,
-    ModelError, ModelRequest, Models, Query, Requests, SERVICE_CALL, Scope, Secrets, Services,
-    SessionId, Source, TOOL_CALL, ToolError as CoreToolError, ToolOutput, Tools, Verdict, json,
+    ModelError, ModelRequest, Models, Query, Requests, Returned, SERVICE_CALL, Scope, Secrets,
+    Services, SessionId, Source, TOOL_CALL, ToolError as CoreToolError, ToolOutput, Tools, Verdict,
+    json,
 };
 use serde_json::{Value, json};
 use wasmtime::StoreLimits;
@@ -30,7 +29,7 @@ use super::bindings::Credential;
 use super::bindings::corduroy::add_on::types::{Ask, CallError, HostError, ToolError, ToolSpec};
 use super::bindings::corduroy::add_on::{
     add_ons, clock, events, fs_read, fs_write, http, kernel, llm, log, log_read, names, random,
-    secret, service, session, state, tools, types,
+    returned, secret, service, session, state, tools, types,
 };
 use super::paths;
 
@@ -143,6 +142,9 @@ pub(super) struct HostState {
     pub(super) credentials: Vec<Option<String>>,
     /// What `names` answers.
     pub(super) tools: ToolNames,
+    /// What the work of the tool call being served came to, as `returned` was last told it
+    /// during the call; taken when `call-tool` returns.
+    pub(super) returned: Option<Returned>,
 }
 
 /// The names an add-on's tools go by: `<add-on>__<tool>`, but for those the agent file
@@ -459,6 +461,23 @@ impl names::Host for HostState {
     }
 }
 
+impl returned::Host for HostState {
+    fn report(&mut self, code: Option<i64>, success: Option<bool>) {
+        // Only a tool call has a result for it to describe.
+        if corduroy_core::call::current().is_none_or(|current| current.call.is_none()) {
+            return;
+        }
+        let mut said = Returned::new();
+        if let Some(code) = code {
+            said = said.with_code(code);
+        }
+        if let Some(success) = success {
+            said = said.with_success(success);
+        }
+        self.returned = Some(said);
+    }
+}
+
 impl session::Host for HostState {
     fn current(&mut self) -> Result<Option<String>, HostError> {
         let Some(scope) = corduroy_core::call::current() else {
@@ -563,41 +582,13 @@ fn content_for(block: Content) -> types::Content {
     }
 }
 
-/// The payload of the `tool/result` event for the call `id`: the result's text as `output`,
-/// and its blocks as `content` unless the result is one block of text, which `output`
-/// already is. The harness records the model's own calls in the same form; its `session`
-/// module says what that is.
+/// The payload of the `tool/result` event for the call `id`, in the one shape the core writes
+/// for every call, the harness's own included ([`corduroy_core::tool::result_payload`]).
 fn result_payload(id: &str, tool: &str, failure: Option<Failure>, output: &ToolOutput) -> Value {
-    let ok = failure.is_none();
-    let mut payload = json!({"id": id, "tool": tool, "ok": ok, "output": output.to_text()});
-    let Some(fields) = payload.as_object_mut() else {
-        return payload;
-    };
-    // Why a call failed, apart from what its tool said its result came to (a prototype: G34
-    // in `docs/open-questions.md`; X42 in `docs/prototypes.md`).
-    if let Some(failure) = failure {
-        fields.insert("error".to_owned(), json!(failure.as_str()));
-    }
-    if let Some(returned) = output.returned() {
-        let mut said = serde_json::Map::new();
-        if let Some(code) = returned.code {
-            said.insert("code".to_owned(), json!(code));
-        }
-        if let Some(success) = returned.success {
-            said.insert("success".to_owned(), json!(success));
-        }
-        fields.insert("returned".to_owned(), Value::Object(said));
-    }
-    if !matches!(output.content(), [Content::Text(_)]) {
-        let blocks = output.content().iter().map(|block| match block {
-            Content::Image { mime_type, data } => {
-                json!({"type": "image", "mime_type": mime_type, "data": BASE64.encode(data)})
-            }
-            text => json!({"type": "text", "text": text.to_string()}),
-        });
-        fields.insert("content".to_owned(), blocks.collect());
-    }
-    payload
+    serde_json::from_str(&corduroy_core::tool::result_payload(
+        id, tool, failure, output,
+    ))
+    .unwrap_or(Value::Null)
 }
 
 impl HostState {

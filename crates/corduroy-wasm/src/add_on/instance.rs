@@ -60,6 +60,7 @@ impl Blueprint {
                 started: Instant::now(),
                 wait: self.limits.outbound_wait,
                 credentials: Vec::new(),
+                returned: None,
                 tools: self.tools.clone(),
             },
         );

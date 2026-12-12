@@ -76,7 +76,7 @@ flowchart LR
   r_secrets --> vault["keyring, env, sign-in<br/>(extensions)"]
 ```
 
-Not capabilities, linked with no grant: `types`, `names`.
+Not capabilities, linked with no grant: `types`, `names`, `returned`.
 
 ## One host call
 

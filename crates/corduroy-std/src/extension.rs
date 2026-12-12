@@ -265,11 +265,13 @@ fn confinement_in(asked: &Asked<'_>, dir: &Path) -> Result<Confinement, String> 
         .fold(confinement, Confinement::reaching))
 }
 
-/// The MCP server `[mcp.<name>]` describes: a `command` started through a kernel (`shell` by
-/// default), or a `url`, with the `secret` or the variable (`bearer_token_env`) its bearer
-/// token comes from.
-/// How an entry of the kind [`PAGE`] sets its page up.
-pub(crate) fn page_config(asked: &Asked<'_>) -> Result<corduroy_page::Config, String> {
+/// How an entry of the kind [`PAGE`] sets its page up: what a kind that builds the page
+/// another way (a prototype's, say) starts from.
+///
+/// # Errors
+///
+/// Why the entry cannot be read: a key it does not take, or a `port` that is no port.
+pub fn page_config(asked: &Asked<'_>) -> Result<corduroy_page::Config, String> {
     asked.only(&["port"])?;
     let port = match asked.config.get("port") {
         None => 0,
@@ -315,6 +317,9 @@ fn nudges_in(asked: &Asked<'_>) -> Built {
     )))
 }
 
+/// The MCP server `[mcp.<name>]` describes: a `command` started through a kernel (`shell` by
+/// default), or a `url`, with the `secret` or the variable (`bearer_token_env`) its bearer
+/// token comes from.
 fn mcp_server_in(asked: &Asked<'_>) -> Built {
     asked.only(&[
         "command",
@@ -566,8 +571,9 @@ impl Extensions {
     /// | `keyring-secret` | none | the secret named like the entry, read from the system's keyring (the macOS Keychain, the Windows Credential Manager, the Secret Service) when it is first used; what `[secrets.<name>]` with `kind = "keyring"` builds |
     /// | `chatgpt-secret` | `keep` (`keyring`, the default, or `file`) | the secret named like the entry: the access token of a `ChatGPT` sign-in (`corduroy login`), renewed as it runs out; what `[secrets.<name>]` with `kind = "chatgpt"` builds |
     ///
-    /// And the prototypes of [`crate::experimental`], under kinds that begin with `x-`
-    /// ([`crate::experimental::kinds`]): promised to nobody.
+    /// The prototypes a switch loads, under kinds that begin with `x-`, are not among them:
+    /// they are the crate `corduroy-experimental`'s, which the command adds as it reads an
+    /// agent file's `[experimental]` table.
     #[must_use]
     pub fn builtin() -> Self {
         let kinds = Self::none()
@@ -592,10 +598,7 @@ impl Extensions {
             .kind(NUDGES, nudges_in)
             .kind(MCP, mcp_server_in);
         let system: Arc<dyn Keyring> = Arc::new(Os::new());
-        // The prototypes a person can switch on, each under a kind that begins with `x-`.
-        crate::experimental::kinds(kinds)
-            .kind(ENV_SECRET, env_secret_in)
-            .keeping_in(&system)
+        kinds.kind(ENV_SECRET, env_secret_in).keeping_in(&system)
     }
 
     /// With the kinds that keep something in a keyring reading `keyring`:

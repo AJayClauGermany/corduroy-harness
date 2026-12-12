@@ -6,15 +6,15 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
+use corduroy_experimental::ask_again::ASK_AGAIN as ASK_AGAIN_LOOP;
+use corduroy_experimental::layers::LAYERS as LAYERS_LOOP;
+use corduroy_experimental::together::TOGETHER;
+use corduroy_experimental::{ASK_AGAIN, CALLS_TOGETHER, LAYERS};
 use corduroy_harness::core::{
     Message, Pattern, Plugin, TOOLS, ToolCall, ToolSpec, Tools, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Due, End, Harness, HarnessError, Loop, Run, Status, Step, Taken};
-use corduroy_std::experimental::ask_again::ASK_AGAIN as ASK_AGAIN_LOOP;
-use corduroy_std::experimental::layers::LAYERS as LAYERS_LOOP;
-use corduroy_std::experimental::together::TOGETHER;
-use corduroy_std::experimental::{ASK_AGAIN, CALLS_TOGETHER, LAYERS};
 use corduroy_std::{Asked, Extensions, Places};
 use serde_json::{Value, json};
 
@@ -28,7 +28,7 @@ fn built(kind: &str, name: &str, config: &Value) -> Result<Box<dyn Plugin>, Fail
         config,
         places: &places,
     };
-    Ok(Extensions::builtin()
+    Ok(corduroy_experimental::kinds(Extensions::builtin())
         .build(kind, &asked)
         .ok_or("no kind")??)
 }

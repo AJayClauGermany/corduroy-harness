@@ -148,7 +148,7 @@ pub(crate) fn text_bytes(output: &ToolOutput) -> usize {
 
 /// `output` with its text cut to `bytes`, keeping `keep` of each block and saying what was
 /// left out. `None` if it fits as it is.
-fn fit(output: &ToolOutput, bytes: usize, keep: Keep) -> Option<ToolOutput> {
+pub(crate) fn fit(output: &ToolOutput, bytes: usize, keep: Keep) -> Option<ToolOutput> {
     let total = text_bytes(output);
     if total <= bytes {
         return None;
@@ -165,7 +165,8 @@ fn fit(output: &ToolOutput, bytes: usize, keep: Keep) -> Option<ToolOutput> {
         }
         other => other.clone(),
     });
-    Some(blocks.collect())
+    let returned = output.returned().copied().unwrap_or_default();
+    Some(ToolOutput::new(blocks.collect()).with_returned(returned))
 }
 
 /// `text` cut to about `bytes`, keeping the part `keep` names and saying in a line what was

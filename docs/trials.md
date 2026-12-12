@@ -855,3 +855,30 @@ start should stop every run (it does, as any part that does not start); and whet
 package the agent writes should ever be able to guard.
 
 > Found:
+
+## T33. A bound on steps that ask the model nothing
+
+*Answers:* [G33](open-questions.md#g33-what-bounds-a-runs-steps), by
+[X43](prototypes.md#x43-a-bound-on-steps-that-ask-the-model-nothing). Without the key a run
+whose steps never ask the model (an operation that always has something to do, a loop
+that never asks) goes on until `max_seconds`, or for ever; with it, the run ends as failed
+after that many such steps in a row, saying what took the last.
+
+```toml
+[experimental]
+step_limit = 20
+```
+
+```bash
+corduroy run "list the files here, then read the largest"
+```
+
+An ordinary run finishes as before: `corduroy report` shows one or two steps between model
+turns. To see it end one, set `ask_again = 5` beside it and a small `step_limit` (`2`),
+with a model that calls tools it was not offered.
+
+*Look at:* whether a step limit is a figure you would ever set, or only the harness's;
+whether a run ended so should be `failed` or a status of its own, as `turn-limit` is; and
+what figure never stops a run you meant to go on.
+
+> Found:

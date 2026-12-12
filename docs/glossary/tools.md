@@ -146,7 +146,8 @@ Why a tool call failed, as a word a reader can match without reading the result'
 (`Failure`, recorded on a failed `tool/result` as `"error"`): the tool's own error
 (`unknown-tool`, `invalid-input`, `failed`, `denied`), or the harness's word for a call it
 did not run or gave up on (`refused`, `not-run`, `interrupted`, `timed-out`, `lost`). It is
-about the call: the tool could not do what it was asked. A prototype (X42).
+about the call: the tool could not do what it was asked. The list is closed (only the core
+adds a word), and a reader takes a word it does not know as `failed`. Built.
 
 - **Not** what the work came to ([returned](#returned)): a command that ran and exited 1 is
   a call that succeeded.
@@ -159,7 +160,8 @@ What a tool says its result came to, apart from the result itself (`Returned`, r
 a `tool/result` as `"returned"`): its own `code` (an exit status, an HTTP status) and, where
 the tool can tell, whether that was a `success`. It leaves the call a success, and the model
 is not shown it: the result's text says the same in the tool's words. A shell gives the code
-alone, since it cannot know what an exit status means for the command it ran. A prototype
-(X42); the name is still open.
+alone, since it cannot know what an exit status means for the command it ran. Built: an
+extension says it on its `ToolOutput`, a host on the `Done` an errand brings, and an add-on
+through the import `returned`, which needs no grant.
 
 - **Not** the [call failure](#call-failure), which is about the call.

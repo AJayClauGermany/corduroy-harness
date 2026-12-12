@@ -25,14 +25,9 @@ corduroy-jsonl = { workspace = true }
 corduroy-shell = { workspace = true }
 corduroy-mcp = { workspace = true }
 corduroy-page = { workspace = true }
-# A prototype: the Agent Client Protocol, spoken as the agent and as the client.
-corduroy-acp = { workspace = true }
 corduroy-providers = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["std"] }
-# A prototype (`experimental::packages`): a package's manifest, and the hash of what it holds.
-sha2 = { workspace = true }
-toml = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true }

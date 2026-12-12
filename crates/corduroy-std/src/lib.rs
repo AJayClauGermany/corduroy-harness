@@ -42,7 +42,6 @@
 )]
 
 pub mod add_on_host;
-pub mod experimental;
 pub mod extension;
 pub mod nudges;
 pub mod places;
@@ -55,7 +54,6 @@ use std::path::Path;
 use std::sync::Arc;
 
 use add_on_host::MakeHost;
-pub use corduroy_acp as acp;
 pub use corduroy_chatgpt as chatgpt;
 use corduroy_harness::core::{Event, EventStream, LogError, SessionId};
 pub use corduroy_harness::wasm;

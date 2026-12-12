@@ -468,8 +468,21 @@ interface names {
     tool: func(tool: string) -> string;
 }
 
-/// An add-on. Every import but `names` is a capability the add-on must be granted before it
-/// is instantiated; an add-on that imports nothing else can only compute.
+/// What the add-on says of the tool call it is serving. Not a capability: it reaches nothing
+/// beyond that call, so it is linked for every add-on that imports it, with no grant.
+interface returned {
+    /// Say what the work of the tool call being served came to: the tool's own `code` (an
+    /// exit status, an HTTP status) and, only where the tool can tell, whether that was a
+    /// `success`. A shell gives the code alone, since it cannot know what an exit status
+    /// means for the command it ran. The call stays a success, and the model is shown the
+    /// blocks `call-tool` returns, not this: it is recorded on the call's `tool/result` as
+    /// `"returned"`, for a reader of the log. The last said during a call holds; outside a
+    /// tool call, or when the call returns a `tool-error`, it is dropped.
+    report: func(code: option<s64>, success: option<bool>);
+}
+
+/// An add-on. Every import but `names` and `returned` is a capability the add-on must be
+/// granted before it is instantiated; an add-on that imports nothing else can only compute.
 world add-on {
     use types.{add-on-info, tool-error, content, event, verdict, call-error, service-call};
 
@@ -490,6 +503,7 @@ world add-on {
     import log-read;
     import session;
     import names;
+    import returned;
 
     /// Called once per instantiation with the add-on's configuration as JSON text.
     export activate: func(config: string) -> result<add-on-info, string>;

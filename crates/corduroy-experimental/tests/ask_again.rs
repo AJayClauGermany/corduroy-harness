@@ -8,14 +8,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
 
+use corduroy_experimental::ASK_AGAIN;
+use corduroy_experimental::ask_again::ASK_AGAIN as LOOP;
 use corduroy_harness::core::{
     Message, ModelReply, ModelRequest, Pattern, Role, TOOLS, ToolCall, ToolSpec, Tools, Usage,
     plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Harness, Provider, ProviderError, Status};
-use corduroy_std::experimental::ASK_AGAIN;
-use corduroy_std::experimental::ask_again::ASK_AGAIN as LOOP;
 use corduroy_std::{Asked, Extensions, Places};
 use serde_json::{Value, json};
 
@@ -43,7 +43,7 @@ fn agent(
         config: &config,
         places: &places,
     };
-    let plugin = Extensions::builtin()
+    let plugin = corduroy_experimental::kinds(Extensions::builtin())
         .build(ASK_AGAIN, &asked)
         .ok_or("no kind")??;
     harness.plugin(plugin);
@@ -193,7 +193,7 @@ async fn what_an_answer_set_aside_wrote_counts_toward_what_the_model_may_write()
         places: &places,
     };
     harness.plugin(
-        Extensions::builtin()
+        corduroy_experimental::kinds(Extensions::builtin())
             .build(ASK_AGAIN, &asked)
             .unwrap()
             .unwrap(),

@@ -41,6 +41,7 @@ flowchart TB
     corduroy_acp["corduroy-acp"]
     corduroy_cabi["corduroy-cabi"]
     corduroy_conformance["corduroy-conformance"]
+    corduroy_experimental["corduroy-experimental"]
     corduroy_folder["corduroy-folder"]
     corduroy_js["corduroy-js"]
     corduroy_web["corduroy-web"]
@@ -85,6 +86,7 @@ flowchart TB
 | `corduroy-cli` | host | The corduroy command: an agent described by a file, run in a terminal. |
 | `corduroy-conformance` | prototype | A prototype: checks that a log store, an HTTP client, a kernel and an add-on host written by someone else keep the rules of the corduroy core's traits. |
 | `corduroy-core` | core | Dependency-free core of the corduroy harness: plugin contexts, capabilities, the event stream and the registries plugins contribute to. |
+| `corduroy-experimental` | prototype | A prototype: the prototypes a person switches on from an agent file's [experimental] table, each an extension kind beginning with x-, promised to nobody. |
 | `corduroy-folder` | prototype | A prototype: a folder with a file for each session as the durable log behind a corduroy event stream. |
 | `corduroy-http` | extension | An HTTP client for the corduroy http capability: one request, no redirects. |
 | `corduroy-js` | prototype | A prototype: an add-on host that is not WebAssembly, running JavaScript add-ons on QuickJS, built from the core's add-on contract alone. |
@@ -302,11 +304,11 @@ What an agent file can turn on by `kind` (`[extensions.<name>] kind = …`, `[ke
 mindmap
   root((Standard))
     kinds
-      page
       shell-kernel
       powershell-kernel
       confined-kernel
       http-client
+      page
       nudges
       mcp
       env-secret

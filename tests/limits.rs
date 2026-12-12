@@ -184,6 +184,72 @@ async fn a_request_still_being_answered_when_the_time_is_up_is_dropped() {
     assert!(matches!(outcome.status, Status::Finished { .. }));
 }
 
+/// A prototype of one part of G26 (`docs/prototypes.md`, X44): the host hands the harness
+/// its own timer, and the request still being answered at the run's time limit is woken by
+/// it and dropped, in place of a thread the harness would start.
+#[tokio::test]
+async fn a_timer_the_host_hands_in_ends_a_request_at_the_time_limit() {
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let noted = Arc::clone(&asked);
+    let timer = move |after: Duration, waker: std::task::Waker| {
+        noted.lock().unwrap().push(after);
+        std::thread::spawn(move || {
+            std::thread::sleep(after);
+            waker.wake();
+        });
+    };
+    let harness = harness(Arc::new(Silent))
+        .unwrap()
+        .with_time_limit(Duration::from_millis(100))
+        .with_timer(Arc::new(timer));
+    let began = Instant::now();
+
+    let outcome = harness.run("anyone there?").await.unwrap();
+
+    assert_eq!(outcome.status, Status::TimeLimitReached);
+    assert!(began.elapsed() >= Duration::from_millis(100));
+    assert!(
+        began.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        began.elapsed()
+    );
+    // The timer was asked once, for no more than the time the run had left.
+    let asked = asked.lock().unwrap().clone();
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert!(
+        asked
+            .iter()
+            .all(|after| *after <= Duration::from_millis(100))
+    );
+    assert_eq!(ends(&harness), [r#"{"status":"time-limit"}"#]);
+}
+
+/// A timer that wakes early is asked again: the harness reads the time from its own clock,
+/// and only ends the request once the run's time is up by that.
+#[tokio::test]
+async fn a_timer_that_wakes_early_is_asked_again() {
+    let asked = Arc::new(Mutex::new(0_usize));
+    let noted = Arc::clone(&asked);
+    let timer = move |after: Duration, waker: std::task::Waker| {
+        *noted.lock().unwrap() += 1;
+        std::thread::spawn(move || {
+            std::thread::sleep(after / 4);
+            waker.wake();
+        });
+    };
+    let harness = harness(Arc::new(Silent))
+        .unwrap()
+        .with_time_limit(Duration::from_millis(80))
+        .with_timer(Arc::new(timer));
+    let began = Instant::now();
+
+    let outcome = harness.run("anyone there?").await.unwrap();
+
+    assert_eq!(outcome.status, Status::TimeLimitReached);
+    assert!(began.elapsed() >= Duration::from_millis(80));
+    assert!(*asked.lock().unwrap() > 1);
+}
+
 #[tokio::test]
 async fn an_answer_cut_off_at_the_models_limit_is_not_a_finished_run() {
     let cut = saying("The first half of", 4096).stopped(StopReason::Limit);

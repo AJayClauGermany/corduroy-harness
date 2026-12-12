@@ -64,7 +64,7 @@ pub use manifest::MANIFESTS;
 
 use self::answers::Answers;
 use self::manifest::{Code, Package, Want, Wants, beyond};
-use crate::places::Places;
+use corduroy_std::Places;
 
 /// The name under which the host provides the [`WasmRuntime`] packages are loaded by.
 ///

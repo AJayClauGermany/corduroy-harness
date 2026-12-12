@@ -29,13 +29,10 @@ use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU32, Ordering};
 use core::time::Duration;
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD as BASE64;
 use corduroy_core::call;
 use corduroy_core::{
-    CallError, Content, Draft, EventStream, Failure, Gates, LogError, ModelError, ModelReply,
-    ModelRequest, Models, Role, SERVICE_CALL, Services, Source, TOOL_CALL, ToolError, ToolOutput,
-    Tools, Verdict,
+    CallError, Draft, EventStream, Failure, Gates, LogError, ModelError, ModelReply, ModelRequest,
+    Models, Role, SERVICE_CALL, Services, Source, TOOL_CALL, ToolError, ToolOutput, Tools, Verdict,
 };
 use serde_json::{Value, json};
 
@@ -284,33 +281,11 @@ fn unrecorded(error: LogError) -> ToolError {
     ToolError::Failed(format!("the call could not be recorded: {error}"))
 }
 
-/// A `tool/result` payload: the result's text as `output`, and its blocks as `content` when
-/// it is anything but one block of text. A call that failed, for `failure`, says why as
-/// `error`; one whose tool said what its result came to says that as `returned` (a
-/// prototype: G34; X42).
+/// A `tool/result` payload, in the one shape the core writes for every call
+/// ([`corduroy_core::tool::result_payload`]).
 fn result_payload(id: &str, tool: &str, failure: Option<Failure>, output: &ToolOutput) -> Value {
-    let ok = failure.is_none();
-    let mut payload = json!({"id": id, "tool": tool, "ok": ok, "output": output.to_text()});
-    let Some(fields) = payload.as_object_mut() else {
-        return payload;
-    };
-    if let Some(failure) = failure {
-        fields.insert("error".to_owned(), json!(failure.as_str()));
-    }
-    if let Some(returned) = output.returned() {
-        fields.insert(
-            "returned".to_owned(),
-            crate::session::returned_json(*returned),
-        );
-    }
-    if !matches!(output.content(), [Content::Text(_)]) {
-        let blocks = output.content().iter().map(|block| match block {
-            Content::Image { mime_type, data } => {
-                json!({"type": "image", "mime_type": mime_type, "data": BASE64.encode(data)})
-            }
-            text => json!({"type": "text", "text": text.to_string()}),
-        });
-        fields.insert("content".to_owned(), blocks.collect());
-    }
-    payload
+    serde_json::from_str(&corduroy_core::tool::result_payload(
+        id, tool, failure, output,
+    ))
+    .unwrap_or(Value::Null)
 }

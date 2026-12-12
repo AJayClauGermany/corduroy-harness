@@ -122,6 +122,21 @@ every add-on host keeps is written in the core, the capabilities are that contra
 hosts was decided too, in [Three tiers](design.md#three-tiers-core-extensions-add-ons),
 and is built in large part since; F7 says what is left.
 
+A round on 12 December 2026 took two questions a prototype had answered by use: two web
+pages built on the loop (X40's, and a workbench outside this repository) drove their tools
+through X41's errands and X42's two levels of a result, and neither wrote its own driver or
+read a tool's text for an exit status again. That a call is told apart from what its work
+came to, and that the core writes a `tool/result` once for every recorder, are in
+[What the record promises](design.md#what-the-record-promises) (G34). That a signal brings
+what a tool returns, and that the loop stays with a run that waits for the host's own work,
+are in [What an extension can reach](design.md#what-an-extension-can-reach) (G29). Both are
+built since, G34 whole (an add-on says what its work came to through the import `returned`,
+and the shipped `bash` says its exit status so), so its entry is deleted; G29 keeps its
+entry for the kind of wait still open, with a paragraph marked *Decided since*. The
+same day the standard set's prototypes were taken out of it into a crate of their own,
+`corduroy-experimental`, which the command adds as it reads an agent file's
+`[experimental]` table; that and reading the loop module by module wrote G35.
+
 ## P. Purpose and place
 
 There are many agent harnesses, and this one is assembled from ideas found in six of them.
@@ -1969,6 +1984,15 @@ that is slow and synchronous holds the web page's one thread. Since then the clo
 in is the one a run's time limit is read from without `std` (`EventStream::now`), so the
 limit is kept between steps; a timer is still what would cut a model's answer short.
 
+*Prototype.* [X44](prototypes.md#x44-a-timer-the-host-hands-in): the timer half of the
+trait, `Timer` ("wake this task after this long"), handed in with `Harness::with_timer`
+and used where a model request races the run's time limit, in place of the thread the
+harness starts with `std`. It found that a timer needs no clock of its own, since the
+harness already has one handed in; that dropping a request at the limit does not stop the
+work behind it on a web page, so a provider still has to be told its request was dropped;
+and that a timer does not give a tool call its bound without `std`, which needs the other
+half, somewhere to run work that blocks.
+
 ### G27. Who runs the children of a waiting run together?
 
 That children are run together, and no longer one after another, is decided, with how many
@@ -2063,6 +2087,24 @@ interrupted otherwise, with a reason the model is told. `corduroy-web`'s `contin
 keeps it; the loop does not yet (`Harness::errands` hands a host every waiting call, and the
 errand does not carry its tool's `replay_safe`). Whether a signal brings what a tool
 returns, and whether the loop stays with a run that waits, are still open.
+
+*Decided since* (12 December 2026), the other two, from X41 and X42 as two web pages have
+used them. A signal brings what a tool returns: whether the work came (`ok`, `failed`, or
+`lost` from the harness), its text, and what it came to (`returned`), each recorded on the
+`signal` and the call's `tool/result`; and blocks of content as a tool's result has them.
+And the loop stays with a run that
+waits for the host's own work: errands (`errand::tool`, `Harness::errands`,
+`Harness::carry_out`) are the loop's, and a host does not write that driver again
+([What an extension can reach](design.md#what-an-extension-can-reach)). Made to match: an
+errand carries its tool's `replay_safe` (`Errand::replay_safe`), so a host that finds one
+without its work decides by it. Built since: a signal brings blocks (`Harness::signal_done`,
+`errand::Done` from a `ToolOutput`), and a host answers an errand it no longer has as
+interrupted (`errand::Undone::interrupted`), which the call's `tool/result` records as
+`interrupted`. Still short of the decision: a signal that comes before its wait is still
+dropped ([What is missing](prototypes.md#what-is-missing), 16), and only the host can bring
+blocks or say `interrupted`: `Outside::signal` and the `sessions` service bring text and
+`ok` or `failed`. What stays open here is the third kind of wait below, one rebuilt from
+the log, and line 25 of that list.
 
 *Prototype.* [X27](prototypes.md#x27-a-tool-call-that-waits-for-a-time): a wait that
 outlasts its process because what it waits for can be rebuilt from the log (the time is in
@@ -2168,51 +2210,51 @@ an agent-file key or only the host's.
 `as_it_stands_steps_that_never_ask_the_model_are_not_bounded_by_the_turn_limit`.
 `the_time_limit_ends_a_run_whose_steps_never_ask_the_model` holds the part that is built.
 
-### G34. Is a tool call that ran apart from what its work came to?
+*Prototype.* [X43](prototypes.md#x43-a-bound-on-steps-that-ask-the-model-nothing):
+`Harness::with_step_limit` (the switch `step_limit`), kept in the harness's driver outside
+any loop: a run ends as failed once that many steps in a row have recorded no model turn,
+naming what took the last. It found that the harness cannot tell a step that asked the
+model from its name, only from the turns recorded, so that answers a loop sets aside
+(X34) count as steps that asked nothing; that an ordinary run takes one step between
+turns, so a default of tens stops nothing meant; and that a run so ended is `failed`, which
+a reader tells from a model's failure only by its words.
 
-A call's `tool/result` has one flag, `ok`, and it means two things. That the call failed
-(the tool could not do what it was asked: unknown, refused, timed out) and that the work it
-did went badly (a command that exited 1, a page that answered 404) are told the same way, or
-not at all. The shipped `bash` makes a non-zero exit `"ok": true` and writes `[exit status
-N]` into its text; a web page's shell wrote its exit code into its own JSON, which only its
-own page read. Why a call failed is known where the result is made (a `ToolError`'s kind, a
-gate's refusal, a call given up on) and kept only as the start of its text.
+### G35. Which of the loop's parts leave it for a plugin?
 
-The two are worth keeping apart. A non-zero exit is often an answer, not a failure: `grep`
-finding nothing, `diff` finding a difference, `test -f` on a file that is not there. A model
-told "error" for those retries or gives up when it should not, and a small one most. Yet a
-reader of the log (a front end, `corduroy report`, a gate, a listener) wants to tell a
-command that failed from one that ran without reading the tool's text, and to tell a
-refusal from a timeout without matching words.
+The core and the loop provide registries and a loop, never a behaviour of their own, and
+what must hold for every run is the harness's ([The loop](design.md#the-loop)). The loop
+(`corduroy-harness`, some eleven thousand lines) holds more than that. Beside the driver,
+the journal, the projection of the log and the trail of each call, it carries parts that one
+host wants and another does not, each reached through a seam the loop already offers:
 
-*Direction.* Two levels, each said once. The call: `ok`, and where it is false, why, as a
-word from a closed list a reader can match (`error`). The result: what the tool says its
-work came to (`returned`), its own `code` and, only where the tool can tell, whether that
-was a `success`; a shell gives the code alone, since it cannot know what an exit status
-means for the command it ran. The model is shown the result's text as now, and only the call
-level marks a result as an error to it. Decide:
+- *compaction* (`CompactOperation`, `src/compact.rs`), which asks the `compaction` service
+  and is the first of the standard operations, though an `Operation` registered by a
+  plugin is the same thing;
+- *the order prompt parts are sent in* (`PromptOrder`, `src/prompt_order.rs`,
+  [X30](prototypes.md#x30-prompt-parts-that-vary-sent-last)), a shaper in all but name;
+- *checkpoints* of what a model is writing and of what a running tool reports
+  (`src/hearing.rs`, `src/tool_progress.rs`), which a host that keeps none does not want,
+  while the live channel itself is what a front end watches;
+- *asks put to a person outside a tool call* (`src/asks.rs`,
+  [X9](prototypes.md#x9-an-ask-that-reaches-a-person-anywhere)), which only the gates at
+  `add-on/load` and `session/start` use;
+- *a model that replays a script* (`ScriptedProvider`), for tests and demos, in every
+  build of the loop.
 
-- whether the call's kinds are a closed list (an enum, a reader taking a word it does not
-  know as `failed`) or open words, and whether an operation's refusal is `refused` or says
-  its own;
-- what `returned` holds beyond `code` and `success`, and whether a `code` may be text (an
-  `ENOENT`, an HTTP reason);
-- its name: *outcome*, *verdict* and *status* each mean something already;
-- how an add-on says it. `call-tool` returns its blocks or a `tool-error`, and an export
-  does not change, so an add-on would report what its work came to through a new import
-  interface it calls during the call, which needs no grant only if it reaches nothing beyond
-  the add-on, as `names` does. Until then the shipped `bash` cannot say its exit status.
+Moving one out is cheap before 1.0 and a change of the stable set after it
+([G5](#g5-which-harness-types-are-in-the-stable-set)).
 
-*Prototype.* [X42](prototypes.md#x42-a-call-apart-from-what-its-work-came-to): both
-levels in the core and the loop, as additions (`Failure`, `ToolResult::failure`,
-`Returned`, `ToolOutput::with_returned`, `errand::Done`), recorded on `tool/result`,
-`signal` and `message` and read back; `corduroy-web`'s tools and the web page's `bash`
-report an exit status. The add-on route is not built.
+*Direction.* Keep in the loop what every run must keep whichever loop takes it: the driver,
+the journal and the projection, the trail of each call, waits, signals and errands, a stop,
+the limits of a run and the record of how it ended, and the gates asked at `tool/call`.
+Offer the rest as plugins of the standard set over the seams there are (`Operations`,
+`Shapers`, the live channel), each in a crate of its own that `corduroy-std` bundles, as
+the shell kernel and the file log already are. A part that would need a new kind of thing
+plugins contribute stays. Decide part by part, and whether a host that wants none of them
+gets none by default.
 
-*Found by use* (11 December 2026). A web page that drives the harness marked a call failed
-by reading the exit code out of its shell's JSON, which nothing else could read; asked
-whether a non-zero exit should make the call fail, the answer was neither yes nor no but
-that the two are different things.
+*Found by reading* the loop module by module (12 December 2026), when its prototypes were
+taken out of the standard set into a crate of their own (`corduroy-experimental`).
 
 ## H. The standard set, the command and the agent file
 

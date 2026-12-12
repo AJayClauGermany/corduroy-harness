@@ -1,5 +1,5 @@
-//! A tool call apart from what its work came to, a prototype of one answer to G34
-//! (`docs/prototypes.md`, X42): a call that failed says why as `error`, and a call that ran
+//! A tool call apart from what its work came to (decided: "What the record promises" in
+//! `docs/design.md`): a call that failed says why as `error`, and a call that ran
 //! may carry what its tool says the result came to as `returned` (an exit status, say),
 //! which leaves the call a success. No network or LLM.
 

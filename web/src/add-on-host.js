@@ -37,7 +37,7 @@ export const OFFERED = [
   "state",
   "session",
 ];
-const UNGRANTED = ["names", "types"];
+const UNGRANTED = ["names", "returned", "types"];
 const MAX_LOG = 4096;
 const MAX_HEARD = 256;
 const VERSION = "0.1.0";
@@ -199,6 +199,16 @@ class Running {
     const interfaces = {
       types: {},
       names: { tool: (tool) => this.toolName(tool) },
+      // What the work of the tool call being served came to: kept for the call's result.
+      returned: {
+        report: (code, success) => {
+          if (served()?.call === undefined) return;
+          this.returned = {
+            ...(code === undefined ? {} : { code: Number(code) }),
+            ...(success === undefined ? {} : { success }),
+          };
+        },
+      },
       "fs-read": {
         read: (path) => {
           const at = this.path("fs-read", path);
@@ -370,14 +380,17 @@ class Running {
   }
 }
 
-function output(content) {
-  if (content.length === 1 && content[0].tag === "text") return content[0].val;
+// A tool call's blocks as a web page's tool returns them, with what the add-on said the
+// work came to (`returned`), if it said.
+function output(content, returned) {
+  if (content.length === 1 && content[0].tag === "text" && returned === undefined) return content[0].val;
   return {
     content: content.map((block) =>
       block.tag === "text"
         ? { type: "text", text: block.val }
         : { type: "image", mime_type: block.val.mimeType, data: base64(block.val.data) },
     ),
+    ...(returned === undefined ? {} : { returned }),
   };
 }
 
@@ -433,7 +446,9 @@ export class AddOnHost {
       replaySafe: spec.replaySafe,
       run: (input) => {
         try {
-          return output(running.call((exports) => exports.callTool(spec.name, JSON.stringify(input))));
+          running.returned = undefined;
+          const content = running.call((exports) => exports.callTool(spec.name, JSON.stringify(input)));
+          return output(content, running.returned);
         } catch (error) {
           throw new Error(error?.payload?.val ?? error?.message ?? String(error));
         }
