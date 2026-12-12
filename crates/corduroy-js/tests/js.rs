@@ -14,6 +14,10 @@ use corduroy_js::{JsHost, Limits};
 use corduroy_test_support::scratch;
 use serde_json::{Value, json};
 
+// QuickJS also applies the call deadline while loading and activating the script.
+// Leave room for scheduling delays on busy runners. Only `spin` should time out.
+const SPIN_LIMITS: Limits = Limits::new(Duration::from_secs(1), 64 << 20, 1);
+
 fn script(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests/add-ons")
@@ -64,14 +68,21 @@ fn the_clock_and_randomness_are_capabilities_and_not_there_unless_granted() {
 
 #[test]
 fn a_call_that_runs_too_long_traps_and_the_add_on_is_stopped_after_its_restarts() {
-    let limits = Limits::new(Duration::from_millis(50), 64 << 20, 1);
-    let host = JsHost::new(scratch("js-spin")).limits(limits);
-    let (_app, tools, events, _state) = loaded(&host, "odd.js").unwrap();
+    let host = JsHost::new(scratch("js-spin")).limits(SPIN_LIMITS);
+    let (_app, tools, events, state) = loaded(&host, "odd.js").unwrap();
+    assert_eq!(state, Some(FiberState::Active));
     let spin = tools.get("odd__spin").unwrap();
-    assert!(matches!(spin.call("{}"), Err(ToolError::Failed(why)) if why.contains("trapped")));
+    let spin_until_timeout = || {
+        let error = spin.call("{}").unwrap_err();
+        assert!(
+            matches!(&error, ToolError::Failed(why) if why.contains("ran past its")),
+            "{error}"
+        );
+    };
+    spin_until_timeout();
     // Started again, it answers.
     assert!(tools.get("odd__echo").unwrap().call("{}").is_ok());
-    assert!(spin.call("{}").is_err());
+    spin_until_timeout();
     let stopped = tools.get("odd__echo").unwrap().call("{}").unwrap_err();
     assert!(stopped.to_string().contains("stopped"), "{stopped}");
     let topics: Vec<String> = events
@@ -108,9 +119,9 @@ fn a_stop_ends_the_call_and_what_the_call_raised_belongs_to_its_session() {
     assert!(tools.get("odd__echo").unwrap().call("{}").is_ok());
 
     // A trap while serving the session is recorded for it.
-    let limits = Limits::new(Duration::from_millis(50), 64 << 20, 1);
-    let host = JsHost::new(scratch("js-session")).limits(limits);
-    let (_app, tools, events, _state) = loaded(&host, "odd.js").unwrap();
+    let host = JsHost::new(scratch("js-session")).limits(SPIN_LIMITS);
+    let (_app, tools, events, state) = loaded(&host, "odd.js").unwrap();
+    assert_eq!(state, Some(FiberState::Active));
     let spin = tools.get("odd__spin").unwrap();
     let (trapped, _waits) = Serve::session(session.clone()).run(|| spin.call("{}"));
     assert!(trapped.is_err());
