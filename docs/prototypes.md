@@ -51,19 +51,19 @@ The rules a prototype is held to:
 | [X12](#x12-checks-for-what-someone-else-implements) | [A12](open-questions.md#a12-is-there-a-conformance-kit) | Checks of a log store, an HTTP client and a kernel against their traits' rules | `crates/corduroy-conformance` |
 | [X13](#x13-a-bound-on-a-tool-call) | [G15](open-questions.md#g15-does-the-harness-bound-a-tool-call) | The harness stops waiting for a tool call that outlasts a bound, and tells the tool and the model | `src/tools.rs`, `src/stop.rs` |
 | [X14](#x14-a-message-for-a-session-that-is-working) | [G24](open-questions.md#g24-what-form-does-the-queue-take) | A message for a busy session kept in the log, said after the run or before the model's next request | `src/session.rs`, `src/outside.rs`, `src/harness.rs` |
-| [X15](#x15-a-tools-input-held-to-its-schema) | [B25](open-questions.md#b25-whose-job-is-a-tools-input) | A step of the loop that refuses a call whose input does not fit, before the gates are asked | `corduroy-std` (`experimental::input`) |
-| [X16](#x16-two-shapers-to-turn-on) | [G19](open-questions.md#g19-who-decides-what-the-model-sees) | Old tool results sent as stubs, and tools described in a sentence | `corduroy-std` (`experimental::shapers`) |
-| [X17](#x17-going-on-after-an-answer-that-was-cut-off) | [G10](open-questions.md#g10-why-did-the-model-stop-and-why-did-it-fail) | A step of the loop that asks a model to go on after a cut-off answer | `corduroy-std` (`experimental::go_on`) |
-| [X18](#x18-a-second-model-when-the-first-cannot-answer) | [G21](open-questions.md#g21-who-retries-and-who-falls-back) | A provider made of two, and a reply that names the model that wrote it | `corduroy-core` (`model`), `corduroy-std` (`experimental::fallback`) |
+| [X15](#x15-a-tools-input-held-to-its-schema) | [B25](open-questions.md#b25-whose-job-is-a-tools-input) | A step of the loop that refuses a call whose input does not fit, before the gates are asked | `corduroy-experimental` (`input`) |
+| [X16](#x16-two-shapers-to-turn-on) | [G19](open-questions.md#g19-who-decides-what-the-model-sees) | Old tool results sent as stubs, and tools described in a sentence | `corduroy-experimental` (`shapers`) |
+| [X17](#x17-going-on-after-an-answer-that-was-cut-off) | [G10](open-questions.md#g10-why-did-the-model-stop-and-why-did-it-fail) | A step of the loop that asks a model to go on after a cut-off answer | `corduroy-experimental` (`go_on`) |
+| [X18](#x18-a-second-model-when-the-first-cannot-answer) | [G21](open-questions.md#g21-who-retries-and-who-falls-back) | A provider made of two, and a reply that names the model that wrote it | `corduroy-core` (`model`), `corduroy-experimental` (`fallback`) |
 | [X19](#x19-prototypes-switched-on-from-the-agent-file) | [H3](open-questions.md#h3-what-of-the-harness-can-the-agent-file-set), [G13](open-questions.md#g13-can-a-person-send-more-than-text) | The `[experimental]` table, `corduroy experiments`, the loop and the folder store by a key, a branch by a command, a picture by an option | `corduroy-cli` (`experimental`, `command`) |
 | [X20](#x20-the-agent-driven-over-the-agent-client-protocol) | [H16](open-questions.md#h16-what-does-a-program-that-drives-the-command-read-until-it-speaks-acp), [P14](open-questions.md#p14-how-does-it-reach-people) | corduroy as the agent of the Agent Client Protocol: a front end, and `corduroy acp`, a command that stays up for it | `crates/corduroy-acp` (`agent`), `src/outside.rs`, `corduroy-cli` (`command`) |
 | [X21](#x21-another-harness-connected-as-a-plugin) | The second proof [the freeze waits on](design.md#what-the-freeze-waits-on), [B16](open-questions.md#b16-how-does-an-extension-emit-an-event-for-a-session) | Another harness connected as a plugin, over the same protocol: a tool that hands it a task and waits for a signal | `crates/corduroy-acp` (`connected`), `corduroy-core` (`context`), `src/outside.rs` |
 | [X22](#x22-an-agent-written-for-a-model-init-is-told-of) | [H18](open-questions.md#h18-how-does-another-agent-set-corduroy-up-for-a-person) | `corduroy init` told where a model is served, what it is called and where its key comes from | `corduroy-cli` (`agent`, `command/init`) |
 | [X23](#x23-the-process-that-holds-the-log-is-named) | [H17](open-questions.md#h17-what-reaches-a-run-that-another-process-drives) | Each process records its id as it opens the log, and one refused the log is told which process holds it | `src/session.rs`, `corduroy-cli` (`agent`) |
-| [X25](#x25-the-pages-reads-as-json-for-another-front-end) | [P14](open-questions.md#p14-how-does-it-reach-people) | The page's reads as JSON (what the agent has, the log in pages, the questions that wait, what a model is writing), and the page showing what the terminal alone did | `crates/corduroy-page` (`server/agent`, `server/live`, `server/served`), `add-ons/viewer/page/`, `corduroy-std` (`experimental::page_json`), `corduroy-cli` (`experimental`) |
-| [X26](#x26-packages-the-agent-writes) | [I6](open-questions.md#i6-what-does-the-agent-extends-itself-need-at-10), [E16](open-questions.md#e16-are-loads-by-an-add-on-durable), [P10](open-questions.md#p10-who-writes-add-ons-people-or-the-agent), [H7](open-questions.md#h7-which-names-are-still-to-choose) | Add-ons the agent writes as packages: what each asks for put to the person, their yes kept, an allowed package loaded again at every start | `corduroy-std` (`experimental::packages`), `corduroy-cli` (`experimental`, `agent`) |
-| [X27](#x27-a-tool-call-that-waits-for-a-time) | [I6](open-questions.md#i6-what-does-the-agent-extends-itself-need-at-10), [E6](open-questions.md#e6-can-an-add-ons-tool-call-wait-for-a-signal), [G29](open-questions.md#g29-how-does-a-tool-do-work-that-outlasts-its-call) | A tool call, the model's or an add-on's through a service, that waits for a time, armed again by a later process from the log | `corduroy-std` (`experimental::scheduler`) |
-| [X28](#x28-an-add-on-that-shapes-what-the-model-is-sent) | [G19](open-questions.md#g19-who-decides-what-the-model-sees) | A shaper that asks the plugin providing the service `shaping`, so that an add-on, one the agent wrote among them, shapes each request | `corduroy-std` (`experimental::shaping`) |
+| [X25](#x25-the-pages-reads-as-json-for-another-front-end) | [P14](open-questions.md#p14-how-does-it-reach-people) | The page's reads as JSON (what the agent has, the log in pages, the questions that wait, what a model is writing), and the page showing what the terminal alone did | `crates/corduroy-page` (`server/agent`, `server/live`, `server/served`), `add-ons/viewer/page/`, `corduroy-experimental` (`page_json`), `corduroy-cli` (`experimental`) |
+| [X26](#x26-packages-the-agent-writes) | [I6](open-questions.md#i6-what-does-the-agent-extends-itself-need-at-10), [E16](open-questions.md#e16-are-loads-by-an-add-on-durable), [P10](open-questions.md#p10-who-writes-add-ons-people-or-the-agent), [H7](open-questions.md#h7-which-names-are-still-to-choose) | Add-ons the agent writes as packages: what each asks for put to the person, their yes kept, an allowed package loaded again at every start | `corduroy-experimental` (`packages`), `corduroy-cli` (`experimental`, `agent`) |
+| [X27](#x27-a-tool-call-that-waits-for-a-time) | [I6](open-questions.md#i6-what-does-the-agent-extends-itself-need-at-10), [E6](open-questions.md#e6-can-an-add-ons-tool-call-wait-for-a-signal), [G29](open-questions.md#g29-how-does-a-tool-do-work-that-outlasts-its-call) | A tool call, the model's or an add-on's through a service, that waits for a time, armed again by a later process from the log | `corduroy-experimental` (`scheduler`) |
+| [X28](#x28-an-add-on-that-shapes-what-the-model-is-sent) | [G19](open-questions.md#g19-who-decides-what-the-model-sees) | A shaper that asks the plugin providing the service `shaping`, so that an add-on, one the agent wrote among them, shapes each request | `corduroy-experimental` (`shaping`) |
 | [X29](#x29-the-confined-shell) | The proof [the freeze waits on](design.md#what-the-freeze-waits-on), [H10](open-questions.md#h10-which-platforms-does-10-promise) | The confined shell: Landlock on Linux, Seatbelt on macOS, host names through a proxy of its own, and what it does not hold said at every start | `corduroy-shell` (`confine`), `corduroy-core` (`Kernel::unheld`), `corduroy-std` (`confined-kernel`), `corduroy-cli` (`agent`, `command`) |
 | [X36](#x36-an-add-on-host-that-is-not-webassembly) | [F7](open-questions.md#f7-is-the-contract-of-every-add-on-host-written-in-the-core) | A second add-on host, JavaScript on QuickJS, built from the core's contract alone and held to the same checks as the reference one | `crates/corduroy-js`, `corduroy-conformance` (`add_on`), `corduroy-cli` (`experimental`) |
 | [X37](#x37-what-an-add-on-hears-held-to-its-grant) | [D13](open-questions.md#d13-is-what-an-add-on-hears-granted) | What a WebAssembly add-on hears held to its `log-read` grant: refused at start, filtered at delivery | `corduroy-wasm` (`add_on/hearing`, `WasmRuntime::with_granted_hearing`), `corduroy-cli` (`experimental`, the default agent) |
@@ -1210,7 +1210,7 @@ The check reads the part of JSON Schema the shipped tools use: `type`, `required
 `properties`, `additionalProperties: false`, `items`, `enum`, `anyOf`, `oneOf`, `allOf`.
 A keyword it does not know is not held against an input.
 
-**Try it.** `crates/corduroy-std/tests/experimental.rs`, or `tool_input`
+**Try it.** `crates/corduroy-experimental/tests/experimental.rs`, or `tool_input`
 ([T10](trials.md#t10-whose-job-is-a-tools-input)).
 
 **What building it answered.**
@@ -1271,7 +1271,7 @@ Neither changes the record: the log holds each result whole and each description
 tool gave it, and the `model/request` of a request one of them changed names it under
 `shaped`.
 
-**Try it.** `crates/corduroy-std/tests/experimental.rs`, or the two switches
+**Try it.** `crates/corduroy-experimental/tests/experimental.rs`, or the two switches
 ([T11](trials.md#t11-are-old-tool-results-worth-their-room),
 [T12](trials.md#t12-how-much-does-a-model-need-to-be-told-about-a-tool)).
 
@@ -1334,7 +1334,7 @@ when the model's last reply was cut off at the most it may write and asks for no
 is answered with a request to go on from where it stopped, N times in a row at most. After
 that the run ends as cut off, as it would have.
 
-**Try it.** `crates/corduroy-std/tests/experimental.rs`, or `go_on` with a small
+**Try it.** `crates/corduroy-experimental/tests/experimental.rs`, or `go_on` with a small
 `max_tokens` on the provider's entry
 ([T13](trials.md#t13-should-a-cut-off-answer-be-asked-to-go-on)).
 
@@ -1398,7 +1398,7 @@ switch.
   provider for the model named, and the reply says `<provider>/<model>` answered. Both
   providers are looked up by name at every request, as the loop looks its own up.
 
-**Try it.** `crates/corduroy-std/tests/experimental.rs`, or `fallback`
+**Try it.** `crates/corduroy-experimental/tests/experimental.rs`, or `fallback`
 ([T14](trials.md#t14-who-falls-back-to-another-model)): a model on this machine first and
 a hosted one behind it, then stop the local server.
 
@@ -1958,7 +1958,7 @@ declarations each request carried (`model/shown`), and a filter of the log by to
 The page reads what the agent has and what a model is writing as scripts of its own
 (`agent.js`, `live.js`), as it reads the log, so it shows all of this whatever the switch
 says. The JSON is what the switch adds: `page_json = true` in the agent file's
-`[experimental]` table, with which `corduroy_std::experimental::page_json` builds the page
+`[experimental]` table, with which `corduroy_experimental::page_json` builds the page
 in place of the standard kind (`corduroy_page::Config::json`). Off, the five files are not
 there. The page's own entry in the agent file gains no key. Nothing in the log or the
 add-on world changes.
@@ -2080,7 +2080,7 @@ host or the world changed.
 the next start, then asking for more and the person asked about that alone; a script
 package that runs, then is broken and the model is told why; an add-on that reloads a
 package and is refused one nobody allowed. The manifest's checks are unit tests in
-`crates/corduroy-std/src/experimental/packages/manifest.rs`.
+`crates/corduroy-experimental/src/packages/manifest.rs`.
 
 **What building it answered.**
 
@@ -2430,14 +2430,14 @@ trail. Open: the shape of that part, and what says a tool may run beside another
 - `Run::record_results` records a step's `Called` as one message, in the order given, held
   to each call's bound and to the step's together: what `call_tools` did at its end.
 
-And a loop built from them, `x-together` (`crates/corduroy-std/src/experimental/together.rs`),
+And a loop built from them, `x-together` (`crates/corduroy-experimental/src/together.rs`),
 switched on with `calls = "together"`: the standard step, but each run of calls next to
 one another whose tools say they are `read_only` is made together, and any other call
 alone, in the model's order; the results go to the model in the order it asked. A
 write is never beside anything, so the order of what changes is the model's.
 
 **Try it.** [T26](trials.md#t26-read-only-calls-side-by-side). The tests are in
-`crates/corduroy-std/tests/together.rs`.
+`crates/corduroy-experimental/tests/together.rs`.
 
 **What building it answered.**
 
@@ -2645,7 +2645,7 @@ with an input that is not a JSON object, is set aside, and the same request is m
 with a note after the conversation that says what was wrong (recorded as shaped by
 `ask-again`). The last answer it may ask for is kept whatever it holds.
 
-**Try it.** `crates/corduroy-std/tests/ask_again.rs`: a call to a tool not offered is set
+**Try it.** `crates/corduroy-experimental/tests/ask_again.rs`: a call to a tool not offered is set
 aside and the conversation holds only the kept answer, with three requests and three costs
 in the log; the last answer is kept when the times are used up; an input that is not an
 object is asked for again; two answers set aside use up an output limit and the model is
@@ -2718,7 +2718,7 @@ loops it names, looked up by name at every step. The command layers `calls = "to
 and `ask_again` with it when both are on, where it refused them before; there is no
 switch of its own.
 
-**Try it.** `crates/corduroy-std/tests/layers.rs`: both on, an answer set aside and two
+**Try it.** `crates/corduroy-experimental/tests/layers.rs`: both on, an answer set aside and two
 calls made side by side in one run; no layers is the standard step; a layer not
 registered fails the run and says which; a layer that changes the request and leaves it,
 which the standard step then asks (recorded as shaped by it), and another that takes the

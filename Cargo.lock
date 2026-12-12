@@ -493,6 +493,7 @@ dependencies = [
 name = "corduroy-cli"
 version = "0.1.0"
 dependencies = [
+ "corduroy-experimental",
  "corduroy-folder",
  "corduroy-harness",
  "corduroy-js",
@@ -524,6 +525,24 @@ name = "corduroy-core"
 version = "0.1.0"
 dependencies = [
  "critical-section",
+]
+
+[[package]]
+name = "corduroy-experimental"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "corduroy-acp",
+ "corduroy-harness",
+ "corduroy-page",
+ "corduroy-std",
+ "corduroy-test-support",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "toml",
 ]
 
 [[package]]
@@ -651,7 +670,6 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
- "corduroy-acp",
  "corduroy-chatgpt",
  "corduroy-harness",
  "corduroy-http",
@@ -664,9 +682,7 @@ dependencies = [
  "corduroy-test-support",
  "serde",
  "serde_json",
- "sha2 0.10.9",
  "tokio",
- "toml",
 ]
 
 [[package]]

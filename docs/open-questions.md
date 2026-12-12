@@ -130,7 +130,10 @@ came to, and that the core writes a `tool/result` once for every recorder, are i
 [What the record promises](design.md#what-the-record-promises) (G34). That a signal brings
 what a tool returns, and that the loop stays with a run that waits for the host's own work,
 are in [What an extension can reach](design.md#what-an-extension-can-reach) (G29). What of
-each is not built keeps its entry below, with a paragraph marked *Decided since*.
+each is not built keeps its entry below, with a paragraph marked *Decided since*. The
+same day the standard set's prototypes were taken out of it into a crate of their own,
+`corduroy-experimental`, which the command adds as it reads an agent file's
+`[experimental]` table; that and reading the loop module by module wrote G35.
 
 ## P. Purpose and place
 

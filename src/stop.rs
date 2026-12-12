@@ -182,7 +182,7 @@ impl Stop {
         }
         #[cfg(not(feature = "std"))]
         {
-            let driven = now().checked_sub(self.began?).unwrap_or_default();
+            let driven = now().saturating_sub(self.began?);
             Some(limit.saturating_sub(Duration::from_millis(driven)))
         }
     }

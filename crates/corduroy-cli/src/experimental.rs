@@ -46,18 +46,19 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use corduroy_harness::core::LogError;
-use corduroy_harness::core::model::split_name;
-use corduroy_harness::{Harness, PromptOrder, Queueing};
-use corduroy_std::Standard;
-use corduroy_std::add_on_host::{self, Made, Setup};
-use corduroy_std::experimental::ask_again::ASK_AGAIN as ASK_AGAIN_LOOP;
-use corduroy_std::experimental::layers::LAYERS as LAYERS_LOOP;
-use corduroy_std::experimental::together::TOGETHER;
-use corduroy_std::experimental::{
+use corduroy_experimental::ask_again::ASK_AGAIN as ASK_AGAIN_LOOP;
+use corduroy_experimental::kinds as experimental_kinds;
+use corduroy_experimental::layers::LAYERS as LAYERS_LOOP;
+use corduroy_experimental::together::TOGETHER;
+use corduroy_experimental::{
     ACP_AGENT, ACP_CLIENT, ADD_ON_SHAPING, ASK_AGAIN, CALLS_TOGETHER, FALLBACK, GO_ON, LAYERS,
     PACKAGES, SCHEDULER, SHORT_TOOLS, TOOL_INPUT, TRIM_RESULTS, page_json,
 };
+use corduroy_harness::core::LogError;
+use corduroy_harness::core::model::split_name;
+use corduroy_harness::{Harness, PromptOrder, Queueing};
+use corduroy_std::add_on_host::{self, Made, Setup};
+use corduroy_std::{Extensions, Standard};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -657,17 +658,23 @@ impl Experimental {
         if self.folder() { "log" } else { "log.jsonl" }
     }
 
-    /// `standard`, as the table says: keeping the log as it does, or as a folder with a
+    /// `standard`, with the prototypes' kinds (`corduroy-experimental`'s, each beginning
+    /// with `x-`), and as the table says: keeping the log as it does, or as a folder with a
     /// file for each session (`corduroy-folder`, a prototype); building the page as it
     /// does, or serving what it reads as JSON as well (`page_json`, a prototype); and with
     /// the add-on host for JavaScript as the kind [`JS`] (`js_add_ons`, a prototype), where
     /// it has add-ons at all.
     #[must_use]
     pub fn standard(&self, standard: &Standard) -> Standard {
+        // The prototypes' kinds, each beginning with `x-`, are there for every agent, as
+        // the kinds of the standard set are: a switch names one, and so may an entry. A kind
+        // the standard handed in under the same name is kept.
+        let kinds = experimental_kinds(Extensions::none()).merged(standard.kinds());
+        let standard = standard.clone().with_kinds(&kinds);
         let mut standard = if self.page_json == Some(true) {
-            standard.clone().with_kinds(&page_json())
+            standard.with_kinds(&page_json())
         } else {
-            standard.clone()
+            standard
         };
         if self.js_add_ons == Some(true) && standard.add_ons() {
             standard = standard.with_add_on_host(JS, js_host);
