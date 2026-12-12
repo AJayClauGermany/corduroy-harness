@@ -379,7 +379,6 @@ fn calling(id: &str, tool: &str) -> ModelReply {
     ModelReply::new(message, Usage::new(Some(10), Some(5)))
 }
 
-// A prototype (G15): the harness stops waiting for a tool call that outlasts its bound.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_tool_call_that_outlasts_its_bound_is_answered_as_timed_out_and_the_run_goes_on() {
     let model = Counted::new([calling("c1", "deaf"), saying("moving on", 5)]);
@@ -405,12 +404,12 @@ async fn a_tool_call_that_outlasts_its_bound_is_answered_as_timed_out_and_the_ru
     let [result] = results.as_slice() else {
         panic!("expected one result, found {results:?}");
     };
-    assert!(
-        result.payload.contains(r#""ok":false"#),
-        "{}",
-        result.payload
-    );
-    assert!(result.payload.contains("timed out"), "{}", result.payload);
+    let payload: serde_json::Value = serde_json::from_str(&result.payload).unwrap();
+    assert_eq!(payload["ok"], false);
+    assert_eq!(payload["error"], "timed-out");
+    let output = payload["output"].as_str().unwrap();
+    assert!(output.contains("timed out"));
+    assert!(output.contains("may still be running"));
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -66,6 +66,13 @@ fn a_confined_shell_writes_where_it_may_and_nowhere_else() {
     assert_ne!(cell.status, 0, "{}", cell.output);
     assert!(!outside.exists());
 
+    // A user-installed sh may need libraries outside the folders Seatbelt can read.
+    #[cfg(target_os = "macos")]
+    assert_eq!(
+        run(&mut kernel, "command -v sh").unwrap().output,
+        "/bin/sh\n"
+    );
+
     // Programs still run, from the system's own folders.
     assert_eq!(run(&mut kernel, "ls /usr > /dev/null").unwrap().status, 0);
 }

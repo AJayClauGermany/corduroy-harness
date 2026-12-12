@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use corduroy_core::add_on::scope_key;
 use corduroy_core::{
     ADD_ON_LOAD, App, Asked, Asks, Decision, Draft, EventStream, FiberState, GATES, Gate, Gates,
     HTTP, HttpClients, KERNELS, Kernels, MODELS, Models, PROMPTS, Pattern, Prompts, SECRETS,
@@ -194,9 +195,10 @@ fn an_add_on_loads_children_with_no_more_than_it_holds() {
         "child-tools__read",
         &json!({"path": work.join("a.txt")}).to_string(),
     );
-    let outside = host
-        .tools
-        .call("child-tools__read", r#"{"path":"/etc/hostname"}"#);
+    let outside = host.tools.call(
+        "child-tools__read",
+        &json!({"path": scratch("child-outside").join("private.txt")}).to_string(),
+    );
     assert_eq!(inside.unwrap().to_text(), "in reach");
     // It asked for every path, and got only those its loader can read.
     assert!(matches!(outside, Err(ToolError::Denied(_))), "{outside:?}");
@@ -291,7 +293,8 @@ fn a_load_beyond_the_loaders_own_grants_is_refused() {
 
     let amplified = load(&host, &add_on("pi-tools"), "child-writer", &writer).unwrap();
     let misnamed = load(&host, &add_on("pi-tools"), "other", &greedy()).unwrap();
-    let unreadable = load(&host, Path::new("/etc/hostname"), "child-x", &json!([])).unwrap();
+    let outside = scratch("load-outside").join("child.wasm");
+    let unreadable = load(&host, &outside, "child-x", &json!([])).unwrap();
     let ungranted = load(&host, &add_on("pi-tools"), "child-bare", &json!([])).unwrap();
 
     assert_eq!(
@@ -307,9 +310,10 @@ fn a_load_beyond_the_loaders_own_grants_is_refused() {
     assert_eq!(
         unreadable["denied"],
         format!(
-            "capability `fs-read` does not cover `/etc/hostname`: paths are relative to `{}`, \
+            "capability `fs-read` does not cover `{}`: paths are relative to `{}`, \
              and a relative path is the usual case",
-            work.display()
+            scope_key(&outside),
+            scope_key(&work)
         )
     );
     assert_eq!(

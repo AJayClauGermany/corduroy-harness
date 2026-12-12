@@ -781,7 +781,7 @@ outside the grant is refused as it is for a component.
 
 ## T30. What an add-on hears
 
-*Answers:* [D13](open-questions.md#d13-is-what-an-add-on-hears-granted), by
+*Answers:* [D13](open-questions.md#d13-how-do-session-grants-narrow-event-delivery), by
 [X37](prototypes.md#x37-what-an-add-on-hears-held-to-its-grant). Without the key an add-on
 hears whatever it subscribes to; with it, only what its `log-read` grant reaches.
 
@@ -831,7 +831,7 @@ running.
 
 ## T32. A guard declared before it starts
 
-*Answers:* [D13](open-questions.md#d13-is-what-an-add-on-hears-granted) and
+*Answers:* [D13](open-questions.md#d13-how-do-session-grants-narrow-event-delivery) and
 [H19](open-questions.md#h19-may-a-run-go-on-without-a-part-that-did-not-start), by
 [X39](prototypes.md#x39-a-guard-declared-before-it-starts). Without the key an add-on gates
 whatever points it names as it starts; with it, only those its entry lists in `gates`.

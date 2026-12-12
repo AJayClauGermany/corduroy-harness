@@ -453,7 +453,7 @@ permission. Contributing text to a shared prompt, claiming a shared service name
 another session's events or guarding a decision point each needs explicit authorization.
 A grant can cover repeated uses. Giving an add-on a name for its own tool gives it no
 authority to take over another plugin's name. How to declare these contributions is
-open in [D14](open-questions.md#d14-are-prompt-parts-and-service-names-granted).
+open in [D14](open-questions.md#d14-how-are-shared-prompt-parts-and-service-names-authorized).
 
 The add-on world in `wit/corduroy.wit` imports sixteen host interfaces that are
 capabilities, two more that are not, and nothing else. There is no WASI in the linker, so an
@@ -1099,10 +1099,13 @@ for the current changes before a commit tool runs. A failure the steps cannot ha
 back to the model for diagnosis. The same loop can then do more of the work with a
 smaller model.
 
-For changes to how a step runs, start with [layers](prototypes.md#x35-loops-that-take-one-part-of-the-step).
-The first layer to take a part handles it. One can check a model answer while another
-handles parallel tool calls. Whether two layers need to wrap the same part remains open
-in [G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set).
+**Layers share the standard step** (built). `Run::take_with` returns a completed
+operation's step directly, including any gate decision. For a pending action it asks
+each layer in order through `Loop::take`. The first layer to take the action finishes
+the step. If all pass, the standard loop performs what they left. One layer can check
+a model answer while another handles parallel tool calls. [X35](prototypes.md#x35-loops-that-take-one-part-of-the-step)
+tries configuring them by name. Whether two layers need to wrap the same action remains
+open in [G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set).
 
 ### Keeping within what the model holds
 
@@ -1416,8 +1419,11 @@ the turn built, the part an extension uses not yet):
   does not heed, the harness stops waiting, records that, and leaves the call behind. So
   that a stop ends the run is promised, and that it ends the work is promised only of
   what a kernel or the add-on host holds.
-- *The harness owns tool deadlines* (decided, [prototyped](prototypes.md#x13-a-bound-on-a-tool-call)).
-  It sets configurable limits, requests cancellation when time runs out and applies the
+- *The harness owns tool deadlines.* `Harness::with_tool_limit` bounds how long the
+  loop waits for each tool on Tokio. The default is unlimited. A timeout records
+  `"error": "timed-out"` and tells the model that work may still be running.
+  [X13](prototypes.md#x13-a-bound-on-a-tool-call) tries one agent-file limit for all tools.
+  The harness requests cancellation when time runs out and applies the
   same rule about what it can end. Where the host can stop waiting independently, the
   harness can leave unresponsive work behind. The record must distinguish a timeout from
   a confirmed stop and say when work may still be running. A host running a blocking tool

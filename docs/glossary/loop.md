@@ -25,11 +25,11 @@ asks the model is a `Loop`, not an operation.
 
 What `Run` offers a loop to build a step from: the session, the standard operations and
 `operate`, `call_tools`, the standard `request`, and `ask_model`. Everything those parts do
-is recorded, so a run any loop took reads back, resumes and stops the same way. Prototypes
+is recorded, so a run any loop took reads back, resumes and stops the same way.
+`due`, `perform` and `take_with` let layers share the [standard step](#due). Prototypes
 add finer parts: one call with its trail and a step's results apart (`call_tool`,
 `record_results`; X31), and an answer asked for without being recorded, then kept or
-[set aside](#answer-set-aside) (`ask_aside`, `keep`, `set_aside`; X34). And what is
-[due](#due) and doing it (`due`, `perform`, `take_with`; X35).
+[set aside](#answer-set-aside) (`ask_aside`, `keep`, `set_aside`; X34).
 
 - `Run` is one step of a run as a loop sees it, not the run as a whole.
 
@@ -45,12 +45,12 @@ keeps (`Run::keep`) is recorded as `ask_model` records one. A prototype (G28; X3
 
 ### due
 
-What the standard step would do now, worked out and not yet done (`Due`, from
-`Run::due`): an operation's step, done already; the calls the model asked for; waiting;
-an end; or asking the model with the shaped request. A loop *takes* what is due
-(`Loop::take`) to do it its own way, or *leaves* it, changed or not, to the loop after it
-or to the standard step (`Run::perform`). Loops that each take one part are *layered*
-(`Run::take_with`; the loop `x-layers`). A prototype (G5; X35).
+`Run::due` returns `Due::Done` when an operation already completed the step. Otherwise
+it returns the pending calls, wait, end or model request. `Run::take_with` offers only
+pending actions to layers in order. A layer can leave the action unchanged, change it
+and pass it on, or take it and finish the step. If all pass, `Run::perform` handles it.
+The [X35](../prototypes.md#x35-loops-that-take-one-part-of-the-step) experiment
+configures layers by name.
 
 - **Not** an operation's `Next`, which says what the operation did.
 

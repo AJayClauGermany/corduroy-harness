@@ -7,6 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use corduroy_harness::core::Message;
+use corduroy_harness::core::add_on::scope_key;
 use corduroy_harness::core::{FiberId, Pattern, Scope, SessionId};
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::wasm::WasmRuntime;
@@ -81,19 +82,27 @@ fn outputs(harness: &Harness) -> Vec<String> {
         .collect()
 }
 
+/// A real file in a separate directory, outside the agent's grants.
+fn outside_file(test: &str) -> String {
+    let path = scratch(test).join("private.txt");
+    fs::write(&path, "out of reach").unwrap();
+    scope_key(&path)
+}
+
 /// What a tool says when `fs-read` refuses `path` to an add-on working in `work`: where
 /// paths start from, and nothing of what the grant covers.
 fn refused_read(work: &Path, path: &str) -> String {
     format!(
         "permission denied: capability `fs-read` does not cover `{path}`: paths are relative \
          to `{}`, and a relative path is the usual case",
-        work.display()
+        scope_key(work)
     )
 }
 
 #[tokio::test]
 async fn a_task_runs_across_both_add_ons_within_their_grants() {
     let work = scratch("task");
+    let outside = outside_file("task-outside");
     let agent = agent(
         &work,
         [
@@ -108,7 +117,7 @@ async fn a_task_runs_across_both_add_ons_within_their_grants() {
                 &json!({"command": "lines=$(wc -l < notes.txt)"}),
             ),
             call("3", "bash", &json!({"command": "echo $lines"})),
-            call("4", "read", &json!({"path": "/etc/hostname"})),
+            call("4", "read", &json!({"path": outside})),
             call(
                 "5",
                 "skill_manage",
@@ -127,14 +136,13 @@ async fn a_task_runs_across_both_add_ons_within_their_grants() {
             answer: "three lines".into()
         }
     );
-    let refused = refused_read(&work, "/etc/hostname");
     assert_eq!(
         outputs(&agent.harness),
         [
             "Wrote 14 bytes to notes.txt",
             "",
             "3\n",
-            &refused,
+            &refused_read(&work, &outside),
             "Created skill `count-lines`.",
         ]
     );
@@ -289,10 +297,11 @@ async fn a_directory_read_as_a_file_is_answered_with_what_it_holds() {
 #[tokio::test]
 async fn denials_and_add_on_events_are_on_the_stream() {
     let work = scratch("stream");
+    let outside = outside_file("stream-outside");
     let agent = agent(
         &work,
         [
-            call("1", "read", &json!({"path": "/etc/hostname"})),
+            call("1", "read", &json!({"path": outside})),
             call(
                 "2",
                 "skill_manage",
@@ -308,7 +317,13 @@ async fn denials_and_add_on_events_are_on_the_stream() {
     assert_eq!(
         payloads(&agent.harness, "capability/denied"),
         // With the tool call that was being served when it was refused.
-        [r#"{"add-on":"pi-tools","capability":"fs-read","resource":"/etc/hostname","call":"1"}"#]
+        [json!({
+            "add-on": "pi-tools",
+            "capability": "fs-read",
+            "resource": outside,
+            "call": "1"
+        })
+        .to_string()]
     );
     assert_eq!(
         payloads(&agent.harness, "skills/changed"),

@@ -41,7 +41,7 @@ pub(crate) const NOT_RUN_ENDED: &str = "not run: the run ended before this call 
 pub struct PluginTools {
     tools: Arc<Tools>,
     bounds: Option<Bounds>,
-    /// For how long one call is waited for. A prototype: see
+    /// How long the harness waits for one call. See
     /// [`Harness::with_tool_limit`](crate::Harness::with_tool_limit).
     limit: Option<Duration>,
     /// Where a call's progress goes, if anywhere. A prototype: see
@@ -235,9 +235,8 @@ fn answered(id: String, outcome: Result<ToolOutput, ToolError>, timed_out: bool)
 /// What a call the harness stopped waiting for is answered with.
 fn late(tool: &str, limit: Duration) -> ToolError {
     ToolError::Failed(format!(
-        "timed out: `{tool}` ran for {} seconds without returning, so it was told to stop \
-         and the call was given up on. It did not finish. Whatever it had already done \
-         stays done: check before calling it again.",
+        "timed out: `{tool}` did not finish within {} seconds. It was told to stop \
+         but may still be running. Check its effects before calling it again.",
         limit.as_secs_f32()
     ))
 }

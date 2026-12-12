@@ -137,10 +137,17 @@ same day the standard set's prototypes were taken out of it into a crate of thei
 `corduroy-experimental`, which the command adds as it reads an agent file's
 `[experimental]` table; that and reading the loop module by module wrote G35.
 
-The latest decisions cover [authority over other plugins and sessions](design.md#capabilities)
-(D14), [operator approval for agent-written guards](design.md#who-asks-who-answers-and-who-speaks)
-(E19) and [running the same loop infrastructure with or without models](design.md#what-it-is-for)
-(D2, H3). The entries below track how to express and enforce those choices.
+The [prototype status table](prototypes.md#decisions-and-remaining-work) separates
+working code from plans. These decisions narrow the questions below.
+
+| Decision | Still open |
+| --- | --- |
+| [Replaceable standard behaviours](design.md#the-core-boundary) | Which parts need access to private harness state (G35)? |
+| [Harness-managed tool deadlines](design.md#what-an-extension-can-reach) | How do limits combine across tools, runs and runtimes (G15, G26)? |
+| [The first layer to take an action handles it](design.md#the-loop) | How are layers configured, and can two checks share one reply (G5)? |
+| [One harness with or without models](design.md#what-it-is-for) | How do the agent file and session record express an explicit choice of no model (H3, D2)? How are deterministic steps bounded (G33)? |
+| [Shared contributions need authority](design.md#capabilities) | How do grants describe hearing, shared prompts and service names (D13, D14)? |
+| [Operators approve mandatory rules](design.md#who-asks-who-answers-and-who-speaks) | How does a loader present a proposed guard and its scope for approval (E19, H7)? |
 
 ## P. Purpose and place
 
@@ -975,10 +982,11 @@ value, a refusal to answer), the signal that carries it, and that a question wit
 there waits in the log as an ask does. An add-on can provide the tool only if its call can
 wait ([E6](#e6-can-an-add-ons-tool-call-wait-for-a-signal)).
 
-### D13. Is what an add-on hears granted?
+### D13. How do session grants narrow event delivery?
 
-Every other way an add-on reaches past itself is an import, and an import is a capability
-granted by scope. Hearing is not. `add-on-info.subscriptions` is a list of topic globs the
+[Hearing another session's events requires authority](design.md#capabilities).
+The remaining choice is how to combine the add-on's grant with a session's narrower
+scope. Without the experimental checks, `add-on-info.subscriptions` is a list of topic globs the
 add-on chooses for itself at `activate`, and the WebAssembly add-on host hands each straight
 to `ctx.on` (`crates/corduroy-wasm/src/add_on.rs`, `apply`): no grant is looked at, no
 session is filtered, and the person never sees the list. So the same events that `log-read`
@@ -1048,7 +1056,7 @@ read nothing hears a person's message in a session it has no part in. And
 `tests/plugin_depth.rs`,
 `as_it_stands_an_add_on_holding_no_authority_can_load_a_guard_over_every_tool_call`.
 
-### D14. Are prompt parts and service names granted?
+### D14. How are shared prompt parts and service names authorized?
 
 *Decided since.* [Contributions that affect other plugins or sessions need explicit
 authority](design.md#capabilities). This includes adding to a shared prompt and claiming a
@@ -1058,7 +1066,7 @@ can narrow it for a child.
 
 What an add-on *reaches* is granted; what it *contributes* mostly is not. Of the five things
 an add-on says it contributes at `activate` (tools, subscriptions, a prompt part, gates and
-services), tools go by its name, subscriptions are [D13](#d13-is-what-an-add-on-hears-granted)'s,
+services), tools go by its name, subscriptions are [D13](#d13-how-do-session-grants-narrow-event-delivery)'s,
 and gates are held to its entry by a prototype
 ([X39](prototypes.md#x39-a-guard-declared-before-it-starts)). The other two are open to any
 add-on, however it was loaded:
@@ -1257,7 +1265,7 @@ inside built add-ons: how a plugin's own service is written in `provides` and in
 list of the harness's names and their payloads is kept (with the topics,
 [C11](#c11-which-topics-and-payload-fields-are-frozen-and-where-is-the-one-list)).
 
-### E19. Can a loader say what an add-on it loads may guard?
+### E19. How does a loader request approval for a child guard?
 
 *Decided since.* [The operator approves each new guard](design.md#who-asks-who-answers-and-who-speaks).
 A loader can propose which points its child guards. Its own list alone cannot authorize
@@ -1269,7 +1277,7 @@ loaded by an add-on may guard exactly what its loader may: `load-request` has no
 points, so a loader cannot pass on part of its list, nor a person read in the request which
 points the child is meant to guard. A loader that may pass a guard on is itself a guard, and
 may not import the capability its point decides (`corduroy_core::add_on::DECIDED_BY`).
-The same holds for anything else [D14](#d14-are-prompt-parts-and-service-names-granted) would
+The same holds for anything else [D14](#d14-how-are-shared-prompt-parts-and-service-names-authorized) would
 hold: a prompt part, a service name.
 
 Why it cannot wait: what `load-request` carries is the world's, and a record does not grow
@@ -1439,7 +1447,7 @@ neither. It waits for calls on the old instance to return (bounded, as every wai
 add-on's call is), hands the events it kept to the new instance, and records
 `plugin/replaced` with both hashes. The new version is held to the old grants: an import,
 subscription or gate they do not reach refuses it at activation
-([D13](#d13-is-what-an-add-on-hears-granted)), and asking for more is a new request to the
+([D13](#d13-how-do-session-grants-narrow-event-delivery)), and asking for more is a new request to the
 person, as a package whose code changed is asked about again. `state` carries over
 unchanged; a version that needs to reshape it does so in `activate`
 ([B22](#b22-does-a-plugin-or-its-stored-state-have-a-version)). Questions left: whether
@@ -1506,16 +1514,13 @@ built, and it lists the types that took: `Step`, `End`, `StandardLoop`, `Reports
 not do, or could do only by a side route, are held down by tests, a tool call nothing
 bounds ([G15](#g15-how-does-the-harness-bound-a-tool-call)) first among them.
 
-*Prototype.* [X35](prototypes.md#x35-loops-that-take-one-part-of-the-step): the actions a
-loop may answer with, as a type. `Run::due` says what the standard step would do (done by
-an operation, the calls, waiting, an end, or a request to ask), `Run::perform` does it,
-and a loop takes one part (`Loop::take`, defaulted to leaving it) so that loops are
-layered (`Run::take_with`, and the loop `x-layers`).
+*Built.* [The loop](design.md#the-loop) offers pending actions in order through
+`Run::take_with` and `Loop::take`. A completed operation bypasses the layers.
 
-*Decided since.* Start with the first layer that takes a part, as in
-[The loop](design.md#the-loop). Before freezing the interface, try two layers that need
-the same part. Can one inspect the other's result with the existing operations? If it
-needs to wrap the other, can that be added later without breaking existing loops?
+*Still open.* [X35](prototypes.md#x35-loops-that-take-one-part-of-the-step) tries a
+named loop that combines other loops. Should a host also be able to select a list
+directly? Try two checks that need the same reply before it is kept. If one needs
+to wrap the other, can that be added after the freeze without breaking existing loops?
 
 ### G6. What can a person answer to an ask?
 
@@ -1632,8 +1637,9 @@ of the Agent Client Protocol may hold a picture and `Outside::say` took text alo
 
 ### G15. How does the harness bound a tool call?
 
-*Decided since.* [The harness owns tool deadlines](design.md#what-an-extension-can-reach).
-Without the experimental limit it still waits for the tool to return.
+*Built.* [The harness owns tool deadlines](design.md#what-an-extension-can-reach).
+Rust hosts set `Harness::with_tool_limit`. The default is unlimited. The agent file's
+`tool_seconds` setting is still experimental.
 
 *Still open.* How do a tool's budget, the agent file's limit and the run's remaining time
 combine? How does a host say which limits it can enforce ([G26](#g26-where-does-the-loop-get-what-a-runtime-gives))?

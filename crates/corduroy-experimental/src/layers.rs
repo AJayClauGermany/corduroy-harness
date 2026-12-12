@@ -1,9 +1,8 @@
 //! `x-layers`: a loop made of other loops, each taking the part of the standard step it
 //! changes.
 //!
-//! **A prototype** of one answer to G5 in `docs/open-questions.md` (which of the loop's
-//! types are in the stable set, and what a loop may answer with); X35 in
-//! `docs/prototypes.md` says what it found. A loop that changes one part of the standard
+//! **A prototype** of configuring layers by name (G5 in `docs/open-questions.md`;
+//! X35 in `docs/prototypes.md`). A loop that changes one part of the standard
 //! step takes only that part ([`Loop::take`]) and leaves the rest. This one asks the
 //! loops it names, in order, at every step ([`Run::take_with`]): what the standard step
 //! would do is offered to each, the first that takes it makes the step, and what none

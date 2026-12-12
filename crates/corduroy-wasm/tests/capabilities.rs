@@ -376,6 +376,7 @@ fn a_gate_that_cannot_be_configured_does_not_start() {
 
     assert!(matches!(host.app.state(id), Some(FiberState::Failed(_))));
     assert_eq!(host.gates.names(), Vec::<String>::new());
+    assert_eq!(topics(&host.app, "add-on/trapped"), Vec::<String>::new());
 }
 
 #[test]
@@ -400,7 +401,14 @@ fn a_runaway_add_on_runs_out_of_fuel() {
         panic!("the add-on should have failed to activate");
     };
     assert!(reason.contains("fuel"), "{reason}");
-    assert_eq!(topics(&host.app, "add-on/trapped").len(), 1);
+    // Depending on the component build, even instantiation can use up the budget.
+    let trapped = topics(&host.app, "add-on/trapped");
+    assert_eq!(trapped.len(), 1, "{reason}");
+    let trap: serde_json::Value = serde_json::from_str(&trapped[0]).unwrap();
+    assert_eq!(trap["add-on"], "skills");
+    assert_eq!(trap["traps"], 1);
+    assert!(trap["reason"].as_str().unwrap().contains("fuel"), "{trap}");
+    assert_eq!(topics(&host.app, "add-on/restarted"), Vec::<String>::new());
 }
 
 #[test]

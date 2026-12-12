@@ -39,7 +39,7 @@ run drives the child's. It is named under its starter (`main/2`), and sessions n
 `MAX_DEPTH` (3) deep.
 
 - **Not** a [child plugin](plugins.md#child-plugin).
-- **Planned:** a child started with a model, a loop, grants and limits of its own, none
+- **Planned:** a child started with an optional model, a loop, grants and limits of its own, none
   wider than its starter's. Today a child can only be given instructions, which are put
   before its task.
 

@@ -62,6 +62,8 @@ does not: the provider is built without its HTTP client, so `corduroy check` and
 else asks no model still work, and the first request fails saying why, naming
 `SSL_CERT_FILE` or `SSL_CERT_DIR` where one is set and nothing could be read from it. That
 holds for a provider at `http://127.0.0.1` too, whose client is set up the same way.
+On macOS and Windows the client uses the system trust store, so a missing file or
+directory named by those variables alone does not prevent a request.
 
 A request that fails in a way worth trying again (a rate limit, a server error, a dropped
 connection) is made again three times at most, each time recorded as
@@ -125,6 +127,11 @@ is. They are given the plain variables a process needs to run (`PATH`, `HOME`, `
 as you have it, and beyond those only what `env` sets and `pass` names. Whatever is given
 this way is in the open: a command can print it, and what it prints is in the log. So
 `pass` a credential only when a command needs the value itself.
+
+On macOS, a `confined` kernel searches `/bin:/usr/bin:/sbin:/usr/sbin` before the
+inherited `PATH` so the shell and its tools can load their libraries under Seatbelt.
+Set `env.PATH` to choose a different order or use `pass = ["PATH"]` to keep your own.
+For a custom toolchain, include its programs and libraries in `read`.
 
 A `shell` or `powershell` kernel without a sandbox launcher can do whatever the account
 running `corduroy` can. `prefix` can put its processes under an OS sandbox; it does not
