@@ -63,15 +63,21 @@ const ENTRIES: &[Entry] = &[
     },
     Entry {
         word: "schema",
-        usage: "schema",
+        usage: "schema [--add-ons]",
         does: "print JSON Schema for this command's agent files (a prototype)",
-        more: "Works even when the agent file cannot be read.",
+        more: "By itself works without an agent file. With --add-ons, include schemas embedded in the agent's WebAssembly files.",
     },
     Entry {
         word: "check-config",
         usage: "check-config",
         does: "check the agent file and typed settings without loading plugins (a prototype)",
         more: "Lists settings without a schema. Run `check` to check startup too.",
+    },
+    Entry {
+        word: "check",
+        usage: "check --config NAME",
+        does: "load the agent and print one add-on's reported settings as JSON (a prototype)",
+        more: "The add-on must publish its settings. This starts plugins and opens the log.",
     },
     Entry {
         word: "check",

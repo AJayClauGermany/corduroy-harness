@@ -14,7 +14,8 @@ Source: [`crates/corduroy-cli/src/agent.rs`](../../crates/corduroy-cli/src/agent
 
 The [`schema` and `check-config` prototypes](cli.md#commands) describe the settings
 this command knows and check them before startup. The extension's `kind` selects
-which fields a named entry accepts. An add-on reads its own `config` at activation.
+which fields a named entry accepts. An add-on reads its own `config` at activation
+and can [declare its fields](#add-ons) in its WebAssembly file.
 
 ## Placeholders
 
@@ -257,6 +258,23 @@ extension above.
 | `enabled` | boolean | `true` | `false` keeps the entry without loading it. |
 | `gates` | array of strings | none | The decision points the add-on guards, such as `["tool/call"]`. Only [`guards = "declared"`](#experimental) (a prototype) holds it to them: an add-on that gates a point not listed is then refused as it starts, and an add-on it loads may guard only what it may. Without the switch the key changes nothing. ([X39](../prototypes.md#x39-a-guard-declared-before-it-starts)) |
 
+**Settings declared by an add-on.** In [X46](../prototypes.md#x46-webassembly-add-on-settings),
+`approval.wasm` describes its settings in the binary. Keep the values in the
+same agent file, for example in this entry.
+
+```toml
+[[add-ons]]
+name = "outbound"
+path = "approval.wasm"
+config = { deny = ["delete"] }
+```
+
+`corduroy schema --add-ons` includes the four choices for `mode` and their
+descriptions. `corduroy check-config` checks the expanded table before startup.
+Omitting `config` supplies an empty object. The add-on applies its own defaults.
+`corduroy check --config outbound` starts the agent and prints the resulting
+policy, here `{"mode":"smart","allow":[],"deny":["delete"]}`.
+
 **The add-on path.** A relative `path` is looked for, in order, in each directory in
 `CORDUROY_ADD_ON_PATH`, the `add-ons` directory beside the `corduroy` program (symbolic
 links followed; where a [ready-made build](../how-to/install-a-build.md) keeps its add-ons),
@@ -376,6 +394,7 @@ line beginning `trying` for each that is.
 | `tool_progress` | boolean | `false`, or left out | `true`: what a running tool call [reports](../glossary/tools.md#progress-report) of how far it has got is shown as it comes, under the call, and checkpointed in the log as `tool/progress` every five seconds. The shell kernel reports each line a command writes, so the shipped `bash` does. The model is shown the call's result, as without it. ([X33](../prototypes.md#x33-a-tool-call-that-reports-how-far-it-has-got)) |
 | `ask_again` | integer | `0`, or left out | How many times in one step the model is asked again when its answer calls a tool it was not offered, or with an input that is not a JSON object. Each such answer is [set aside](../glossary/loop.md#answer-set-aside) (`model/aside`, outside the conversation, its cost counted) and the request made again with a note after the conversation that says what was wrong; the last answer it may ask for is kept whatever it holds, and the tool's error tells the model as it would. It is a loop of its own, so it cannot be on with `loop`; on with `calls = "together"`, the two are layered, each taking its own part of the step ([X35](../prototypes.md#x35-loops-that-take-one-part-of-the-step)). ([X34](../prototypes.md#x34-an-answer-looked-at-before-it-is-recorded)) |
 | `calls` | string | `"in-order"`, or left out | `"together"`: the tool calls of one step whose tools say they are read-only, next to one another in the order the model asked, are made side by side; a call to any other tool is made alone, after those before it. Each call keeps its own trail and the results are sent in the model's order. Calls to one add-on still run one at a time. It is a loop of its own, so it cannot be on with `loop`; with `ask_again`, the two are layered. ([X31](../prototypes.md#x31-read-only-calls-side-by-side)) |
+| `wasm_config` | boolean | `false`, or left out | Check WebAssembly settings before activation and publish validated public reports by instance. Without the switch the guest checks its own input. [Try both ways](../trials.md#t34-settings-declared-by-a-webassembly-add-on). |
 | `js_add_ons` | boolean | `false`, or left out | An [`[[add-ons]]`](#add-ons) entry with `runtime = "x-js"` is a JavaScript file run on QuickJS, which sets a global `addOn` (`requires`, `activate(config)`, `callTool(name, input)`). It is held to its grants as a component is, and may ask for `fs-read` alone (`host.fsRead.read(path)`); an add-on that asks for another capability is refused when it is loaded. ([X36](../prototypes.md#x36-an-add-on-host-that-is-not-webassembly)) |
 | `hearing` | string | `"open"`, or left out | `"granted"`: a WebAssembly add-on hears only what its `log-read` grant reaches, as `log-read.read` would return it, in the sessions and topics the grant names. A subscription the grant reaches nothing of refuses the add-on as it starts, saying which. Without a grant an add-on hears its own topics (`<add-on>/…`) and the `tool/*` events of its own tools. The default agent's `inspect` and `skills` hold the grant they need. ([X37](../prototypes.md#x37-what-an-add-on-hears-held-to-its-grant)) |
 | `guards` | string | `"open"`, or left out | `"declared"`: a WebAssembly add-on gates only the decision points its [`[[add-ons]]`](#add-ons) entry lists in `gates`; one that answers for another point as it starts is refused, saying which and the line to add. An add-on loaded by an add-on may guard only what its loader may, which is nothing unless the loader's own entry lists it, and a package may guard nothing. The `add-on/load` request shows the gates what the add-on may guard, as `guards`. The default agent's `approval` and `inspect` list `tool/call`. ([X39](../prototypes.md#x39-a-guard-declared-before-it-starts)) |

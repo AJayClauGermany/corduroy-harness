@@ -313,6 +313,16 @@ pub struct AddOnEntry {
     pub gates: Option<Vec<String>>,
 }
 
+impl AddOnEntry {
+    /// The same value for preflight and activation, including the empty default.
+    pub(crate) fn settings(&self, places: &Places) -> serde_json::Result<Value> {
+        match &self.config {
+            Some(config) => Ok(places.expand_json(serde_json::to_value(config)?)),
+            None => Ok(Value::Object(serde_json::Map::new())),
+        }
+    }
+}
+
 const fn yes() -> bool {
     true
 }
@@ -1875,15 +1885,11 @@ fn packages(
     }
     // A package's code is a component, or a script the script host (one) runs: they are
     // loaded by the reference add-on host.
-    let mut runtime = add_on_host::wasm_runtime(&setup(places, log)).map_err(AgentError::new)?;
-    // A package hears no more than an add-on of the file does (a prototype: D13).
-    if file.experimental.granted_hearing() {
-        runtime = runtime.with_granted_hearing();
-    }
-    // Nor guards more: a package is declared to guard nothing yet (a prototype: X39).
-    if file.experimental.declared_guards() {
-        runtime = runtime.with_declared_guards();
-    }
+    let runtime = file
+        .experimental
+        .wasm()
+        .runtime(&setup(places, log))
+        .map_err(AgentError::new)?;
     harness
         .app()
         .provide(packages::RUNTIME, Arc::new(runtime))
@@ -2031,12 +2037,7 @@ fn built(
         |error: &dyn fmt::Display| AgentError::new(format!("add-on `{}`: {error}", entry.name));
     let host = hosts.of(entry)?;
     let code = places.find(&entry.path).map_err(AgentError::new)?;
-    let config = match &entry.config {
-        Some(config) => {
-            places.expand_json(serde_json::to_value(config).map_err(|error| failed(&error))?)
-        }
-        None => Value::Object(serde_json::Map::new()),
-    };
+    let config = entry.settings(places).map_err(|error| failed(&error))?;
     let grants = entry
         .grants
         .iter()

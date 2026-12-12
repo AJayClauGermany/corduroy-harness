@@ -5,7 +5,8 @@
 //! corduroy [options] run <prompt>    one prompt, then exit
 //! corduroy [options] continue        finish a run that was cut short or waits for an answer
 //! corduroy [options] stop            end a run that was cut short or waits, without finishing it
-//! corduroy schema                    print the agent file's JSON Schema (a prototype)
+//! corduroy schema [--add-ons]        print the agent file's JSON Schema (a prototype)
+//! corduroy check --config NAME       load the agent and print one add-on's reported settings
 //! corduroy [options] check-config    check settings without loading plugins (a prototype)
 //! corduroy [options] check           load the agent and say what it has, without a model
 //! corduroy [options] sessions        list the sessions in the log
@@ -76,7 +77,7 @@ use crate::report::{below, report, stamp};
 use crate::terminal::{self, Lines, Out, say};
 
 const USAGE: &str = "usage: corduroy [--agent FILE] [--workspace DIR] [--session NAME] \
-                     [--model NAME] [--provider NAME] [--progress stdout|stderr] [--attach IMAGE] [--id ID] [--version] [run PROMPT | continue | stop | check | schema | check-config | sessions | \
+                     [--model NAME] [--provider NAME] [--progress stdout|stderr] [--attach IMAGE] [--id ID] [--version] [run PROMPT | continue | stop | check [--config NAME] | schema [--add-ons] | check-config | sessions | \
                      sessions remove NAME | sessions branch NAME [EVENT] | experiments | acp | log | report [N] | doctor | \
                      init [anthropic|openai|chatgpt|ollama] [--secrets keyring|env] | \
                      init --url URL --model NAME [--kind KIND] [--key-env VAR | --key keyring] | \
@@ -113,6 +114,22 @@ struct Options {
     /// Whether `-h` or `--help` was given.
     help: bool,
     command: Vec<String>,
+}
+
+impl Options {
+    fn workspace(&self) -> io::Result<PathBuf> {
+        match &self.workspace {
+            Some(dir) => dir.canonicalize(),
+            None => std::env::current_dir()?.canonicalize(),
+        }
+    }
+
+    fn config_name(&self) -> Option<&str> {
+        match self.command.as_slice() {
+            [check, flag, name] if check == "check" && flag == "--config" => Some(name),
+            _ => None,
+        }
+    }
 }
 
 fn options(mut args: impl Iterator<Item = String>) -> Result<Options, String> {
@@ -364,6 +381,10 @@ fn agent_file(options: &Options, workspace: PathBuf) -> Result<Described, Box<dy
     // The front end `corduroy acp` answers through is an extension the command adds.
     if options.command == ["acp"] {
         crate::experimental::acp_front(&mut file)?;
+    }
+    // X46. Explicit inspection opts into checking for this invocation only.
+    if options.config_name().is_some() {
+        file.experimental.wasm_config = Some(true);
     }
     let file_path = file_path.map(|path| path.canonicalize()).transpose()?;
     let places = Places::new(workspace, file_path);
@@ -642,6 +663,11 @@ fn between_runs(
             let standard = &file.experimental.standard(standard);
             remove(&log, &SessionId::new(*name), standard, &out)
         })),
+        ["schema", "--add-ons"] => Some(described().and_then(|Described { file, places }| {
+            let root = crate::schema::with_add_ons(standard, &file, &places)?;
+            say(&out, &serde_json::to_string_pretty(&root)?);
+            Ok(ExitCode::SUCCESS)
+        })),
         ["schema"] => Some(
             serde_json::to_string_pretty(&crate::schema::agent_schema(standard))
                 .map(|schema| {
@@ -742,16 +768,33 @@ fn progress(driving: bool, options: &Options, console: &Console) -> Out {
     }
 }
 
+fn reported_config(
+    name: &str,
+    options: &Options,
+    workspace: PathBuf,
+    standard: &Standard,
+    console: &Console,
+) -> Done {
+    // As for check, load the agent. Keep diagnostics off the JSON stream.
+    let Loaded { agent, .. } = load(options, workspace, standard, &console.err)?;
+    let report = agent
+        .harness
+        .with_app(|app| corduroy_std::wasm::settings::EffectiveConfig::get(app, name))
+        .map_err(|_| format!("add-on `{name}` has no reported settings"))?;
+    say(&console.out, &serde_json::to_string_pretty(report.value())?);
+    Ok(if agent.failed.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
+}
+
 async fn run(
     options: Options,
     standard: &Standard,
     console: &mut Console,
 ) -> Result<ExitCode, Box<dyn Error>> {
-    let workspace = match &options.workspace {
-        Some(dir) => dir.clone(),
-        None => std::env::current_dir()?,
-    }
-    .canonicalize()?;
+    let workspace = options.workspace()?;
     let command: Vec<&str> = options.command.iter().map(String::as_str).collect();
     // Said before the agent is put together: nothing it has changes what is wrong.
     if command.first().is_some_and(|word| !help::is_command(word)) || command == ["run"] {
@@ -759,6 +802,9 @@ async fn run(
     }
     if let Some(done) = between_runs(&command, &options, &workspace, standard, console) {
         return done;
+    }
+    if let Some(name) = options.config_name() {
+        return reported_config(name, &options, workspace, standard, console);
     }
     let acp = command == ["acp"];
     let driving = acp || matches!(command.as_slice(), [] | ["run" | "continue", ..]);

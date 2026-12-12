@@ -17,6 +17,9 @@ workspace = true
 [dependencies]
 corduroy-core = { workspace = true, features = ["std"] }
 wasmtime = { workspace = true }
+# Inspect custom sections without compiling or instantiating a component (X46).
+wasmparser = { version = "0.263.0", default-features = false, features = ["component-model"] }
+serde = { workspace = true }
 wit-component = { workspace = true }
 getrandom = { workspace = true }
 sha2 = { workspace = true }

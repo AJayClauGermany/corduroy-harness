@@ -179,7 +179,38 @@ macro_rules! export {
     };
 }
 
+/// Embed the schema written by this add-on's build script in the module.
+/// A prototype (H3 and E13, X46). The host can read it before running any code.
+#[macro_export]
+macro_rules! config_schema {
+    () => {
+        #[cfg(target_arch = "wasm32")]
+        // SAFETY: a WebAssembly custom section contains data only. It is never
+        // linked as code or used to resolve a symbol.
+        #[unsafe(link_section = "corduroy.config.v1")]
+        #[used]
+        static CONFIG_SCHEMA: [u8; include_bytes!(concat!(env!("OUT_DIR"), "/config.json")).len()] =
+            *include_bytes!(concat!(env!("OUT_DIR"), "/config.json"));
+    };
+}
+
 impl AddOnInfo {
+    /// Report the public settings actually in use via the world's `more` field.
+    /// A prototype (H3 and E13, X46). Never include credentials or private values.
+    ///
+    /// # Errors
+    ///
+    /// If the settings cannot be serialized as JSON.
+    pub fn effective_config(mut self, config: &impl serde::Serialize) -> Result<Self, String> {
+        let value =
+            serde_json::to_string(config).map_err(|_| "cannot encode effective settings")?;
+        self.more.push(NamedValue {
+            name: "corduroy.config.v1".to_owned(),
+            value,
+        });
+        Ok(self)
+    }
+
     /// An add-on called `name` that contributes nothing yet.
     #[must_use]
     pub fn new(name: &str, version: &str) -> Self {

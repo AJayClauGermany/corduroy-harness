@@ -95,6 +95,7 @@ remain opt-in even where the underlying mechanism now belongs to the harness.
 | [X43](#x43-a-bound-on-steps-that-ask-the-model-nothing) | [G33](open-questions.md#g33-what-bounds-a-runs-steps) | The driver ends a run after it exceeds a limit on consecutive applied steps without a model turn | `src/harness.rs` (`Harness::with_step_limit`, `Idle`), `corduroy-cli` (`experimental`), `tests/composition.rs` |
 | [X44](#x44-a-timer-the-host-hands-in) | [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives) | The host's timer, handed to the harness, wakes a model request at the run's time limit, on any build | `src/timer.rs`, `src/stop.rs` (`within_timed`), `src/harness.rs` (`Harness::with_timer`), `tests/limits.rs` |
 | [X45](#x45-typed-settings-for-extension-kinds) | [H3](open-questions.md#h3-what-of-the-harness-can-the-agent-file-set), [E13](open-questions.md#e13-when-is-a-value-json-text-and-when-a-typed-record) | A kind supplies the type used to check its settings and describe them to an editor | `corduroy-std` (`extension`), `corduroy-cli` (`schema`) |
+| [X46](#x46-webassembly-add-on-settings) | [H3](open-questions.md#h3-what-of-the-harness-can-the-agent-file-set), [E13](open-questions.md#e13-when-is-a-value-json-text-and-when-a-typed-record) | A WebAssembly file declares settings before startup and reports them at activation | `approval`, `corduroy-guest`, `corduroy-wasm`, `corduroy-cli` |
 
 [What is missing](#what-is-missing) gathers, in one list to work from, what X10 to X12,
 X20, X21 and X25 to X27 found the core and the loop do not give yet.
@@ -137,6 +138,7 @@ hearing = "granted"           # X37: an add-on hears only what its `log-read` gr
 replace_add_ons = true        # X38: an add-on whose code changed is replaced before the next run
 guards = "declared"           # X39: an add-on gates only the points its entry lists in `gates`
 step_limit = 200              # X43: fail after more than 200 applied steps without a model turn
+wasm_config = true            # X46 checks declared WebAssembly settings at activation
 ```
 
 ```bash
@@ -3376,13 +3378,71 @@ plugin trait, the add-on world and the file layout stay as they were.
   A schema returned by successful activation alone would arrive too late to
   diagnose that mistake.
 
-**Still open.** How can an add-on publish its settings before activation, tied
-to the actual component version? Should every native kind have to supply a
-type? The old `kind` registration still works, including the experimental kinds.
+[X46](#x46-webassembly-add-on-settings) tries publishing settings before activation.
+
+**Still open.** Should every native kind have to supply a type? The old `kind` registration still works, including the experimental kinds.
 A shape also cannot tell whether a list of strings names tools or holds
 substrings ([B26](open-questions.md#b26-how-are-tool-names-kept-apart)).
 Checking references and deciding which settings belong to the harness remain
 separate questions.
+
+## X46. WebAssembly add-on settings
+
+*For* [H3](open-questions.md#h3-what-of-the-harness-can-the-agent-file-set) and
+[E13](open-questions.md#e13-when-is-a-value-json-text-and-when-a-typed-record).
+Can an add-on bring its own settings to the [agent file](reference/agent-file.md#add-ons)
+and tell the host what it used?
+
+**Try it.** [T34](trials.md#t34-settings-declared-by-a-webassembly-add-on)
+compares ordinary startup with `[experimental] wasm_config = true`.
+Embedders opt in with `WasmRuntime::with_checked_config()`.
+`check --config NAME` enables checking for one invocation. The file inspection
+commands work with the switch off.
+
+**The form tried.** The [approval add-on](../add-ons/approval/src/lib.rs)
+uses one [Rust type](../add-ons/approval/src/settings.rs) three ways.
+
+1. Its [build script](../add-ons/approval/build.rs) generates draft 7 JSON
+   Schema with inline definitions in `OUT_DIR/config.json`. The guest's
+   `corduroy_guest::config_schema!()` embeds it in a custom section named
+   `corduroy.config.v1`. A packager must preserve this section on the outer
+   module or component. The host ignores declarations in nested modules.
+2. The host checks the expanded input against the declaration in the bytes it
+   loads, even on a compilation cache hit. The guest deserializes the JSON
+   passed to `activate` and applies its defaults. Schema defaults are editor hints.
+3. The guest calls `AddOnInfo::effective_config` with the public policy it
+   actually installed. This optional report travels as JSON in one named value
+   called `corduroy.config.v1` in [`add-on-info.more`](../wit/corduroy.wit).
+   WIT checks the record, list and strings. The [host](../crates/corduroy-wasm/src/settings.rs)
+   checks the JSON against the same declaration before publishing it through
+   `EffectiveConfig::get(app, name)`. The six exports stay unchanged.
+
+Declare a closed object with `type`, `properties`, `additionalProperties: false`
+and optionally `required`, `title`, `description` and the draft 7 `$schema`.
+Fields can be strings, booleans, integers, arrays of those scalars or a
+`oneOf` of distinct string constants. Fields accept descriptions and defaults.
+Other assertions, nested tables and references are unsupported. The declaration
+and report each have a 64 KiB limit. Without a declaration the guest still
+handles its own input and the host publishes no report.
+
+**What the trials showed**
+
+- The [command tests](../crates/corduroy-cli/tests/schema.rs) rename the file
+  and the instance. `schema --add-ons` learns the mode choices and
+  `check-config` rejects an invalid mode without starting code. Swapping in
+  `todo.wasm` at that path removes the choices and leaves the settings unchecked.
+- The [host tests](../crates/corduroy-wasm/tests/capabilities.rs) run two
+  instances with different policies. Disposing one removes only its report.
+  Changing the declaration so the guest reports an unknown field prevents the
+  gate from starting even though the input passed.
+
+**Limits and open questions.** Only `approval` opts in so far. A report is an
+untrusted snapshot at initial activation. It conveys no authority and does not
+track changes or restarts after traps. Only report public fields, never
+credentials. How should an add-on with required private inputs describe a
+different public output? Should nested settings use a fuller schema validator?
+The host can check that a tool name is a string. Whether the tool exists is
+still [B26](open-questions.md#b26-how-are-tool-names-kept-apart).
 
 ## What is missing
 

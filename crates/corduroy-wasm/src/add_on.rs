@@ -16,6 +16,7 @@ use serde_json::Value;
 use wasmtime::component::{Component, HasSelf, Linker};
 
 use crate::runtime::{Limits, WasmError, WasmRuntime};
+use crate::settings::{ConfigSchema, EffectiveConfig, KEY};
 
 mod bindings;
 mod hearing;
@@ -61,6 +62,7 @@ pub struct WasmAddOn {
     requires: Vec<String>,
     grants: Grants,
     config: String,
+    schema: Option<ConfigSchema>,
     /// The bare names some of its tools go by, by the tool's own name: see
     /// [`bare`](Self::bare).
     bare: BTreeMap<String, String>,
@@ -91,6 +93,7 @@ impl WasmAddOn {
         name: String,
         component: Component,
         hash: String,
+        schema: Option<ConfigSchema>,
     ) -> Result<Self, WasmError> {
         // What the component imports: the capabilities it needs, the interfaces this add-on host
         // does not have, and the version of the world it was built against.
@@ -124,6 +127,7 @@ impl WasmAddOn {
             requires,
             grants: Grants::none(),
             config: "{}".to_owned(),
+            schema,
             bare: BTreeMap::new(),
             wait: None,
             guards: None,
@@ -185,6 +189,12 @@ impl WasmAddOn {
     pub fn with_grants(mut self, grants: Grants) -> Self {
         self.grants = grants;
         self
+    }
+
+    /// The settings declared by these bytes when checking is enabled (prototype X46).
+    #[must_use]
+    pub const fn config_schema(&self) -> Option<&ConfigSchema> {
+        self.schema.as_ref()
     }
 
     /// Configuration passed to the add-on's `activate`, as JSON text. Defaults to `{}`.
@@ -390,6 +400,13 @@ impl Plugin for WasmAddOn {
     }
 
     fn apply(&mut self, ctx: &mut Context<'_>) -> Result<(), PluginError> {
+        let invalid =
+            |reason: String| PluginError::new(format!("add-on `{}`: {reason}", self.name));
+        if let Some(schema) = &self.schema {
+            let config = serde_json::from_str(&self.config)
+                .map_err(|_| invalid("invalid configuration JSON".into()))?;
+            schema.validate(&config).map_err(invalid)?;
+        }
         let instance = Arc::new(self.prepare(ctx)?);
         let info = instance
             .call(|add_on, store| add_on.call_activate(store, &self.config))
@@ -397,6 +414,8 @@ impl Plugin for WasmAddOn {
             .map_err(|reason| {
                 PluginError::new(format!("add-on `{}` refused to start: {reason}", self.name))
             })?;
+
+        self.report_settings(ctx, &info.more)?;
 
         // What it hears, held to its grant where the runtime says so (a prototype: D13).
         let hearing = self.hearing(&info.tools, &info.subscriptions)?;
@@ -441,6 +460,33 @@ impl Plugin for WasmAddOn {
 }
 
 impl WasmAddOn {
+    // X46. Only the host chooses the provision name. The report leaves
+    // with the plugin, just like its tools.
+    fn report_settings(
+        &self,
+        ctx: &mut Context<'_>,
+        more: &[types::NamedValue],
+    ) -> Result<(), PluginError> {
+        let Some(schema) = &self.schema else {
+            return Ok(());
+        };
+        let mut reports = more.iter().filter(|item| item.name == KEY);
+        let Some(report) = reports.next() else {
+            return Ok(());
+        };
+        if reports.next().is_some() {
+            return Err(PluginError::new("duplicate effective settings"));
+        }
+        let settings = schema.reported(&report.value).map_err(|reason| {
+            PluginError::new(format!(
+                "add-on `{}` reported invalid settings: {reason}",
+                self.name
+            ))
+        })?;
+        ctx.provide(EffectiveConfig::key(&self.name), Arc::new(settings))?;
+        Ok(())
+    }
+
     /// What `names` answers: the names the add-on's tools go by, as far as they are known
     /// before its tools are listed.
     fn tool_names(&self) -> host::ToolNames {

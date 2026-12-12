@@ -173,7 +173,9 @@ interface types {
         gates: list<string>,
         /// Services this add-on answers through `handle-call`, by name.
         provides: list<string>,
-        /// Whatever else the add-on says about itself. No name is known yet.
+        /// Whatever else the add-on says about itself. Prototype X46 uses
+        /// corduroy.config.v1 for the public settings accepted at activation,
+        /// JSON matching the component's custom section of the same name.
         more: list<named-value>,
     }
 }

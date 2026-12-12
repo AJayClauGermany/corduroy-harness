@@ -47,6 +47,7 @@
 
 pub mod add_on;
 pub mod runtime;
+pub mod settings;
 
 pub use add_on::{CAPABILITIES, WORLD, WasmAddOn};
 pub use runtime::{Limits, WasmError, WasmRuntime};

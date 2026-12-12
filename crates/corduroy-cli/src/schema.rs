@@ -1,12 +1,18 @@
-//! A prototype (H3 and E13 in `docs/open-questions.md`, X45 in `docs/prototypes.md`).
+//! A prototype (H3 and E13 in `docs/open-questions.md`, X45 and X46 in `docs/prototypes.md`).
 //! Describe the agent this command understands without opening a log or building a plugin.
 
+use std::collections::BTreeSet;
+use std::fs::File;
+use std::io::Read as _;
+
+use corduroy_std::add_on_host::WASM;
 use corduroy_std::extension::{ENV_SECRET, KEYRING_SECRET, MCP, kernel_kind};
+use corduroy_std::wasm::settings::ConfigSchema;
 use corduroy_std::{Extensions, Places, Standard};
 use schemars::{Schema, SchemaGenerator, generate::SchemaSettings, transform::RecursiveTransform};
 use serde_json::{Value, json};
 
-use crate::agent::AgentFile;
+use crate::agent::{AddOnEntry, AgentFile};
 use crate::experimental::Experimental;
 
 // An optional field in TOML can be omitted. There is no null literal an editor
@@ -115,6 +121,100 @@ fn entry(
     schema.to_value()
 }
 
+// X46. A missing artifact remains unchecked as in X45. Never start a
+// runtime or consult the component's grants just to inspect its declaration.
+fn declaration(entry: &AddOnEntry, places: &Places) -> Result<Option<ConfigSchema>, String> {
+    const MAX_FILE: u64 = 64 << 20;
+    if !entry.enabled || entry.runtime.as_deref().unwrap_or(WASM) != WASM {
+        return Ok(None);
+    }
+    let Ok(path) = places.find(&entry.path) else {
+        return Ok(None);
+    };
+    if !path.is_file() {
+        return Ok(None);
+    }
+    let mut bytes = Vec::new();
+    File::open(path)
+        .and_then(|file| file.take(MAX_FILE + 1).read_to_end(&mut bytes))
+        .map_err(|error| error.to_string())?;
+    if bytes.len() as u64 > MAX_FILE {
+        return Err("WebAssembly file exceeds the 64 MiB inspection limit".into());
+    }
+    ConfigSchema::read(&bytes)
+}
+
+/// Include the schemas of the enabled WebAssembly add-ons in this agent file.
+/// Match on the literal path in TOML, so changing an instance's name has no effect.
+///
+/// # Errors
+///
+/// A readable artifact carries an invalid declaration.
+pub fn with_add_ons(
+    standard: &Standard,
+    file: &AgentFile,
+    places: &Places,
+) -> Result<Value, String> {
+    let mut root = agent_schema(standard);
+    let mut seen = BTreeSet::new();
+    let mut rules = Vec::new();
+    for entry in &file.add_ons {
+        if seen.contains(&entry.path) {
+            continue;
+        }
+        let Some(schema) = declaration(entry, places)
+            .map_err(|reason| format!("add-on `{}`: {reason}", entry.name))?
+        else {
+            continue;
+        };
+        seen.insert(entry.path.clone());
+        let then = if schema.requires_input() {
+            json!({"required":["config"], "properties":{"config":schema}})
+        } else {
+            json!({"properties":{"config":schema}})
+        };
+        rules.push(json!({
+            "if": {"properties": {
+                "path": {"const":entry.path}, "runtime": {"const":WASM}, "enabled": {"const":true}
+            }, "required":["path"]},
+            "then": then
+        }));
+    }
+    if !rules.is_empty() {
+        let add_on = root
+            .pointer_mut("/definitions/AddOnEntry")
+            .and_then(Value::as_object_mut)
+            .ok_or("missing add-on definition")?;
+        add_on.insert("allOf".into(), Value::Array(rules));
+    }
+    Ok(root)
+}
+
+fn check_add_ons(
+    file: &AgentFile,
+    places: &Places,
+    skipped: &mut Vec<String>,
+    errors: &mut Vec<String>,
+) {
+    for entry in file.add_ons.iter().filter(|entry| entry.enabled) {
+        let checked = declaration(entry, places).and_then(|schema| {
+            let Some(schema) = schema else {
+                return Ok(false);
+            };
+            let settings = entry.settings(places).map_err(|error| error.to_string())?;
+            schema.validate(&settings)?;
+            Ok(true)
+        });
+        match checked {
+            Ok(false) if entry.config.is_some() => {
+                skipped.push(format!("add-on {}.config", entry.name));
+            }
+            Err(reason) => errors.push(format!("add-on `{}`: {reason}", entry.name)),
+            Ok(_) => {}
+        }
+    }
+}
+
 /// Check all explicit entries with the same expanded values as assembly. Report
 /// entries without a type separately, so a partial pass is never called complete.
 pub(crate) fn check(
@@ -163,11 +263,7 @@ pub(crate) fn check(
             serde_json::to_value(&extension.config),
         );
     }
-    for add_on in &file.add_ons {
-        if add_on.config.is_some() {
-            skipped.push(format!("add-on {}.config", add_on.name));
-        }
-    }
+    check_add_ons(file, places, &mut skipped, &mut errors);
     if errors.is_empty() {
         Ok(skipped)
     } else {

@@ -5,7 +5,10 @@ corduroy [options]                 talk to the agent
 corduroy [options] run <prompt>    one prompt, then exit
 corduroy [options] continue        finish a run that was cut short or waits for an answer
 corduroy [options] stop            end a run that was cut short or waits, without finishing it
-corduroy schema                    print JSON Schema for this build (a prototype)
+corduroy [options] schema [--add-ons]
+                                   print JSON Schema for this build (a prototype)
+corduroy [options] check --config NAME
+                                   load the agent and print one add-on's public settings
 corduroy [options] check-config    check settings before startup (a prototype)
 corduroy [options] check           load the agent and say what it has, without a model
 corduroy [options] sessions        list the sessions in the log
@@ -113,13 +116,28 @@ with the same command build you use to run the agent. For example, run
 `corduroy.toml` in a TOML editor that accepts JSON Schema. Regenerate it when
 the command's kinds change. The agent itself only reads the TOML file.
 
+**`schema --add-ons`** Read the agent file and include settings declared by its
+enabled WebAssembly add-ons. This inspects local files without starting plugins
+or opening the log. The editor rules match the path as written in the file.
+Regenerate after changing paths, enabling an add-on or replacing a binary.
+Missing files and add-ons without a declaration supply no extra rules.
+
 **`check-config`** Read the agent file and check typed settings without starting
 plugins or opening the log. After the file parses, the command reports the first
 type error per bad entry together with its kind and location. It exits with an
 error for an unknown kind or invalid settings. It lists untyped entries and
-supplied add-on configurations it could not check. Use `check` for checks that
-take place during construction and activation, including add-on validation.
-Both commands are [prototypes](../prototypes.md#x45-typed-settings-for-extension-kinds).
+supplied add-on configurations it could not check. Both this command and
+`schema --add-ons` limit inspection to 64 MiB per file and reject malformed
+declarations. Use `check` for construction and activation checks.
+
+**`check --config NAME`** Load the agent, including its log and plugins, and
+print the named instance's public settings as JSON on standard output.
+This enables `wasm_config` for this invocation only. The two file inspection
+commands work independently of that [switch](agent-file.md#experimental).
+Diagnostics go to standard error. A missing report or a plugin that failed to
+start gives a nonzero exit. This is the guest's account of its settings at
+activation. It can include defaults and expanded paths. Treat it as untrusted
+data. See the [WebAssembly prototype](../prototypes.md#x46-webassembly-add-on-settings).
 
 **`check`** Load the agent, every plugin included, and print the agent file it read, its
 model, log, providers, kernels, gates, decision points, front ends, extra loop steps and

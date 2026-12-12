@@ -612,3 +612,80 @@ fn an_add_on_that_keeps_trapping_is_stopped_until_reloaded() {
         "1"
     );
 }
+
+#[test]
+fn effective_settings_belong_to_the_instance_until_disposal() {
+    use corduroy_wasm::settings::EffectiveConfig;
+    let dir = scratch("policy-report");
+    let mut host = host(&dir).unwrap();
+    let runtime = WasmRuntime::new()
+        .unwrap()
+        .with_root(&dir)
+        .with_checked_config();
+    let approval = runtime
+        .load(add_on("approval"))
+        .unwrap()
+        .named("policy")
+        .config(r#"{"deny":["bash"]}"#);
+    assert!(approval.config_schema().is_some());
+    let id = host.app.plugin(approval);
+    let other = runtime.load(add_on("approval")).unwrap().named("second");
+    assert!(other.config_schema().is_some());
+    host.app.plugin(other);
+    let report = EffectiveConfig::get(&host.app, "policy").unwrap();
+    assert_eq!(
+        report.value(),
+        &serde_json::json!({"mode":"smart","allow":[],"deny":["bash"]})
+    );
+    assert!(EffectiveConfig::get(&host.app, "approval").is_err());
+    host.app.dispose(id).unwrap();
+    assert!(EffectiveConfig::get(&host.app, "policy").is_err());
+    let second = EffectiveConfig::get(&host.app, "second").unwrap();
+    assert_eq!(
+        second.value(),
+        &serde_json::json!({"mode":"smart","allow":[],"deny":[]})
+    );
+}
+
+#[test]
+fn a_guest_reporting_an_undeclared_field_cannot_install_its_gate() {
+    let dir = scratch("policy-mismatch");
+    let mut host = host(&dir).unwrap();
+    // Change only the declaration. Empty input still passes, but the real
+    // activation result will include the original field.
+    let mut bytes = fs::read(add_on("approval")).unwrap();
+    let offset = wasmparser::Parser::new(0)
+        .parse_all(&bytes)
+        .find_map(|part| match part.unwrap() {
+            wasmparser::Payload::CustomSection(section)
+                if section.name() == "corduroy.config.v1" =>
+            {
+                usize::try_from(section.data_offset()).ok()
+            }
+            _ => None,
+        })
+        .unwrap();
+    let needle = br#""allow":{"#;
+    let pos = offset
+        + bytes[offset..]
+            .windows(needle.len())
+            .position(|s| s == needle)
+            .unwrap();
+    bytes[pos..pos + needle.len()].copy_from_slice(br#""other":{"#);
+    let runtime = WasmRuntime::new().unwrap().with_root(&dir);
+    let unchecked = runtime.load_bytes("unchecked", &bytes).unwrap();
+    assert!(unchecked.config_schema().is_none());
+    let approval = runtime
+        .with_checked_config()
+        .load_bytes("policy", &bytes)
+        .unwrap();
+    let id = host.app.plugin(approval);
+    assert!(
+        matches!(host.app.state(id), Some(FiberState::Failed(reason))
+        if reason.contains("reported invalid settings") && reason.contains("allow")),
+        "{:?}",
+        host.app.state(id)
+    );
+    assert_eq!(host.gates.names(), Vec::<String>::new());
+    assert!(corduroy_wasm::settings::EffectiveConfig::get(&host.app, "policy").is_err());
+}

@@ -892,3 +892,41 @@ whether a run ended so should be `failed` or a status of its own, as `turn-limit
 what figure never stops a run you meant to go on.
 
 > Found:
+
+## T34. Settings declared by a WebAssembly add-on
+
+[H3](open-questions.md#h3-what-of-the-harness-can-the-agent-file-set) and
+[E13](open-questions.md#e13-when-is-a-value-json-text-and-when-a-typed-record),
+[X46](prototypes.md#x46-webassembly-add-on-settings). How useful is it to see
+what an add-on expects before startup and what it actually accepted afterwards?
+
+Build the current add-ons with `cargo add-ons`. In a scratch workspace, use
+this `corduroy.toml`. No model call is needed.
+
+```toml
+provider = "local"
+model = "test"
+[providers.local]
+kind = "ollama"
+
+[[add-ons]]
+name = "outbound"
+path = "approval.wasm"
+config = { mode = "typo" }
+
+[experimental]
+wasm_config = false
+```
+
+Run `corduroy check-config` and `corduroy schema --add-ons`. Both inspect the
+binary without running it. Compare `corduroy check` with the switch off and
+on. With it off the guest rejects the mode during activation. With it on the
+host catches the invalid mode before calling the guest.
+
+Replace the config line with `config = { deny = ["delete"] }`. Run
+`corduroy check --config outbound`. This starts the agent with checking enabled
+just for this command. Look for the guest's default mode and allow list beside
+the deny list you supplied. Compare the message about an unmatched tool with
+the earlier error about the type of setting.
+
+> Found:

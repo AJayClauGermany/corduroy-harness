@@ -16,12 +16,14 @@
 //! is the harness's job; this add-on only says when to.
 
 mod policy;
+mod settings;
 
 use std::sync::OnceLock;
 
 use corduroy_guest::{AddOn, AddOnInfo, Verdict};
-use policy::{Decision, Policy};
+use policy::Decision;
 use serde::Deserialize;
+use settings::Policy;
 
 /// The decision point this add-on guards.
 const TOOL_CALL: &str = "tool/call";
@@ -36,14 +38,18 @@ struct Call {
     read_only: bool,
 }
 
+corduroy_guest::config_schema!();
+
 struct Approval;
 
 impl AddOn for Approval {
     fn activate(config: String) -> Result<AddOnInfo, String> {
         let policy: Policy = corduroy_guest::config(&config)?;
         // A second activation of the same instance keeps the first policy.
-        let _ = POLICY.set(policy);
-        Ok(AddOnInfo::new("approval", env!("CARGO_PKG_VERSION")).guard(TOOL_CALL))
+        let active = POLICY.get_or_init(|| policy);
+        AddOnInfo::new("approval", env!("CARGO_PKG_VERSION"))
+            .guard(TOOL_CALL)
+            .effective_config(active)
     }
 
     fn gate(point: String, request: String) -> Verdict {

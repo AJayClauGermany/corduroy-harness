@@ -106,6 +106,7 @@ pub struct WasmRuntime {
     granted_hearing: bool,
     /// Whether an add-on gates only the points it was declared to guard (D13, H19; X39).
     declared_guards: bool,
+    checked_config: bool,
 }
 
 impl fmt::Debug for WasmRuntime {
@@ -116,6 +117,7 @@ impl fmt::Debug for WasmRuntime {
             .field("protected", &self.protected)
             .field("granted_hearing", &self.granted_hearing)
             .field("declared_guards", &self.declared_guards)
+            .field("checked_config", &self.checked_config)
             .finish_non_exhaustive()
     }
 }
@@ -162,6 +164,7 @@ impl WasmRuntime {
             protected: Arc::default(),
             granted_hearing: false,
             declared_guards: false,
+            checked_config: false,
         };
         // An add-on must not be able to replace the program that enforces its grants.
         Ok(match std::env::current_exe() {
@@ -194,6 +197,14 @@ impl WasmRuntime {
     #[must_use]
     pub fn protected(&self) -> &[PathBuf] {
         &self.protected
+    }
+
+    /// Check declared settings and publish the public settings reported by
+    /// each guest at activation. Prototype X46 (H3 and E13), off by default.
+    #[must_use]
+    pub const fn with_checked_config(mut self) -> Self {
+        self.checked_config = true;
+        self
     }
 
     /// Hold what each add-on loaded from now on hears to its `log-read` grant: a
@@ -280,12 +291,17 @@ impl WasmRuntime {
     ///
     /// # Errors
     ///
-    /// Returns [`WasmError::Invalid`] if the bytes are neither.
+    /// Returns [`WasmError::Invalid`] if the bytes are neither or a checked schema is invalid.
     pub fn load_bytes(
         &self,
         name: impl Into<String>,
         bytes: &[u8],
     ) -> Result<WasmAddOn, WasmError> {
+        let schema = if self.checked_config {
+            crate::settings::ConfigSchema::read(bytes).map_err(WasmError::Invalid)?
+        } else {
+            None
+        };
         let hash = hash(bytes);
         let known = self
             .compiled
@@ -294,7 +310,7 @@ impl WasmRuntime {
             .get(&hash)
             .cloned();
         if let Some(component) = known {
-            return WasmAddOn::new(self.clone(), name.into(), component, hash);
+            return WasmAddOn::new(self.clone(), name.into(), component, hash, schema);
         }
         let invalid = |error: wasmtime::Error| WasmError::Invalid(format!("{error:#}"));
         let component = if wasmparser_is_component(bytes) {
@@ -311,7 +327,7 @@ impl WasmRuntime {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(hash.clone(), component.clone());
-        WasmAddOn::new(self.clone(), name.into(), component, hash)
+        WasmAddOn::new(self.clone(), name.into(), component, hash, schema)
     }
 
     pub(crate) const fn engine(&self) -> &Engine {

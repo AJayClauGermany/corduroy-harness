@@ -1196,8 +1196,10 @@ the add-on host must read it).
 
 *Prototype.* [X45](prototypes.md#x45-typed-settings-for-extension-kinds) kept JSON
 at the boundary and let the recipient own the type. A native extension can make
-the type known before startup. An add-on can reject bad settings at activation,
-but how does the command discover their shape before it runs that code?
+the type known before startup. [X46](prototypes.md#x46-webassembly-add-on-settings)
+reads a schema directly from a WebAssembly file before running the guest.
+WIT checks the activation envelope. The host checks the JSON in both directions.
+Would a common WIT type for settings buy enough to justify changing the world?
 
 ### E14. Can a running tool report progress?
 
@@ -2358,7 +2360,9 @@ add-on's configuration, the same for every session.
 *Prototype.* [X45](prototypes.md#x45-typed-settings-for-extension-kinds) lets
 each extension kind bring its settings into the existing agent file, including
 editor hints and a check before startup. The command can describe a new kind
-without adding its fields to `AgentFile`. Which kinds deserve dedicated tables
+without adding its fields to `AgentFile`. [X46](prototypes.md#x46-webassembly-add-on-settings)
+extends this to `[[add-ons]].config` without rebuilding the command. A guest
+can report which defaults it used. Which kinds deserve dedicated tables
 like `[kernels]`, and which should use only `[extensions]`?
 
 ### H5. Can the `Standard`'s own types grow?
