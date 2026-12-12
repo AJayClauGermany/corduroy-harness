@@ -49,7 +49,7 @@ The rules a prototype is held to:
 | [X10](#x10-an-agent-built-from-the-core-and-the-loop-alone) | [G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set), [G22](open-questions.md#g22-is-the-event-stream-the-only-way-to-observe-a-run) | A help desk built from the public surface and nothing shipped, with what the surface does not give held down beside it | `tests/embedder.rs` |
 | [X11](#x11-the-log-as-a-folder) | [C21](open-questions.md#c21-what-does-the-stream-hold-once-a-store-keeps-part-of-the-log-back), [C13](open-questions.md#c13-what-may-a-session-id-contain) | The second store: a file for each session, read when asked for, and the command run over it | `crates/corduroy-folder`, `corduroy-jsonl` (`line`) |
 | [X12](#x12-checks-for-what-someone-else-implements) | [A12](open-questions.md#a12-is-there-a-conformance-kit) | Checks of a log store, an HTTP client and a kernel against their traits' rules | `crates/corduroy-conformance` |
-| [X13](#x13-a-bound-on-a-tool-call) | [G15](open-questions.md#g15-does-the-harness-bound-a-tool-call) | The harness stops waiting for a tool call that outlasts a bound, and tells the tool and the model | `src/tools.rs`, `src/stop.rs` |
+| [X13](#x13-a-bound-on-a-tool-call) | [G15](open-questions.md#g15-how-does-the-harness-bound-a-tool-call) | The harness stops waiting for a tool call that outlasts a bound, and tells the tool and the model | `src/tools.rs`, `src/stop.rs` |
 | [X14](#x14-a-message-for-a-session-that-is-working) | [G24](open-questions.md#g24-what-form-does-the-queue-take) | A message for a busy session kept in the log, said after the run or before the model's next request | `src/session.rs`, `src/outside.rs`, `src/harness.rs` |
 | [X15](#x15-a-tools-input-held-to-its-schema) | [B25](open-questions.md#b25-whose-job-is-a-tools-input) | A step of the loop that refuses a call whose input does not fit, before the gates are asked | `corduroy-experimental` (`input`) |
 | [X16](#x16-two-shapers-to-turn-on) | [G19](open-questions.md#g19-who-decides-what-the-model-sees) | Old tool results sent as stubs, and tools described in a sentence | `corduroy-experimental` (`shapers`) |
@@ -114,7 +114,7 @@ js_add_ons = true             # X36: an add-on in JavaScript, by `runtime = "x-j
 hearing = "granted"           # X37: an add-on hears only what its `log-read` grant reaches
 replace_add_ons = true        # X38: an add-on whose code changed is replaced before the next run
 guards = "declared"           # X39: an add-on gates only the points its entry lists in `gates`
-step_limit = 200              # X43: a run ends after 200 steps in a row that ask the model nothing
+step_limit = 200              # X43: fail after more than 200 applied steps without a model turn
 ```
 
 ```bash
@@ -455,8 +455,8 @@ no orchestrators", which the decision names as a gate's to say.
    question comes, so it cannot answer and the start is denied. That is right, and worth
    a check at activation like the one for `tool/call` and `tools`.
 
-**Still to decide.** The request's fields and their names. Whether a session the person
-starts with the command is asked about too. What an ask does (with C15).
+**Still to decide.** The request's fields and their names, including how to distinguish
+inheriting a model from choosing none ([D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract)).
 
 ## X6. The current call carried to another thread
 
@@ -793,7 +793,7 @@ marked "as it stands", which fails on the day the surface changes.
 1. *Nothing ends a tool that does not look.* A run given 20 ms ended when its tool chose to
    return, 200 ms later: the run's time is looked at where the model is asked, and a tool
    call has no bound of the harness's
-   ([G15](open-questions.md#g15-does-the-harness-bound-a-tool-call)). Of everything here
+   ([G15](open-questions.md#g15-how-does-the-harness-bound-a-tool-call)). Of everything here
    this is the one a person would call the harness broken for: one tool written without
    `call::stopping` and a run cannot be ended.
 2. *A session that is working cannot be told anything.* A person can stop it and cannot
@@ -1022,10 +1022,11 @@ beside the documentation. How a store offers a crash to be checked against (1).
 
 ## X13. A bound on a tool call
 
-*For:* [G15](open-questions.md#g15-does-the-harness-bound-a-tool-call), and the first line
+*For:* [G15](open-questions.md#g15-how-does-the-harness-bound-a-tool-call), and the first line
 of [What is missing](#what-is-missing): nothing ends a tool that does not look for a stop.
-G15 asks whether a bound on a call is the harness's job or each tool's. As it stands it is
-each tool's. This is the other answer.
+
+*Decided since.* [The harness owns tool deadlines](design.md#what-an-extension-can-reach).
+This prototype tries one limit for all tools on a host that can run them on another thread.
 
 **The form tried.** `Harness::with_tool_limit` (the switch `tool_seconds`). The harness
 waits for a tool call that long and no longer. When the time is up:
@@ -1033,16 +1034,16 @@ waits for a tool call that long and no longer. When the time is up:
 - *The tool is told to stop,* the way it is told when a person stops the run
   (`call::stopping`). A call held to a time is given a flag of its own, set by a stop of
   the run and by its time being up, so the run itself is not stopped.
-- *The call is answered as failed,* with a result that begins `timed out:` and says the
-  tool was told to stop and that what it had done stays done. Its trail is whole:
-  `tool/start`, then a `tool/result` with `"ok": false`.
+- *The call is answered as failed.* The model is told that the tool was asked to stop
+  and that what it had done stays done. The record holds `tool/start`, then a
+  `tool/result` with `"ok": false` and `"error": "timed-out"`.
 - *The run goes on.* The model reads the result and decides, as with any other failure.
 - *What the tool returns later is dropped.*
 
 A call that waits for a signal (a sub-agent) has returned, and is not held to this.
 
 **Try it.** `tests/limits.rs`: a tool that sleeps without looking, and one that works until
-it is told to stop. Or `tool_seconds` ([T9](trials.md#t9-should-the-harness-give-up-on-a-tool-call)).
+it is told to stop. Or `tool_seconds` ([T9](trials.md#t9-when-should-a-tool-call-time-out)).
 
 **What building it answered.**
 
@@ -1067,10 +1068,9 @@ it is told to stop. Or `tool_seconds` ([T9](trials.md#t9-should-the-harness-give
    tokio, a device with one thread) there is nothing to walk away to, and the bound is not
    kept. So "the harness's job" cannot be the whole answer: on a device it is the tool's
    again.
-3. *The record cannot tell a timeout from a failure but by its words.* `ToolError` has no
-   case for it ([B1](open-questions.md#b1-which-public-types-are-closed-on-purpose)), and
-   the `tool/result` is `"ok": false` with a text. A reader that wants to count timeouts
-   matches `timed out:`.
+3. *A timeout used to be identifiable only by its wording.* Since then,
+   `Failure::TimedOut` gives it a field in [the record](reference/events.md).
+   That says when the harness gave up, leaving open whether the work stopped.
 4. *One bound for every tool is too coarse.* A `read` that takes five minutes is broken; a
    build that takes ten is not. The tool's own description is where a longer bound would
    be said, as it says how large its result may be (`ToolSpec::result`), with the agent
@@ -1087,9 +1087,9 @@ it is told to stop. Or `tool_seconds` ([T9](trials.md#t9-should-the-harness-give
 6. *The run's own time is still not held against a tool.* `max_seconds` is looked at where
    the model is asked. With both set, a run can outlast `max_seconds` by one tool's bound.
 
-**Still to decide.** Whether the bound is the harness's at all (2 says not everywhere).
-Whether a tool states its own. Whether a timed-out call is a case of `ToolError` and a
-field of `tool/result`. Whether a run's time limit should end a tool as this does. The
+**Still to decide.** How a host reports the limitation in (2). Whether a tool states
+its own bound. How to record whether the work stopped. Whether a run's time limit
+should end a tool as this does. The
 names `with_tool_limit` and `tool_seconds`.
 
 ## X14. A message for a session that is working
@@ -2141,6 +2141,10 @@ package and is refused one nobody allowed. The manifest's checks are unit tests 
 11. *What the agent built is in its instructions every request.* One line per package,
     which changes only when one does.
 
+*Decided since.* A package that proposes a mandatory rule needs the operator's approval
+for that rule. [X39](#x39-a-guard-declared-before-it-starts) identifies the points to
+show before activation. The package manifest still needs a way to request them.
+
 **Still to decide.** Everything I6, E16 and H7 leave open; whether the model's side is an
 extension of the standard set or a shipped add-on over a service; whether the answers sit
 in one file at account level or beside the other lasting answers G6 decides; and how a
@@ -2754,6 +2758,15 @@ step. [T28](trials.md#t28-an-answer-looked-at-before-it-is-recorded) with `calls
    `loop`, so `x-together` and `x-ask-again` keep working as they were. A layer meant only
    to be layered would still be offered as a whole loop.
 
+*Decided since.* Start with [the first layer that takes a part](design.md#the-loop).
+
+*What that covers.* In [the composition tests](../tests/composition.rs),
+`an_operation_a_shaper_and_a_layered_loop_each_see_the_step_in_turn` traces three
+plugins in order. A shaper can change a request and a layer can see the change.
+The harder case is two plugins that both need the reply before it is kept. Try X34
+alongside a second check on the same reply. Both should see it, with one decision to
+retry and one record of what the request cost. That would test the need for wrapping.
+
 **Still to decide.** Whether `Due` and `take` are the shape G5 lists (the names, and
 whether `Done` belongs, since nothing is left to take); whether composing is the
 harness's, as a list of loops given to `with_loop`, or a loop's, as here; and whether
@@ -2992,10 +3005,16 @@ how deep loads go with nothing kept of its own (*What is missing*, 35).
 5. *Depth has no bound but a gate's.* `loaders` makes one easy to write; whether the add-on
    host has a limit of its own, as it has for a cascade of events, is not asked anywhere yet.
 
-**Still to decide.** Whether a loader can name the points a child guards (1), and so whether
+*Decided since.* [The operator must approve a proposed guard](design.md#who-asks-who-answers-and-who-speaks)
+before it takes effect. X39 checks the points declared up front. It does not collect
+that approval. Try a package from [X26](#x26-packages-the-agent-writes) that requests
+`tool/call` to enforce a test requirement. Check that permission to load the package
+alone cannot activate the guard, and that changing the rule requires fresh approval.
+
+**Still to decide.** How a loader names the points a child would guard (1), and whether
 `add-ons` gains a function ([E19](open-questions.md#e19-can-a-loader-say-what-an-add-on-it-loads-may-guard));
 the manifest's word for a package's points (2, [H7](open-questions.md#h7-which-names-are-still-to-choose));
-whether prompt parts and services are granted as gates now are
+how to declare shared prompt contributions and service names
 (3, [D14](open-questions.md#d14-are-prompt-parts-and-service-names-granted)); and a bound on
 depth (5, [F9](open-questions.md#f9-is-how-deep-add-ons-load-add-ons-bounded)).
 
@@ -3215,7 +3234,7 @@ the count again, and so does a message that waited beginning the run's next part
 Nothing is counted, and no session is read, where the bound is not set.
 
 **Try it.** `tests/composition.rs`: `a_step_limit_ends_a_run_whose_steps_never_ask_the_model`
-(an operation that always continues, ended at 50 with the model never asked) and
+(an operation that always continues, ended after step 51 with a limit of 50) and
 `a_step_limit_counts_again_from_each_model_turn` (three answers that each call a tool, under
 a bound of one, run to the end). Or `step_limit`
 ([T33](trials.md#t33-a-bound-on-steps-that-ask-the-model-nothing)).
@@ -3232,13 +3251,11 @@ a bound of one, run to the end). Or `step_limit`
 
 **What it found.**
 
-1. *The harness cannot tell from a step whether it asked the model.* A step names its part
-   (`Step::Applied`), and a loop names its parts as it likes, so the bound reads the
-   session's model turns instead. Answers a loop sets aside
-   ([X34](#x34-an-answer-looked-at-before-it-is-recorded)) are requests with no turn, so
-   they count as steps that asked nothing, and this bounds them where `max_turns` does not.
-   Whether that is right, or a set-aside answer is a turn of its own, is G28's as much as
-   G33's.
+1. *The driver counts completed steps.* It checks the session's model turns after
+   `Step::Applied`. [X34](#x34-an-answer-looked-at-before-it-is-recorded) can make several
+   requests inside one step. Its own `ask_again` limit bounds those retries. The driver
+   sees the kept answer and resets the count. A loop that returned an applied step after
+   each discarded answer would use up its step budget instead.
 2. *A run so ended is `failed`,* with a reason in words. A reader tells it from a model's
    failure only by those words, where `turn-limit`, `time-limit` and `output-limit` are
    ends of their own. A `step-limit` end would be a new word in `run/end` (an addition).
@@ -3325,7 +3342,7 @@ what an embedder meets early, then what is only untidy.
 
 | | Missing | Held down by | Hangs off |
 | --- | --- | --- | --- |
-| 1 | **Nothing ends a tool that does not look for a stop.** A run's time is looked at only where the model is asked, and a tool call has no bound of the harness's. | `as_it_stands_nothing_ends_a_tool_that_does_not_look` (`tests/embedder.rs`) | [G15](open-questions.md#g15-does-the-harness-bound-a-tool-call). *Tried:* a bound the host sets ([X13](#x13-a-bound-on-a-tool-call)), off unless asked for; with it the harness stops waiting, and still cannot end the tool |
+| 1 | **Nothing ends a tool that does not look for a stop.** A run's time is looked at only where the model is asked, and a tool call has no bound of the harness's. | `as_it_stands_nothing_ends_a_tool_that_does_not_look` (`tests/embedder.rs`) | [G15](open-questions.md#g15-how-does-the-harness-bound-a-tool-call). *Tried:* a bound the host sets ([X13](#x13-a-bound-on-a-tool-call)), off unless asked for; with it the harness stops waiting, and still cannot end the tool |
 | 2 | **A read from memory loses what a store did not hand over, with no error.** Three reads answer from what the stream holds: a person's words in refusing a call and the hashes of what a model was shown (`src/session.rs`), and the page a browser is served (`corduroy-page`). | `as_it_stands_a_read_from_memory_loses_what_the_folder_did_not_hand_over` (`crates/corduroy-folder/tests/folder.rs`) | Decided, not built: the reads from memory that span the log go ([What the record promises](design.md#what-the-record-promises)) |
 | 3 | **Opening a workspace reads every session's file.** The harness and the add-on host ask by topic with no session, and a store cannot tell which files hold none of one. | `as_it_stands_opening_a_harness_reads_every_sessions_file` (same file) | [C21](open-questions.md#c21-what-does-the-stream-hold-once-a-store-keeps-part-of-the-log-back), which is now this |
 | 4 | **A working session cannot be told anything.** A message for a session with a run under way is refused, not kept for its next step (the queue). | `as_it_stands_a_working_session_cannot_be_told_anything` (`tests/embedder.rs`) | [G24](open-questions.md#g24-what-form-does-the-queue-take). *Tried:* the queue in the log, both ways ([X14](#x14-a-message-for-a-session-that-is-working)), off unless the host says |

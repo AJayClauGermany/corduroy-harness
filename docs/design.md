@@ -75,6 +75,17 @@ check: the harness does not know what tools there are, which is what lets the ag
 its own, so it does not hold an input to a schema on a tool's behalf. An extension that
 does so for a model that needs it is one of those an agent file may turn on.
 
+**A model is optional.** The same harness drives a run whether it asks a model at every
+step, occasionally or never. A workflow that needs no model must be able to run with
+no provider installed. It uses the same tools, grants, gates, limits and durable record.
+
+For example, a model might start by reviewing a pull request itself. Over time, tools
+can collect the commits and diffs, group related changes and rank them by impact.
+A decision model might flag changes that need closer review, or a language model might
+write a summary. A run that only needs the ranked list can finish there. The loop
+decides when it has enough information. [H3](open-questions.md#h3-what-of-the-harness-can-the-agent-file-set)
+tracks how to express that choice in the agent file.
+
 **Which property leads.** Three properties serve that, and the value is in having them
 together:
 
@@ -429,6 +440,21 @@ judged by. What it is judged by is what a person gets here and not there, which 
 
 ## Capabilities
 
+**What can this add-on do?** A capability defines the operations available through an
+interface. A grant gives an add-on that capability within a scope. **May this action
+proceed now?** At a declared decision point, [gates](#events-gates-and-hooks) answer
+that question. A gate can stop a tool call even when the tool has every grant it needs.
+Allowing the call leaves those grants unchanged. See the
+[file read example](explanation/security-model.md#capabilities-grants-and-gates).
+
+**An add-on needs authority to affect other plugins or sessions** (decided, partly
+prototyped). It can organize its own work within its grants without asking for additional
+permission. Contributing text to a shared prompt, claiming a shared service name, hearing
+another session's events or guarding a decision point each needs explicit authorization.
+A grant can cover repeated uses. Giving an add-on a name for its own tool gives it no
+authority to take over another plugin's name. How to declare these contributions is
+open in [D14](open-questions.md#d14-are-prompt-parts-and-service-names-granted).
+
 The add-on world in `wit/corduroy.wit` imports sixteen host interfaces that are
 capabilities, two more that are not, and nothing else. There is no WASI in the linker, so an
 add-on has no clock, environment, filesystem or network of its own beyond what these give
@@ -542,6 +568,12 @@ if one of these holds:
 
 Everything else is a plugin, and a plugin may itself offer primitives to other plugins (see
 [Plugins extending plugins](#plugins-extending-plugins)).
+
+The standard distribution ships a working agent with replaceable defaults.
+The test for a standard behaviour is whether someone else could supply it through the
+same interfaces while keeping every guarantee above. Where they could, it belongs in a
+plugin. [G35](open-questions.md#g35-which-of-the-loops-parts-leave-it-for-a-plugin)
+tracks the parts of the loop still to sort out.
 
 | Primitive | Status | Target |
 | --- | --- | --- |
@@ -670,8 +702,8 @@ differ in their model.
   plugin lists the models its grant reaches, with their descriptions, as `tools.list` leaves
   out what a scope does not reach. The agent sees them only when an add-on that offers this
   is loaded. It waits on the form of E8, and on a provider saying which models it has.
-- *A session keeps its model.* Choosing is for the next session or a child, not for the run
-  under way. What else `session/start` carries is in
+- *A session keeps its choice of model, including none.* Choosing again is for the next
+  session or a child. What else `session/start` carries is in
   [What an extension can reach](#what-an-extension-can-reach).
 - *Rules about the choice are policy.* That a child may not run on its parent's model, or on
   one of the same family, is a gate's to say, at the decision point for starting a session
@@ -1060,6 +1092,18 @@ once without tools, plan before acting, review before answering.
 An `Operation` is still how one step is added to the standard loop; a `Loop` is how the order
 itself is replaced.
 
+**Let the agent automate what it learns to repeat.** Once the agent knows how a project
+is formatted and tested, it should be able to arrange for those steps to run after edits
+without spending a model turn remembering each one. A gate can require a passing result
+for the current changes before a commit tool runs. A failure the steps cannot handle goes
+back to the model for diagnosis. The same loop can then do more of the work with a
+smaller model.
+
+For changes to how a step runs, start with [layers](prototypes.md#x35-loops-that-take-one-part-of-the-step).
+The first layer to take a part handles it. One can check a model answer while another
+handles parallel tool calls. Whether two layers need to wrap the same part remains open
+in [G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set).
+
 ### Keeping within what the model holds
 
 A model holds so many tokens at once, and a run that is sent more fails. Three things keep
@@ -1250,7 +1294,7 @@ log says what each session ran as:
 
 | | What it is |
 | --- | --- |
-| Model | `<provider>/<model>`, one the starter's `llm` grant reaches. Kept for the session's life, [as decided](#what-the-core-is-made-of). |
+| Model | None, or a `<provider>/<model>` the starter's `llm` grant reaches. Kept for the session's life, [as decided](#what-the-core-is-made-of). |
 | Loop | A name in `Loops`. |
 | Instructions | The text its system prompt starts with. Plugins' prompt parts follow it, rendered for the session and so under its grants. |
 | Grants | As above. |
@@ -1372,6 +1416,12 @@ the turn built, the part an extension uses not yet):
   does not heed, the harness stops waiting, records that, and leaves the call behind. So
   that a stop ends the run is promised, and that it ends the work is promised only of
   what a kernel or the add-on host holds.
+- *The harness owns tool deadlines* (decided, [prototyped](prototypes.md#x13-a-bound-on-a-tool-call)).
+  It sets configurable limits, requests cancellation when time runs out and applies the
+  same rule about what it can end. Where the host can stop waiting independently, the
+  harness can leave unresponsive work behind. The record must distinguish a timeout from
+  a confirmed stop and say when work may still be running. A host running a blocking tool
+  on the loop's only thread must make that limitation explicit.
 - *Add-ons too.* It is one service, reached through the `service` grant as `delegate`
   reaches it today. An extension reaches the same three, and reading (which sessions there
   are, how each stands, which calls wait for its signals), through a handle it lists in
@@ -1713,13 +1763,18 @@ last, and may be wider or narrower than its question, is
 - *A promoted package starts from nothing in each workspace.* What it wants is asked for
   once there, and the answer is kept for that workspace.
 
-**A guard is the person's to take away.** A plugin that guards a decision point stands in
+**The person decides which rules are mandatory.** A plugin that guards a decision point stands in
 for the person: it stops, or puts to them, what they did not think of when they said what
 the agent may do.
 
-- *Adding one is free.* A guard only narrows. The agent may build one, for itself or for
-  the sessions it starts, where a child is to work inside more padding than its starter:
-  it is a load like any other, asked at `add-on/load`.
+- *The agent can propose a guard. The person approves it before it takes effect*
+  (decided, not built). For example, the agent can automate a test run within its
+  grants. Making a passing result compulsory before a commit requires the operator's
+  explicit approval of that rule and the points it guards. Permission to load add-ons
+  alone does not authorize a new guard, even for a child session.
+- *Delegating that approval is a possible later extension.* An operator could explicitly
+  grant authority to apply rules within a defined scope. Until that scope and the review
+  of rule changes are defined, each proposed guard needs the person's approval.
 - *Removing or replacing one is asked of the person,* by the host, and of no gate. A gate
   asked about its own removal could refuse for good, and one that is broken denies
   everything, its own removal included. So no gate has a say, and the person can always
@@ -3480,8 +3535,8 @@ is there today, and nothing has to load it again.
   promoted, only the person changes. It follows from the
   [two places](#what-is-safe-by-default) and needs no rule of its own: the agent file is
   protected, and the account level is out of the agent's reach. There is one exception: a
-  package that guards a decision point. Taking it away or changing it is asked of the
-  person, even where the agent built it
+  package that guards a decision point. Making its rule mandatory, changing it or
+  taking it away requires the person's approval, even where the agent built it
   ([Who asks, who answers and who speaks](#who-asks-who-answers-and-who-speaks)).
 
 **Two places for packages.**
@@ -3509,8 +3564,8 @@ is there today, and nothing has to load it again.
 the answers a person gave that last, and `corduroy answers forget` takes one back.
 `corduroy promote` makes a package, or an answer, hold in every workspace. `corduroy
 unguard` takes a guard out, which only the person may. `corduroy call` calls a loaded tool
-with no model: *call* is for a tool and *run* for a model, so the two are not taken for
-each other. An agent file lists a package under `[[packages]]`. The operating system's
+directly. `corduroy run` drives the session's loop, which may finish without asking a
+model. An agent file lists a package under `[[packages]]`. The operating system's
 store of secrets is the *keyring*, the word no vendor owns; the macOS Keychain keeps its
 own name. An agent file or a command line that still says `keychain` (`kind`, `keep`,
 `keychain-secret`, `--secrets`, `--key`) is refused with the word to write: the old word
@@ -3742,8 +3797,8 @@ the step it waits on is done.
     ends as a refusal; a `gate/answer` that says how far it reaches and an event that takes
     one back, with gates reading them and keeping no state for it; the account-level record
     of answers, each for one workspace or for every one, and the commands that list them,
-    take one back and promote one; removing or replacing a guard asked of the person, a
-    guard asked about again when its code changes, and a command that takes one out;
+    take one back and promote one; operator approval to add, change or remove a guard,
+    and a command that takes one out;
     `message` refused to `events.emit`; a plugin's and a loop's message recorded under their
     own source, an operation's included; `Role`, `Source` and `Verdict` closed on purpose; a
     loop's own tool call with its trail; every request shaped whichever loop asks, a shaper

@@ -32,6 +32,27 @@ listed and reaches the host names listed, and nothing else; with the plain shell
 reach anything you can, and what keeps it in check is the `approval` gate asking you first.
 If you switch `approval` to `auto` with a plain shell, `bash` is unconfined.
 
+## Capabilities, grants and gates
+
+| Question | Who answers it? | Example |
+| --- | --- | --- |
+| What **can** an add-on do through this interface? | The **capability** defines the operations. | `fs-read` provides file reads and directory listings. |
+| Which resources can this add-on reach? | The host gives the add-on a **grant** with a **scope**. | The grant covers files under `/work`. |
+| **May** this action proceed now? | At a declared decision point, **gates** can allow, deny or ask a person. | A gate at `tool/call` asks before the model's `read` tool runs. |
+
+Suppose the model asks the tool to read `/work/notes.txt`. A gate can stop the call even
+though the grant covers the file. If the person approves, the tool runs and the add-on
+host checks the path it actually opens. If the tool tries to read `/private/notes.txt`
+instead, the host refuses. Approval gives the tool no extra reach.
+
+The gate sees the **tool call**. The host checks **each file read**, including a read
+an add-on makes while building a prompt. A direct `fs-read` call has no gate of its own.
+
+An extension can offer a new service, such as a project index, through the existing
+`service` capability. A grant can then name just the method `index:search`. Extensions
+can also declare new decision points. Adding a new capability to the
+[add-on world](../design.md#how-the-add-on-world-grows) changes the shared contract.
+
 ## What the core guarantees
 
 - **Every side effect of an add-on is a host call checked against a grant.** An add-on that

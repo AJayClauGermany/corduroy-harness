@@ -137,6 +137,11 @@ same day the standard set's prototypes were taken out of it into a crate of thei
 `corduroy-experimental`, which the command adds as it reads an agent file's
 `[experimental]` table; that and reading the loop module by module wrote G35.
 
+The latest decisions cover [authority over other plugins and sessions](design.md#capabilities)
+(D14), [operator approval for agent-written guards](design.md#who-asks-who-answers-and-who-speaks)
+(E19) and [running the same loop infrastructure with or without models](design.md#what-it-is-for)
+(D2, H3). The entries below track how to express and enforce those choices.
+
 ## P. Purpose and place
 
 There are many agent harnesses, and this one is assembled from ideas found in six of them.
@@ -700,7 +705,7 @@ So what is confirmed is the cost, which a review of the core and the loop (1 Dec
 put together:
 
 - A call under way holds a thread for as long as it runs (`src/tools.rs:109`).
-- Nothing ends a call that does not look ([G15](#g15-does-the-harness-bound-a-tool-call),
+- Nothing ends a call that does not look ([G15](#g15-how-does-the-harness-bound-a-tool-call),
   [B19](#b19-is-polling-the-only-way-to-learn-of-a-stop)). Work that is a future can be
   dropped where it waits; a call cannot.
 - What a call is served for rides on its thread
@@ -938,6 +943,11 @@ turn it on for itself, as a prototype: `store = "folder"` in its `[experimental]
 can do as the difference from its starter, and how it ends
 ([What a session runs on](design.md#what-a-session-runs-on)). Its fields' names are not.
 
+*Try with [X5](prototypes.md#x5-the-decision-point-before-a-session-starts).* A child
+that inherits its starter's model and one that explicitly runs without a model must be
+distinguishable to a gate and after a restart. How should the request and the record
+represent that choice while still reading older sessions?
+
 *Prototype.* [X21](prototypes.md#x21-another-harness-connected-as-a-plugin): the first decision point an extension of the standard set declares,
 `connected/permission`, asked before a connected harness is given a permission it asked
 for. Its request holds the harness, the session here, and the tool call as the other side
@@ -1039,6 +1049,12 @@ read nothing hears a person's message in a session it has no part in. And
 `as_it_stands_an_add_on_holding_no_authority_can_load_a_guard_over_every_tool_call`.
 
 ### D14. Are prompt parts and service names granted?
+
+*Decided since.* [Contributions that affect other plugins or sessions need explicit
+authority](design.md#capabilities). This includes adding to a shared prompt and claiming a
+shared service name. Work internal to an add-on needs no extra approval within its
+grants. What remains is how the entry declares each contribution and how a loader
+can narrow it for a child.
 
 What an add-on *reaches* is granted; what it *contributes* mostly is not. Of the five things
 an add-on says it contributes at `activate` (tools, subscriptions, a prompt part, gates and
@@ -1242,6 +1258,11 @@ list of the harness's names and their payloads is kept (with the topics,
 [C11](#c11-which-topics-and-payload-fields-are-frozen-and-where-is-the-one-list)).
 
 ### E19. Can a loader say what an add-on it loads may guard?
+
+*Decided since.* [The operator approves each new guard](design.md#who-asks-who-answers-and-who-speaks).
+A loader can propose which points its child guards. Its own list alone cannot authorize
+the child. A future grant for approving rules automatically would need a defined scope
+and a way to review changes. The current decision leaves that delegation for later.
 
 Where guards are held ([X39](prototypes.md#x39-a-guard-declared-before-it-starts)) an add-on
 loaded by an add-on may guard exactly what its loader may: `load-request` has no field for
@@ -1483,13 +1504,18 @@ agent that is not the shipped one, built from the public surface with nothing fr
 built, and it lists the types that took: `Step`, `End`, `StandardLoop`, `Reports`, `Retry`,
 `Piece`, `ProviderError`, `Seen` and `Outside` beside those named here. Nine things it could
 not do, or could do only by a side route, are held down by tests, a tool call nothing
-bounds ([G15](#g15-does-the-harness-bound-a-tool-call)) first among them.
+bounds ([G15](#g15-how-does-the-harness-bound-a-tool-call)) first among them.
 
 *Prototype.* [X35](prototypes.md#x35-loops-that-take-one-part-of-the-step): the actions a
 loop may answer with, as a type. `Run::due` says what the standard step would do (done by
 an operation, the calls, waiting, an end, or a request to ask), `Run::perform` does it,
 and a loop takes one part (`Loop::take`, defaulted to leaving it) so that loops are
 layered (`Run::take_with`, and the loop `x-layers`).
+
+*Decided since.* Start with the first layer that takes a part, as in
+[The loop](design.md#the-loop). Before freezing the interface, try two layers that need
+the same part. Can one inspect the other's result with the existing operations? If it
+needs to wrap the other, can that be added later without breaking existing loops?
 
 ### G6. What can a person answer to an ask?
 
@@ -1604,21 +1630,19 @@ is not sent is said to the model and not to the person.
 *Prototype.* [X20](prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol) adds the same for a front end: `Outside::say_message`, since a prompt
 of the Agent Client Protocol may hold a picture and `Outside::say` took text alone.
 
-### G15. Does the harness bound a tool call?
+### G15. How does the harness bound a tool call?
 
-It awaits a tool with no limit of its own (`src/tools.rs:67`); each tool is trusted to
-watch for a stop.
+*Decided since.* [The harness owns tool deadlines](design.md#what-an-extension-can-reach).
+Without the experimental limit it still waits for the tool to return.
 
-How far a stop reaches is decided
-([What an extension can reach](design.md#what-an-extension-can-reach)): it ends what a
-kernel or the add-on host holds, and an extension's code on a thread is told and, where
-it does not heed, left behind. A bound on a call would reach as far and no further.
-
-*Direction.* Decide whether a per-call limit is the harness's job or each tool's.
+*Still open.* How do a tool's budget, the agent file's limit and the run's remaining time
+combine? How does a host say which limits it can enforce ([G26](#g26-where-does-the-loop-get-what-a-runtime-gives))?
+The [record](reference/events.md) already says `"error": "timed-out"` when the harness
+stops waiting. How should it say whether the work itself stopped?
 
 *Prototype.* [X10](prototypes.md#x10-an-agent-built-from-the-core-and-the-loop-alone)
 holds down how it stands: a run given 20 ms ends when its tool returns, 200 ms later.
-[X13](prototypes.md#x13-a-bound-on-a-tool-call) is the other answer, switched on with
+[X13](prototypes.md#x13-a-bound-on-a-tool-call) tries a single limit, switched on with
 `tool_seconds`: the harness stops waiting, tells the tool to stop and the model that the
 call timed out. It found that the harness can stop waiting and cannot stop the tool, that
 the bound cannot be kept where a tool runs on the loop's own thread, and that one bound
@@ -1856,7 +1880,7 @@ loop's: what a step is handed to read the queue and take from it; and the interr
 tool call is cut short at once and its result is an error, decided as well. For the
 interrupt, say how it is recorded and what the model is told was cut short; what is done
 where a tool does not heed it, since the harness can stop waiting and cannot stop a tool
-([G15](#g15-does-the-harness-bound-a-tool-call)); and that a turn's counts do not begin
+([G15](#g15-how-does-the-harness-bound-a-tool-call)); and that a turn's counts do not begin
 again with it. Say also whether `Harness::run_in` on a busy session queues in
 place of failing, and how a stop keeps a timer or an event from starting work: the
 session is marked stopped in the log, and whatever starts a run for it is refused until a
@@ -1919,18 +1943,17 @@ by accident:
 - With no tokio runtime the calls run one after another, where the loop runs
   ([G26](#g26-where-does-the-loop-get-what-a-runtime-gives)).
 
-`Run` is to gain a single tool call that leaves its whole trail (decided, not built). The
-shape of that part answers this question.
+`Run::call_tool` and `Run::record_results` now exist in X31. They split making one
+call with its trail from recording the step's results in order.
 
 Decided ([What an extension can reach](design.md#what-an-extension-can-reach)): whether
 calls run in order or together is a loop's choice or a tool's; `StandardLoop` stays in
 order, and of a loop that does otherwise nothing is promised beyond each call's trail.
 
-*Direction.* The single call returns the call's result and records no message. A second
-part records a step's results as one message, in the model's order, held to the step's
-bound. And check one thing the person asked for: that a session can be started with a
-loop that asks no model and only makes the calls it was handed, so that several such
-children are how a set of calls is made together under the standard loop. Decide with it:
+*Try next.* Start child sessions with no provider installed. Each runs only the calls it
+was handed. Check that the standard loop can use several such children to do work in
+parallel, with each call gated and recorded. [H3](#h3-what-of-the-harness-can-the-agent-file-set)
+gives a review task to try. Decide with it:
 
 - whether each `tool/start` stays a commit of its own, or a step's may be one;
 - what says that a tool may run beside another: nothing, `read_only`, or a word of its own
@@ -1968,7 +1991,7 @@ are each fixed inside the crate all the same:
   ([What is missing](prototypes.md#what-is-missing), 10).
 
 So a host on another runtime builds, and gets tools that hold its executor, no bound on a
-call ([G15](#g15-does-the-harness-bound-a-tool-call)) and no model for a plugin to ask.
+call ([G15](#g15-how-does-the-harness-bound-a-tool-call)) and no model for a plugin to ask.
 
 *Direction.* One trait in the loop, which the host hands the harness: run this work that
 blocks somewhere else, wake me after this long, and perhaps run this future. Tokio is its
@@ -2211,13 +2234,15 @@ an agent-file key or only the host's.
 `the_time_limit_ends_a_run_whose_steps_never_ask_the_model` holds the part that is built.
 
 *Prototype.* [X43](prototypes.md#x43-a-bound-on-steps-that-ask-the-model-nothing):
-`Harness::with_step_limit` (the switch `step_limit`), kept in the harness's driver outside
-any loop: a run ends as failed once that many steps in a row have recorded no model turn,
-naming what took the last. It found that the harness cannot tell a step that asked the
-model from its name, only from the turns recorded, so that answers a loop sets aside
-(X34) count as steps that asked nothing; that an ordinary run takes one step between
-turns, so a default of tens stops nothing meant; and that a run so ended is `failed`, which
-a reader tells from a model's failure only by its words.
+`Harness::with_step_limit` (the switch `step_limit`) counts consecutive applied steps
+without a new model turn. The driver checks after each step, so the first step over the
+limit has already taken effect when the run ends as `failed`. Only the reason tells a
+reader which limit was reached. [X34](prototypes.md#x34-an-answer-looked-at-before-it-is-recorded)
+retries within one step and needs its own retry limit.
+
+*Try next.* Compare a session that formats, tests and finishes without another model
+turn with one where formatting keeps triggering itself. How much room does a useful
+sequence need, and should a limit stop the next action before it has effects?
 
 ### G35. Which of the loop's parts leave it for a plugin?
 
@@ -2225,13 +2250,13 @@ The core and the loop provide registries and a loop, never a behaviour of their 
 what must hold for every run is the harness's ([The loop](design.md#the-loop)). The loop
 (`corduroy-harness`, some eleven thousand lines) holds more than that. Beside the driver,
 the journal, the projection of the log and the trail of each call, it carries parts that one
-host wants and another does not, each reached through a seam the loop already offers:
+host wants and another does not:
 
 - *compaction* (`CompactOperation`, `src/compact.rs`), which asks the `compaction` service
   and is the first of the standard operations, though an `Operation` registered by a
   plugin is the same thing;
 - *the order prompt parts are sent in* (`PromptOrder`, `src/prompt_order.rs`,
-  [X30](prototypes.md#x30-prompt-parts-that-vary-sent-last)), a shaper in all but name;
+  [X30](prototypes.md#x30-prompt-parts-that-vary-sent-last));
 - *checkpoints* of what a model is writing and of what a running tool reports
   (`src/hearing.rs`, `src/tool_progress.rs`), which a host that keeps none does not want,
   while the live channel itself is what a front end watches;
@@ -2243,6 +2268,17 @@ host wants and another does not, each reached through a seam the loop already of
 
 Moving one out is cheap before 1.0 and a change of the stable set after it
 ([G5](#g5-which-harness-types-are-in-the-stable-set)).
+
+*Decided since.* The [core boundary](design.md#the-core-boundary) applies to the
+standard distribution too. Ship replaceable defaults through the same interfaces
+other plugins use. Which of the parts above still needs privileged access, and why?
+
+*Found by reading.* Two proposed moves need more than registering a plugin.
+`CompactOperation` uses the journal's private `compactable` and `transcript_before`
+methods. The harness knows where a cut keeps a tool call with its result. Can it hand
+the operation just those safe choices? X30 orders named parts before `SystemPrompt::compose`
+joins them. By the time a shaper sees `request.system` the names are gone. Try ordering
+the parts before joining them, preserving the order by name when no plugin intervenes.
 
 *Direction.* Keep in the loop what every run must keep whichever loop takes it: the driver,
 the journal and the projection, the trail of each call, waits, signals and errands, a stop,
@@ -2260,8 +2296,16 @@ taken out of the standard set into a crate of their own (`corduroy-experimental`
 
 ### H3. What of the harness can the agent file set?
 
-Provider, model, system prompt and turn limit. Not the loop (so a `Loop` an extension
-registers can never be chosen), the restart limit, extra steps, or the WebAssembly limits.
+*Decided since.* [A model is optional](design.md#what-it-is-for). `Harness::open` can
+already start with no provider. The CLI's `AgentFile` still requires both `provider`
+and `model`, and selecting a loop is experimental. How should the file express no
+default model? If the chosen loop needs one, can `check` tell the person up front,
+or is the need only known when the loop asks?
+
+*Try next.* Run a pull request review with a loop that collects and ranks changes
+without a provider. Repeat with a decision model to flag risky changes, then with a
+language model to summarize them. Check that the same tool calls pass through the
+same gates and leave the same trail, with model usage only where a model was called.
 
 The file is where the person says what a session they start is started with: its model,
 loop, instructions and limits, holding everything the file allows
