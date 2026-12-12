@@ -33,7 +33,8 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 
 use corduroy_core::{
-    Message, Part, Returned, SessionId, Tool, ToolError, ToolOutput, ToolSpec, call,
+    Content, Failure, Message, Part, Returned, SessionId, Tool, ToolError, ToolOutput, ToolSpec,
+    call,
 };
 
 use crate::harness::{Harness, HarnessError, Outcome, Status};
@@ -65,16 +66,20 @@ pub struct Errand {
 
 /// What an errand's work came to, as [`Harness::carry_out`] brings it.
 ///
-/// The call's result as text, and, where the tool says, what that result came to
+/// The call's result as text, or as blocks where it is more than text (an image), as a
+/// tool's result has them; and, where the tool says, what that result came to
 /// ([`Returned`]: an exit status, say), which the `signal` and the call's `tool/result`
-/// record as `"returned"`. Text is one as it is.
+/// record as `"returned"`. Text is one as it is, and so is a [`ToolOutput`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Done {
-    /// The call's result, as the model is shown it.
+    /// The call's result as text: the whole of it, or what stands for its blocks.
     pub output: String,
     /// What the tool says the result came to, if it says.
     pub returned: Option<Returned>,
+    /// The result's blocks, where it is anything but one block of text; empty where it is
+    /// `output` alone.
+    pub content: Vec<Content>,
 }
 
 impl Done {
@@ -84,7 +89,19 @@ impl Done {
         Self {
             output: output.into(),
             returned: None,
+            content: Vec::new(),
         }
+    }
+
+    /// The result as the call's `tool/result` holds it: its blocks, or its text as one, and
+    /// what it came to.
+    pub(crate) fn into_output(self) -> ToolOutput {
+        let output = if self.content.is_empty() {
+            ToolOutput::text(self.output)
+        } else {
+            ToolOutput::new(self.content)
+        };
+        output.with_returned(self.returned.unwrap_or_default())
     }
 
     /// The same, with what the tool says it came to; a report that says nothing is none.
@@ -96,6 +113,80 @@ impl Done {
             Some(returned)
         };
         self
+    }
+}
+
+impl From<ToolOutput> for Done {
+    fn from(output: ToolOutput) -> Self {
+        let returned = output.returned().copied();
+        let text = output.to_text();
+        let content = if matches!(output.content(), [Content::Text(_)]) {
+            Vec::new()
+        } else {
+            output.into_content()
+        };
+        Self {
+            output: text,
+            returned,
+            content,
+        }
+    }
+}
+
+/// Why an errand's work did not come to a result, as [`Harness::carry_out`] brings it: the
+/// reason the model is told, and the word the call's `tool/result` says it failed with.
+///
+/// Work that failed is [`new`](Self::new) (`failed`). Work a host finds it no longer has,
+/// begun by a process before it and not safe to begin again ([`Errand::replay_safe`]), is
+/// [`interrupted`](Self::interrupted), as a call `continue_run` finds started and never
+/// finished is (decided: G29).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Undone {
+    reason: String,
+    failure: Failure,
+}
+
+impl Undone {
+    /// Work that failed, for `reason`.
+    #[must_use]
+    pub fn new(reason: impl Into<String>) -> Self {
+        Self {
+            reason: reason.into(),
+            failure: Failure::Failed,
+        }
+    }
+
+    /// Work that was begun and never finished, and is not begun again, for `reason`.
+    #[must_use]
+    pub fn interrupted(reason: impl Into<String>) -> Self {
+        Self {
+            reason: reason.into(),
+            failure: Failure::Interrupted,
+        }
+    }
+
+    /// Why, as the model is told it.
+    #[must_use]
+    pub fn reason(&self) -> &str {
+        &self.reason
+    }
+
+    /// The word the call's `tool/result` says it failed with.
+    #[must_use]
+    pub const fn failure(&self) -> Failure {
+        self.failure
+    }
+}
+
+impl From<String> for Undone {
+    fn from(reason: String) -> Self {
+        Self::new(reason)
+    }
+}
+
+impl From<&str> for Undone {
+    fn from(reason: &str) -> Self {
+        Self::new(reason)
     }
 }
 
@@ -192,9 +283,11 @@ impl Harness {
 
     /// Do each errand of the plugin `owner` that `outcome` waits for with `work`, bring what
     /// it came to as the call's signal, and take the run on, until it waits for none of
-    /// them. `work` gives the call's result as text (or as a [`Done`], which may say what
-    /// the result came to), or why it failed, which the model is told as an error. Returns the outcome then: the run's end, or what else it waits for
-    /// (a person's answer, another plugin's signal).
+    /// them. `work` gives the call's result as text (or as a [`Done`], which may hold blocks
+    /// and say what the result came to), or why it did not come to one (as text, or as an
+    /// [`Undone`], which may say the work was interrupted), which the model is told as an
+    /// error. Returns the outcome then: the run's end, or what else it waits for (a
+    /// person's answer, another plugin's signal).
     ///
     /// Errands are done one at a time, in the order the model asked for them. The work is
     /// awaited where this is, on whatever executor runs it, and need not be `Send`.
@@ -203,7 +296,7 @@ impl Harness {
     ///
     /// As [`signal`](Self::signal): a run that could not be taken on, or a session that
     /// no longer waits for an errand's signal (it was stopped meanwhile).
-    pub async fn carry_out<F, W, D>(
+    pub async fn carry_out<F, W, D, U>(
         &self,
         owner: &str,
         mut outcome: Outcome,
@@ -211,8 +304,9 @@ impl Harness {
     ) -> Result<Outcome, HarnessError>
     where
         F: FnMut(Errand) -> W,
-        W: Future<Output = Result<D, String>>,
+        W: Future<Output = Result<D, U>>,
         D: Into<Done>,
+        U: Into<Undone>,
     {
         loop {
             let Some(errand) = self.errands(owner, &outcome)?.into_iter().next() else {
@@ -220,12 +314,8 @@ impl Harness {
             };
             let (session, name) = (errand.session.clone(), errand.signal.clone());
             outcome = match work(errand).await {
-                Ok(done) => {
-                    let done: Done = done.into();
-                    self.signal_returned(&session, &name, &done.output, done.returned)
-                        .await?
-                }
-                Err(reason) => self.signal_failed(&session, &name, &reason).await?,
+                Ok(done) => self.signal_done(&session, &name, done.into()).await?,
+                Err(undone) => self.signal_undone(&session, &name, undone.into()).await?,
             };
         }
     }

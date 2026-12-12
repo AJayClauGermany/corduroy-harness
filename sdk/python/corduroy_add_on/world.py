@@ -30,7 +30,7 @@ CAPABILITIES = [
 
 #: The interfaces of the world that are not capabilities: an add-on may import them, and is
 #: granted nothing for it.
-UNGRANTED = ["names"]
+UNGRANTED = ["names", "returned"]
 
 
 def default_wit() -> str:

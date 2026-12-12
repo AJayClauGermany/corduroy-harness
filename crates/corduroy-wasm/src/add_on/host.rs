@@ -17,8 +17,9 @@ use corduroy_core::add_on::{
 use corduroy_core::{
     ADD_ON_LOAD, Asked, CallError as CoreCallError, Content, Draft, Event, EventId, EventStream,
     Failure, FiberId, Gates, Grants, HttpClients, HttpRequest, KernelError, Kernels, Message,
-    ModelError, ModelRequest, Models, Query, Requests, SERVICE_CALL, Scope, Secrets, Services,
-    SessionId, Source, TOOL_CALL, ToolError as CoreToolError, ToolOutput, Tools, Verdict, json,
+    ModelError, ModelRequest, Models, Query, Requests, Returned, SERVICE_CALL, Scope, Secrets,
+    Services, SessionId, Source, TOOL_CALL, ToolError as CoreToolError, ToolOutput, Tools, Verdict,
+    json,
 };
 use serde_json::{Value, json};
 use wasmtime::StoreLimits;
@@ -28,7 +29,7 @@ use super::bindings::Credential;
 use super::bindings::corduroy::add_on::types::{Ask, CallError, HostError, ToolError, ToolSpec};
 use super::bindings::corduroy::add_on::{
     add_ons, clock, events, fs_read, fs_write, http, kernel, llm, log, log_read, names, random,
-    secret, service, session, state, tools, types,
+    returned, secret, service, session, state, tools, types,
 };
 use super::paths;
 
@@ -141,6 +142,9 @@ pub(super) struct HostState {
     pub(super) credentials: Vec<Option<String>>,
     /// What `names` answers.
     pub(super) tools: ToolNames,
+    /// What the work of the tool call being served came to, as `returned` was last told it
+    /// during the call; taken when `call-tool` returns.
+    pub(super) returned: Option<Returned>,
 }
 
 /// The names an add-on's tools go by: `<add-on>__<tool>`, but for those the agent file
@@ -454,6 +458,23 @@ impl clock::Host for HostState {
 impl names::Host for HostState {
     fn tool(&mut self, tool: String) -> String {
         self.tools.of(&tool)
+    }
+}
+
+impl returned::Host for HostState {
+    fn report(&mut self, code: Option<i64>, success: Option<bool>) {
+        // Only a tool call has a result for it to describe.
+        if corduroy_core::call::current().is_none_or(|current| current.call.is_none()) {
+            return;
+        }
+        let mut said = Returned::new();
+        if let Some(code) = code {
+            said = said.with_code(code);
+        }
+        if let Some(success) = success {
+            said = said.with_success(success);
+        }
+        self.returned = Some(said);
     }
 }
 

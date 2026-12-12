@@ -147,7 +147,7 @@ async fn only_a_result_that_is_more_than_one_text_is_recorded_block_by_block() {
             "content": [],
         })
     );
-    // A failure is its text, and its kind (a prototype: G34; X42).
+    // A failure is its text, and its kind (`error`).
     assert_eq!(
         recorded[3],
         json!({

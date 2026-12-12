@@ -160,7 +160,8 @@ What a tool says its result came to, apart from the result itself (`Returned`, r
 a `tool/result` as `"returned"`): its own `code` (an exit status, an HTTP status) and, where
 the tool can tell, whether that was a `success`. It leaves the call a success, and the model
 is not shown it: the result's text says the same in the tool's words. A shell gives the code
-alone, since it cannot know what an exit status means for the command it ran. Built; an
-add-on cannot say it yet (decided, not built: an import interface of its own).
+alone, since it cannot know what an exit status means for the command it ran. Built: an
+extension says it on its `ToolOutput`, a host on the `Done` an errand brings, and an add-on
+through the import `returned`, which needs no grant.
 
 - **Not** the [call failure](#call-failure), which is about the call.

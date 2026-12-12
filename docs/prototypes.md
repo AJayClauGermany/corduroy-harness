@@ -71,7 +71,6 @@ The rules a prototype is held to:
 | [X39](#x39-a-guard-declared-before-it-starts) | [D13](open-questions.md#d13-is-what-an-add-on-hears-granted), [H19](open-questions.md#h19-may-a-run-go-on-without-a-part-that-did-not-start) | An add-on gates only the points its entry lists in `gates`, one an add-on loads only what its loader may; and every load shows the gates the loads that led to it | `corduroy-core` (`add_on::undeclared`, `Load`), `corduroy-wasm` (`WasmRuntime::with_declared_guards`), `corduroy-cli` (`experimental`, the default agent) |
 | [X40](#x40-the-harness-in-a-web-page) | [P14](open-questions.md#p14-how-does-it-reach-people), [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives), [F7](open-questions.md#f7-is-the-contract-of-every-add-on-host-written-in-the-core) | The core and the loop built for `wasm32-unknown-unknown` and bound to JavaScript, a web page as the host, and the shipped add-ons on the browser's own WebAssembly engine | `crates/corduroy-web`, `web/`, `scripts/web.sh`, `.github/workflows/web.yml` |
 | [X41](#x41-errands-a-tools-work-done-by-the-host) | [G29](open-questions.md#g29-how-does-a-tool-do-work-that-outlasts-its-call), [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives) | A tool whose work the host does: it only waits, the host lists such calls from the log and `carry_out` brings what each came to | `src/errand.rs`, `tests/errands.rs` |
-| [X42](#x42-a-call-apart-from-what-its-work-came-to) | [G34](open-questions.md#g34-is-a-tool-call-that-ran-apart-from-what-its-work-came-to) | A failed call says why as a word (`error`), and a call that ran may say what its work came to (`returned`: an exit status), which leaves it a success | `corduroy-core` (`Failure`, `Returned`), `src/session.rs`, `src/tools.rs`, `src/errand.rs` (`Done`), `crates/corduroy-web`, `web/src/tools.js`, `tests/tool_results.rs` |
 | [X43](#x43-a-bound-on-steps-that-ask-the-model-nothing) | [G33](open-questions.md#g33-what-bounds-a-runs-steps) | A run ends as failed once a number of steps in a row have asked the model nothing, kept by the harness outside any loop | `src/harness.rs` (`Harness::with_step_limit`, `Idle`), `corduroy-cli` (`experimental`), `tests/composition.rs` |
 | [X44](#x44-a-timer-the-host-hands-in) | [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives) | The host's timer, handed to the harness, wakes a model request at the run's time limit, on any build | `src/timer.rs`, `src/stop.rs` (`within_timed`), `src/harness.rs` (`Harness::with_timer`), `tests/limits.rs` |
 
@@ -3192,67 +3191,11 @@ it is plugged in when the errand is read.
 
 *Decided since* (12 December 2026): the loop gives this, in this form
 ([What an extension can reach](design.md#what-an-extension-can-reach)), and `errand` is no
-longer marked as a prototype. The entry stays until two things match: a host's errand
-failed for want of its work is recorded as `failed`, where the decision says it is a call
-that started and never finished (`interrupted`); and `carry_out` takes one owner, so a host
-with several loops over them.
-
-## X42. A call apart from what its work came to
-
-*For:* [G34](open-questions.md#g34-is-a-tool-call-that-ran-apart-from-what-its-work-came-to),
-which asks whether a tool call that ran is told apart from what its work came to.
-
-**Found by use.** The workbench (a second web page on the loop, outside this repository)
-marked a `bash` call failed by reading `exitCode` out of its shell's JSON result, which
-nothing but its own page could read, while the log said `"ok": true`. Making a non-zero exit
-fail the call would have told the model "error" for `grep` finding nothing.
-
-**The form tried.** Two levels, each an addition, on whatever records a `tool/result`:
-
-- *The call.* `ToolResult` gains `failure`, a `Failure` (`unknown-tool`, `invalid-input`,
-  `failed`, `denied` from a `ToolError`'s kind, `ToolError::failure`; `refused`, `not-run`,
-  `interrupted`, `timed-out` and `lost` from the harness), made with
-  `ToolResult::failed_as`. A failed call's `tool/result` says it as `"error"`, `failed` where
-  nothing said; a reader takes a word it does not know as `failed`.
-- *The result.* `ToolOutput` gains `returned`, a `Returned` (`code`, `success`, each
-  optional), set by `ToolOutput::with_returned` and recorded as `"returned"`. The call stays
-  a success. A signal brings one through `errand::Done` (what `carry_out`'s work may give in
-  place of text) or `Harness::signal_returned`, and the `signal` records it too.
-- Both are written on the `message` that carries the results and read back, so a
-  conversation rebuilt from the log equals the one in memory. The model is shown neither:
-  its result's text says the same in the tool's words, and a provider marks an error by
-  `ok` alone.
-- `corduroy-web`: a tool may return `{"content": [...], "returned": {"code", "success"}}`,
-  through an errand as well, and the web page's `bash` returns its exit status so.
-
-`tests/tool_results.rs` holds both levels (a command that exited 1, a gate's refusal, a tool
-that is not there, an errand that brings an exit status), and `web/test/agent.test.mjs` the
-same on a web page.
-
-**What it found.**
-
-1. *The kind was always known and never kept.* Every place that makes a failed result knew
-   why (a `ToolError`'s variant, a gate's refusal, a call given up on); each wrote it into
-   the text alone. Keeping it needed no new knowledge, only a field.
-2. *A refusal made by an operation is `failed`* unless it says `refused`
-   (`ToolResult::failed_as`): the operation in `operation.rs`'s example, and those in the
-   tests, use `ToolResult::failed`, and their pinned results now read `"error": "failed"`.
-3. *A `tool/result` is written in three places,* the loop (`src/session.rs`), a plugin's own
-   call (`src/reach.rs`) and the add-on host's `tools.call`, each with its own copy of the
-   payload, and each had to learn both fields. Nothing holds the three to one shape.
-4. *A signal says what the work came to only from the host.* `Outside::signal` and the
-   `sessions` service bring text and `ok` or `failed`, so a front end or an add-on cannot.
-5. *An add-on cannot say it.* `call-tool` returns blocks or a `tool-error`, and the shipped
-   `bash` (`pi-tools`, `lean-shell`) still writes `[exit status N]` into its text alone. The
-   WIT world is not changed by a prototype; G34 says what an addition would be.
-
-*Decided since* (12 December 2026): G34 is decided as this tried it
-([What the record promises](design.md#what-the-record-promises)), and its parts are no
-longer marked as a prototype. (3) is mended: the core writes the payload
-(`corduroy_core::tool::result_payload`), and the loop, `Reach` and the WebAssembly add-on
-host each call it, so an add-on's call and an extension's now say `bytes` and `tokens` too.
-The entry stays until (5) is built: an import interface, needing no grant, through which an
-add-on says what its call's work came to, and the shipped `bash` using it.
+longer marked as a prototype. Made to match since: a host answers an errand it no longer
+has as interrupted (`errand::Undone::interrupted`), and the call's `tool/result` says
+`interrupted`; and a signal brings blocks (`errand::Done` from a `ToolOutput`). The entry
+stays until one thing matches: `carry_out` takes one owner, so a host with several loops
+over them.
 
 ## X43. A bound on steps that ask the model nothing
 
@@ -3444,7 +3387,7 @@ and two of the proofs the freeze waits on: a confined kernel, and the test-drive
 
 ## Built from decisions, and what that left open
 
-Five things were decided and are now built. Building each meant choosing something an
+Six things were decided and are now built. Building each meant choosing something an
 open question has not settled; the choices are listed so that they are confirmed or changed
 on purpose and not inherited.
 
@@ -3576,6 +3519,27 @@ What was left of it was decided on 6 December and is built:
   read.
 
 ## What waits on a decision
+
+**A call is told apart from what its work came to** (decided in
+[What the record promises](design.md#what-the-record-promises), from a prototype two web
+pages used). Built in the core (`Failure`, `Returned`, `result_payload`), the loop, the
+WebAssembly add-on host and the web page's (`web/src/add-on-host.js`), with the import
+`returned` and the shipped `bash` saying its exit status through it. Building the import
+chose three things:
+
+- *The last said holds.* An add-on may call `report` more than once during a call; the
+  last report is the call's. Nothing records that it said more than one.
+- *A report goes with a result.* One made during a call that returns a `tool-error` is
+  dropped, as one made outside a tool call is: a failed call says why as `error`, and what
+  the work came to is not asked of a call that did no work.
+- *`bash` says every status, 0 included,* as a code alone. A reader can then tell a command
+  that ran and exited 0 from a call that said nothing, at the cost of `"returned": {"code":
+  0}` on every `tool/result` of `bash`.
+
+A signal brings the same now, blocks included, and a host says `interrupted` of an errand it
+no longer has, but only the host: `Outside::signal` and the `sessions` service still bring
+text and `ok` or `failed`
+([G29](open-questions.md#g29-how-does-a-tool-do-work-that-outlasts-its-call)).
 
 **A loop from an add-on** waited on three decisions, and all three are made. It is a
 service the harness asks at each step, and not a description

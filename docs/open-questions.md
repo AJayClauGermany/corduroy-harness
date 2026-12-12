@@ -129,8 +129,10 @@ read a tool's text for an exit status again. That a call is told apart from what
 came to, and that the core writes a `tool/result` once for every recorder, are in
 [What the record promises](design.md#what-the-record-promises) (G34). That a signal brings
 what a tool returns, and that the loop stays with a run that waits for the host's own work,
-are in [What an extension can reach](design.md#what-an-extension-can-reach) (G29). What of
-each is not built keeps its entry below, with a paragraph marked *Decided since*. The
+are in [What an extension can reach](design.md#what-an-extension-can-reach) (G29). Both are
+built since, G34 whole (an add-on says what its work came to through the import `returned`,
+and the shipped `bash` says its exit status so), so its entry is deleted; G29 keeps its
+entry for the kind of wait still open, with a paragraph marked *Decided since*. The
 same day the standard set's prototypes were taken out of it into a crate of their own,
 `corduroy-experimental`, which the command adds as it reads an agent file's
 `[experimental]` table; that and reading the loop module by module wrote G35.
@@ -2089,17 +2091,20 @@ returns, and whether the loop stays with a run that waits, are still open.
 *Decided since* (12 December 2026), the other two, from X41 and X42 as two web pages have
 used them. A signal brings what a tool returns: whether the work came (`ok`, `failed`, or
 `lost` from the harness), its text, and what it came to (`returned`), each recorded on the
-`signal` and the call's `tool/result`; blocks of content as a tool's result has them, which
-no signal brings yet, are added when a host needs them. And the loop stays with a run that
+`signal` and the call's `tool/result`; and blocks of content as a tool's result has them.
+And the loop stays with a run that
 waits for the host's own work: errands (`errand::tool`, `Harness::errands`,
 `Harness::carry_out`) are the loop's, and a host does not write that driver again
 ([What an extension can reach](design.md#what-an-extension-can-reach)). Made to match: an
 errand carries its tool's `replay_safe` (`Errand::replay_safe`), so a host that finds one
-without its work decides by it. Still short of the decision: a host's errand failed so is
-recorded as `failed`, where a call `continue_run` finds started is `interrupted`; and a
-signal that comes before its wait is still dropped
-([What is missing](prototypes.md#what-is-missing), 16). What stays open here is the
-third kind of wait below, one rebuilt from the log, and line 25 of that list.
+without its work decides by it. Built since: a signal brings blocks (`Harness::signal_done`,
+`errand::Done` from a `ToolOutput`), and a host answers an errand it no longer has as
+interrupted (`errand::Undone::interrupted`), which the call's `tool/result` records as
+`interrupted`. Still short of the decision: a signal that comes before its wait is still
+dropped ([What is missing](prototypes.md#what-is-missing), 16), and only the host can bring
+blocks or say `interrupted`: `Outside::signal` and the `sessions` service bring text and
+`ok` or `failed`. What stays open here is the third kind of wait below, one rebuilt from
+the log, and line 25 of that list.
 
 *Prototype.* [X27](prototypes.md#x27-a-tool-call-that-waits-for-a-time): a wait that
 outlasts its process because what it waits for can be rebuilt from the log (the time is in
@@ -2213,64 +2218,6 @@ model from its name, only from the turns recorded, so that answers a loop sets a
 (X34) count as steps that asked nothing; that an ordinary run takes one step between
 turns, so a default of tens stops nothing meant; and that a run so ended is `failed`, which
 a reader tells from a model's failure only by its words.
-
-### G34. Is a tool call that ran apart from what its work came to?
-
-A call's `tool/result` has one flag, `ok`, and it means two things. That the call failed
-(the tool could not do what it was asked: unknown, refused, timed out) and that the work it
-did went badly (a command that exited 1, a page that answered 404) are told the same way, or
-not at all. The shipped `bash` makes a non-zero exit `"ok": true` and writes `[exit status
-N]` into its text; a web page's shell wrote its exit code into its own JSON, which only its
-own page read. Why a call failed is known where the result is made (a `ToolError`'s kind, a
-gate's refusal, a call given up on) and kept only as the start of its text.
-
-The two are worth keeping apart. A non-zero exit is often an answer, not a failure: `grep`
-finding nothing, `diff` finding a difference, `test -f` on a file that is not there. A model
-told "error" for those retries or gives up when it should not, and a small one most. Yet a
-reader of the log (a front end, `corduroy report`, a gate, a listener) wants to tell a
-command that failed from one that ran without reading the tool's text, and to tell a
-refusal from a timeout without matching words.
-
-*Direction.* Two levels, each said once. The call: `ok`, and where it is false, why, as a
-word from a closed list a reader can match (`error`). The result: what the tool says its
-work came to (`returned`), its own `code` and, only where the tool can tell, whether that
-was a `success`; a shell gives the code alone, since it cannot know what an exit status
-means for the command it ran. The model is shown the result's text as now, and only the call
-level marks a result as an error to it. Decide:
-
-- whether the call's kinds are a closed list (an enum, a reader taking a word it does not
-  know as `failed`) or open words, and whether an operation's refusal is `refused` or says
-  its own;
-- what `returned` holds beyond `code` and `success`, and whether a `code` may be text (an
-  `ENOENT`, an HTTP reason);
-- its name: *outcome*, *verdict* and *status* each mean something already;
-- how an add-on says it. `call-tool` returns its blocks or a `tool-error`, and an export
-  does not change, so an add-on would report what its work came to through a new import
-  interface it calls during the call, which needs no grant only if it reaches nothing beyond
-  the add-on, as `names` does. Until then the shipped `bash` cannot say its exit status.
-
-*Prototype.* [X42](prototypes.md#x42-a-call-apart-from-what-its-work-came-to): both
-levels in the core and the loop, as additions (`Failure`, `ToolResult::failure`,
-`Returned`, `ToolOutput::with_returned`, `errand::Done`), recorded on `tool/result`,
-`signal` and `message` and read back; `corduroy-web`'s tools and the web page's `bash`
-report an exit status. The add-on route is not built.
-
-*Found by use* (11 December 2026). A web page that drives the harness marked a call failed
-by reading the exit code out of its shell's JSON, which nothing else could read; asked
-whether a non-zero exit should make the call fail, the answer was neither yes nor no but
-that the two are different things.
-
-*Decided since* (12 December 2026), as X42 tried it and a second web page (the workbench,
-outside this repository) has used it since, reading an exit status as `returned` and
-nothing out of a tool's text: the call's kinds are a closed list that only the core adds to,
-a reader taking a word it does not know as `failed`, and an operation's refusal says
-`refused`; `returned` is its name and holds a whole-number `code` and `success`, each
-optional, a code that is text being a field of its own should one be wanted; and an add-on
-says it through a new import interface it calls during the call, which needs no grant
-([What the record promises](design.md#what-the-record-promises)). Built since, beside
-X42's parts: the core writes a `tool/result`'s payload once for every recorder
-([What is missing](prototypes.md#what-is-missing), 41). Still to build: the add-on's
-interface, and the shipped `bash` saying its exit status through it.
 
 ### G35. Which of the loop's parts leave it for a plugin?
 

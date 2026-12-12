@@ -101,12 +101,12 @@ use corduroy_core::{
     Pattern, Query, ResultBudget, Role, SessionId, Source, StopReason, TOOL_CALL, ToolCall,
     ToolOutput, ToolResult, Usage, Verdict,
 };
-use corduroy_core::{Failure, Returned};
+use corduroy_core::{Content, Failure, Returned};
 use serde_json::{Value, json};
 
-use crate::bound::{kept, text_bytes};
+use crate::bound::{fit, text_bytes};
 use crate::harness::HarnessError;
-use crate::message::{decode, decode_content, encode};
+use crate::message::{decode, decode_content, encode, encode_content};
 use crate::provider::{Asking, ProviderError, ProviderErrorKind, Retry};
 use crate::shape::Shaped;
 
@@ -1413,23 +1413,49 @@ struct Waited {
     /// What the call's result is held to, recorded with its wait: a result a signal brings
     /// is held to it as one the tool returned would have been.
     budget: Option<ResultBudget>,
-    /// The signal's payload, once it came, and what it brought.
-    payload: Option<(Brought, String)>,
+    /// What the signal brought, once it came.
+    payload: Option<Came>,
+}
+
+/// What a signal brought the calls that waited for it: whether the work came, why it did
+/// not where that is said, and the result (its text or blocks, and what it came to).
+#[derive(Debug, Clone)]
+pub(crate) struct Came {
+    brought: Brought,
+    failure: Option<Failure>,
+    output: ToolOutput,
+}
+
+impl Came {
+    /// `output`, brought as `brought`; where that is not `ok`, `failure` says why, and
+    /// what `brought` says otherwise.
+    pub(crate) fn new(brought: Brought, failure: Option<Failure>, output: ToolOutput) -> Self {
+        let failure = if brought.is_ok() {
+            None
+        } else {
+            failure.or_else(|| brought.failure())
+        };
+        Self {
+            brought,
+            failure,
+            output,
+        }
+    }
+
+    /// Whether the word why it failed is one `brought` does not already say, so that the
+    /// `signal` writes it as `"error"`.
+    fn says_more(&self) -> bool {
+        self.failure.is_some() && self.failure != self.brought.failure()
+    }
 }
 
 impl Waited {
     /// The `tool/result` of the call `call`, which waited for this: what its signal
     /// brought as `payload`, caused by the call where that is known.
-    fn brought(
-        &self,
-        call: &str,
-        brought: Brought,
-        payload: &str,
-        returned: Option<Returned>,
-    ) -> Draft {
-        let output = ToolOutput::text(payload).with_returned(returned.unwrap_or_default());
-        let failure = brought.failure();
-        let mut result = result_payload(call, &self.tool, brought.is_ok(), failure, &output);
+    fn brought(&self, call: &str, came: &Came) -> Draft {
+        let output = &came.output;
+        let mut result =
+            result_payload(call, &self.tool, came.brought.is_ok(), came.failure, output);
         if let Some(fields) = result.as_object_mut() {
             fields.insert("signal".to_owned(), json!(self.signal));
             if let Some(budget) = self.budget {
@@ -1437,7 +1463,7 @@ impl Waited {
             }
             if self
                 .budget
-                .is_some_and(|budget| payload.len() > budget.bytes())
+                .is_some_and(|budget| text_bytes(output) > budget.bytes())
             {
                 fields.insert("cut".to_owned(), json!(true));
             }
@@ -1571,12 +1597,13 @@ impl State {
         }
     }
 
-    /// Give every call waiting for `name` the signal's `payload`, in place of its placeholder.
-    fn resolve(&mut self, name: &str, brought: Brought, payload: &str) {
+    /// Give every call waiting for `name` what the signal brought, in place of its
+    /// placeholder.
+    fn resolve(&mut self, name: &str, came: &Came) {
         let mut resolved = false;
         for waited in self.waits.values_mut() {
             if waited.signal == name && waited.payload.is_none() {
-                waited.payload = Some((brought, payload.to_owned()));
+                waited.payload = Some(came.clone());
                 resolved = true;
             }
         }
@@ -1594,22 +1621,15 @@ impl State {
     fn resolved(&self, mut message: Message) -> Message {
         for part in &mut message.parts {
             if let Part::ToolResult(result) = part
-                && let Some(payload) = self
-                    .waits
-                    .get(&result.id)
-                    .and_then(|waited| waited.payload.as_ref())
+                && let Some(waited) = self.waits.get(&result.id)
+                && let Some(came) = &waited.payload
             {
-                let (brought, payload) = payload;
-                let held = self
-                    .waits
-                    .get(&result.id)
-                    .and_then(|waited| waited.budget)
-                    .map_or_else(
-                        || payload.clone(),
-                        |budget| kept(payload, budget.bytes(), budget.keep),
-                    );
-                *result = ToolResult::new(result.id.clone(), brought.is_ok(), held)
-                    .with_failure(brought.failure().unwrap_or(Failure::Failed));
+                let held = waited
+                    .budget
+                    .and_then(|budget| fit(&came.output, budget.bytes(), budget.keep))
+                    .unwrap_or_else(|| came.output.clone());
+                *result = ToolResult::new(result.id.clone(), came.brought.is_ok(), held)
+                    .with_failure(came.failure.unwrap_or(Failure::Failed));
             }
         }
         message
@@ -1755,8 +1775,9 @@ impl State {
                         .unwrap_or_default()
                 };
                 if event.topic == SIGNAL {
-                    let brought = Brought::read(payload.get("brought").and_then(Value::as_str));
-                    self.resolve(text("name"), brought, text("payload"));
+                    let came = signal_read(&payload)
+                        .with_context(|| format!("event {} is not a signal", event.id))?;
+                    self.resolve(text("name"), &came);
                 } else {
                     let budget = waited_budget(&payload);
                     self.wait(text("id"), text("tool"), text("signal"), budget);
@@ -2503,14 +2524,12 @@ impl Journal {
     ///
     /// Fails if the signal cannot be stored.
     pub fn bring(&self, name: &str, brought: Brought, payload: &str) -> Result<bool> {
-        self.bring_returned(name, brought, payload, None)
+        self.bring_output(name, brought, None, &ToolOutput::text(payload))
     }
 
     /// [`bring`](Self::bring), with what the work the signal brings came to, as its tool
     /// would say it ([`Returned`]): the `signal` and each `tool/result` record it as
     /// `"returned"`.
-    ///
-    /// **A prototype** (G34 in `docs/open-questions.md`; X42 in `docs/prototypes.md`).
     ///
     /// # Errors
     ///
@@ -2522,31 +2541,51 @@ impl Journal {
         payload: &str,
         returned: Option<Returned>,
     ) -> Result<bool> {
+        let output = ToolOutput::text(payload).with_returned(returned.unwrap_or_default());
+        self.bring_output(name, brought, None, &output)
+    }
+
+    /// [`bring`](Self::bring), with a whole result: its blocks (text and images, as a
+    /// tool's result has them) and what it came to ([`ToolOutput::returned`]), and, where
+    /// `brought` is not `ok`, why, as a word of the closed list ([`Failure`]; what
+    /// `brought` says where `failure` is none). The `signal` records the result's text as
+    /// `"payload"`, its blocks as `"content"` where it is anything but one block of text,
+    /// what it came to as `"returned"`, and a word `brought` does not already say as
+    /// `"error"`; each call's `tool/result` records them as any call's.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the signal cannot be stored.
+    pub fn bring_output(
+        &self,
+        name: &str,
+        brought: Brought,
+        failure: Option<Failure>,
+        output: &ToolOutput,
+    ) -> Result<bool> {
+        self.bring_came(name, &Came::new(brought, failure, output.clone()))
+    }
+
+    /// Store the signal `name`, bringing what `came` to whichever calls of this session wait
+    /// for it. Returns whether any did.
+    pub(crate) fn bring_came(&self, name: &str, came: &Came) -> Result<bool> {
         let _settling = self.settling();
         let results: Vec<Draft> = self.state(|state| {
             state
                 .waits
                 .iter()
                 .filter(|(_, waited)| waited.signal == name && waited.payload.is_none())
-                .map(|(call, waited)| {
-                    waited
-                        .brought(call, brought, payload, returned)
-                        .session(self.id.clone())
-                })
+                .map(|(call, waited)| waited.brought(call, came).session(self.id.clone()))
                 .collect()
         });
         if results.is_empty() {
             return Ok(false);
         }
-        let mut signal = json!({"name": name, "brought": brought.as_str(), "payload": payload});
-        if let (Some(returned), Some(fields)) = (returned, signal.as_object_mut()) {
-            fields.insert("returned".to_owned(), returned_json(returned));
-        }
         let draft = Draft::new(Source::Environment, SIGNAL)
             .session(self.id.clone())
-            .payload(signal.to_string());
+            .payload(signal_payload(name, came).to_string());
         self.events.commit(core::iter::once(draft).chain(results))?;
-        self.state(|state| state.resolve(name, brought, payload));
+        self.state(|state| state.resolve(name, came));
         Ok(true)
     }
 
@@ -2943,6 +2982,53 @@ fn result_payload(
     serde_json::from_str(&written).unwrap_or(Value::Null)
 }
 
+/// The payload of the `signal` named `name`, bringing what `came`: `{"name", "brought",
+/// "payload"}`, and `"error"`, `"returned"` and `"content"` where they say something.
+fn signal_payload(name: &str, came: &Came) -> Value {
+    let mut signal = json!({
+        "name": name,
+        "brought": came.brought.as_str(),
+        "payload": came.output.to_text(),
+    });
+    if let Some(fields) = signal.as_object_mut() {
+        if let Some(failure) = came.failure.filter(|_| came.says_more()) {
+            fields.insert("error".to_owned(), json!(failure.as_str()));
+        }
+        if let Some(returned) = came.output.returned() {
+            fields.insert("returned".to_owned(), returned_json(*returned));
+        }
+        if !matches!(came.output.content(), [Content::Text(_)]) {
+            fields.insert("content".to_owned(), encode_content(&came.output));
+        }
+    }
+    signal
+}
+
+/// What a `signal` event's `payload` says it brought, read back. One written before a
+/// signal could say more holds its text and what it brought alone.
+///
+/// # Errors
+///
+/// Fails if its blocks hold an image that is not base64.
+fn signal_read(payload: &Value) -> Result<Came> {
+    let brought = Brought::read(payload.get("brought").and_then(Value::as_str));
+    let output = match payload.get("content").and_then(Value::as_array) {
+        Some(blocks) => decode_content(blocks)?,
+        None => ToolOutput::text(
+            payload
+                .get("payload")
+                .and_then(Value::as_str)
+                .unwrap_or_default(),
+        ),
+    };
+    let returned = returned_read(payload.get("returned")).unwrap_or_default();
+    let failure = payload
+        .get("error")
+        .and_then(Value::as_str)
+        .map(Failure::parse);
+    Ok(Came::new(brought, failure, output.with_returned(returned)))
+}
+
 /// What a tool says its result came to, as `"returned"` holds it: `{"code", "success"}`,
 /// each where it was said ([`Returned::to_json`]).
 pub(crate) fn returned_json(returned: Returned) -> Value {
@@ -2978,8 +3064,6 @@ fn recorded_output(id: EventId, payload: &Value) -> Result<ToolOutput> {
 #[cfg(test)]
 mod tests {
     use alloc::vec;
-
-    use corduroy_core::Content;
 
     use super::*;
 

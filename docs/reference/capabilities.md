@@ -2,7 +2,8 @@
 
 An add-on is a WebAssembly component built against the world `corduroy:add-on/add-on` in
 [`wit/corduroy.wit`](../../wit/corduroy.wit). The world has sixteen **imports** that are
-each a capability an add-on may be granted, one that is not (`names`, below), and six
+each a capability an add-on may be granted, two that are not (`names` and `returned`,
+below), and six
 **exports**, the functions the add-on provides.
 There is no WASI: an add-on has no clock, filesystem, network, environment or randomness
 except through these imports.
@@ -68,14 +69,24 @@ through. See [Grants](agent-file.md#grants) for how to write one in the agent fi
 | `log-read` | read events of any session, by topic, in pages of up to 1000 | `<session>:<topic>` (session percent-encodes `%` and `:`; empty for harness events) | `["*:message", "*:session/start"]` |
 | `session` | which session and tool call it is serving, whether the run was asked to stop, and how much the call's result may take | session id | `"*"` |
 
-One more interface is not a capability, and is linked for every add-on that imports it with
-no grant: **`names`**, what the add-on host says of the add-on itself. Its `tool(name)` is
+Two more interfaces are not capabilities, and are linked for every add-on that imports them
+with no grant, since they reach nothing outside the add-on and the call it serves.
+
+**`names`** is what the add-on host says of the add-on itself. Its `tool(name)` is
 the name the add-on's tool `name` (as `activate` lists it) goes by: the one the model calls
 it by and its `tool/*` events and a gate's request say, `<add-on>__<tool>` or the bare name
 the agent file's [`[tools]`](agent-file.md#tools) gives it. An add-on that names its own
 tools to the model, or looks for its own calls among events, asks it rather than writing a
 name down. It holds for the life of the instance: an add-on whose names change is loaded
 again.
+
+**`returned`** is where an add-on says what the work of the tool call it is serving came to.
+Its `report(code, success)` takes the tool's own `code` (an exit status, an HTTP status)
+and, only where the tool can tell, whether that was a `success`, each optional. The call
+stays a success, the model is shown the blocks `call-tool` returns and not this, and the
+call's `tool/result` records it as [`"returned"`](events.md). The last said during a call
+holds; outside a tool call, or when the call returns a `tool-error`, it is dropped. The
+shipped `bash` says its exit status so, as a code alone.
 
 Whatever a grant says:
 

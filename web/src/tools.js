@@ -78,7 +78,8 @@ export function workspaceTools({ workspace, bash }) {
         if (result.stdout) parts.push(result.stdout);
         if (result.stderr) parts.push(`stderr:\n${result.stderr}`);
         // The command ran, whatever its exit status: the call succeeded, and the status is
-        // what the work came to, which a reader can tell apart (a prototype: G34; X42).
+        // what the work came to, which a reader can tell apart (decided: `returned` in
+        // `docs/design.md`, "What the record promises").
         return {
           content: [{ type: "text", text: clipped(parts.join("\n")) }],
           returned: { code: result.exitCode },

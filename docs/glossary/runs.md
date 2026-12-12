@@ -122,8 +122,9 @@ waits for the signal `<owner>/<call id>`, and the host lists the calls that wait
 (`Harness::errands`, read from the log), does each one's work however it does work (a web
 page's promise, another thread, another process) and brings what it came to
 (`Harness::carry_out`). Each errand says whether its tool is `replay_safe`, which decides
-whether one found without its work (after a reload or a restart) is made again. Built and
-decided (G29), from [X41](../prototypes.md#x41-errands-a-tools-work-done-by-the-host).
+whether one found without its work (after a reload or a restart) is made again; one that is
+not is answered as interrupted (`errand::Undone::interrupted`). Built and decided (G29),
+from [X41](../prototypes.md#x41-errands-a-tools-work-done-by-the-host).
 
 - **Not** a [child session](sessions.md#child-session), which is an agent's work and not the host's.
 

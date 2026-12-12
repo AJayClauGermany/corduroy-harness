@@ -31,7 +31,7 @@ export const CAPABILITIES = [
 ];
 
 /** The interfaces of the world that are not capabilities: an add-on may import them, and is granted nothing for it. */
-export const UNGRANTED = ['names'];
+export const UNGRANTED = ['names', 'returned'];
 
 /** The WIT package version imports are qualified with. */
 export const VERSION = '0.1.0';

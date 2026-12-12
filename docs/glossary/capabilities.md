@@ -62,8 +62,9 @@ builds on.
 
 An interface of the world that an add-on's component uses. Each is one capability, so what
 an add-on needs is what it imports, and there is no separate manifest to fall out of step;
-the one exception is `names`, which says nothing of anything but the add-on itself (what its
-tools go by) and is linked with no grant.
+the exceptions are `names`, which says nothing of anything but the add-on itself (what its
+tools go by), and `returned`, which says what the work of the tool call it serves came to;
+both are linked with no grant.
 A Rust add-on imports only what it calls. A JavaScript or Python one imports every interface
 of the world it was built against, so its author declares by choosing a world.
 
