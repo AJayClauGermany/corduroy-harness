@@ -177,14 +177,10 @@ fn the_kind_takes_its_two_settings_and_refuses_others() {
     assert_eq!(build(json!({"empty_answer": false, "repeats": 5})), Ok(()));
     assert_eq!(
         build(json!({"repeats": "many"})),
-        Err(
-            "`repeats` is how many times in a row a call may be made with the same result: a \
-             whole number, 0 for no limit"
-                .to_owned()
-        )
+        Err("expected a nonnegative whole number in `repeats`".to_owned())
     );
     assert_eq!(
         build(json!({"repeat": 2})),
-        Err("`repeat` is not a setting of this kind (it has: empty_answer, repeats)".to_owned())
+        Err("unknown field `repeat`, expected `empty_answer` or `repeats`".to_owned())
     );
 }

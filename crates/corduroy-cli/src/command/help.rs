@@ -62,6 +62,18 @@ const ENTRIES: &[Entry] = &[
                (SIGINT) records the stop, and that process exits 130.",
     },
     Entry {
+        word: "schema",
+        usage: "schema",
+        does: "print JSON Schema for this command's agent files (a prototype)",
+        more: "Works even when the agent file cannot be read.",
+    },
+    Entry {
+        word: "check-config",
+        usage: "check-config",
+        does: "check the agent file and typed settings without loading plugins (a prototype)",
+        more: "Lists settings without a schema. Run `check` to check startup too.",
+    },
+    Entry {
         word: "check",
         usage: "check",
         does: "load the agent and say what it has (model, tools, gates), without a model",

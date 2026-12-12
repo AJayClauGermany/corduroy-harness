@@ -23,6 +23,7 @@ path = "src/main.rs"
 corduroy-std = { workspace = true }
 corduroy-harness = { workspace = true, features = ["tokio", "wasm"] }
 corduroy-providers = { workspace = true }
+schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["std"] }
 tokio = { workspace = true, features = ["signal"] }

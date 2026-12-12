@@ -70,7 +70,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 /// Which provider to build, and how to reach it.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(schemars::JsonSchema, Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProviderSpec {
     /// `anthropic`, `openai`, `ollama`, `anthropic-compatible`, `openai-compatible`, or the
@@ -123,7 +123,7 @@ pub struct ProviderSpec {
 const DEFAULT_TIMEOUT_SECONDS: u64 = 600;
 
 /// How hard a model thinks before it answers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(schemars::JsonSchema, Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Thinking {
     /// Not at all.

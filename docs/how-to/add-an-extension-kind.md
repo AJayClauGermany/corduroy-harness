@@ -54,6 +54,41 @@ services (`Services`), decision points (`Gates::declare`), and loop steps
 (`corduroy_harness::Operations`). A provision the plugin uses in `apply` (`ctx.injected`)
 must be listed in `inject`, as the README's `audit` example does with `GATES`.
 
+### Typed settings
+
+For editor hints and checking before startup, try the
+[X45 prototype](../prototypes.md#x45-typed-settings-for-extension-kinds).
+Add `serde = { version = "1", features = ["derive"] }` and `schemars = "1.2.3"`
+to the binary's dependencies. Replace the registration in step 2 with the following.
+
+```rust
+#[derive(serde::Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Settings {
+    /// What to say when the extension starts.
+    #[serde(default = "hello")]
+    greeting: String,
+}
+
+fn hello() -> String {
+    "hello".to_owned()
+}
+
+let extensions = Extensions::builtin().typed("greeter", |asked, settings: Settings| {
+    let greeting = settings.greeting;
+    Ok(Box::new(plugin_fn(asked.name, &[], move |ctx| {
+        ctx.emit("greeter/ready", format!("{greeting:?}"))?;
+        Ok(())
+    })))
+});
+```
+
+Use a struct with named fields. The command takes `kind` out before reading
+the settings. Keep defaults and deserialization free of side effects because
+the command can use them without loading the plugin. Run `cargo run -- schema`
+to see the field's type, description and default. Try `greeting = 42` in the
+entry below and run `cargo run -- check-config` to see the error.
+
 ## 3. Turn it on
 
 ```toml

@@ -1194,6 +1194,11 @@ and whatever the harness newly asks of an add-on is JSON through `handle-call`
 *Direction.* State the rule (JSON where the shape is the add-on's or grows; records where
 the add-on host must read it).
 
+*Prototype.* [X45](prototypes.md#x45-typed-settings-for-extension-kinds) kept JSON
+at the boundary and let the recipient own the type. A native extension can make
+the type known before startup. An add-on can reject bad settings at activation,
+but how does the command discover their shape before it runs that code?
+
 ### E14. Can a running tool report progress?
 
 It can learn it is stopping; it cannot say how far it has got.
@@ -2349,6 +2354,12 @@ for.
 session at a time, for want of anywhere to say how many. And the protocol has modes a
 client switches a session between, which here is how much the `approval` add-on asks: an
 add-on's configuration, the same for every session.
+
+*Prototype.* [X45](prototypes.md#x45-typed-settings-for-extension-kinds) lets
+each extension kind bring its settings into the existing agent file, including
+editor hints and a check before startup. The command can describe a new kind
+without adding its fields to `AgentFile`. Which kinds deserve dedicated tables
+like `[kernels]`, and which should use only `[extensions]`?
 
 ### H5. Can the `Standard`'s own types grow?
 

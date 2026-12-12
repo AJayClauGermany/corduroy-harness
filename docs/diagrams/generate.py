@@ -20,7 +20,7 @@ or changed there shows up here on the next run:
   keeps in step with the code)
 * shipped add-ons: `add-ons/*/src/lib.rs` (what each `AddOnInfo` guards, subscribes to, provides)
 * the default agent: the `DEFAULT` agent file in `crates/corduroy-cli/src/agent.rs`
-* extension kinds: every `.kind(..)` in `crates/corduroy-std/src` and, the prototypes',
+* extension kinds: every `.kind(..)` or `.typed(..)` in `crates/corduroy-std/src` and, the prototypes',
   `crates/corduroy-experimental/src`
 * crates: the workspace's `Cargo.toml` files
 
@@ -603,7 +603,7 @@ def read_kinds(consts: dict[str, str]) -> list[tuple[str, str, bool]]:
         lines = text.splitlines()
         local = dict(CONST_RE.findall(text)) | dict(PRIVATE_CONST_RE.findall(text))
         experimental = "corduroy-experimental" in path.parts
-        for token in re.findall(r"\.kind\(\s*(kernel_kind\(\"[\w-]+\"\)|(?:crate|corduroy_std)::extension::\w+|\w+|\"[^\"]+\")", code):
+        for token in re.findall(r"\.(?:kind|typed)\(\s*(kernel_kind\(\"[\w-]+\"\)|(?:crate|corduroy_std)::extension::\w+|\w+|\"[^\"]+\")", code):
             k = re.match(r'kernel_kind\("([\w-]+)"\)', token)
             if k:
                 kinds.append((f"{k.group(1)}-kernel", "a kernel", experimental))

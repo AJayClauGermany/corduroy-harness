@@ -85,7 +85,7 @@ use crate::extension::{Asked, Extensions};
 pub const AGENT_FILE: &str = "corduroy.toml";
 
 /// An agent file, as written.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(schemars::JsonSchema, Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AgentFile {
     /// The start of every system prompt; plugins' prompt parts follow it.
@@ -112,9 +112,11 @@ pub struct AgentFile {
     pub providers: BTreeMap<String, ProviderEntry>,
     /// Kernels, by name.
     #[serde(default)]
+    #[schemars(with = "BTreeMap<String, Value>")]
     pub kernels: BTreeMap<String, KernelEntry>,
     /// Secrets add-ons may use through the `secret` capability, by name.
     #[serde(default)]
+    #[schemars(with = "BTreeMap<String, Value>")]
     pub secrets: BTreeMap<String, SecretEntry>,
     /// MCP servers, by the name their tools are prefixed with.
     #[serde(default)]
@@ -122,6 +124,7 @@ pub struct AgentFile {
     /// Extensions, each of a kind this command was built with, by name. Loaded after the
     /// kernels, providers and MCP servers and before the add-ons.
     #[serde(default)]
+    #[schemars(with = "BTreeMap<String, Value>")]
     pub extensions: BTreeMap<String, ExtensionEntry>,
     /// Add-ons, loaded in order.
     #[serde(default, rename = "add-ons")]
@@ -147,13 +150,16 @@ pub struct ExtensionEntry {
 }
 
 /// A model provider.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(schemars::JsonSchema, Debug, Clone, PartialEq, Deserialize)]
 #[serde(try_from = "toml::Table")]
+#[schemars(!try_from, deny_unknown_fields)]
 pub struct ProviderEntry {
     /// What to build and how to reach it: every key of the entry but `models`.
+    #[schemars(flatten)]
     pub spec: ProviderSpec,
     /// What the file states or corrects about models of this provider, by the provider's
     /// name for each. What a provider reports about a model stands where this says nothing.
+    #[schemars(default)]
     pub models: BTreeMap<String, ModelEntry>,
 }
 
@@ -180,7 +186,7 @@ impl TryFrom<toml::Table> for ProviderEntry {
 
 /// What an agent file says about one model: any of what a model's description holds. A model
 /// served on this machine often reports nothing, so this is where its context is stated.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(schemars::JsonSchema, Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ModelEntry {
     /// How many tokens the model holds at once.
@@ -266,40 +272,10 @@ impl SecretEntry {
     }
 }
 
-/// An MCP server: a `command` started through a kernel, or a `url`. An extension of the kind
-/// `mcp`, with the entry's keys as its configuration.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct McpEntry {
-    /// The program to start, speaking MCP over its standard input and output.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub command: Option<String>,
-    /// Its arguments.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub args: Vec<String>,
-    /// Environment variables to set for it.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub env: BTreeMap<String, String>,
-    /// The kernel that starts it, `shell` by default.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kernel: Option<String>,
-    /// Where a server reached over streamable HTTP is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub url: Option<String>,
-    /// The secret sent as the bearer token for `url`: one of `secrets`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub secret: Option<String>,
-    /// The environment variable holding a bearer token for `url`, where no `secret` is
-    /// named.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bearer_token_env: Option<String>,
-    /// Seconds to wait for it to start and for each tool call.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub timeout_seconds: Option<u64>,
-}
+pub use corduroy_std::extension::McpEntry;
 
 /// An add-on and what it may do.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(schemars::JsonSchema, Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AddOnEntry {
     /// The name it is loaded under.
@@ -309,6 +285,7 @@ pub struct AddOnEntry {
     pub path: String,
     /// Its configuration, passed to `activate` as JSON.
     #[serde(default)]
+    #[schemars(with = "Option<Value>")]
     pub config: Option<toml::Value>,
     /// Each capability it is granted, with its scope.
     #[serde(default)]
@@ -316,6 +293,7 @@ pub struct AddOnEntry {
     /// Gone: a tool takes another's name by a line of `[tools]`. Read only to be refused
     /// with the line to write in its place.
     #[serde(default)]
+    #[schemars(skip)]
     pub replaces: Vec<String>,
     /// How many seconds its `llm` and `http` calls wait for an answer, where that is not
     /// the two minutes every add-on gets.
@@ -340,7 +318,7 @@ const fn yes() -> bool {
 }
 
 /// The scope of one grant.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(schemars::JsonSchema, Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(untagged)]
 pub enum Grant {
     /// One pattern.
@@ -2308,7 +2286,10 @@ mod tests {
         let places = Places::new(corduroy_test_support::scratch("cli-secret-default"), None);
         let typo = AgentFile::parse(&format!("{BARE}[secrets.a]\nenvv = \"A_TOKEN\"\n")).unwrap();
         let error = assemble(&typo, &places).unwrap_err().to_string();
-        assert_eq!(error, "secret `a`: `envv` is not a setting of this kind");
+        assert_eq!(
+            error,
+            "secret `a`: unknown field `envv`, there are no fields"
+        );
     }
 
     #[test]
@@ -2479,7 +2460,7 @@ mod tests {
             .to_string();
         assert_eq!(
             error,
-            "kernel `work`: `dri` is not a setting of this kind (it has: dir, program, env, pass, prefix)"
+            "kernel `work`: unknown field `dri`, expected one of `dir`, `program`, `env`, `pass`, `prefix`"
         );
 
         let docker = format!("{BARE}[kernels.box]\nkind = \"docker\"\n");

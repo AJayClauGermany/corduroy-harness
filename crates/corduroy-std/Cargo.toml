@@ -26,8 +26,10 @@ corduroy-shell = { workspace = true }
 corduroy-mcp = { workspace = true }
 corduroy-page = { workspace = true }
 corduroy-providers = { workspace = true }
+schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["std"] }
+toml = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true }

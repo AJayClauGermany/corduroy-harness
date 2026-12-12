@@ -501,6 +501,7 @@ dependencies = [
  "corduroy-std",
  "corduroy-test-support",
  "rpassword",
+ "schemars",
  "serde",
  "serde_json",
  "tokio",
@@ -648,6 +649,7 @@ dependencies = [
  "oi-kit-provider-types",
  "oi-kit-providers",
  "rmcp",
+ "schemars",
  "serde",
  "serde_json",
  "tokio",
@@ -680,9 +682,11 @@ dependencies = [
  "corduroy-providers",
  "corduroy-shell",
  "corduroy-test-support",
+ "schemars",
  "serde",
  "serde_json",
  "tokio",
+ "toml",
 ]
 
 [[package]]

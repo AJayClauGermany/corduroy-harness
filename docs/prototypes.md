@@ -94,6 +94,7 @@ remain opt-in even where the underlying mechanism now belongs to the harness.
 | [X41](#x41-errands-a-tools-work-done-by-the-host) | [G29](open-questions.md#g29-how-does-a-tool-do-work-that-outlasts-its-call), [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives) | A tool whose work the host does: it only waits, the host lists such calls from the log and `carry_out` brings what each came to | `src/errand.rs`, `tests/errands.rs` |
 | [X43](#x43-a-bound-on-steps-that-ask-the-model-nothing) | [G33](open-questions.md#g33-what-bounds-a-runs-steps) | The driver ends a run after it exceeds a limit on consecutive applied steps without a model turn | `src/harness.rs` (`Harness::with_step_limit`, `Idle`), `corduroy-cli` (`experimental`), `tests/composition.rs` |
 | [X44](#x44-a-timer-the-host-hands-in) | [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives) | The host's timer, handed to the harness, wakes a model request at the run's time limit, on any build | `src/timer.rs`, `src/stop.rs` (`within_timed`), `src/harness.rs` (`Harness::with_timer`), `tests/limits.rs` |
+| [X45](#x45-typed-settings-for-extension-kinds) | [H3](open-questions.md#h3-what-of-the-harness-can-the-agent-file-set), [E13](open-questions.md#e13-when-is-a-value-json-text-and-when-a-typed-record) | A kind supplies the type used to check its settings and describe them to an editor | `corduroy-std` (`extension`), `corduroy-cli` (`schema`) |
 
 [What is missing](#what-is-missing) gathers, in one list to work from, what X10 to X12,
 X20, X21 and X25 to X27 found the core and the loop do not give yet.
@@ -3342,6 +3343,46 @@ unless a host hands one in; not a switch, since the command has its thread.
 **Still to decide.** G26's: whether the trait is one with three parts or three of one each
 (this is the second alone, and stood by itself), whether the `tokio` feature becomes a
 default implementation of it, and whether a provider is told that its request was dropped.
+
+## X45. Typed settings for extension kinds
+
+*For* [H3](open-questions.md#h3-what-of-the-harness-can-the-agent-file-set) and
+[E13](open-questions.md#e13-when-is-a-value-json-text-and-when-a-typed-record).
+Can a command learn the settings of whichever extensions it carries, while each
+extension receives a value of its own type?
+
+**The form tried.** The CLI owns the shape of the agent file. Each of the ten
+standard kinds [registers a settings type](how-to/add-an-extension-kind.md#typed-settings)
+with its builder. Serde reads that type after placeholder expansion. Schemars
+describes the same fields, including their documentation and defaults. The
+[command](reference/cli.md#commands) can export JSON Schema for a particular build
+and check the file without opening the log or starting plugins. The core, the
+plugin trait, the add-on world and the file layout stay as they were.
+
+**What the trials showed**
+
+- In the [registry test](../crates/corduroy-cli/src/schema.rs), a new kind
+  brings a nested `style.copies` field. Its `u8` limit appears in the schema.
+  Both the file check and assembly reject 256 before calling its builder.
+  Replacing a kind replaces its settings too. A command can change which kinds
+  it registers at runtime. Compiling a new native implementation still takes a rebuild.
+- The [command test](../crates/corduroy-cli/tests/schema.rs) reports a bad
+  directory, port, repetition count and unknown kind in one pass. Previously a
+  number in `dir` silently selected the workspace. Valid files keep the same
+  spelling. Incorrectly typed optional strings now fail.
+- With `approval.wasm` and `config = { mode = "invalid-mode" }`, `check-config`
+  listed the unchecked entry. `check` loaded the component, whose own parser
+  named all four accepted modes. A JSON boundary can coexist with typed settings.
+  A schema returned by successful activation alone would arrive too late to
+  diagnose that mistake.
+
+**Still open.** How can an add-on publish its settings before activation, tied
+to the actual component version? Should every native kind have to supply a
+type? The old `kind` registration still works, including the experimental kinds.
+A shape also cannot tell whether a list of strings names tools or holds
+substrings ([B26](open-questions.md#b26-how-are-tool-names-kept-apart)).
+Checking references and deciding which settings belong to the harness remain
+separate questions.
 
 ## What is missing
 

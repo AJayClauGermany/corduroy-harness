@@ -12,6 +12,10 @@ added to this format, never renamed (see [What is stable](../design.md#what-is-s
 
 Source: [`crates/corduroy-cli/src/agent.rs`](../../crates/corduroy-cli/src/agent.rs).
 
+The [`schema` and `check-config` prototypes](cli.md#commands) describe the settings
+this command knows and check them before startup. The extension's `kind` selects
+which fields a named entry accepts. An add-on reads its own `config` at activation.
+
 ## Placeholders
 
 Every string in the file (paths, grants, configuration) may use:

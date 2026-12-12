@@ -20,4 +20,5 @@ pub mod command;
 pub mod experimental;
 pub mod extension;
 pub mod report;
+pub mod schema;
 pub mod terminal;

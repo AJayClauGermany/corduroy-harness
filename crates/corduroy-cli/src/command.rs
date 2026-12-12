@@ -5,6 +5,8 @@
 //! corduroy [options] run <prompt>    one prompt, then exit
 //! corduroy [options] continue        finish a run that was cut short or waits for an answer
 //! corduroy [options] stop            end a run that was cut short or waits, without finishing it
+//! corduroy schema                    print the agent file's JSON Schema (a prototype)
+//! corduroy [options] check-config    check settings without loading plugins (a prototype)
 //! corduroy [options] check           load the agent and say what it has, without a model
 //! corduroy [options] sessions        list the sessions in the log
 //! corduroy [options] sessions remove <name>
@@ -74,7 +76,7 @@ use crate::report::{below, report, stamp};
 use crate::terminal::{self, Lines, Out, say};
 
 const USAGE: &str = "usage: corduroy [--agent FILE] [--workspace DIR] [--session NAME] \
-                     [--model NAME] [--provider NAME] [--progress stdout|stderr] [--attach IMAGE] [--id ID] [--version] [run PROMPT | continue | stop | check | sessions | \
+                     [--model NAME] [--provider NAME] [--progress stdout|stderr] [--attach IMAGE] [--id ID] [--version] [run PROMPT | continue | stop | check | schema | check-config | sessions | \
                      sessions remove NAME | sessions branch NAME [EVENT] | experiments | acp | log | report [N] | doctor | \
                      init [anthropic|openai|chatgpt|ollama] [--secrets keyring|env] | \
                      init --url URL --model NAME [--kind KIND] [--key-env VAR | --key keyring] | \
@@ -639,6 +641,22 @@ fn between_runs(
             // The log is kept as the file's switches say, if they say.
             let standard = &file.experimental.standard(standard);
             remove(&log, &SessionId::new(*name), standard, &out)
+        })),
+        ["schema"] => Some(
+            serde_json::to_string_pretty(&crate::schema::agent_schema(standard))
+                .map(|schema| {
+                    say(&out, &schema);
+                    ExitCode::SUCCESS
+                })
+                .map_err(Into::into),
+        ),
+        ["check-config"] => Some(described().and_then(|Described { file, places }| {
+            let skipped = crate::schema::check(&file, &places, standard)?;
+            say(&out, "Agent file and typed settings checked.");
+            for entry in skipped {
+                say(&out, &format!("Unchecked settings for {entry} (no schema)"));
+            }
+            Ok(ExitCode::SUCCESS)
         })),
         ["experiments"] => Some(described().map(|Described { file, .. }| {
             for line in file.experimental.listed() {

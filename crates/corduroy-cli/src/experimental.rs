@@ -65,7 +65,7 @@ use serde_json::{Value, json};
 use crate::agent::{AgentError, AgentFile, ExtensionEntry};
 
 /// The `[experimental]` table, as written. See the [module](self).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(schemars::JsonSchema, Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Experimental {
     /// Seconds a tool call is waited for. 0, or left out, is until its tool returns.
@@ -161,7 +161,7 @@ pub struct Experimental {
 }
 
 /// One `[experimental.harnesses.<name>]` entry: another harness this agent hands tasks to.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(schemars::JsonSchema, Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct HarnessEntry {
     /// The program that speaks the protocol as the agent, such as `corduroy`.

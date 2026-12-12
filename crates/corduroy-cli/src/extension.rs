@@ -16,9 +16,17 @@
 //! use corduroy_cli::extension::Extensions;
 //! use corduroy_harness::core::plugin_fn;
 //!
+//! // A prototype (H3 and E13, X45). One type for parsing and editor help.
+//! #[derive(serde::Deserialize, schemars::JsonSchema)]
+//! #[serde(deny_unknown_fields)]
+//! struct Settings {
+//!     /// What to say when the extension starts.
+//!     greeting: String,
+//! }
+//!
 //! fn main() -> std::process::ExitCode {
-//!     let extensions = Extensions::builtin().kind("greeter", |asked| {
-//!         let greeting = asked.text("greeting").unwrap_or("hello").to_owned();
+//!     let extensions = Extensions::builtin().typed("greeter", |asked, settings: Settings| {
+//!         let greeting = settings.greeting;
 //!         Ok(Box::new(plugin_fn(asked.name, &[], move |ctx| {
 //!             ctx.emit("greeter/ready", format!("{greeting:?}"))?;
 //!             Ok(())

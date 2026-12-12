@@ -5,6 +5,8 @@ corduroy [options]                 talk to the agent
 corduroy [options] run <prompt>    one prompt, then exit
 corduroy [options] continue        finish a run that was cut short or waits for an answer
 corduroy [options] stop            end a run that was cut short or waits, without finishing it
+corduroy schema                    print JSON Schema for this build (a prototype)
+corduroy [options] check-config    check settings before startup (a prototype)
 corduroy [options] check           load the agent and say what it has, without a model
 corduroy [options] sessions        list the sessions in the log
 corduroy [options] sessions remove <name>
@@ -103,6 +105,21 @@ a program that gives them names the question each is for
 It cannot reach a run that another `corduroy` is working on, since that process holds the
 log: such a run is stopped where it is driven, with Ctrl-C, or SIGINT sent to that process,
 which records the stop and exits 130. The error says so.
+
+**`schema`** Print a draft 7 JSON Schema for the [agent file](agent-file.md) on
+standard output. This works even if the file is missing or broken. Generate it
+with the same command build you use to run the agent. For example, run
+`corduroy schema > corduroy.schema.json` and associate that output with
+`corduroy.toml` in a TOML editor that accepts JSON Schema. Regenerate it when
+the command's kinds change. The agent itself only reads the TOML file.
+
+**`check-config`** Read the agent file and check typed settings without starting
+plugins or opening the log. After the file parses, the command reports the first
+type error per bad entry together with its kind and location. It exits with an
+error for an unknown kind or invalid settings. It lists untyped entries and
+supplied add-on configurations it could not check. Use `check` for checks that
+take place during construction and activation, including add-on validation.
+Both commands are [prototypes](../prototypes.md#x45-typed-settings-for-extension-kinds).
 
 **`check`** Load the agent, every plugin included, and print the agent file it read, its
 model, log, providers, kernels, gates, decision points, front ends, extra loop steps and

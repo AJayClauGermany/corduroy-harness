@@ -39,7 +39,8 @@ pub const REPEATS: usize = 3;
 pub const CYCLE: usize = 3;
 
 /// What the extension does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, schemars::JsonSchema)]
+#[serde(default, deny_unknown_fields)]
 #[non_exhaustive]
 pub struct Config {
     /// Whether an empty answer is asked for again, once.

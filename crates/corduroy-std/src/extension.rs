@@ -24,7 +24,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -35,6 +35,8 @@ use corduroy_harness::core::{
 use corduroy_keyring::{Keyring, Os, keyring_secret};
 use corduroy_mcp::{Transport, mcp_server};
 use corduroy_shell::{Confinement, ShellKernel, shell_kernel_of};
+use schemars::{JsonSchema, Schema, SchemaGenerator};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
 use crate::places::Places;
@@ -159,228 +161,249 @@ impl Asked<'_> {
     }
 }
 
-/// The kernel `shell` asks for, in the directory it names (`{workspace}` by default), with
-/// the variables it sets (`env`) and those of the command's own environment it hands through
-/// (`pass`). It starts from an empty environment otherwise.
-fn shell_kernel_in(asked: &Asked<'_>, shell: ShellKernel) -> Built {
-    asked.only(&["dir", "program", "env", "pass", "prefix"])?;
-    let dir = asked
-        .text("dir")
-        .map_or_else(|| asked.places.workspace.clone(), PathBuf::from);
-    let shell = asked.table("env")?.into_iter().fold(
-        shell.in_dir(dir).with_prefix(asked.texts("prefix")?),
-        |shell, (name, value)| shell.with_env(name, value),
-    );
-    let shell = asked
-        .texts("pass")?
-        .into_iter()
-        .fold(shell, ShellKernel::passing);
-    Ok(Box::new(shell_kernel_of(asked.name.to_owned(), shell)))
+/// A persistent shell with an initially empty environment.
+#[derive(Deserialize, JsonSchema, Default)]
+#[serde(default, deny_unknown_fields)]
+struct ShellSettings {
+    /// Working directory. Defaults to the workspace.
+    dir: Option<String>,
+    /// Executable to run in place of the default shell.
+    program: Option<String>,
+    /// Variables to set in the shell.
+    env: BTreeMap<String, String>,
+    /// Variables inherited from the command.
+    pass: Vec<String>,
+    /// Launcher and arguments before the shell program.
+    prefix: Vec<String>,
 }
 
-/// The confined shell `confined` asks for: a shell the operating system holds to what
-/// [`confinement_in`] reads from the entry, with a temporary folder of its own, and the
-/// variables `env` and `pass` give it as `shell`'s. Where it cannot be held, it does not
-/// start.
-fn confined_kernel_in(asked: &Asked<'_>) -> Built {
-    asked.only(&[
-        "dir",
-        "program",
-        "env",
-        "pass",
-        "read",
-        "write",
-        "read_only",
-        "hosts",
-        "network",
-    ])?;
-    let dir = asked
-        .text("dir")
+impl ShellSettings {
+    fn build(self, asked: &Asked<'_>, shell: ShellKernel) -> Box<dyn Plugin> {
+        let dir = self
+            .dir
+            .map_or_else(|| asked.places.workspace.clone(), PathBuf::from);
+        let shell = self.env.into_iter().fold(
+            shell.in_dir(dir).with_prefix(self.prefix),
+            |shell, (name, value)| shell.with_env(name, value),
+        );
+        let shell = self.pass.into_iter().fold(shell, ShellKernel::passing);
+        Box::new(shell_kernel_of(asked.name.to_owned(), shell))
+    }
+}
+
+/// A shell with operating system limits on files and network access.
+#[derive(Deserialize, JsonSchema, Default)]
+#[serde(default, deny_unknown_fields)]
+struct ConfinedSettings {
+    /// Working directory. Defaults to the workspace.
+    dir: Option<String>,
+    /// Executable to run in place of the default shell.
+    program: Option<String>,
+    /// Variables to set in the shell.
+    env: BTreeMap<String, String>,
+    /// Variables inherited from the command.
+    pass: Vec<String>,
+    /// Folders the shell may read.
+    read: Vec<String>,
+    /// Folders the shell may read and write. Defaults to the working directory.
+    write: Option<Vec<String>>,
+    /// Protected paths within writable folders. Defaults to the agent file and data directory.
+    read_only: Option<Vec<String>>,
+    /// Host names the shell may reach.
+    hosts: Vec<String>,
+    /// Whether the shell may start if network confinement is unavailable.
+    network: Network,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema, Default)]
+#[serde(rename_all = "lowercase")]
+enum Network {
+    #[default]
+    Held,
+    Unconfined,
+}
+
+fn confined_kernel_in(asked: &Asked<'_>, entry: ConfinedSettings) -> Built {
+    let dir = entry
+        .dir
         .map_or_else(|| asked.places.workspace.clone(), PathBuf::from);
-    let confined = confinement_in(asked, &dir)?
+    let paths = |items: Vec<String>| {
+        items
+            .into_iter()
+            .map(|path| asked.places.workspace.join(path))
+            .collect::<Vec<_>>()
+    };
+    let write = entry.write.map_or_else(|| vec![dir.clone()], paths);
+    let read_only = entry.read_only.map_or_else(
+        || {
+            asked
+                .places
+                .file
+                .iter()
+                .cloned()
+                .chain([asked.places.data.clone()])
+                .collect()
+        },
+        paths,
+    );
+    let confinement = Confinement::new()
+        .network_unconfined_where_unheld(matches!(entry.network, Network::Unconfined));
+    let confinement = paths(entry.read)
+        .into_iter()
+        .fold(confinement, Confinement::reading);
+    let confinement = write.into_iter().fold(confinement, Confinement::writing);
+    let confinement = read_only
+        .into_iter()
+        .fold(confinement, Confinement::read_only);
+    let confined = entry
+        .hosts
+        .into_iter()
+        .fold(confinement, Confinement::reaching)
         .with_temporary_folder()
         .prepare()
         .map_err(|error| match error {
             KernelError::Unavailable(why) => why,
             other => other.to_string(),
         })?;
-    let shell = asked
-        .text("program")
+    let shell = entry
+        .program
         .map_or_else(ShellKernel::new, ShellKernel::program)
         .in_dir(dir)
         .confined(confined);
-    let shell = asked
-        .table("env")?
+    let shell = entry
+        .env
         .into_iter()
         .fold(shell, |shell, (name, value)| shell.with_env(name, value));
-    let shell = asked
-        .texts("pass")?
-        .into_iter()
-        .fold(shell, ShellKernel::passing);
+    let shell = entry.pass.into_iter().fold(shell, ShellKernel::passing);
     Ok(Box::new(shell_kernel_of(asked.name.to_owned(), shell)))
 }
 
-/// What a `confined` entry holds its shell to: the folders it reads (`read`) and writes
-/// (`write`, `dir` by default), what it only reads even there (`read_only`, the agent file
-/// and the data folder by default), and the host names it reaches (`hosts`, none by
-/// default). `network = "unconfined"` lets it start with its network unconfined where the
-/// system cannot hold it, which is then said every time. A relative path is the workspace's.
-fn confinement_in(asked: &Asked<'_>, dir: &Path) -> Result<Confinement, String> {
-    let path = |path: String| asked.places.workspace.join(path);
-    let write: Vec<PathBuf> = match asked.config.get("write") {
-        None => vec![dir.to_owned()],
-        Some(_) => asked.texts("write")?.into_iter().map(path).collect(),
-    };
-    let read_only: Vec<PathBuf> = match asked.config.get("read_only") {
-        None => asked
-            .places
-            .file
-            .iter()
-            .cloned()
-            .chain([asked.places.data.clone()])
-            .collect(),
-        Some(_) => asked.texts("read_only")?.into_iter().map(path).collect(),
-    };
-    let unconfined = match asked.text("network") {
-        None | Some("held") => false,
-        Some("unconfined") => true,
-        Some(other) => {
-            return Err(format!(
-                "`network = \"{other}\"` is not a setting: it is `held` (the default) or \
-                 `unconfined`, for a system that cannot hold the shell's connections"
-            ));
-        }
-    };
-    let confinement = asked.texts("read")?.into_iter().map(path).fold(
-        Confinement::new().network_unconfined_where_unheld(unconfined),
-        Confinement::reading,
-    );
-    let confinement = write.into_iter().fold(confinement, Confinement::writing);
-    let confinement = read_only
-        .into_iter()
-        .fold(confinement, Confinement::read_only);
-    Ok(asked
-        .texts("hosts")?
-        .into_iter()
-        .fold(confinement, Confinement::reaching))
+/// Serve the agent's page on the loopback interface.
+#[derive(Debug, Deserialize, JsonSchema, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct PageSettings {
+    /// Port to listen on. Zero selects any free port.
+    pub port: u16,
 }
 
-/// How an entry of the kind [`PAGE`] sets its page up: what a kind that builds the page
-/// another way (a prototype's, say) starts from.
+impl PageSettings {
+    /// The page as configured, before any experimental switches.
+    #[must_use]
+    pub const fn config(&self) -> corduroy_page::Config {
+        corduroy_page::Config::new().port(self.port)
+    }
+}
+
+/// Read the settings of a page.
 ///
 /// # Errors
 ///
-/// Why the entry cannot be read: a key it does not take, or a `port` that is no port.
+/// A key the page does not take, or a port outside the range of a `u16`.
 pub fn page_config(asked: &Asked<'_>) -> Result<corduroy_page::Config, String> {
-    asked.only(&["port"])?;
-    let port = match asked.config.get("port") {
-        None => 0,
-        Some(port) => port
-            .as_u64()
-            .and_then(|port| u16::try_from(port).ok())
-            .ok_or("`port` is a whole number from 0 (any free port) to 65535")?,
-    };
-    Ok(corduroy_page::Config::new().port(port))
+    Ok(decode::<PageSettings>(asked.config)?.config())
 }
 
-/// The page an entry of the kind [`PAGE`] asks for.
-fn page_in(asked: &Asked<'_>) -> Built {
-    Ok(Box::new(corduroy_page::page(
-        asked.name,
-        page_config(asked)?,
-    )))
-}
-
-/// The nudges an entry of the kind [`NUDGES`] asks for.
-fn nudges_in(asked: &Asked<'_>) -> Built {
-    asked.only(&["empty_answer", "repeats"])?;
-    let empty_answer = match asked.config.get("empty_answer") {
-        None => true,
-        Some(on) => on.as_bool().ok_or("`empty_answer` is true or false")?,
-    };
-    let repeats = match asked.config.get("repeats") {
-        None => crate::nudges::REPEATS,
-        Some(repeats) => repeats
-            .as_u64()
-            .and_then(|repeats| usize::try_from(repeats).ok())
-            .ok_or(
-                "`repeats` is how many times in a row a call may be made with the same \
-                 result: a whole number, 0 for no limit",
-            )?,
-    };
-    let config = crate::nudges::Config::new()
-        .empty_answer(empty_answer)
-        .repeats(repeats);
-    Ok(Box::new(crate::nudges::nudges(
-        asked.name.to_owned(),
-        config,
-    )))
+/// An MCP server: a `command` started through a kernel, or a `url`. An extension of the kind
+/// `mcp`, with the entry's keys as its configuration.
+#[derive(schemars::JsonSchema, Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct McpEntry {
+    /// The program to start, speaking MCP over its standard input and output.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    /// Its arguments.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub args: Vec<String>,
+    /// Environment variables to set for it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub env: BTreeMap<String, String>,
+    /// The kernel that starts it, `shell` by default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kernel: Option<String>,
+    /// Where a server reached over streamable HTTP is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// The secret sent as the bearer token for `url`: one of `secrets`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secret: Option<String>,
+    /// The environment variable holding a bearer token for `url`, where no `secret` is
+    /// named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bearer_token_env: Option<String>,
+    /// Seconds to wait for it to start and for each tool call.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout_seconds: Option<u64>,
 }
 
 /// The MCP server `[mcp.<name>]` describes: a `command` started through a kernel (`shell` by
 /// default), or a `url`, with the `secret` or the variable (`bearer_token_env`) its bearer
 /// token comes from.
-fn mcp_server_in(asked: &Asked<'_>) -> Built {
-    asked.only(&[
-        "command",
-        "args",
-        "env",
-        "kernel",
-        "url",
-        "secret",
-        "bearer_token_env",
-        "timeout_seconds",
-    ])?;
-    let secret = asked.text("secret");
-    if secret.is_some() && asked.text("url").is_none() {
+fn mcp_server_in(asked: &Asked<'_>, entry: McpEntry) -> Built {
+    if entry.secret.is_some() && entry.url.is_none() {
         return Err("`secret` is the bearer token of a server at a `url`".to_owned());
     }
-    if secret.is_some() && asked.text("bearer_token_env").is_some() {
+    if entry.secret.is_some() && entry.bearer_token_env.is_some() {
         return Err("names both a `secret` and a `bearer_token_env`: give one".to_owned());
     }
-    let transport = match (asked.text("command"), asked.text("url")) {
-        (Some(command), None) => Transport::Stdio {
-            kernel: asked.text("kernel").unwrap_or("shell").to_owned(),
+    let transport = match (entry.command, entry.url) {
+        (Some(program), None) => Transport::Stdio {
+            kernel: entry.kernel.unwrap_or_else(|| "shell".to_owned()),
             spawn: Spawn {
-                program: command.to_owned(),
-                args: asked.texts("args")?,
-                env: asked.table("env")?.into_iter().collect(),
+                program,
+                args: entry.args,
+                env: entry.env.into_iter().collect(),
             },
         },
         (None, Some(url)) => {
-            let bearer_token = asked
-                .text("bearer_token_env")
+            let bearer_token = entry
+                .bearer_token_env
                 .map(|variable| {
-                    std::env::var(variable).map_err(|_| format!("${variable} is not set"))
+                    std::env::var(&variable).map_err(|_| format!("${variable} is not set"))
                 })
                 .transpose()?;
-            Transport::Http {
-                url: url.to_owned(),
-                bearer_token,
-            }
+            Transport::Http { url, bearer_token }
         }
         _ => return Err("needs a `command` or a `url`, not both".to_owned()),
     };
     let server = mcp_server(asked.name, transport);
-    let server = match secret {
+    let server = match entry.secret {
         Some(secret) => server.with_secret(secret),
         None => server,
     };
-    Ok(Box::new(match asked.config.get("timeout_seconds") {
+    Ok(Box::new(match entry.timeout_seconds {
         None => server,
-        Some(seconds) => server.with_timeout(Duration::from_secs(
-            seconds
-                .as_u64()
-                .ok_or("`timeout_seconds` must be a whole number")?,
-        )),
+        Some(seconds) => server.with_timeout(Duration::from_secs(seconds)),
     }))
+}
+
+#[derive(JsonSchema)]
+#[schemars(deny_unknown_fields)]
+struct NoSettings {}
+
+impl<'de> Deserialize<'de> for NoSettings {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let fields = BTreeMap::<String, serde::de::IgnoredAny>::deserialize(deserializer)?;
+        if let Some(key) = fields.keys().next() {
+            return Err(serde::de::Error::unknown_field(key, &[]));
+        }
+        Ok(Self {})
+    }
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct EnvSettings {
+    /// Name of the environment variable holding the secret.
+    env: String,
+    /// Host names the secret may be sent to. An empty list permits none.
+    hosts: Option<Vec<String>>,
 }
 
 /// The secret `[secrets.<name>]` describes, read from the environment variable `env` each
 /// time a request needs it.
-fn env_secret_in(asked: &Asked<'_>) -> Built {
-    let variable = env_variable(asked)?.to_owned();
-    let hosts = hosts_said(asked)?;
+fn env_secret_in(asked: &Asked<'_>, entry: EnvSettings) -> Built {
+    let variable = entry.env;
+    let hosts = entry.hosts.map(host_scope).transpose()?;
     let name = asked.name.to_owned();
     Ok(Box::new(plugin_fn(
         format!("secret-{name}"),
@@ -430,14 +453,17 @@ pub fn hosts_said(asked: &Asked<'_>) -> Result<Option<Scope>, String> {
     if asked.config.get(HOSTS).is_none() {
         return Ok(None);
     }
-    let hosts = asked.texts(HOSTS)?;
+    host_scope(asked.texts(HOSTS)?).map(Some)
+}
+
+fn host_scope(hosts: Vec<String>) -> Result<Scope, String> {
     if let Some(bad) = hosts.iter().find(|host| !host_pattern(host)) {
         return Err(format!(
             "`{HOSTS}` names `{bad}`, which is no host name: a host name is one such as \
              api.example.com, without a scheme, a port or a path"
         ));
     }
-    Ok(Some(hosts.into_iter().fold(Scope::none(), Scope::allow)))
+    Ok(hosts.into_iter().fold(Scope::none(), Scope::allow))
 }
 
 /// Whether `host` can be a host name, or a pattern over host names: lowercase letters, digits, `.`,
@@ -499,6 +525,22 @@ impl Vault for SignInItem {
     }
 }
 
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct SignInSettings {
+    /// Where to store the sign-in.
+    #[serde(default)]
+    keep: Keep,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize, JsonSchema, Default)]
+#[serde(rename_all = "lowercase")]
+enum Keep {
+    #[default]
+    Keyring,
+    File,
+}
+
 /// The `ChatGPT` sign-in `[secrets.<name>]` names.
 ///
 /// It is the one kept under the entry's name, so that every agent of the person's that
@@ -512,21 +554,23 @@ impl Vault for SignInItem {
 /// If the entry has another setting, `keep` is neither, its name cannot name a file, or
 /// there is no directory of the person's own.
 pub fn chatgpt_in(asked: &Asked<'_>, keyring: &Arc<dyn Keyring>) -> Result<ChatGpt, String> {
-    asked.only(&["keep"])?;
+    if asked.text("keep") == Some(OLD_KEYRING) {
+        return Err(format!(
+            "`keep = \"{OLD_KEYRING}\"` is the old word: write `keep = \"keyring\"`"
+        ));
+    }
+    sign_in(asked, keyring, decode::<SignInSettings>(asked.config)?.keep)
+}
+
+fn sign_in(asked: &Asked<'_>, keyring: &Arc<dyn Keyring>, keep: Keep) -> Result<ChatGpt, String> {
     let name = plain_name(asked, "a ChatGPT sign-in")?;
     let store = Store::named(&Places::person()?, name);
-    let store = match asked.config.get("keep").map(Value::as_str) {
-        None | Some(Some("keyring")) => store.kept_in(Arc::new(SignInItem {
+    let store = match keep {
+        Keep::Keyring => store.kept_in(Arc::new(SignInItem {
             keyring: Arc::clone(keyring),
             item: format!("chatgpt-sign-in.{name}"),
         })),
-        Some(Some("file")) => store,
-        Some(Some(OLD_KEYRING)) => {
-            return Err(format!(
-                "`keep = \"{OLD_KEYRING}\"` is the old word: write `keep = \"keyring\"`"
-            ));
-        }
-        Some(_) => return Err("`keep` is \"keyring\" or \"file\"".to_owned()),
+        Keep::File => store,
     };
     Ok(ChatGpt::new(store))
 }
@@ -537,10 +581,57 @@ pub type Built = Result<Box<dyn Plugin>, String>;
 /// Builds the plugin of one extension kind.
 type Build = dyn Fn(&Asked<'_>) -> Built + Send + Sync;
 
+// A prototype (H3, E13, X45). Keep the parser and schema with the builder, so
+// replacing a kind cannot leave the previous kind's settings behind.
+struct Kind {
+    build: Box<Build>,
+    settings: Option<Settings>,
+}
+
+type Validate = fn(&Value) -> Result<(), String>;
+
+struct Settings {
+    schema: fn(&mut SchemaGenerator) -> Schema,
+    validate: Validate,
+}
+
+// Decode the expanded entry through TOML's value deserializer, which keeps the
+// failing key path in the error even after the original spans have gone.
+fn decode<T: DeserializeOwned>(config: &Value) -> Result<T, String> {
+    toml::Value::deserialize(config)
+        .map_err(|error| error.to_string())?
+        .try_into()
+        .map_err(|error| setting_error(&error))
+}
+
+// Serde includes the offending value in type and enum errors. Keep the key and
+// expectation, without repeating a potentially sensitive configuration value.
+fn setting_error(error: &toml::de::Error) -> String {
+    let message = error.message();
+    let rendered = error.to_string();
+    let path = rendered.strip_prefix(message).unwrap_or_default().trim();
+    let reason = if message.starts_with("unknown field") || message.starts_with("missing field") {
+        message.to_owned()
+    } else if let Some((_, expected)) = message.rsplit_once(", expected ") {
+        match expected {
+            "u16" => format!("expected a whole number from 0 to {}", u16::MAX),
+            "usize" | "u64" | "u32" => "expected a nonnegative whole number".to_owned(),
+            _ => format!("expected {expected}"),
+        }
+    } else {
+        "invalid setting".to_owned()
+    };
+    if path.is_empty() {
+        reason
+    } else {
+        format!("{reason} {path}")
+    }
+}
+
 /// The extension kinds a command was built with, by name.
 #[derive(Clone, Default)]
 pub struct Extensions {
-    kinds: BTreeMap<String, Arc<Build>>,
+    kinds: BTreeMap<String, Arc<Kind>>,
 }
 
 impl fmt::Debug for Extensions {
@@ -577,28 +668,36 @@ impl Extensions {
     #[must_use]
     pub fn builtin() -> Self {
         let kinds = Self::none()
-            .kind(kernel_kind("shell"), |asked| {
-                let shell = asked
-                    .text("program")
+            .typed(kernel_kind("shell"), |asked, entry: ShellSettings| {
+                let shell = entry
+                    .program
+                    .as_deref()
                     .map_or_else(ShellKernel::new, ShellKernel::program);
-                shell_kernel_in(asked, shell)
+                Ok(entry.build(asked, shell))
             })
-            .kind(kernel_kind("powershell"), |asked| {
-                let shell = asked
-                    .text("program")
+            .typed(kernel_kind("powershell"), |asked, entry: ShellSettings| {
+                let shell = entry
+                    .program
+                    .as_deref()
                     .map_or_else(ShellKernel::powershell, ShellKernel::powershell_program);
-                shell_kernel_in(asked, shell)
+                Ok(entry.build(asked, shell))
             })
-            .kind(kernel_kind("confined"), confined_kernel_in)
-            .kind("http-client", |asked| {
-                asked.only(&[])?;
+            .typed(kernel_kind("confined"), confined_kernel_in)
+            .typed("http-client", |_, _: NoSettings| {
                 Ok(Box::new(corduroy_http::http_client()))
             })
-            .kind(PAGE, page_in)
-            .kind(NUDGES, nudges_in)
-            .kind(MCP, mcp_server_in);
+            .typed(PAGE, |asked, entry: PageSettings| {
+                Ok(Box::new(corduroy_page::page(asked.name, entry.config())))
+            })
+            .typed(NUDGES, |asked, config| {
+                Ok(Box::new(crate::nudges::nudges(
+                    asked.name.to_owned(),
+                    config,
+                )))
+            })
+            .typed(MCP, mcp_server_in);
         let system: Arc<dyn Keyring> = Arc::new(Os::new());
-        kinds.kind(ENV_SECRET, env_secret_in).keeping_in(&system)
+        kinds.typed(ENV_SECRET, env_secret_in).keeping_in(&system)
     }
 
     /// With the kinds that keep something in a keyring reading `keyring`:
@@ -606,18 +705,18 @@ impl Extensions {
     #[must_use]
     pub fn keeping_in(self, keyring: &Arc<dyn Keyring>) -> Self {
         let (items, sign_ins) = (Arc::clone(keyring), Arc::clone(keyring));
-        self.kind(KEYRING_SECRET, move |asked| {
-            let item = keyring_item(asked)?;
+        self.typed(KEYRING_SECRET, move |asked, _: NoSettings| {
+            let item = plain_name(asked, "a secret in the keyring")?;
             Ok(Box::new(keyring_secret(
                 asked.name.to_owned(),
                 Arc::clone(&items),
                 item.to_owned(),
             )))
         })
-        .kind(CHATGPT_SECRET, move |asked| {
+        .typed(CHATGPT_SECRET, move |asked, entry: SignInSettings| {
             Ok(Box::new(chatgpt_secret(
                 asked.name.to_owned(),
-                chatgpt_in(asked, &sign_ins)?,
+                sign_in(asked, &sign_ins, entry.keep)?,
             )))
         })
     }
@@ -629,8 +728,59 @@ impl Extensions {
         name: impl Into<String>,
         build: impl Fn(&Asked<'_>) -> Built + Send + Sync + 'static,
     ) -> Self {
-        self.kinds.insert(name.into(), Arc::new(build));
+        self.kinds.insert(
+            name.into(),
+            Arc::new(Kind {
+                build: Box::new(build),
+                settings: None,
+            }),
+        );
         self
+    }
+
+    /// Register a kind with its own settings (prototype H3, E13, X45).
+    /// Use a named-field struct with `#[serde(deny_unknown_fields)]`. The entry's
+    /// `kind` is reserved and has already been removed. Use doc comments for hints.
+    #[must_use]
+    pub fn typed<T: DeserializeOwned + JsonSchema>(
+        mut self,
+        name: impl Into<String>,
+        build: impl Fn(&Asked<'_>, T) -> Built + Send + Sync + 'static,
+    ) -> Self {
+        let kind = Kind {
+            build: Box::new(move |asked| build(asked, decode::<T>(asked.config)?)),
+            settings: Some(Settings {
+                schema: T::json_schema,
+                validate: |config| decode::<T>(config).map(drop),
+            }),
+        };
+        self.kinds.insert(name.into(), Arc::new(kind));
+        self
+    }
+
+    /// Describe a typed kind without building it. Share the generator across kinds
+    /// so references to nested types resolve in the same document.
+    pub fn schema(&self, kind: &str, generator: &mut SchemaGenerator) -> Option<Schema> {
+        let settings = self.kinds.get(kind)?.settings.as_ref()?;
+        Some((settings.schema)(generator))
+    }
+
+    /// Check expanded settings without building. An untyped kind returns `Ok(false)`.
+    ///
+    /// # Errors
+    ///
+    /// An unknown kind or settings its type cannot read.
+    pub fn validate(&self, kind: &str, config: &Value) -> Result<bool, String> {
+        let entry = self
+            .kinds
+            .get(kind)
+            .ok_or_else(|| format!("unknown extension kind `{kind}`"))?;
+        if let Some(settings) = &entry.settings {
+            (settings.validate)(config)?;
+            Ok(true)
+        } else {
+            Ok(false)
+        }
     }
 
     /// Add every kind of `other`, replacing kinds of the same name.
@@ -677,6 +827,6 @@ impl Extensions {
     /// such kind.
     #[must_use]
     pub fn build(&self, kind: &str, asked: &Asked<'_>) -> Option<Built> {
-        self.kinds.get(kind).map(|build| build(asked))
+        self.kinds.get(kind).map(|entry| (entry.build)(asked))
     }
 }

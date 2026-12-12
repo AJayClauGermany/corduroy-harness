@@ -109,10 +109,13 @@ pub const LAYERS: &str = "x-layers";
 /// the switch `page_json` puts it in place of the standard kind.
 #[must_use]
 pub fn page_json() -> Extensions {
-    Extensions::none().kind(corduroy_std::extension::PAGE, |asked| {
-        let config = corduroy_std::extension::page_config(asked)?.json(true);
-        Ok(Box::new(corduroy_page::page(asked.name, config)))
-    })
+    Extensions::none().typed(
+        corduroy_std::extension::PAGE,
+        |asked, entry: corduroy_std::extension::PageSettings| {
+            let config = entry.config().json(true);
+            Ok(Box::new(corduroy_page::page(asked.name, config)))
+        },
+    )
 }
 
 /// A whole number under `key` of `asked`, or `default` where the entry has no such key.
