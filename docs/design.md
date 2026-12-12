@@ -430,12 +430,15 @@ judged by. What it is judged by is what a person gets here and not there, which 
 ## Capabilities
 
 The add-on world in `wit/corduroy.wit` imports sixteen host interfaces that are
-capabilities, one more that is not, and nothing else. There is no WASI in the linker, so an
+capabilities, two more that are not, and nothing else. There is no WASI in the linker, so an
 add-on has no clock, environment, filesystem or network of its own beyond what these give
-it. The one that is not a capability is `names` (decided on 6 December, B26): what the
-add-on's own tools go by, which reaches nothing outside the add-on and so is linked with no
-grant. An add-on that names its tools to the model asks it, since the agent file, not the
-add-on, gives a tool its bare name.
+it. The two that are not capabilities reach nothing outside the add-on and the call it
+serves, and so are linked with no grant. `names` (decided on 6 December, B26) is what the
+add-on's own tools go by: an add-on that names its tools to the model asks it, since the
+agent file, not the add-on, gives a tool its bare name. `returned` (decided on 12
+December) is where an add-on says what the work of the tool call it serves came to
+([What the record promises](#what-the-record-promises)), as the shipped `bash` says its
+exit status.
 
 | Capability | Grants | Scoped by |
 | --- | --- | --- |
@@ -1397,6 +1400,30 @@ the turn built, the part an extension uses not yet):
   out of its limits brings `failed`, and one that was stopped `lost`. A failed or lost
   signal's result is an error, to the model and in the log, as any tool's that failed: the
   model has to know the work did not happen, and the record says the same as it does.
+- *A signal brings what a tool returns* (decided 12 December 2026; built). Whoever brings
+  a waiting call its result says whether the work came, its text or its blocks (text and
+  images, as a tool's result has them), and what it came to where it knows (`returned`, as
+  a tool says it: [What the record promises](#what-the-record-promises)). The `signal`
+  records the text as `payload`, the blocks as `content` where they are anything but one
+  block of text, and `returned`; the call's `tool/result` records each as any call's; and
+  the model is shown the blocks (`Harness::signal_done`, `Journal::bring_output`). A
+  failed signal may say why as a word of the closed list (`error`): the host says
+  `interrupted` for work begun by a process before it and not begun again
+  (`Harness::signal_undone`).
+- *The loop stays with a run that waits for the host's own work* (decided 12 December
+  2026, built). A host whose tools answer later (a web page's promise, a worker elsewhere)
+  makes each such tool an *errand*: a call that only waits for `<owner>/<call id>`
+  (`errand::tool`). `Harness::errands` reads the calls that wait so from the log, each with
+  what the model asked and whether its tool is `replay_safe`, and `Harness::carry_out` does
+  each with the host's function, one at a time in the order asked, brings what it came to
+  and takes the run on until none waits. The trail, a failure as an error and the result's
+  bound are the harness's; a host found the same driver to write twice
+  ([X41](prototypes.md#x41-errands-a-tools-work-done-by-the-host)) and now writes none. An
+  errand found after its process went is made again only if its tool is `replay_safe`, and
+  answered as interrupted otherwise (decided 11 December 2026): the host's work gives an
+  `errand::Undone::interrupted` with the reason, and the call's `tool/result` says
+  `interrupted`, as `continue_run` does of a call it finds started. The work gives a
+  `Done` for a result, text or blocks, with what it came to.
 - *Nothing records from inside a listener.* An event is heard on the thread that
   committed it, before that commit is whole, so raising a signal or saying a message there
   would wait for itself. The core tells a thread it is in a listener
@@ -2382,6 +2409,44 @@ version of its own, and another store never writes it.
 request made again after a failed attempt is recorded as `model/retry`, with why, how long
 was waited and who retried: a provider tells the harness, which records it, and never
 writes to the stream itself (`Provider::complete_reporting`; built).
+
+**A call is told apart from what its work came to** (decided 12 December 2026, from a
+prototype and a second web page's use of it; built). A `tool/result` says two things at two levels,
+each once:
+
+- *The call.* `ok`, and where it is false, why, as a word from a closed list a reader can
+  match without reading the text: `"error"`, the core's `Failure`. The tool's own error
+  gives `unknown-tool`, `invalid-input`, `failed` or `denied`; the harness gives `refused`
+  (a gate or the person said no), `not-run`, `interrupted`, `timed-out` and `lost`. The list
+  grows only by the core adding a word, and a reader takes a word it does not know as
+  `failed`, so a log written by a later version still reads. An operation that refuses a
+  call says `refused` (`ToolResult::failed_as`), and `failed` where it says nothing.
+- *The result.* What the tool says its work came to, `"returned"` (`Returned`): its own
+  `code`, a whole number (an exit status, an HTTP status), and, only where the tool can
+  tell, whether that was a `success`. Each is optional, and the call stays a success. A
+  shell gives the code alone, since it cannot know what an exit status means for the
+  command it ran: `grep` finding nothing is `"ok": true` with `"returned": {"code": 1}`. A
+  code that is text (an `ENOENT`, an HTTP reason) is not `code`; should one be wanted it is a
+  field of its own beside it, added.
+- *The model is shown neither.* It reads the result's text, which says the same in the
+  tool's words, and a provider marks an error by `ok` alone. Both are written on the
+  `message` that carries the results, so a conversation rebuilt from the log equals the one
+  in memory.
+- *One shape, written once.* The core writes a `tool/result`'s payload
+  (`corduroy_core::tool::result_payload`) for whoever records one: the loop, an extension's
+  call through `Reach`, an add-on host's `tools.call`. A recorder adds fields of its own
+  (the loop's `signal`, `budget`, `cut`) and never writes the common ones again.
+- *A signal brings it too* ([What an extension can reach](#what-an-extension-can-reach)):
+  whoever brings a waiting call its result may say what the work came to, and the `signal`
+  and the call's `tool/result` record it.
+- *An add-on says it through an import.* `call-tool` returns its blocks or a `tool-error`,
+  and an export does not change, so an add-on reports what its work came to through the
+  import interface `returned`, calling `report(code, success)` during the call. It reaches
+  nothing beyond the call it serves, so it needs no grant, as `names` does
+  ([Capabilities](#capabilities)). The last said during a call holds; outside a tool call,
+  or when the call returns a `tool-error`, it is dropped. The shipped `bash` (`pi-tools`,
+  `lean-shell`, through `shell-tool`) says its exit status so, as a code alone, and still
+  writes `[exit status N]` into its text for the model.
 
 **Falling back to another model is a provider's, and only where the agent file says so**
 (decided 2 December 2026). The loop never chooses a second model. A provider made of two

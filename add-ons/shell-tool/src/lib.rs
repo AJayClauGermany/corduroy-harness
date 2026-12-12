@@ -4,14 +4,15 @@
 //! result looks like. An add-on that offers `bash` in place of another's has to agree with
 //! it on all three, so they are written once, here: [`SCHEMA`] and [`Call`] (the input),
 //! [`spec`] (the tool as it is declared), [`run`] (the call into a kernel) and [`shown`]
-//! (the result). What an add-on adds of its own is what it hands [`run`] as the script, and
-//! how much of the output it keeps ([`Limits`]).
+//! (the result, and its exit status said through the `returned` import, which needs no
+//! grant). What an add-on adds of its own is what it hands [`run`] as the script, and how
+//! much of the output it keeps ([`Limits`]).
 //!
 //! This is a library, not an add-on: it builds into the add-ons that use it.
 
 use std::fmt::Write as _;
 
-use corduroy_guest::host::kernel;
+use corduroy_guest::host::{kernel, returned};
 use corduroy_guest::{Keep, ToolError, ToolSpec};
 use serde::Deserialize;
 
@@ -52,7 +53,8 @@ pub fn spec(description: &str, tokens: u32) -> ToolSpec {
 
 /// Run `script` in the kernel `kernel` for a call that asked for `timeout` seconds,
 /// and give the result as the model reads it (see [`shown`]). No `timeout`, or 0, is
-/// [`DEFAULT_TIMEOUT`].
+/// [`DEFAULT_TIMEOUT`]. The exit status is also said through `returned`, so the call's
+/// `tool/result` records it as `"returned": {"code": N}`.
 ///
 /// # Errors
 ///
@@ -64,6 +66,9 @@ pub fn run(
     limits: Limits,
 ) -> Result<String, ToolError> {
     let cell = kernel::exec(kernel, script, milliseconds(timeout))?;
+    // The exit status is the command's own code; whether it was a success is the command's
+    // to mean, which a shell cannot know (`grep` finding nothing exits 1), so it says none.
+    returned::report(Some(i64::from(cell.status)), None);
     Ok(shown(&cell.output, cell.status, cell.truncated, limits))
 }
 

@@ -30,6 +30,8 @@ toml = { workspace = true }
 # A value typed for the keyring is read without showing it.
 rpassword = "7.5.5"
 
+# The prototypes the `[experimental]` table switches on, each an extension kind `x-…`.
+corduroy-experimental = { workspace = true }
 # A prototype: the log as a folder, which `[experimental] store = "folder"` turns on.
 corduroy-folder = { workspace = true }
 # A prototype: add-ons in JavaScript, which `[experimental] js_add_ons = true` turns on.

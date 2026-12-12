@@ -33,6 +33,7 @@
 //! hearing = "granted"           # an add-on hears only what its `log-read` grant reaches
 //! guards = "declared"           # an add-on gates only the points its entry lists in `gates`
 //! replace_add_ons = true        # an add-on whose code changed is replaced before the next run
+//! step_limit = 200              # a run ends after this many steps in a row ask the model nothing
 //! ```
 //!
 //! **Nothing in the table is promised.** A key may change or go, and each is listed in
@@ -45,18 +46,19 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use corduroy_harness::core::LogError;
-use corduroy_harness::core::model::split_name;
-use corduroy_harness::{Harness, PromptOrder, Queueing};
-use corduroy_std::Standard;
-use corduroy_std::add_on_host::{self, Made, Setup};
-use corduroy_std::experimental::ask_again::ASK_AGAIN as ASK_AGAIN_LOOP;
-use corduroy_std::experimental::layers::LAYERS as LAYERS_LOOP;
-use corduroy_std::experimental::together::TOGETHER;
-use corduroy_std::experimental::{
+use corduroy_experimental::ask_again::ASK_AGAIN as ASK_AGAIN_LOOP;
+use corduroy_experimental::kinds as experimental_kinds;
+use corduroy_experimental::layers::LAYERS as LAYERS_LOOP;
+use corduroy_experimental::together::TOGETHER;
+use corduroy_experimental::{
     ACP_AGENT, ACP_CLIENT, ADD_ON_SHAPING, ASK_AGAIN, CALLS_TOGETHER, FALLBACK, GO_ON, LAYERS,
     PACKAGES, SCHEDULER, SHORT_TOOLS, TOOL_INPUT, TRIM_RESULTS, page_json,
 };
+use corduroy_harness::core::LogError;
+use corduroy_harness::core::model::split_name;
+use corduroy_harness::{Harness, PromptOrder, Queueing};
+use corduroy_std::add_on_host::{self, Made, Setup};
+use corduroy_std::{Extensions, Standard};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -152,6 +154,10 @@ pub struct Experimental {
     /// not start.
     #[serde(default)]
     pub replace_add_ons: Option<bool>,
+    /// How many steps in a row may ask the model nothing before the run is ended as
+    /// failed. 0, or left out, bounds them only by the run's time.
+    #[serde(default)]
+    pub step_limit: Option<u32>,
 }
 
 /// One `[experimental.harnesses.<name>]` entry: another harness this agent hands tasks to.
@@ -198,7 +204,7 @@ pub struct Switch {
 }
 
 /// Every switch, in the order `corduroy experiments` lists them.
-pub const SWITCHES: [Switch; 22] = [
+pub const SWITCHES: [Switch; 23] = [
     Switch {
         key: "tool_seconds",
         question: "G15",
@@ -375,6 +381,14 @@ pub const SWITCHES: [Switch; 22] = [
                its state read back from the log. Where the new code does not start, the old \
                goes on and the command says why",
     },
+    Switch {
+        key: "step_limit",
+        question: "G33",
+        takes: "steps in a row; 0 is off",
+        does: "a run ends as failed once this many steps in a row have asked the model \
+               nothing (an operation, the gates, the tools or a loop that never asks), with \
+               a reason that names what took the last step; a model turn counts again",
+    },
 ];
 
 /// The name of the front end `corduroy acp` loads, where the agent file has none of its
@@ -504,6 +518,7 @@ impl Experimental {
             self.replace_add_ons
                 .filter(|on| *on)
                 .map(|on| on.to_string()),
+            count(self.step_limit.map(u64::from)),
         ];
         SWITCHES
             .iter()
@@ -643,17 +658,23 @@ impl Experimental {
         if self.folder() { "log" } else { "log.jsonl" }
     }
 
-    /// `standard`, as the table says: keeping the log as it does, or as a folder with a
+    /// `standard`, with the prototypes' kinds (`corduroy-experimental`'s, each beginning
+    /// with `x-`), and as the table says: keeping the log as it does, or as a folder with a
     /// file for each session (`corduroy-folder`, a prototype); building the page as it
     /// does, or serving what it reads as JSON as well (`page_json`, a prototype); and with
     /// the add-on host for JavaScript as the kind [`JS`] (`js_add_ons`, a prototype), where
     /// it has add-ons at all.
     #[must_use]
     pub fn standard(&self, standard: &Standard) -> Standard {
+        // The prototypes' kinds, each beginning with `x-`, are there for every agent, as
+        // the kinds of the standard set are: a switch names one, and so may an entry. A kind
+        // the standard handed in under the same name is kept.
+        let kinds = experimental_kinds(Extensions::none()).merged(standard.kinds());
+        let standard = standard.clone().with_kinds(&kinds);
         let mut standard = if self.page_json == Some(true) {
-            standard.clone().with_kinds(&page_json())
+            standard.with_kinds(&page_json())
         } else {
-            standard.clone()
+            standard
         };
         if self.js_add_ons == Some(true) && standard.add_ons() {
             standard = standard.with_add_on_host(JS, js_host);
@@ -682,8 +703,8 @@ impl Experimental {
     }
 
     /// `harness` with what the table sets on it before anything is loaded: the bound on a
-    /// tool call, the loop, the provider the loop asks where one falls back, and the order
-    /// of the prompt parts.
+    /// tool call, the loop, the provider the loop asks where one falls back, the order of
+    /// the prompt parts and the bound on steps that ask the model nothing.
     pub(crate) fn settings(&self, mut harness: Harness, file: &AgentFile) -> Harness {
         if let Some(seconds) = self.tool_seconds.filter(|seconds| *seconds > 0) {
             harness = harness.with_tool_limit(Duration::from_secs(seconds));
@@ -702,6 +723,9 @@ impl Experimental {
         }
         if self.prompt_order.as_deref() == Some("steady-first") {
             harness = harness.with_prompt_order(PromptOrder::SteadyFirst);
+        }
+        if let Some(steps) = self.step_limit.filter(|steps| *steps > 0) {
+            harness = harness.with_step_limit(steps);
         }
         harness
     }
@@ -845,7 +869,7 @@ mod tests {
              packages = true\nscheduler = true\nshaping = true\npage_json = true\n\
              prompt_order = \"steady-first\"\ncalls = \"together\"\ntool_progress = true\n\
              ask_again = 1\njs_add_ons = true\nhearing = \"granted\"\n\
-             guards = \"declared\"\nreplace_add_ons = true\n\
+             guards = \"declared\"\nreplace_add_ons = true\nstep_limit = 200\n\
              [experimental.harnesses.other]\ncommand = \"corduroy\"\nargs = [\"acp\"]\n",
         )
         .unwrap();
@@ -922,7 +946,7 @@ mod tests {
              store = \"file\"\nloop = \"\"\nharnesses = {}\n\
              packages = false\nscheduler = false\nshaping = false\n\
              prompt_order = \"names\"\ncalls = \"in-order\"\ntool_progress = false\n\
-             ask_again = 0\njs_add_ons = false\n",
+             ask_again = 0\njs_add_ons = false\nstep_limit = 0\n",
         )
         .unwrap();
 

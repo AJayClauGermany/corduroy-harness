@@ -26,6 +26,7 @@
 //! ```
 
 use alloc::borrow::ToOwned;
+use alloc::format;
 use alloc::string::String;
 use alloc::string::ToString;
 use alloc::vec;
@@ -244,8 +245,7 @@ impl fmt::Display for Content {
 /// for a reader that knows the tool. A shell's command that exited 1 is a call that
 /// succeeded with a `code` of 1.
 ///
-/// **A prototype** (G34 in `docs/open-questions.md`; X42 in `docs/prototypes.md`). The
-/// model is not shown it: it reads the result's text, which says the same in its own words.
+/// The model is not shown it: it reads the result's text, which says the same in its own words.
 /// The `tool/result` event records it as `"returned"`.
 ///
 /// Every part is optional. `code` is the tool's own (an exit status, an HTTP status), and
@@ -289,15 +289,28 @@ impl Returned {
     pub const fn is_empty(&self) -> bool {
         self.code.is_none() && self.success.is_none()
     }
+
+    /// How a payload holds it, as JSON text: `{"code", "success"}`, each where it was said.
+    #[must_use]
+    pub fn to_json(self) -> String {
+        let mut fields = Vec::new();
+        if let Some(code) = self.code {
+            fields.push(format!("\"code\":{code}"));
+        }
+        if let Some(success) = self.success {
+            fields.push(format!("\"success\":{success}"));
+        }
+        format!("{{{}}}", fields.join(","))
+    }
 }
 
 /// Why a tool call failed, as a word a reader can tell apart without reading the text: the
 /// call level, beside [`Returned`], the result level. The `tool/result` of a failed call
 /// records it as `"error"`.
 ///
-/// **A prototype** (G34 in `docs/open-questions.md`; X42 in `docs/prototypes.md`). The
-/// first four are a [`ToolError`]'s; the rest the harness says of a call it ran or did not.
-/// A reader takes a word it does not know as [`Failed`](Self::Failed).
+/// The list is closed: only the core adds a word to it. The first four are a [`ToolError`]'s;
+/// the rest the harness says of a call it ran or did not. A reader takes a word it does not
+/// know as [`Failed`](Self::Failed), so a log a later version wrote still reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Failure {
@@ -366,7 +379,7 @@ impl fmt::Display for Failure {
 }
 
 /// What a tool returned: [`Content`] blocks, in the order the model should see them, and
-/// what the tool says they came to, if it says ([`Returned`], a prototype).
+/// what the tool says they came to, if it says ([`Returned`]).
 ///
 /// Most tools return text, and text is a result as it is: a `String` or `&str` becomes a
 /// result of one text block wherever a `ToolOutput` is wanted.
@@ -389,8 +402,6 @@ impl ToolOutput {
 
     /// The same result, with what the tool says it came to; a report that says nothing is
     /// no report.
-    ///
-    /// **A prototype** (G34; X42).
     #[must_use]
     pub const fn with_returned(mut self, returned: Returned) -> Self {
         self.returned = if returned.is_empty() {
@@ -402,8 +413,6 @@ impl ToolOutput {
     }
 
     /// What the tool says the result came to, if it says.
-    ///
-    /// **A prototype** (G34; X42).
     #[must_use]
     pub const fn returned(&self) -> Option<&Returned> {
         self.returned.as_ref()
@@ -413,6 +422,42 @@ impl ToolOutput {
     #[must_use]
     pub fn text(text: impl Into<String>) -> Self {
         Self::new(vec![Content::text(text)])
+    }
+
+    /// The bytes of text in its blocks: what [`result_payload`] says it holds.
+    #[must_use]
+    pub fn text_bytes(&self) -> usize {
+        self.content
+            .iter()
+            .map(|block| match block {
+                Content::Text(text) => text.len(),
+                _ => 0,
+            })
+            .sum()
+    }
+
+    /// Its blocks as a payload holds them, as JSON text: `{"type": "text", "text"}` and
+    /// `{"type": "image", "mime_type", "data"}`, the image in base64. A kind of block a
+    /// payload has no shape for is written as the text that stands for it.
+    #[must_use]
+    pub fn content_json(&self) -> String {
+        use crate::json::{base64, string};
+        let blocks: Vec<String> = self
+            .content
+            .iter()
+            .map(|block| match block {
+                Content::Image { mime_type, data } => format!(
+                    "{{\"type\":\"image\",\"mime_type\":{},\"data\":\"{}\"}}",
+                    string(mime_type),
+                    base64(data)
+                ),
+                text => format!(
+                    "{{\"type\":\"text\",\"text\":{}}}",
+                    string(&text.to_string())
+                ),
+            })
+            .collect();
+        format!("[{}]", blocks.join(","))
     }
 
     /// The blocks of the result, in order.
@@ -434,6 +479,51 @@ impl ToolOutput {
     pub fn to_text(&self) -> String {
         self.to_string()
     }
+}
+
+/// The payload of the `tool/result` event of the call `id` to `tool`, as JSON text.
+///
+/// One shape for every call, whoever records it: the loop, an extension's call through the
+/// harness, an add-on host's `tools.call`.
+///
+/// `{"id", "tool", "ok", "output", "bytes", "tokens"}`: the result's text as `output`, and
+/// how large it is as a model reads it (the `bytes` of its text, and the `tokens` those are
+/// counted as, at [`BYTES_PER_TOKEN`]). A failed call (`failure` is some) has `"ok": false`
+/// and says why as `"error"` ([`Failure::as_str`]); a result its tool said something of
+/// has `"returned"` ([`Returned::to_json`]); and a result that is anything but one block of
+/// text has its blocks as `"content"` ([`ToolOutput::content_json`]). Whoever records it
+/// may add fields of its own (the loop adds `signal`, `budget` and `cut`).
+#[must_use]
+pub fn result_payload(
+    id: &str,
+    tool: &str,
+    failure: Option<Failure>,
+    output: &ToolOutput,
+) -> String {
+    use crate::json::string;
+    let bytes = output.text_bytes();
+    let tokens = bytes.div_ceil(BYTES_PER_TOKEN as usize);
+    let mut payload = format!(
+        "{{\"id\":{},\"tool\":{},\"ok\":{},\"output\":{},\"bytes\":{bytes},\"tokens\":{tokens}",
+        string(id),
+        string(tool),
+        failure.is_none(),
+        string(&output.to_text()),
+    );
+    if let Some(failure) = failure {
+        payload.push_str(",\"error\":");
+        payload.push_str(&string(failure.as_str()));
+    }
+    if let Some(returned) = output.returned() {
+        payload.push_str(",\"returned\":");
+        payload.push_str(&returned.to_json());
+    }
+    if !matches!(output.content(), [Content::Text(_)]) {
+        payload.push_str(",\"content\":");
+        payload.push_str(&output.content_json());
+    }
+    payload.push('}');
+    payload
 }
 
 impl fmt::Display for ToolOutput {
@@ -504,8 +594,6 @@ impl fmt::Display for ToolError {
 
 impl ToolError {
     /// Its kind, as the `tool/result` of the call records it.
-    ///
-    /// **A prototype** (G34; X42).
     #[must_use]
     pub const fn failure(&self) -> Failure {
         match self {

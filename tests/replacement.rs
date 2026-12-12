@@ -247,6 +247,16 @@ async fn a_replacement_leaves_the_trail_its_original_would() {
             "it's {here}"
         ]
     );
+    // Each command's exit status is said apart from its text, through `returned`, which
+    // needs no grant: the code alone, since a shell cannot tell what a status means.
+    // `read` says nothing of it.
+    let returned: Vec<Value> = shipped
+        .iter()
+        .filter(|(topic, _)| topic == "tool/result")
+        .map(|(_, result)| result.get("returned").cloned().unwrap_or(Value::Null))
+        .collect();
+    let code = |code: i64| serde_json::json!({ "code": code });
+    assert_eq!(returned, [code(0), code(0), code(3), code(0), Value::Null]);
     // Not one event differs but in what is the add-on's own to say and the original's
     // `pi-tools__bash`: the same calls started, the same results recorded.
     assert_eq!(alike(shipped), alike(replaced));

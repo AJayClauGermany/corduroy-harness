@@ -11,7 +11,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
 
-use crate::places::Places;
+use corduroy_std::Places;
 
 /// The names a manifest may have, in the order they are looked for.
 ///

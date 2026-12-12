@@ -27,7 +27,7 @@ mod world;
 
 use bindings::corduroy::add_on::{
     add_ons, clock, events, fs_read, fs_write, http, kernel, llm, log, log_read, names, random,
-    secret, service, session, state, tools, types,
+    returned, secret, service, session, state, tools, types,
 };
 use hearing::Hearing;
 use host::{HostState, Lent, Loader};
@@ -260,6 +260,8 @@ impl WasmAddOn {
         types::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state)
             .map_err(|error| link_error(&error))?;
         names::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state)
+            .map_err(|error| link_error(&error))?;
+        returned::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state)
             .map_err(|error| link_error(&error))?;
         for capability in &self.requires {
             match capability.as_str() {
@@ -712,10 +714,19 @@ impl Tool for WasmTool {
     }
 
     fn call(&self, input: &str) -> Result<ToolOutput, ToolError> {
-        self.instance
-            .call(|add_on, store| add_on.call_call_tool(store, &self.own, input))
-            .map_err(ToolError::Failed)?
-            .map(|blocks| blocks.into_iter().map(host::content_from).collect())
+        let (result, returned) = self
+            .instance
+            .call(|add_on, store| {
+                store.data_mut().returned = None;
+                let result = add_on.call_call_tool(&mut *store, &self.own, input)?;
+                Ok((result, store.data_mut().returned.take()))
+            })
+            .map_err(ToolError::Failed)?;
+        result
+            .map(|blocks| {
+                let output: ToolOutput = blocks.into_iter().map(host::content_from).collect();
+                output.with_returned(returned.unwrap_or_default())
+            })
             .map_err(|error| match error {
                 types::ToolError::UnknownTool(name) => ToolError::UnknownTool(name),
                 types::ToolError::InvalidInput(reason) => ToolError::InvalidInput(reason),

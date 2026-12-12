@@ -82,6 +82,9 @@ The docs also call these a run's *budgets*.
   [restart limit](#restart-of-a-run), or the [stop reason](models.md#stop-reason) `limit`.
 - **Planned:** cost as a fourth, limits a session is started with, and a child's nested in
   its starter's.
+- **A prototype:** `step_limit`, the steps in a row that may ask the model nothing, which
+  ends the run as `failed`
+  ([X43](../prototypes.md#x43-a-bound-on-steps-that-ask-the-model-nothing)).
 
 ## Waits
 
@@ -118,8 +121,10 @@ A tool call whose work the host does, outside the loop: the tool (`errand::tool`
 waits for the signal `<owner>/<call id>`, and the host lists the calls that wait so
 (`Harness::errands`, read from the log), does each one's work however it does work (a web
 page's promise, another thread, another process) and brings what it came to
-(`Harness::carry_out`). A prototype:
-[X41](../prototypes.md#x41-errands-a-tools-work-done-by-the-host).
+(`Harness::carry_out`). Each errand says whether its tool is `replay_safe`, which decides
+whether one found without its work (after a reload or a restart) is made again; one that is
+not is answered as interrupted (`errand::Undone::interrupted`). Built and decided (G29),
+from [X41](../prototypes.md#x41-errands-a-tools-work-done-by-the-host).
 
 - **Not** a [child session](sessions.md#child-session), which is an agent's work and not the host's.
 

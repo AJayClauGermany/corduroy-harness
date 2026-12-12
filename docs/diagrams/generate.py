@@ -20,7 +20,8 @@ or changed there shows up here on the next run:
   keeps in step with the code)
 * shipped add-ons: `add-ons/*/src/lib.rs` (what each `AddOnInfo` guards, subscribes to, provides)
 * the default agent: the `DEFAULT` agent file in `crates/corduroy-cli/src/agent.rs`
-* extension kinds: every `.kind(..)` in `crates/corduroy-std/src`
+* extension kinds: every `.kind(..)` in `crates/corduroy-std/src` and, the prototypes',
+  `crates/corduroy-experimental/src`
 * crates: the workspace's `Cargo.toml` files
 
 What the code does not say in a form a script can read (which area of the machine a
@@ -65,6 +66,7 @@ CRATE_TIERS: dict[str, str] = {
     "corduroy-page": "extension",
     "corduroy-cli": "host",
     "corduroy-acp": "prototype",
+    "corduroy-experimental": "prototype",
     "corduroy-folder": "prototype",
     "corduroy-cabi": "prototype",
     "corduroy-conformance": "prototype",
@@ -595,13 +597,13 @@ def read_default_agent() -> dict:
 
 def read_kinds(consts: dict[str, str]) -> list[tuple[str, str, bool]]:
     kinds = []
-    for path in rust_files("crates/corduroy-std/src"):
+    for path in rust_files("crates/corduroy-std/src", "crates/corduroy-experimental/src"):
         text = path.read_text(encoding="utf-8")
         code = code_of(text)
         lines = text.splitlines()
         local = dict(CONST_RE.findall(text)) | dict(PRIVATE_CONST_RE.findall(text))
-        experimental = "experimental" in path.name or "experimental" in path.parts
-        for token in re.findall(r"\.kind\(\s*(kernel_kind\(\"[\w-]+\"\)|crate::extension::\w+|\w+|\"[^\"]+\")", code):
+        experimental = "corduroy-experimental" in path.parts
+        for token in re.findall(r"\.kind\(\s*(kernel_kind\(\"[\w-]+\"\)|(?:crate|corduroy_std)::extension::\w+|\w+|\"[^\"]+\")", code):
             k = re.match(r'kernel_kind\("([\w-]+)"\)', token)
             if k:
                 kinds.append((f"{k.group(1)}-kernel", "a kernel", experimental))
@@ -643,7 +645,9 @@ def read_all() -> Sources:
     exports, imports, functions, _ = read_wit()
     capabilities, decided_by, ungranted = read_capabilities(imports, functions, consts)
     agent = read_default_agent()
-    std_consts = constants(rust_files("crates/corduroy-std/src"))
+    std_consts = constants(
+        rust_files("crates/corduroy-std/src", "crates/corduroy-experimental/src")
+    )
     return Sources(
         core_modules=core_modules,
         core_mods=core_mods,

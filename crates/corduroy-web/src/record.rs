@@ -182,8 +182,8 @@ pub fn answer(value: &Value) -> Answer {
 ///
 /// Text is as it is, `{"content": [...]}` the log's content blocks, and anything else its
 /// JSON. With the blocks, `"returned": {"code", "success"}` says what the work came to (an
-/// exit status, say), which leaves the call a success (a prototype: G34 in
-/// `docs/open-questions.md`; X42 in `docs/prototypes.md`).
+/// exit status, say), which leaves the call a success (decided: "What the record promises"
+/// in `docs/design.md`).
 ///
 /// # Errors
 ///

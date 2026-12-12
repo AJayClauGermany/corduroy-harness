@@ -1,16 +1,16 @@
-//! Errands: tool calls whose work the host does outside the loop, a prototype of one answer
-//! to G29 (`docs/prototypes.md`, X41). The host lists them from an outcome, does each with a
-//! function of its own and brings what it came to; the harness keeps the trail. No network
-//! or LLM.
+//! Errands: tool calls whose work the host does outside the loop (decided: G29, from X41 in
+//! `docs/prototypes.md`). The host lists them from an outcome, does each with a function of
+//! its own and brings what it came to; the harness keeps the trail. No network or LLM.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use corduroy_harness::core::{
-    EventStream, Keep, Message, Part, TOOLS, ToolCall, ToolSpec, Tools, plugin_fn,
+    Content, EventStream, Keep, Message, Part, Returned, SessionId, TOOLS, ToolCall, ToolOutput,
+    ToolSpec, Tools, plugin_fn,
 };
-use corduroy_harness::errand;
+use corduroy_harness::errand::{self, Undone};
 use corduroy_harness::scripted::{ScriptedProvider, say};
 use corduroy_harness::{Harness, MAIN, Status};
 use serde_json::{Value, json};
@@ -151,7 +151,7 @@ async fn a_result_an_errand_brings_is_held_to_its_tools_budget_and_the_log_rebui
     harness
         .carry_out("ws", waiting, move |_| {
             let body = body.clone();
-            async move { Ok(body) }
+            async move { Ok::<_, String>(body) }
         })
         .await
         .unwrap();
@@ -178,7 +178,7 @@ async fn a_result_an_errand_brings_is_held_to_its_tools_budget_and_the_log_rebui
     // The wait recorded the budget, so the conversation read back from the log is the same.
     let again = harness_over(&events, &model);
     let conversation = again
-        .journal(&corduroy_harness::core::SessionId::new(MAIN))
+        .journal(&SessionId::new(MAIN))
         .unwrap()
         .session()
         .conversation()
@@ -205,7 +205,7 @@ async fn errands_are_read_from_the_log_so_a_host_that_opens_it_again_finds_them_
     drop((first, waiting));
 
     let again = harness_over(&events, &model);
-    let main = corduroy_harness::core::SessionId::new(MAIN);
+    let main = SessionId::new(MAIN);
     let waiting = again.continue_run(&main).await.unwrap();
     let errands = again.errands("ws", &waiting).unwrap();
     assert_eq!(errands.len(), 1);
@@ -219,7 +219,9 @@ async fn errands_are_read_from_the_log_so_a_host_that_opens_it_again_finds_them_
         )
     );
     let outcome = again
-        .carry_out("ws", waiting, |_| async { Ok("wrote 2 bytes".to_owned()) })
+        .carry_out("ws", waiting, |_| async {
+            Ok::<_, String>("wrote 2 bytes".to_owned())
+        })
         .await
         .unwrap();
     assert_eq!(
@@ -227,6 +229,137 @@ async fn errands_are_read_from_the_log_so_a_host_that_opens_it_again_finds_them_
         Status::Finished {
             answer: "Written.".into()
         }
+    );
+}
+
+#[tokio::test]
+async fn an_errand_a_host_no_longer_has_is_answered_as_interrupted_and_the_log_says_so() {
+    let model = Arc::new(ScriptedProvider::new([
+        calls(&[("8", "write", json!({"path": "b.txt"}))]),
+        say("I will check b.txt."),
+    ]));
+    let events = Arc::new(EventStream::new());
+    let first = harness(&model, Arc::clone(&events));
+    let waiting = first.run("Write b.txt.").await.unwrap();
+    drop((first, waiting));
+
+    // Another process finds the errand, has none of its work, and its tool is not safe to
+    // make twice: it says the work was interrupted, as `continue_run` does of a call it
+    // finds started.
+    let again = harness_over(&events, &model);
+    let main = SessionId::new(MAIN);
+    let waiting = again.continue_run(&main).await.unwrap();
+    let outcome = again
+        .carry_out("ws", waiting, |errand| async move {
+            assert!(!errand.replay_safe);
+            Err::<String, _>(Undone::interrupted("the page was loaded again first"))
+        })
+        .await
+        .unwrap();
+    assert!(matches!(outcome.status, Status::Finished { .. }));
+    assert_eq!(
+        shown(&model),
+        [(
+            "8".to_owned(),
+            false,
+            "the page was loaded again first".to_owned()
+        )]
+    );
+
+    let stored = again.events().events();
+    let payload = |topic: &str| -> Value {
+        let event = stored.iter().find(|event| event.topic == topic).unwrap();
+        serde_json::from_str(&event.payload).unwrap()
+    };
+    let (signal, result) = (payload("signal"), payload("tool/result"));
+    assert_eq!(
+        (signal["brought"].clone(), signal["error"].clone()),
+        (json!("failed"), json!("interrupted"))
+    );
+    assert_eq!(
+        (result["ok"].clone(), result["error"].clone()),
+        (json!(false), json!("interrupted"))
+    );
+    // Read back from the log, the call's result says the same.
+    let read = harness_over(&EventStream::load(stored), &model);
+    let failures: Vec<_> = read
+        .journal(&main)
+        .unwrap()
+        .session()
+        .conversation()
+        .iter()
+        .flat_map(|message| message.tool_results().cloned().collect::<Vec<_>>())
+        .map(|result| result.failure_kind())
+        .collect();
+    assert_eq!(
+        failures,
+        [Some(corduroy_harness::core::Failure::Interrupted)]
+    );
+}
+
+#[tokio::test]
+async fn an_errand_brings_blocks_and_what_its_work_came_to() {
+    const PNG: [u8; 4] = [0x89, b'P', b'N', b'G'];
+    let model = Arc::new(ScriptedProvider::new([
+        calls(&[("3", "write", json!({"path": "plot.png"}))]),
+        say("Drawn."),
+    ]));
+    let events = Arc::new(EventStream::new());
+    let harness = harness(&model, Arc::clone(&events));
+    let waiting = harness.run("Draw the plot.").await.unwrap();
+    harness
+        .carry_out("ws", waiting, |_| async {
+            let blocks = ToolOutput::new(vec![
+                Content::text("drew it"),
+                Content::image("image/png", PNG),
+            ]);
+            Ok::<_, String>(blocks.with_returned(Returned::new().with_code(0)))
+        })
+        .await
+        .unwrap();
+
+    // The model is shown the blocks, the image among them.
+    let shown_blocks = |model: &ScriptedProvider| -> Vec<Content> {
+        let requests = model.requests();
+        requests
+            .last()
+            .unwrap()
+            .conversation
+            .iter()
+            .flat_map(|message| message.tool_results().cloned().collect::<Vec<_>>())
+            .flat_map(|result| result.output.into_content())
+            .collect()
+    };
+    let expected = vec![Content::text("drew it"), Content::image("image/png", PNG)];
+    assert_eq!(shown_blocks(&model), expected);
+
+    // The signal and the call's result record them, with what the work came to.
+    let stored = harness.events().events();
+    let payload = |topic: &str| -> Value {
+        let event = stored.iter().find(|event| event.topic == topic).unwrap();
+        serde_json::from_str(&event.payload).unwrap()
+    };
+    for topic in ["signal", "tool/result"] {
+        let written = payload(topic);
+        assert_eq!(written["content"][1]["type"], json!("image"), "{topic}");
+        assert_eq!(written["returned"], json!({"code": 0}), "{topic}");
+    }
+    assert!(payload("signal").get("error").is_none());
+
+    // And a conversation read back from the log holds the same blocks and report.
+    let read = harness_over(&events, &model);
+    let rebuilt: Vec<ToolOutput> = read
+        .journal(&SessionId::new(MAIN))
+        .unwrap()
+        .session()
+        .conversation()
+        .iter()
+        .flat_map(|message| message.tool_results().cloned().collect::<Vec<_>>())
+        .map(|result| result.output)
+        .collect();
+    assert_eq!(
+        rebuilt,
+        [ToolOutput::new(expected).with_returned(Returned::new().with_code(0))]
     );
 }
 

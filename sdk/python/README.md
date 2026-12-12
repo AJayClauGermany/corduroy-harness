@@ -78,7 +78,9 @@ imports, and the add-on host instantiates the add-on only if it granted all of t
 `names` may be on the list too: `wit_world.imports.names` is not a capability and needs no
 grant. Its `tool(name)` is the name the add-on's tool `name` goes by, which is what the model
 calls it and what its `tool/*` events say: `<add-on>__<tool>`, or the bare name the agent
-file gives it.
+file gives it. So may `returned` (`wit_world.imports.returned`), also needing no grant: its
+`report(code, success)` says what the work of the tool call being served came to, recorded
+on the call's `tool/result` as `"returned"`.
 
 ## What the SDK routes for you
 

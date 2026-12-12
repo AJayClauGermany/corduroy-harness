@@ -21,7 +21,7 @@ use corduroy_core::{
     App, Asks, ContextError, EventId, EventStream, Failure, FiberId, GATES, Gates, HTTP,
     HttpClients, LogError, MODELS, Message, ModelInfo, ModelReply, ModelRequest, Models, PROMPTS,
     Plugin, Prompts, Registry, Role, SECRETS, SERVICES, Secrets, Services, SessionId, TOOLS,
-    ToolCall, ToolResult, Tools,
+    ToolCall, ToolOutput, ToolResult, Tools,
 };
 #[cfg(feature = "std")]
 use corduroy_core::{KERNELS, Kernels};
@@ -30,7 +30,7 @@ use crate::asks::{LogAsks, OpenAsk};
 use crate::bound::Bounds;
 use crate::children::{SESSION_START, SESSIONS, SessionsService};
 use crate::compact::CompactOperation;
-use crate::errand::Done;
+use crate::errand::{Done, Undone};
 use crate::gates::GateOperation;
 use crate::hearing::{Checkpoints, Heard, Unanswered};
 use crate::live::Watch;
@@ -41,8 +41,8 @@ use crate::prompt_order::{Arrangement, PromptOrder, SystemPrompt};
 use crate::provider::{DEFAULT_PROVIDER, Provider};
 use crate::reach::{REACH, Reach};
 use crate::session::{
-    Answer, Ask, Brought, Effect, End, Journal, MAIN, Progress, Session, SessionInfo, Sessions,
-    Wait, ended,
+    Answer, Ask, Brought, Came, Effect, End, Journal, MAIN, Progress, Session, SessionInfo,
+    Sessions, Wait, ended,
 };
 use crate::shape::{SHAPERS, Shaped, Shapers};
 use crate::stop::Stop;
@@ -278,6 +278,9 @@ pub struct Harness {
     system: SystemPrompt,
     /// What a run is held to.
     budget: Budget,
+    /// The host's timer, which wakes a model request at the run's time limit. A prototype:
+    /// see [`Harness::with_timer`].
+    timer: Option<Arc<dyn crate::timer::Timer>>,
     /// How often what the model is writing is checkpointed in the log.
     /// What is kept in the log, and shown, of work while it runs.
     reporting: Reporting,
@@ -347,6 +350,9 @@ struct Budget {
     /// For how long one tool call is waited for. A prototype: see
     /// [`Harness::with_tool_limit`].
     tool: Option<Duration>,
+    /// How many steps in a row may ask the model nothing. A prototype: see
+    /// [`Harness::with_step_limit`].
+    steps: Option<u32>,
 }
 
 impl Budget {
@@ -356,7 +362,51 @@ impl Budget {
             time: None,
             output: None,
             tool: None,
+            steps: None,
         }
+    }
+}
+
+/// The steps in a row of one run that asked the model nothing, held to a bound
+/// ([`Harness::with_step_limit`], a prototype: G33). Counted only where the host set one.
+struct Idle {
+    /// The bound, if there is one.
+    limit: Option<u32>,
+    /// The session's model turns when the count last began again.
+    turns: usize,
+    /// Steps since then.
+    steps: u32,
+}
+
+impl Idle {
+    fn new(limit: Option<u32>, journal: &Journal) -> Self {
+        let turns = limit.map_or(0, |_| journal.session().model_turns());
+        Self {
+            limit,
+            turns,
+            steps: 0,
+        }
+    }
+
+    /// `step`, or the run's end as failed where it is one step past the bound.
+    fn bounded(&mut self, step: Step, journal: &Journal) -> Step {
+        let (Some(limit), Step::Applied(name)) = (self.limit, &step) else {
+            return step;
+        };
+        let turns = journal.session().model_turns();
+        if turns != self.turns || name == "queue" {
+            self.turns = turns;
+            self.steps = 0;
+            return step;
+        }
+        self.steps = self.steps.saturating_add(1);
+        if self.steps <= limit {
+            return step;
+        }
+        Step::End(End::Failed(format!(
+            "{limit} steps in a row asked the model nothing; the last was taken by `{name}`, \
+             and the run was ended so that it cannot go on for ever"
+        )))
     }
 }
 
@@ -497,6 +547,7 @@ impl Harness {
             model: "default".to_owned(),
             system: SystemPrompt::default(),
             budget: Budget::new(),
+            timer: None,
             reporting: Reporting::default(),
             looping: DEFAULT_LOOP.to_owned(),
             loops,
@@ -697,6 +748,52 @@ impl Harness {
     #[must_use]
     pub const fn tool_limit(&self) -> Option<Duration> {
         self.budget.tool
+    }
+
+    /// End a run as failed once this many steps in a row have asked the model nothing: an
+    /// operation, the gates, the tools or a loop that never asks did something, and did it
+    /// again, with no model turn between. The reason names what took the last step. 0 is
+    /// no bound, as when it is not set.
+    ///
+    /// `max_turns` counts the model's answers and `max_output_tokens` what it wrote, so a
+    /// step that never asks the model is bounded by neither, and without a time limit a
+    /// run of such steps goes on for ever. This is kept by the harness, outside any loop,
+    /// since it must hold whichever loop takes the steps. A step that says a queued message
+    /// begins the run's next part starts the count again, as a model turn does.
+    ///
+    /// **A prototype** of one answer to G33 in `docs/open-questions.md` (what bounds a
+    /// run's steps?): nothing here is promised, and `docs/prototypes.md` (X43) says what it
+    /// found. Without it a run's steps are bounded only by its time.
+    #[must_use]
+    pub const fn with_step_limit(mut self, steps: u32) -> Self {
+        self.budget.steps = if steps == 0 { None } else { Some(steps) };
+        self
+    }
+
+    /// Hand the harness the host's timer ([`Timer`](crate::Timer)): what wakes a model
+    /// request still being answered when the run's time limit
+    /// ([`with_time_limit`](Self::with_time_limit)) comes, so that it is dropped there. It
+    /// takes the place of the thread the harness would start for that with `std`, and
+    /// without `std`, where there is no such thread, it is what keeps the limit during a
+    /// request and not only between steps. The time is still read from the harness's clock:
+    /// the system's, or without `std` the event stream's
+    /// ([`EventStream::with_clock`](corduroy_core::EventStream::with_clock)).
+    ///
+    /// **A prototype** of one part of one answer to G26 in `docs/open-questions.md` (where
+    /// the loop gets what a runtime gives): nothing here is promised, and
+    /// `docs/prototypes.md` (X44) says what it found. A tool call's bound
+    /// ([`with_tool_limit`](Self::with_tool_limit)) does not use it yet.
+    #[must_use]
+    pub fn with_timer(mut self, timer: Arc<dyn crate::timer::Timer>) -> Self {
+        self.timer = Some(timer);
+        self
+    }
+
+    /// How many steps in a row may ask the model nothing, if that is bounded. A prototype:
+    /// see [`with_step_limit`](Self::with_step_limit).
+    #[must_use]
+    pub const fn step_limit(&self) -> Option<u32> {
+        self.budget.steps
     }
 
     /// Give up on an unfinished run once it has been picked up this many times without
@@ -1268,15 +1365,29 @@ impl Harness {
         name: &str,
         payload: &str,
     ) -> Result<Outcome, HarnessError> {
-        self.bring(session, name, Brought::Ok, Done::new(payload))
-            .await
+        self.signal_done(session, name, Done::new(payload)).await
+    }
+
+    /// [`signal`](Self::signal), with a whole result: its text or blocks, and what its work
+    /// came to, as a tool would say it. The `signal` and each call's `tool/result` record
+    /// them (`"content"`, `"returned"`), and the model is shown the blocks.
+    ///
+    /// # Errors
+    ///
+    /// As [`signal`](Self::signal).
+    pub async fn signal_done(
+        &self,
+        session: &SessionId,
+        name: &str,
+        done: Done,
+    ) -> Result<Outcome, HarnessError> {
+        let came = Came::new(Brought::Ok, None, done.into_output());
+        self.bring(session, name, &came).await
     }
 
     /// [`signal`](Self::signal), with what the work the signal brings came to, as its tool
     /// would say it ([`Returned`](corduroy_core::Returned)): the `signal` and each call's
     /// `tool/result` record it as `"returned"`.
-    ///
-    /// **A prototype** (G34 in `docs/open-questions.md`; X42 in `docs/prototypes.md`).
     ///
     /// # Errors
     ///
@@ -1288,11 +1399,9 @@ impl Harness {
         payload: &str,
         returned: Option<corduroy_core::Returned>,
     ) -> Result<Outcome, HarnessError> {
-        let done = Done {
-            output: payload.to_owned(),
-            returned,
-        };
-        self.bring(session, name, Brought::Ok, done).await
+        let mut done = Done::new(payload);
+        done.returned = returned;
+        self.signal_done(session, name, done).await
     }
 
     /// Say to the calls of `session` waiting for the signal `name` that what they waited for
@@ -1308,21 +1417,36 @@ impl Harness {
         name: &str,
         reason: &str,
     ) -> Result<Outcome, HarnessError> {
-        self.bring(session, name, Brought::Failed, Done::new(reason))
-            .await
+        self.signal_undone(session, name, Undone::new(reason)).await
     }
 
-    /// Bring `brought` and what was `done` to the calls of `session` waiting for `name`, and
-    /// take the run on.
+    /// [`signal_failed`](Self::signal_failed), saying why as the call's result is to say it
+    /// failed: `failed`, or `interrupted` for work begun and not begun again. The `signal`
+    /// records the word as `"error"` where it is not `failed`.
+    ///
+    /// # Errors
+    ///
+    /// As [`signal`](Self::signal).
+    pub async fn signal_undone(
+        &self,
+        session: &SessionId,
+        name: &str,
+        undone: Undone,
+    ) -> Result<Outcome, HarnessError> {
+        let output = ToolOutput::text(undone.reason());
+        let came = Came::new(Brought::Failed, Some(undone.failure()), output);
+        self.bring(session, name, &came).await
+    }
+
+    /// Bring what `came` to the calls of `session` waiting for `name`, and take the run on.
     async fn bring(
         &self,
         session: &SessionId,
         name: &str,
-        brought: Brought,
-        done: Done,
+        came: &Came,
     ) -> Result<Outcome, HarnessError> {
         let journal = self.journal(session)?;
-        if !journal.bring_returned(name, brought, &done.output, done.returned)? {
+        if !journal.bring_came(name, came)? {
             return Err(HarnessError::Run(format!(
                 "nothing in session `{session}` waits for the signal `{name}`"
             )));
@@ -1368,7 +1492,8 @@ impl Harness {
         Stop::begun(|| self.events.now())
     }
 
-    fn replay_safe(&self, tool: &str) -> bool {
+    /// Whether the tool plugged in as `tool` says calling it twice is calling it once.
+    pub(crate) fn replay_safe(&self, tool: &str) -> bool {
         self.tools
             .get(tool)
             .is_some_and(|tool| tool.spec().replay_safe)
@@ -1416,8 +1541,11 @@ impl Harness {
         let running = self.running_as(journal.id(), stop);
         // How many times in a row a step found the run waiting and, here, nothing waited.
         let mut overtaken = 0_u8;
+        // Steps in a row that asked the model nothing, where that is bounded.
+        let mut idle = Idle::new(self.budget.steps, journal);
         loop {
-            let waits = match self.step_once(journal, stop).await? {
+            let taken = idle.bounded(self.step_once(journal, stop).await?, journal);
+            let waits = match taken {
                 Step::Applied(_) => {
                     overtaken = 0;
                     continue;
@@ -1709,7 +1837,14 @@ impl Harness {
             self.reporting.checkpoints,
         );
         let answering = stop.unless_asked(provider.complete_reporting(request, &heard));
-        let reply = stop.within(self.budget.time, answering).await;
+        let reply = match &self.timer {
+            Some(timer) => {
+                let now = || self.events.now();
+                stop.within_timed(self.budget.time, timer.as_ref(), &now, answering)
+                    .await
+            }
+            None => stop.within(self.budget.time, answering).await,
+        };
         // A report that could not be recorded closed the stream: that reaches the caller.
         if let Some(error) = heard.failed() {
             return Err(error.into());

@@ -1,4 +1,4 @@
-//! The prototypes of `corduroy_std::experimental` through the loop, each built from its
+//! The prototypes of `corduroy_experimental` through the loop, each built from its
 //! extension kind as the `[experimental]` table builds it, with a scripted model. No
 //! network and no LLM.
 
@@ -6,6 +6,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
+use corduroy_experimental::go_on::GO_ON as GO_ON_TEXT;
+use corduroy_experimental::input::INVALID;
+use corduroy_experimental::{FALLBACK, GO_ON, SHORT_TOOLS, TOOL_INPUT, TRIM_RESULTS};
 use corduroy_harness::core::{
     Message, ModelReply, ModelRequest, Role, StopReason, TOOLS, ToolSpec, Tools, Usage, plugin_fn,
     tool_fn,
@@ -14,9 +17,6 @@ use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{
     Harness, HarnessError, Outcome, Provider, ProviderError, ProviderErrorKind, Status, provider,
 };
-use corduroy_std::experimental::go_on::GO_ON as GO_ON_TEXT;
-use corduroy_std::experimental::input::INVALID;
-use corduroy_std::experimental::{FALLBACK, GO_ON, SHORT_TOOLS, TOOL_INPUT, TRIM_RESULTS};
 use corduroy_std::{Asked, Extensions, Places};
 use serde_json::{Value, json};
 
@@ -31,7 +31,7 @@ fn load(harness: &Harness, name: &str, kind: &str, config: &Value) -> Result<(),
         config,
         places: &places,
     };
-    let plugin = Extensions::builtin()
+    let plugin = corduroy_experimental::kinds(Extensions::builtin())
         .build(kind, &asked)
         .ok_or_else(|| format!("no kind `{kind}`"))??;
     harness.plugin(plugin);
@@ -316,7 +316,7 @@ fn an_entry_of_a_kind_says_what_is_wrong_with_it() {
             config: &config,
             places: &places,
         };
-        match Extensions::builtin().build(kind, &asked) {
+        match corduroy_experimental::kinds(Extensions::builtin()).build(kind, &asked) {
             Some(Err(reason)) => reason,
             _ => String::new(),
         }

@@ -93,7 +93,9 @@ fails the build.
 `names` may be on the list too: `corduroy:add-on/names@0.1.0` is not a capability and needs
 no grant. Its `tool(name)` is the name the add-on's tool `name` goes by, which is what the
 model calls it and what its `tool/*` events say: `<add-on>__<tool>`, or the bare name the
-agent file gives it.
+agent file gives it. So may `returned` (`corduroy:add-on/returned@0.1.0`), also needing no
+grant: its `report(code, success)` says what the work of the tool call being served came
+to, recorded on the call's `tool/result` as `"returned"`.
 
 ## What the SDK routes for you
 
