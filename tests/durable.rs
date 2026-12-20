@@ -208,13 +208,12 @@ async fn sessions_the_stream_was_not_handed_are_read_from_the_store() {
 
     let (second, model) = harness(Shelf(stored).open(), [say("still here")]).unwrap();
     // Nothing of the session is in memory, yet it is known and its conversation is whole.
-    assert_eq!(
-        second
-            .events()
-            .read(&Query::all().session(SessionId::new(MAIN)))
-            .unwrap()
-            .len(),
-        0
+    let main = SessionId::new(MAIN);
+    let held = second.events().events();
+    assert!(
+        !held
+            .iter()
+            .any(|event| event.session.as_ref() == Some(&main))
     );
     assert!(
         second
