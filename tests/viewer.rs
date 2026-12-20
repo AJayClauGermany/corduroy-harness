@@ -9,7 +9,7 @@ use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
-use corduroy_harness::core::{EventStream, LogError, Message, Pattern, Scope, SessionId};
+use corduroy_harness::core::{EventStream, LogError, Message, Query, Scope, SessionId};
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::wasm::{WasmAddOn, WasmRuntime};
 use corduroy_harness::{Harness, removal};
@@ -191,7 +191,13 @@ async fn the_viewer_writes_the_log_as_a_page() {
             .any(|event| event["payload"]["ok"] == json!(false))
     );
     // It writes, and says nothing: where a page is, is the agent file's to say.
-    assert_eq!(harness.events().matching(&Pattern::new("plugin/log")), []);
+    assert_eq!(
+        harness
+            .events()
+            .read(&Query::all().topics("plugin/log"))
+            .unwrap(),
+        []
+    );
 }
 
 #[tokio::test]

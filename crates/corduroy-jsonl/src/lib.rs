@@ -613,7 +613,7 @@ fn parse_commit(line: &str, mut last: u64) -> Result<Vec<Event>, String> {
 #[cfg(test)]
 mod tests {
 
-    use corduroy_core::Source;
+    use corduroy_core::{Query, Source};
     use corduroy_test_support::scratch;
 
     use super::*;
@@ -941,7 +941,7 @@ mod tests {
             .zip(topics.map(str::to_owned))
             .collect();
         assert_eq!(kept, expected);
-        assert_eq!(stream.session(&side).len(), 0);
+        assert_eq!(stream.read(&Query::all().session(side)).unwrap().len(), 0);
         assert_eq!(stream.events()[3].payload, "side");
         assert_eq!(stream.emit(user("e")).unwrap().get(), 7);
         drop(stream);

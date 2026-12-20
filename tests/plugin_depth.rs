@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use corduroy_harness::core::{
-    CallError, FiberId, FiberState, GATES, Gate, Gates, Message, Pattern, Plugin, PluginError,
+    CallError, FiberId, FiberState, GATES, Gate, Gates, Message, Plugin, PluginError, Query,
     SERVICES, Scope, Service, Services, TOOLS, Tools, Verdict, plugin_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
@@ -189,7 +189,8 @@ fn asked_at(asked: &Asked, point: &str) -> Vec<Value> {
 fn outputs(harness: &Harness) -> Vec<String> {
     harness
         .events()
-        .matching(&Pattern::new("tool/result"))
+        .read(&Query::all().topics("tool/result"))
+        .unwrap()
         .iter()
         .filter(|event| event.source.to_string() == "environment")
         .filter_map(|event| serde_json::from_str::<Value>(&event.payload).ok())
@@ -491,7 +492,8 @@ async fn unloading_the_top_of_a_chain_takes_every_add_on_below_it_deepest_first(
     assert!(names.contains(&"root".to_owned()));
     let disposed: Vec<String> = harness
         .events()
-        .matching(&Pattern::new("plugin/disposed"))
+        .read(&Query::all().topics("plugin/disposed"))
+        .unwrap()
         .iter()
         .filter_map(|event| serde_json::from_str::<Value>(&event.payload).ok())
         .filter_map(|payload| Some(payload["plugin"].as_str()?.to_owned()))

@@ -98,8 +98,8 @@ use corduroy_core::ModelRequest;
 use corduroy_core::sync::Lock;
 use corduroy_core::{
     BYTES_PER_TOKEN, Decision, Draft, Event, EventId, EventStream, Keep, LogError, Message, Part,
-    Pattern, Query, ResultBudget, Role, SessionId, Source, StopReason, TOOL_CALL, ToolCall,
-    ToolOutput, ToolResult, Usage, Verdict,
+    Query, ResultBudget, Role, SessionId, Source, StopReason, TOOL_CALL, ToolCall, ToolOutput,
+    ToolResult, Usage, Verdict,
 };
 use corduroy_core::{Content, Failure, Returned};
 use serde_json::{Value, json};
@@ -597,9 +597,13 @@ impl Shown {
 }
 
 /// The hashes the `model/shown` events of `events` record.
+///
+/// From the store too, where the stream holds only part of the log. A log that cannot be
+/// read counts as recording none: each text is then recorded again, which loses nothing.
 fn recorded_in(events: &EventStream) -> BTreeSet<String> {
     events
-        .matching(&Pattern::new(MODEL_SHOWN))
+        .read(&Query::all().topics(MODEL_SHOWN))
+        .unwrap_or_default()
         .iter()
         .filter_map(|event| {
             let payload: Value = serde_json::from_str(&event.payload).ok()?;
@@ -2356,11 +2360,13 @@ impl Journal {
     /// What a person said in refusing the tool call `call` at a gate, if they refused it and
     /// said anything: read from the log, which keeps the answer after the call has its
     /// result.
-    pub(crate) fn refused_saying(&self, call: &str) -> Option<String> {
-        self.events
-            .matching(&Pattern::new(GATE_ANSWER))
+    pub(crate) fn refused_saying(&self, call: &str) -> Result<Option<String>, LogError> {
+        // From the store too: the answer may be older than what the stream holds.
+        let answers = self
+            .events
+            .read(&Query::all().session(self.id.clone()).topics(GATE_ANSWER))?;
+        Ok(answers
             .into_iter()
-            .filter(|event| event.session.as_ref() == Some(&self.id))
             .filter_map(|event| serde_json::from_str::<Value>(&event.payload).ok())
             .filter(|answer| answer.get("id").and_then(Value::as_str) == Some(call))
             .find_map(|answer| {
@@ -2368,7 +2374,7 @@ impl Journal {
                 let reason = answer.get("reason").and_then(Value::as_str)?;
                 (!allowed).then(|| Answer::Deny(reason.into()))
             })
-            .and_then(|answer| answer.said().map(String::from))
+            .and_then(|answer| answer.said().map(String::from)))
     }
 
     /// The tool calls a gate asked about that nobody has answered yet, in order of id. While

@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
-use corduroy_harness::core::{SessionId, TOOLS, ToolSpec, Tools, plugin_fn, tool_fn};
+use corduroy_harness::core::{Query, SessionId, TOOLS, ToolSpec, Tools, plugin_fn, tool_fn};
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{
     End, Harness, HarnessError, LOOPS, Loop, Loops, MAIN, Provider, Run, StandardLoop, Status, Step,
@@ -61,9 +61,22 @@ async fn a_loop_of_ones_own_takes_every_step() {
     let requests = model.requests();
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0].tools, Vec::<String>::new());
-    assert_eq!(harness.events().matching(&"tool/start".into()), []);
+    assert_eq!(
+        harness
+            .events()
+            .read(&Query::all().topics("tool/start"))
+            .unwrap(),
+        []
+    );
     // The end is in the log, as any loop's is.
-    assert_eq!(harness.events().matching(&"run/end".into()).len(), 1);
+    assert_eq!(
+        harness
+            .events()
+            .read(&Query::all().topics("run/end"))
+            .unwrap()
+            .len(),
+        1
+    );
 }
 
 /// The standard loop, noting what each step did.

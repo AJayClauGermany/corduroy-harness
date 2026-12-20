@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use corduroy_harness::core::{Message, ModelRequest, Part, Pattern, plugin_fn};
+use corduroy_harness::core::{Message, ModelRequest, Part, Query, plugin_fn};
 use corduroy_harness::scripted::{ScriptedProvider, say};
 use corduroy_harness::{Harness, MAIN, SHAPERS, Session, Shape, Shapers, Status};
 use serde_json::Value;
@@ -29,7 +29,8 @@ fn texts(messages: &[Message]) -> Vec<String> {
 fn requests(harness: &Harness) -> Vec<Value> {
     harness
         .events()
-        .matching(&Pattern::new("model/request"))
+        .read(&Query::all().topics("model/request"))
+        .unwrap()
         .iter()
         .map(|event| serde_json::from_str(&event.payload).unwrap())
         .collect()

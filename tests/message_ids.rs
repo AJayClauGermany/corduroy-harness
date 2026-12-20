@@ -6,7 +6,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use corduroy_harness::core::{EventStream, Message, SessionId, plugin_fn};
+use corduroy_harness::core::{EventStream, Message, Query, SessionId, plugin_fn};
 use corduroy_harness::scripted::{ScriptedProvider, say};
 use corduroy_harness::{
     Delivery, Harness, MAIN, MESSAGE_REPEATED, OUTSIDE, Once, Outside, Queueing, Status,
@@ -49,7 +49,8 @@ fn agent(
 fn recorded(harness: &Harness, session: &SessionId, topic: &str) -> Vec<Value> {
     harness
         .events()
-        .session(session)
+        .read(&Query::all().session(session.clone()))
+        .unwrap()
         .into_iter()
         .filter(|event| event.topic == topic)
         .filter_map(|event| serde_json::from_str(&event.payload).ok())

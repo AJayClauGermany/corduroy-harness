@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 use corduroy_acp::{Connect, END, PERMISSION, Permissions, START, UPDATE, agent, connected};
 use corduroy_harness::core::{
     Cell, Event, EventStream, FiberId, GATES, Gate, Gates, KERNELS, Kernel, KernelError, Kernels,
-    Message, Plugin, Process, SessionId, Spawn, TOOL_CALL, TOOLS, ToolSpec, Tools, Verdict,
-    plugin_fn, tool_fn,
+    LogError, Message, Plugin, Process, Query, SessionId, Spawn, TOOL_CALL, TOOLS, ToolSpec, Tools,
+    Verdict, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Harness, MAIN, Outcome, Piece, Status};
@@ -158,7 +158,7 @@ fn corduroy(
                 () = tokio::time::sleep(Duration::from_millis(10)) => {}
             }
         }
-        let ends = harness.events().matching(&"run/end".into());
+        let ends = harness.events().read(&Query::all().topics("run/end"))?;
         ended
             .lock()
             .map_err(|_| "poisoned")?
@@ -249,14 +249,14 @@ async fn run(harness: &Harness, prompt: &str) -> Result<Outcome, Failed> {
 }
 
 /// The events of the main session on `topic`, each as its payload.
-fn recorded(harness: &Harness, topic: &str) -> Vec<Value> {
-    harness
+fn recorded(harness: &Harness, topic: &str) -> Result<Vec<Value>, LogError> {
+    Ok(harness
         .events()
-        .session(&SessionId::new(MAIN))
+        .read(&Query::all().session(SessionId::new(MAIN)))?
         .into_iter()
         .filter(|event| event.topic == topic)
         .filter_map(|event| serde_json::from_str(&event.payload).ok())
-        .collect()
+        .collect())
 }
 
 /// What `value` holds at `pointer`, or null.
@@ -315,12 +315,15 @@ async fn a_task_is_handed_over_and_its_answer_comes_back_through_a_wait() {
     assert_eq!(started.load(Ordering::SeqCst), 1);
     // The call waited, in the log, for a signal under the plugin's own name.
     assert_eq!(
-        recorded(&harness, "tool/wait")[0]["signal"],
+        recorded(&harness, "tool/wait").unwrap()[0]["signal"],
         "harness-far/c1"
     );
     // The other side's work is seen here as events of the session it was for.
-    assert_eq!(recorded(&harness, START)[0]["remote_session"], "acp-1");
-    let updates = recorded(&harness, UPDATE);
+    assert_eq!(
+        recorded(&harness, START).unwrap()[0]["remote_session"],
+        "acp-1"
+    );
+    let updates = recorded(&harness, UPDATE).unwrap();
     let kinds: Vec<&str> = updates
         .iter()
         .filter_map(|update| at(update, "/update/sessionUpdate").as_str())
@@ -337,9 +340,9 @@ async fn a_task_is_handed_over_and_its_answer_comes_back_through_a_wait() {
     assert_eq!(updates[0]["harness"], "far");
     assert_eq!(updates[0]["call"], "c1");
     assert_eq!(updates[3]["update"]["content"]["text"], "poked, as asked");
-    assert_eq!(recorded(&harness, END)[0]["stop"], "end_turn");
+    assert_eq!(recorded(&harness, END).unwrap()[0]["stop"], "end_turn");
     // Its answer is the call's result, with the session it was given in.
-    let result = &recorded(&harness, "tool/result")[0];
+    let result = &recorded(&harness, "tool/result").unwrap()[0];
     assert_eq!(result["signal"], "harness-far/c1");
     assert_eq!(
         result["output"],
@@ -359,11 +362,11 @@ async fn permitted(permissions: Permissions) -> Result<(Value, Value, Value), Fa
     let events = Arc::new(EventStream::new());
     let Near { harness, .. } = near(events, handing("poke it", "done"), far, permissions)?;
     run(&harness, "have it poked").await?;
-    let decided = recorded(&harness, PERMISSION).into_iter().next();
-    let last = recorded(&harness, UPDATE)
+    let decided = recorded(&harness, PERMISSION)?.into_iter().next();
+    let last = recorded(&harness, UPDATE)?
         .into_iter()
         .rfind(|update| at(update, "/update/sessionUpdate") == "tool_call_update");
-    let result = recorded(&harness, "tool/result").into_iter().next();
+    let result = recorded(&harness, "tool/result")?.into_iter().next();
     Ok((
         decided.ok_or("nothing was decided")?,
         last.ok_or("no update")?,
@@ -420,13 +423,13 @@ async fn a_stop_here_reaches_the_other_side() {
         outcome.status
     );
     // The other side is working: its session is started.
-    assert!(until(|| !recorded(&harness, START).is_empty()).await);
+    assert!(until(|| !recorded(&harness, START).unwrap().is_empty()).await);
     assert!(harness.stop(&main).unwrap());
 
     // The run here is over at once, and the other side's is stopped in its turn.
     assert!(!harness.journal(&main).unwrap().unfinished());
-    assert!(until(|| !recorded(&harness, END).is_empty()).await);
-    assert_eq!(recorded(&harness, END)[0]["stop"], "cancelled");
+    assert!(until(|| !recorded(&harness, END).unwrap().is_empty()).await);
+    assert_eq!(recorded(&harness, END).unwrap()[0]["stop"], "cancelled");
     // The plugin is unloaded, and the other side goes with it: it says how its run ended.
     harness.with_app(|app| app.dispose(plugin)).unwrap();
     let stopped = |ends: &Mutex<Vec<String>>| {
@@ -466,14 +469,17 @@ async fn another_side_that_goes_or_cannot_be_started_is_the_calls_result_and_the
             "{:?}",
             outcome.status
         );
-        let result = &recorded(&harness, "tool/result")[0];
+        let result = &recorded(&harness, "tool/result").unwrap()[0];
         let output = result["output"].as_str().unwrap();
         let said = output.contains(why) || output.contains("cannot start `corduroy`");
         assert!(said, "{output}");
         // It is a failure, as the signal that brought it says.
         assert_eq!(result["ok"], false);
-        assert_eq!(recorded(&harness, "signal")[0]["brought"], "failed");
-        assert_eq!(recorded(&harness, END)[0]["stop"], "lost");
+        assert_eq!(
+            recorded(&harness, "signal").unwrap()[0]["brought"],
+            "failed"
+        );
+        assert_eq!(recorded(&harness, END).unwrap()[0]["stop"], "lost");
     }
 }
 
@@ -498,7 +504,7 @@ async fn a_wait_an_earlier_process_left_is_answered_as_lost_when_runs_are_next_d
     .unwrap();
     let outcome = first.harness.run("have it think").await.unwrap();
     assert!(matches!(outcome.status, Status::Waiting { .. }));
-    assert!(until(|| !recorded(&first.harness, START).is_empty()).await);
+    assert!(until(|| !recorded(&first.harness, START).unwrap().is_empty()).await);
     // The process ends there: what the log holds is all a later one has.
     let kept = first.harness.events().events();
     drop(first);
@@ -534,7 +540,7 @@ async fn a_wait_an_earlier_process_left_is_answered_as_lost_when_runs_are_next_d
         "{:?}",
         outcome.status
     );
-    let result = &recorded(&later.harness, "tool/result")[0];
+    let result = &recorded(&later.harness, "tool/result").unwrap()[0];
     let output = result["output"].as_str().unwrap();
     assert!(
         output.contains("the process that handed it the task ended"),

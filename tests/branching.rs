@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use corduroy_harness::core::{
-    EventId, EventStream, Message, SessionId, TOOLS, ToolSpec, Tools, plugin_fn, tool_fn,
+    EventId, EventStream, Message, Query, SessionId, TOOLS, ToolSpec, Tools, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Harness, HarnessError, MAIN, Status, removal};
@@ -26,7 +26,8 @@ fn said(harness: &Harness, session: &str) -> Result<Vec<String>, HarnessError> {
 fn message(harness: &Harness, session: &str, text: &str) -> Option<EventId> {
     harness
         .events()
-        .session(&SessionId::new(session))
+        .read(&Query::all().session(SessionId::new(session)))
+        .unwrap()
         .into_iter()
         .find(|event| event.topic == "message" && event.payload.contains(text))
         .map(|event| event.id)
@@ -138,8 +139,9 @@ async fn a_branch_begins_only_where_the_conversation_is_whole() {
             .unwrap_err()
             .to_string()
     };
+    let log = harness.events();
     let topic = |topic: &str| {
-        let events = harness.events().session(&main);
+        let events = log.read(&Query::all().session(main.clone())).unwrap();
         events
             .into_iter()
             .find(|event| event.topic == topic)
@@ -163,7 +165,7 @@ async fn a_branch_begins_only_where_the_conversation_is_whole() {
     );
     // An event of another session, or of none, is no place to branch this one.
     harness.start_session("other", None).unwrap();
-    let elsewhere = harness.events().session(&"other".into())[0].id;
+    let elsewhere = log.read(&Query::all().session("other".into())).unwrap()[0].id;
     assert!(refused(elsewhere).contains("is not an event of session `main`"));
     assert!(matches!(
         harness.branch_session("alt", &"nobody".into(), asked),

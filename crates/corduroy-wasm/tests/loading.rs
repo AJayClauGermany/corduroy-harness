@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use corduroy_core::add_on::scope_key;
 use corduroy_core::{
     ADD_ON_LOAD, App, Asked, Asks, Decision, Draft, EventStream, FiberState, GATES, Gate, Gates,
-    HTTP, HttpClients, KERNELS, Kernels, MODELS, Models, PROMPTS, Pattern, Prompts, SECRETS,
+    HTTP, HttpClients, KERNELS, Kernels, MODELS, Models, PROMPTS, Prompts, Query, SECRETS,
     SERVICES, Scope, Secrets, Source, TOOLS, ToolError, Tools, Verdict,
 };
 use corduroy_shell::ShellKernel;
@@ -408,13 +408,18 @@ fn every_load_is_asked_of_the_gates_first() {
         json!(["fs-read", "fs-write", "kernel"])
     );
     assert_eq!(request["grants"]["fs-read"]["allow"], json!(["*"]));
-    let decisions = host.app.events().matching(&Pattern::new("gate/decision"));
+    let decisions = host
+        .app
+        .events()
+        .read(&Query::all().topics("gate/decision"))
+        .unwrap();
     assert_eq!(decisions.len(), 3);
     assert!(decisions[0].payload.contains(r#""point":"add-on/load""#));
     assert_eq!(
         host.app
             .events()
-            .matching(&Pattern::new("add-on/requested"))
+            .read(&Query::all().topics("add-on/requested"))
+            .unwrap()
             .len(),
         1
     );
@@ -476,9 +481,13 @@ fn add_ons_reacting_to_each_other_are_stopped_at_the_cascade_limit() {
         .unwrap();
 
     let events = host.app.events();
-    let volleys =
-        events.matching(&Pattern::new("ping")).len() + events.matching(&Pattern::new("pong")).len();
-    let stopped = host.app.events().matching(&Pattern::new("add-on/cascade"));
+    let volleys = events.read(&Query::all().topics("ping")).unwrap().len()
+        + events.read(&Query::all().topics("pong")).unwrap().len();
+    let stopped = host
+        .app
+        .events()
+        .read(&Query::all().topics("add-on/cascade"))
+        .unwrap();
     // The first ping, then one event for each link of the chain up to the limit.
     assert_eq!(volleys, 9, "{volleys}");
     assert_eq!(stopped.len(), 1);
@@ -500,7 +509,7 @@ fn an_add_on_listening_to_everything_is_not_set_off_by_the_cascade_record() {
         .unwrap();
 
     let events = host.app.events();
-    let stopped = events.matching(&Pattern::new("add-on/cascade"));
+    let stopped = events.read(&Query::all().topics("add-on/cascade")).unwrap();
     assert_ne!(stopped.len(), 0);
     // Each record answers an event of the chain, never another record.
     for record in &stopped {

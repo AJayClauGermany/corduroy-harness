@@ -10,7 +10,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use corduroy_harness::core::{
-    Context, EventStream, PluginError, Role, SessionId, TOOLS, ToolSpec, Tools, plugin_fn, tool_fn,
+    Context, EventStream, PluginError, Query, Role, SessionId, TOOLS, ToolSpec, Tools, plugin_fn,
+    tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Harness, HarnessError, MAIN, OUTSIDE, Outside, Queueing, Status};
@@ -91,7 +92,8 @@ fn main_session() -> SessionId {
 fn topics(harness: &Harness) -> Vec<String> {
     harness
         .events()
-        .session(&main_session())
+        .read(&Query::all().session(main_session()))
+        .unwrap()
         .into_iter()
         .map(|event| event.topic)
         .collect()
@@ -161,7 +163,11 @@ async fn a_message_for_a_working_session_waits_and_begins_the_next_run() {
     assert!(heard[2].ends_with("never mind, cancel that"), "{heard:?}");
     // The record says it waited: a `message/waiting`, and the `message` it became, caused
     // by it and naming the plugin it was given through.
-    let events = desk.harness.events().session(&main_session());
+    let events = desk
+        .harness
+        .events()
+        .read(&Query::all().session(main_session()))
+        .unwrap();
     let waited = events
         .iter()
         .find(|event| event.topic == "message/waiting")

@@ -8,7 +8,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use corduroy_harness::core::{Event, EventId, EventStream, SessionId};
+use corduroy_harness::core::{Event, EventId, EventStream, Query, SessionId};
 use corduroy_harness::{Answer, HarnessError, Outside, Queueing};
 use serde_json::{Value, json};
 
@@ -197,10 +197,14 @@ impl Served {
         }
     }
 
-    /// The id of the last event in the record.
+    /// The id of the last event in the record. Where the log cannot be read just now, the
+    /// last one read before.
     fn last(&self) -> u64 {
         let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
-        let newer = self.events.after(EventId::new(*last), usize::MAX, |_| true);
+        let newer = self
+            .events
+            .read(&Query::all().after(EventId::new(*last)))
+            .unwrap_or_default();
         if let Some(event) = newer.last() {
             *last = event.id.get();
         }
@@ -228,11 +232,13 @@ impl Served {
         })
     }
 
-    /// The events after the id `after`, at most `limit` of them, oldest first.
+    /// The events after the id `after`, at most `limit` of them, oldest first. Where the log
+    /// cannot be read just now, none, and the page asks again.
     fn events_after(&self, after: u64, limit: usize) -> Value {
         let events: Vec<Value> = self
             .events
-            .after(EventId::new(after), limit, |_| true)
+            .read(&Query::first(limit).after(EventId::new(after)))
+            .unwrap_or_default()
             .iter()
             .map(shown)
             .collect();
@@ -300,9 +306,13 @@ impl Served {
         let from = number.saturating_mul(CHUNK);
         let to = from.saturating_add(CHUNK);
         let limit = usize::try_from(CHUNK).unwrap_or(usize::MAX);
-        let events: Vec<Value> = self
+        let Ok(page) = self
             .events
-            .after(EventId::new(from), limit, |_| true)
+            .read(&Query::first(limit).after(EventId::new(from)))
+        else {
+            return Response::new(503, "text/plain", "the log cannot be read now");
+        };
+        let events: Vec<Value> = page
             .iter()
             .filter(|event| event.id.get() <= to)
             .map(shown)

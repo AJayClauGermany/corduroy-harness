@@ -17,8 +17,8 @@ use std::time::Duration;
 use corduroy_harness::core::call;
 use corduroy_harness::core::{
     CallError, Context, FiberId, FiberState, GATES, Gates, MODELS, Message, Models, PROMPTS,
-    PluginError, Prompts, SERVICE_CALL, Service, Services, SessionId, TOOL_CALL, TOOLS, ToolError,
-    ToolSpec, Tools, UNDECLARED, Verdict, plugin_fn, tool_fn,
+    PluginError, Prompts, Query, SERVICE_CALL, Service, Services, SessionId, TOOL_CALL, TOOLS,
+    ToolError, ToolSpec, Tools, UNDECLARED, Verdict, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call as ask_call, say};
 use corduroy_harness::{
@@ -42,7 +42,8 @@ fn main_session() -> SessionId {
 fn topics(harness: &Harness, session: &SessionId) -> Vec<String> {
     harness
         .events()
-        .session(session)
+        .read(&Query::all().session(session.clone()))
+        .unwrap()
         .into_iter()
         .map(|event| event.topic)
         .collect()
@@ -52,7 +53,8 @@ fn topics(harness: &Harness, session: &SessionId) -> Vec<String> {
 fn payloads(harness: &Harness, session: &SessionId, topic: &str) -> Vec<Value> {
     harness
         .events()
-        .session(session)
+        .read(&Query::all().session(session.clone()))
+        .unwrap()
         .into_iter()
         .filter(|event| event.topic == topic)
         .filter_map(|event| serde_json::from_str(&event.payload).ok())
@@ -334,7 +336,8 @@ async fn a_service_call_through_reach_is_recorded_without_its_payload() {
     assert!(
         !harness
             .events()
-            .session(&session)
+            .read(&Query::all().session(session))
+            .unwrap()
             .iter()
             .any(|event| event.payload.contains("secret words"))
     );
@@ -1057,7 +1060,7 @@ async fn a_shaper_reads_the_session_as_compaction_left_it() {
             // message the turn began with.
             let keep_from = self
                 .1
-                .session(session.id())
+                .read(&Query::all().session(session.id().clone()))?
                 .into_iter()
                 .filter(|event| event.topic == "message")
                 .map(|event| event.id)
@@ -1445,7 +1448,8 @@ async fn a_branch_from_before_a_wait_does_not_take_the_wait_with_it() {
     // The model's first answer, where the conversation was whole.
     let first = harness
         .events()
-        .session(&main_session())
+        .read(&Query::all().session(main_session()))
+        .unwrap()
         .into_iter()
         .filter(|event| event.topic == "message")
         .nth(1)
@@ -1453,7 +1457,8 @@ async fn a_branch_from_before_a_wait_does_not_take_the_wait_with_it() {
         .unwrap();
     let wait = harness
         .events()
-        .session(&main_session())
+        .read(&Query::all().session(main_session()))
+        .unwrap()
         .into_iter()
         .find(|event| event.topic == "tool/wait")
         .map(|event| event.id)

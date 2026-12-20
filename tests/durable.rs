@@ -8,8 +8,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use async_trait::async_trait;
 
 use corduroy_harness::core::{
-    Content, Context, Event, EventId, EventStream, Log, LogError, Message, Pattern, Plugin,
-    PluginError, Query, SessionId, TOOLS, ToolCall, ToolSpec, Tools, plugin_fn, tool_fn,
+    Content, Context, Event, EventId, EventStream, Log, LogError, Message, Plugin, PluginError,
+    Query, SessionId, TOOLS, ToolCall, ToolSpec, Tools, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Harness, HarnessError, MAIN, Next, Operation, Session, Status};
@@ -208,7 +208,14 @@ async fn sessions_the_stream_was_not_handed_are_read_from_the_store() {
 
     let (second, model) = harness(Shelf(stored).open(), [say("still here")]).unwrap();
     // Nothing of the session is in memory, yet it is known and its conversation is whole.
-    assert_eq!(second.events().session(&SessionId::new(MAIN)).len(), 0);
+    assert_eq!(
+        second
+            .events()
+            .read(&Query::all().session(SessionId::new(MAIN)))
+            .unwrap()
+            .len(),
+        0
+    );
     assert!(
         second
             .session_list()
@@ -317,7 +324,8 @@ fn restarted(
 fn payloads(harness: &Harness, topic: &str) -> Vec<String> {
     harness
         .events()
-        .matching(&Pattern::new(topic))
+        .read(&Query::all().topics(topic))
+        .unwrap()
         .into_iter()
         .map(|event| event.payload)
         .collect()

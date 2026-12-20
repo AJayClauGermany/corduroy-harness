@@ -10,7 +10,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use corduroy_harness::core::{EventStream, Message, ModelInfo, ModelRequest, Pattern, SessionId};
+use corduroy_harness::core::{EventStream, Message, ModelInfo, ModelRequest, Query, SessionId};
 use corduroy_harness::{
     Checkpoints, Harness, MAIN, Piece, ProviderErrorKind, Seen, Status, provider,
 };
@@ -231,12 +231,12 @@ async fn an_answer_that_never_ends_is_ended_at_the_timeout() {
         "{:?}",
         outcome.status
     );
-    let ends = events.matching(&Pattern::new("run/end"));
+    let ends = events.read(&Query::all().topics("run/end")).unwrap();
     let end: Value = serde_json::from_str(&ends.last().unwrap().payload).unwrap();
     assert_eq!(end["status"], "failed");
     assert_eq!(end["kind"], "timeout");
     // What the model had written by then is kept, once, and is no part of the conversation.
-    let partials = events.matching(&Pattern::new("model/partial"));
+    let partials = events.read(&Query::all().topics("model/partial")).unwrap();
     assert_eq!(partials.len(), 1);
     let partial: Value = serde_json::from_str(&partials[0].payload).unwrap();
     assert_eq!(partial["why"], "failed");
@@ -326,14 +326,17 @@ async fn a_streamed_answer_is_told_piece_by_piece_and_returned_whole() {
         .collect();
     assert_eq!(shown, "one two three");
     // With a checkpoint for every piece, the checkpoints hold the answer between them.
-    let checkpoints = events.matching(&Pattern::new("model/progress"));
+    let checkpoints = events.read(&Query::all().topics("model/progress")).unwrap();
     let kept: String = checkpoints
         .iter()
         .map(|event| serde_json::from_str::<Value>(&event.payload).unwrap())
         .filter_map(|payload| payload["text"].as_str().map(str::to_owned))
         .collect();
     assert_eq!(kept, "one two three");
-    assert_eq!(events.matching(&Pattern::new("model/partial")), []);
+    assert_eq!(
+        events.read(&Query::all().topics("model/partial")).unwrap(),
+        []
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -358,7 +361,8 @@ async fn a_request_made_again_is_recorded_with_who_retried() {
     );
     assert_eq!(asked.load(Ordering::SeqCst), 4);
     let retries: Vec<Value> = events
-        .matching(&Pattern::new("model/retry"))
+        .read(&Query::all().topics("model/retry"))
+        .unwrap()
         .iter()
         .map(|event| serde_json::from_str(&event.payload).unwrap())
         .collect();
@@ -412,8 +416,14 @@ async fn a_request_is_made_again_by_one_layer_only() {
         outcome.status
     );
     assert_eq!(asked.load(Ordering::SeqCst), 4);
-    assert_eq!(events.matching(&Pattern::new("model/retry")).len(), 3);
-    let ends = events.matching(&Pattern::new("run/end"));
+    assert_eq!(
+        events
+            .read(&Query::all().topics("model/retry"))
+            .unwrap()
+            .len(),
+        3
+    );
+    let ends = events.read(&Query::all().topics("run/end")).unwrap();
     let end: Value = serde_json::from_str(&ends[0].payload).unwrap();
     assert_eq!(end["kind"], "rate-limit", "{end}");
 }

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use anyhow::Result;
 use async_trait::async_trait;
 use corduroy_harness::core::{
-    Context, EventStream, Message, Pattern, PluginError, SessionId, TOOLS, ToolError, ToolResult,
+    Context, EventStream, Message, PluginError, Query, SessionId, TOOLS, ToolError, ToolResult,
     ToolSpec, Tools, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
@@ -52,7 +52,8 @@ fn harness(
 fn tool_results(harness: &Harness) -> Vec<String> {
     harness
         .events()
-        .matching(&Pattern::new("tool/result"))
+        .read(&Query::all().topics("tool/result"))
+        .unwrap()
         .into_iter()
         .map(|event| event.payload)
         .collect()
@@ -183,7 +184,10 @@ async fn a_failing_model_ends_the_run_with_the_error_recorded() {
         panic!("expected a failure, got {:?}", outcome.status);
     };
     assert!(reason.contains("the script ran out"), "{reason}");
-    let ends = harness.events().matching(&Pattern::new("run/end"));
+    let ends = harness
+        .events()
+        .read(&Query::all().topics("run/end"))
+        .unwrap();
     assert_eq!(
         ends[0].payload,
         r#"{"status":"failed","reason":"the script ran out","kind":"other"}"#
@@ -353,7 +357,8 @@ async fn sessions_keep_separate_conversations_on_one_stream() {
     assert!(
         harness
             .events()
-            .session(&child)
+            .read(&Query::all().session(child.clone()))
+            .unwrap()
             .iter()
             .all(|event| event.session.as_ref() == Some(&child))
     );
@@ -376,7 +381,10 @@ async fn sessions_come_back_from_the_log_with_their_parents() {
     // The child's two earlier messages, and the new prompt. The main session was not
     // started a second time.
     assert_eq!(model.requests()[0].messages, 3);
-    let starts = resumed.events().matching(&Pattern::new("session/start"));
+    let starts = resumed
+        .events()
+        .read(&Query::all().topics("session/start"))
+        .unwrap();
     assert_eq!(starts.len(), 2);
 }
 

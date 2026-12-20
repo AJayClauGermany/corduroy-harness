@@ -29,10 +29,12 @@
 //! in memory. The stream holds what its store handed it when it was opened (the whole log,
 //! unless the store says otherwise: see [`Log::read`]) and every commit since.
 //! [`EventStream::read`] reads a page, and asks the store for whatever the stream does not
-//! hold, so it is complete in every case and can fail. The reads that cannot fail
-//! ([`events`](EventStream::events), [`session`](EventStream::session),
-//! [`matching`](EventStream::matching), [`after`](EventStream::after),
-//! [`get`](EventStream::get)) are the convenient form: they answer from what the stream holds.
+//! hold, so it is complete in every case and can fail. It is the one way to look for
+//! events: by session, by topic and after an id, through a [`Query`]. What cannot fail
+//! answers only from memory, and is kept to what has to be read without a store:
+//! [`events`](EventStream::events) (what the stream holds now, which a writer of the log or
+//! a test reads), [`get`](EventStream::get) and [`depth`](EventStream::depth) (an event and
+//! its causes, which are recent).
 
 use alloc::borrow::ToOwned;
 use alloc::boxed::Box;
@@ -352,6 +354,13 @@ pub struct Query {
 }
 
 impl Query {
+    /// Every event of the log: [`first`](Self::first) with no limit. Narrow it with
+    /// [`session`](Self::session), [`topics`](Self::topics) and [`after`](Self::after).
+    #[must_use]
+    pub const fn all() -> Self {
+        Self::first(usize::MAX)
+    }
+
     /// The first `limit` events of the log.
     #[must_use]
     pub const fn first(limit: usize) -> Self {
@@ -703,7 +712,9 @@ impl EventStream {
         })
     }
 
-    /// A copy of every event so far, oldest first.
+    /// A copy of every event the stream holds now, oldest first: the whole log when its store
+    /// handed all of it over, as the one-file store does, and otherwise only part of it. To
+    /// look for events, [`read`](Self::read) them, which is complete.
     #[must_use]
     pub fn events(&self) -> Vec<Event> {
         self.inner.with(|inner| inner.log.clone())
@@ -737,49 +748,6 @@ impl EventStream {
             core::iter::successors(cause_of(id), |&cause| cause_of(cause))
                 .take(limit)
                 .count()
-        })
-    }
-
-    /// A copy of the first `limit` events with an id above `after` for which `keep` holds,
-    /// oldest first.
-    #[must_use]
-    pub fn after(&self, after: EventId, limit: usize, keep: impl Fn(&Event) -> bool) -> Vec<Event> {
-        self.inner.with(|inner| {
-            let start = inner.log.partition_point(|event| event.id <= after);
-            inner
-                .log
-                .iter()
-                .skip(start)
-                .filter(|event| keep(event))
-                .take(limit)
-                .cloned()
-                .collect()
-        })
-    }
-
-    /// A copy of every event whose topic matches `topics`, oldest first.
-    #[must_use]
-    pub fn matching(&self, topics: &Pattern) -> Vec<Event> {
-        self.inner.with(|inner| {
-            inner
-                .log
-                .iter()
-                .filter(|event| topics.matches(&event.topic))
-                .cloned()
-                .collect()
-        })
-    }
-
-    /// A copy of every event that belongs to `session`, oldest first.
-    #[must_use]
-    pub fn session(&self, session: &SessionId) -> Vec<Event> {
-        self.inner.with(|inner| {
-            inner
-                .log
-                .iter()
-                .filter(|event| event.session.as_ref() == Some(session))
-                .cloned()
-                .collect()
         })
     }
 
@@ -911,7 +879,10 @@ mod tests {
         stream.emit(user("tool/call")).unwrap();
 
         assert_eq!(seen.load(Ordering::SeqCst), 2);
-        assert_eq!(stream.matching(&Pattern::new("tool/*")).len(), 3);
+        assert_eq!(
+            stream.read(&Query::all().topics("tool/*")).unwrap().len(),
+            3
+        );
     }
 
     #[test]
@@ -993,10 +964,14 @@ mod tests {
         }
         let topic_a = |event: &Event| event.topic == "a";
 
-        let first = stream.after(EventId::new(0), 2, topic_a);
+        let first = stream
+            .read_where(&Query::first(2).after(EventId::new(0)), topic_a)
+            .unwrap();
         let ids: Vec<u64> = first.iter().map(|event| event.id.get()).collect();
         assert_eq!(ids, [1, 3]);
-        let rest = stream.after(EventId::new(3), 10, topic_a);
+        let rest = stream
+            .read_where(&Query::first(10).after(EventId::new(3)), topic_a)
+            .unwrap();
         assert_eq!(rest.len(), 1);
         assert_eq!(rest[0].id.get(), 4);
     }
@@ -1114,8 +1089,14 @@ mod tests {
         stream.emit(user("message").session(main.clone())).unwrap();
 
         let ids = |events: Vec<Event>| events.iter().map(|e| e.id.get()).collect::<Vec<_>>();
-        assert_eq!(ids(stream.session(&main)), [1, 4]);
-        assert_eq!(ids(stream.session(&child)), [2]);
+        assert_eq!(
+            ids(stream.read(&Query::all().session(main)).unwrap()),
+            [1, 4]
+        );
+        assert_eq!(
+            ids(stream.read(&Query::all().session(child.clone())).unwrap()),
+            [2]
+        );
         assert_eq!(stream.events()[0].to_string(), "#1 main [user] message");
         assert_eq!(child.as_str(), "child");
     }
@@ -1202,7 +1183,10 @@ mod tests {
         let next = stream.emit(user("message").session(side.clone())).unwrap();
         assert_eq!(next.get(), 6);
         // The convenient read answers from memory; the paged one is complete, once each.
-        assert_eq!(ids(stream.session(&side)), [6]);
+        assert_eq!(
+            ids(stream.read(&Query::all().session(side.clone())).unwrap()),
+            [6]
+        );
         let page = stream.read(&Query::first(10).session(side)).unwrap();
         assert_eq!(ids(page), [2, 4, 5, 6]);
         assert_eq!(ids(stream.read(&Query::first(3)).unwrap()), [1, 2, 3]);

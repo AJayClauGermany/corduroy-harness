@@ -170,7 +170,13 @@ fn a_stored_commit_that_cannot_reach_its_file_fails_the_next_one() {
 
     // The commit is stored, in `last.jsonl`, and the stream holds it.
     stream.emit(said("main", "one")).unwrap();
-    assert_eq!(stream.session(&SessionId::new("main")).len(), 1);
+    assert_eq!(
+        stream
+            .read(&Query::all().session(SessionId::new("main")))
+            .unwrap()
+            .len(),
+        1
+    );
     // The next cannot be stored while that one is not in its file, and the stream closes.
     assert!(stream.emit(said("main", "two")).is_err());
     assert!(stream.emit(Draft::new(Source::Harness, "other")).is_err());

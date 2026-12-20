@@ -14,8 +14,8 @@ use corduroy_core::secret::{host_of, to_hosts};
 use std::str::FromStr as _;
 
 use corduroy_core::{
-    Draft, EventStream, GATES, Gates, Keep, ListenerId, PROMPTS, Prompts, Scope, Secret, SessionId,
-    Source, TOOLS, ToolSpec, Tools, plugin_fn,
+    Draft, EventStream, GATES, Gates, Keep, ListenerId, PROMPTS, Prompts, Query, Scope, Secret,
+    SessionId, Source, TOOLS, ToolSpec, Tools, plugin_fn,
 };
 use corduroy_harness::{Done, Errand, Harness, HarnessError, Outcome, Watch};
 use js_sys::{Array, Function, Promise, Reflect};
@@ -401,12 +401,21 @@ impl Agent {
 
     /// Every event of the stream, or of `session` if one is named, oldest first, as the
     /// store is handed them: what a web page keeps to open the agent again.
-    pub fn events(&self, session: Option<String>) -> JsValue {
-        let events = session.map_or_else(
-            || self.events.events(),
-            |session| self.events.session(&SessionId::new(session)),
-        );
-        js_of(&Value::Array(events.iter().map(record::event).collect()))
+    ///
+    /// # Errors
+    ///
+    /// If the store cannot be read.
+    pub fn events(&self, session: Option<String>) -> Result<JsValue, JsError> {
+        let query = session.map_or_else(Query::all, |session| {
+            Query::all().session(SessionId::new(session))
+        });
+        let events = self
+            .events
+            .read(&query)
+            .map_err(|error| JsError::new(&error.to_string()))?;
+        Ok(js_of(&Value::Array(
+            events.iter().map(record::event).collect(),
+        )))
     }
 
     /// Call `listener` with each event whose topic matches `topics` (`*` for all), as it is

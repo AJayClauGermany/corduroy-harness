@@ -1041,6 +1041,7 @@ impl Context<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::event::Query;
     use std::sync::Mutex;
 
     type Journal = Arc<Mutex<Vec<String>>>;
@@ -1231,7 +1232,8 @@ mod tests {
 
     fn topics(app: &App, plugin: &str) -> Vec<String> {
         app.events()
-            .matching(&Pattern::new("plugin/*"))
+            .read(&Query::all().topics("plugin/*"))
+            .unwrap()
             .into_iter()
             .filter(|event| event.payload.contains(&format!("\"{plugin}\"")))
             .map(|event| event.topic)
@@ -1363,7 +1365,8 @@ mod tests {
         assert_eq!(entries(&log), ["from apply", "while loaded"]);
         let lifecycle: Vec<String> = app
             .events()
-            .matching(&Pattern::new("plugin/*"))
+            .read(&Query::all().topics("plugin/*"))
+            .unwrap()
             .into_iter()
             .map(|event| format!("{} {}", event.topic, event.payload))
             .collect();
@@ -1464,7 +1467,10 @@ mod tests {
         assert_eq!(app.state(top), None);
         // Loaded and disposed in one batch, `top` was never started.
         assert_eq!(entries(&log), ["+parent", "-parent"]);
-        let dropped = app.events().matching(&Pattern::new("plugin/dropped"));
+        let dropped = app
+            .events()
+            .read(&Query::all().topics("plugin/dropped"))
+            .unwrap();
         assert_eq!(dropped.len(), 1);
     }
 }

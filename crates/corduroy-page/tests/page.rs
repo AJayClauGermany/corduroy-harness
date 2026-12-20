@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use corduroy_harness::core::{
-    EventStream, GATES, Gate, Gates, Message, Pattern, Plugin, SessionId, TOOL_CALL, TOOLS,
+    EventStream, GATES, Gate, Gates, LogError, Message, Plugin, Query, SessionId, TOOL_CALL, TOOLS,
     ToolSpec, Tools, Verdict, plugin_fn, tool_fn,
 };
 use corduroy_harness::provider::Piece;
@@ -146,13 +146,14 @@ impl Open {
         format!("http://{}", self.host)
     }
 
-    fn recorded(&self, topic: &str) -> Vec<Value> {
-        self.harness
+    fn recorded(&self, topic: &str) -> Result<Vec<Value>, LogError> {
+        Ok(self
+            .harness
             .events()
-            .matching(&Pattern::new(topic))
+            .read(&Query::all().topics(topic))?
             .iter()
             .filter_map(|event| serde_json::from_str(&event.payload).ok())
-            .collect()
+            .collect())
     }
 }
 
@@ -341,7 +342,7 @@ async fn an_answer_given_on_the_page_is_recorded_and_the_host_takes_the_run_on()
     assert_eq!(vague.status, 400);
     let nowhere = json!({"session": "nowhere", "call": "c1", "allow": true});
     assert_eq!(open.answer(Some(&origin), &nowhere).unwrap().status, 404);
-    assert_eq!(open.recorded("gate/answer"), Vec::<Value>::new());
+    assert_eq!(open.recorded("gate/answer").unwrap(), Vec::<Value>::new());
 
     let answered = open.answer(Some(&origin), &allow).unwrap();
 
@@ -350,7 +351,7 @@ async fn an_answer_given_on_the_page_is_recorded_and_the_host_takes_the_run_on()
         (200, r#"{"ok":true}"#)
     );
     // Recorded as the person's, through the page, and nothing run by the page.
-    let recorded = &open.recorded("gate/answer")[0];
+    let recorded = &open.recorded("gate/answer").unwrap()[0];
     assert_eq!(recorded["allow"], json!(true));
     assert_eq!(recorded["via"], json!("page"));
     assert_eq!(open.runs.load(Ordering::SeqCst), 0);
@@ -402,7 +403,7 @@ async fn a_message_typed_on_the_page_begins_a_run_once_the_host_takes_them() {
 
     assert_eq!(post("say", Some(&origin), &hello).unwrap().status, 200);
 
-    let said = &open.recorded("message")[0];
+    let said = &open.recorded("message").unwrap()[0];
     assert_eq!(said["parts"][0]["text"], json!("say hello"));
     assert_eq!(said["via"], json!("page"));
     // The run it began is the host's to take on; until it ends, the session is busy.
@@ -428,8 +429,11 @@ async fn a_stop_asked_on_the_page_ends_a_run_that_waits() {
 
     assert_eq!(open.post("stop", Some(&origin), &stop).unwrap().status, 200);
 
-    assert_eq!(open.recorded("run/stop")[0]["via"], json!("page"));
-    assert_eq!(open.recorded("run/end")[0]["status"], json!("stopped"));
+    assert_eq!(open.recorded("run/stop").unwrap()[0]["via"], json!("page"));
+    assert_eq!(
+        open.recorded("run/end").unwrap()[0]["status"],
+        json!("stopped")
+    );
     assert_eq!(open.runs.load(Ordering::SeqCst), 0);
     let outcome = open.harness.take_on(&main).await.unwrap();
     assert_eq!(outcome.status, Status::Stopped);
@@ -460,11 +464,11 @@ async fn a_refusal_on_the_page_carries_its_reason_to_the_model() {
     assert_eq!(open.answer(Some(&origin), &silent).unwrap().status, 200);
     open.harness.take_on(&main).await.unwrap();
 
-    let recorded = open.recorded("gate/answer");
+    let recorded = open.recorded("gate/answer").unwrap();
     assert_eq!(recorded[0]["reason"], json!("not now"));
     assert_eq!(recorded[1]["reason"], json!("the user declined"));
     assert_eq!(open.runs.load(Ordering::SeqCst), 0);
-    let results = open.recorded("tool/result");
+    let results = open.recorded("tool/result").unwrap();
     assert!(results[0]["output"].as_str().unwrap().contains("not now"));
 }
 
@@ -620,12 +624,13 @@ async fn what_the_model_is_writing_is_served_while_it_writes_and_a_stop_ends_it(
     let request = open
         .harness
         .events()
-        .matching(&Pattern::new("model/request"))
+        .read(&Query::all().topics("model/request"))
+        .unwrap()
         .last()
         .map(|event| event.id.get());
     assert_eq!(writing["request"].as_u64(), request);
     // A preview: nothing of it was recorded but what a stop keeps of every request.
-    assert_eq!(open.recorded("model/partial").len(), 1);
+    assert_eq!(open.recorded("model/partial").unwrap().len(), 1);
 }
 
 #[tokio::test]

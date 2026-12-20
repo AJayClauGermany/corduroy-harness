@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use corduroy_harness::core::{
-    EventStream, Failure, GATES, Gate, Gates, Message, Part, Pattern, Returned, TOOL_CALL, TOOLS,
+    EventStream, Failure, GATES, Gate, Gates, Message, Part, Query, Returned, TOOL_CALL, TOOLS,
     ToolCall, ToolOutput, ToolResult, ToolSpec, Tools, Verdict, plugin_fn, tool_fn,
 };
 use corduroy_harness::errand::{self, Done};
@@ -28,7 +28,8 @@ fn calls(calls: &[(&str, &str)]) -> Message {
 fn payloads(harness: &Harness, topic: &str) -> Vec<Value> {
     harness
         .events()
-        .matching(&Pattern::new(topic))
+        .read(&Query::all().topics(topic))
+        .unwrap()
         .iter()
         .filter_map(|event| serde_json::from_str(&event.payload).ok())
         .collect()

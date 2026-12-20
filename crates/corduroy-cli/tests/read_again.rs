@@ -4,7 +4,7 @@
 //! Uses the add-ons in `add-ons/`; build them first with `cargo add-ons`.
 
 use corduroy_cli::agent::{Agent, AgentError, AgentFile, Places, assemble};
-use corduroy_harness::core::Pattern;
+use corduroy_harness::core::{LogError, Query};
 use corduroy_test_support::{add_on, scratch};
 use serde_json::{Value, json};
 
@@ -34,14 +34,15 @@ fn file(tools: &str, offered: &str, lean: bool) -> Result<AgentFile, AgentError>
 }
 
 /// The payloads of the `tool/named` events the agent's log holds.
-fn named(agent: &Agent) -> Vec<Value> {
-    agent
+fn named(agent: &Agent) -> Result<Vec<Value>, LogError> {
+    let named = agent
         .harness
         .events()
-        .matching(&Pattern::new("tool/named"))
+        .read(&Query::all().topics("tool/named"))?;
+    Ok(named
         .into_iter()
         .filter_map(|event| serde_json::from_str(&event.payload).ok())
-        .collect()
+        .collect())
 }
 
 const ALL: &str = "\"read\", \"bash\"";
@@ -53,7 +54,7 @@ fn a_moved_bare_name_is_put_in_place_and_recorded() {
     let agent = assemble(&first, &places).unwrap();
     assert!(agent.failed.is_empty(), "{:?}", agent.failed);
     assert_eq!(
-        named(&agent),
+        named(&agent).unwrap(),
         [json!({"name": "bash", "tool": "pi-tools__bash"})]
     );
 
@@ -77,7 +78,7 @@ fn a_moved_bare_name_is_put_in_place_and_recorded() {
     assert!(tools.get("pi-tools__bash").is_none());
     assert!(tools.get("pi-tools__read").is_some());
     assert_eq!(
-        named(&agent).last(),
+        named(&agent).unwrap().last(),
         Some(&json!({"name": "bash", "tool": "lean-shell__bash", "was": "pi-tools__bash"}))
     );
 
@@ -113,7 +114,7 @@ fn a_bare_name_does_not_go_to_a_tool_that_takes_other_input() {
     assert_eq!(search.plugin, "search");
     assert!(search.reason.contains("tool/name"), "{}", search.reason);
     assert!(agent.harness.tools().get("read").is_none());
-    assert_eq!(named(&agent).len(), 1);
+    assert_eq!(named(&agent).unwrap().len(), 1);
 
     // Moved back, the add-on that did not start is tried again.
     let back = file("read = \"pi-tools__read\"", ALL, false).unwrap();
@@ -178,7 +179,8 @@ fn where_replacing_is_on_an_add_on_whose_code_changed_is_replaced_in_place() {
     let replaced = agent
         .harness
         .events()
-        .matching(&Pattern::new("plugin/replaced"));
+        .read(&Query::all().topics("plugin/replaced"))
+        .unwrap();
     assert_eq!(replaced.len(), 1);
 
     // New code that needs what the entry does not grant: the old code goes on.

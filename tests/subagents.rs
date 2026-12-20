@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use corduroy_harness::core::{
-    Draft, EventStream, Gate, Pattern, Scope, SessionId, Source, TOOLS, ToolError, ToolSpec, Tools,
+    Draft, EventStream, Gate, Query, Scope, SessionId, Source, TOOLS, ToolError, ToolSpec, Tools,
     Verdict, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
@@ -96,10 +96,19 @@ async fn a_delegated_task_runs_in_a_child_session_and_its_answer_is_the_result()
     assert_eq!(model.requests()[1].messages, 1);
     assert_eq!(results(&harness, MAIN), ["There are 3 files."]);
     // Each part is on the stream: the wait, the child's run, and the signal of its end.
-    assert_eq!(events.matching(&Pattern::new("tool/wait")).len(), 1);
-    let signal = &events.matching(&Pattern::new(SIGNAL))[0];
+    assert_eq!(
+        events
+            .read(&Query::all().topics("tool/wait"))
+            .unwrap()
+            .len(),
+        1
+    );
+    let signal = &events.read(&Query::all().topics(SIGNAL)).unwrap()[0];
     assert!(signal.payload.contains("session/main/1/end"));
-    assert_eq!(events.matching(&Pattern::new("run/end")).len(), 2);
+    assert_eq!(
+        events.read(&Query::all().topics("run/end")).unwrap().len(),
+        2
+    );
 }
 
 #[tokio::test]
@@ -327,7 +336,8 @@ fn flat(asked: &Asked) -> Arc<dyn Gate> {
 fn decisions(harness: &Harness) -> Vec<String> {
     harness
         .events()
-        .matching(&Pattern::new("gate/decision"))
+        .read(&Query::all().topics("gate/decision"))
+        .unwrap()
         .into_iter()
         .map(|event| {
             let payload: serde_json::Value =

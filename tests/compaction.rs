@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use corduroy_harness::core::{
-    CallError, EventStream, Message, ModelInfo, ModelReply, ModelRequest, Pattern, Scope, Service,
+    CallError, EventStream, Message, ModelInfo, ModelReply, ModelRequest, Query, Scope, Service,
     SessionId, StopReason, TOOLS, ToolSpec, Tools, Usage, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
@@ -104,7 +104,7 @@ async fn earlier_turns_give_way_to_a_summary_and_the_current_turn_is_kept_whole(
     assert_eq!(requests[1].messages, 3);
 
     // The log has the cut, and a harness rebuilt from it sees the same conversation.
-    let cut = events.matching(&Pattern::new(COMPACTION));
+    let cut = events.read(&Query::all().topics(COMPACTION)).unwrap();
     assert_eq!(cut.len(), 1);
     let reloaded = harness_from(&events);
     assert_eq!(seen_by_model(&reloaded), seen);
@@ -127,7 +127,11 @@ async fn without_a_compaction_service_nothing_is_condensed() {
     }
     assert_eq!(seen_by_model(&harness).len(), 6);
     assert_eq!(
-        harness.events().matching(&Pattern::new(COMPACTION)).len(),
+        harness
+            .events()
+            .read(&Query::all().topics(COMPACTION))
+            .unwrap()
+            .len(),
         0
     );
 }
@@ -154,7 +158,11 @@ async fn the_compact_add_on_summarises_with_a_model_of_its_own() {
     harness.run("first").await.unwrap();
     harness.run("second").await.unwrap();
     assert_eq!(
-        harness.events().matching(&Pattern::new(COMPACTION)).len(),
+        harness
+            .events()
+            .read(&Query::all().topics(COMPACTION))
+            .unwrap()
+            .len(),
         0
     );
     harness.run("third").await.unwrap();
@@ -165,7 +173,10 @@ async fn the_compact_add_on_summarises_with_a_model_of_its_own() {
     let asked = writer.requests();
     assert_eq!(asked.len(), 1);
     assert!(asked[0].system.contains("condense"));
-    let cut = harness.events().matching(&Pattern::new(COMPACTION));
+    let cut = harness
+        .events()
+        .read(&Query::all().topics(COMPACTION))
+        .unwrap();
     let cut: Value = serde_json::from_str(&cut[0].payload).unwrap();
     assert_eq!(cut["by"], COMPACTION);
 }
@@ -205,7 +216,11 @@ async fn the_compact_add_on_is_due_at_a_share_of_what_the_model_says_it_holds() 
 
     harness.run("first").await.unwrap();
     assert_eq!(
-        harness.events().matching(&Pattern::new(COMPACTION)).len(),
+        harness
+            .events()
+            .read(&Query::all().topics(COMPACTION))
+            .unwrap()
+            .len(),
         0
     );
     harness.run("second").await.unwrap();
@@ -214,7 +229,10 @@ async fn the_compact_add_on_is_due_at_a_share_of_what_the_model_says_it_holds() 
     assert!(seen[0].contains("We talked about one."), "{seen:?}");
     assert_eq!(writer.requests().len(), 1);
     // Why the model stopped is recorded with what the request cost.
-    let usage = harness.events().matching(&Pattern::new("usage"));
+    let usage = harness
+        .events()
+        .read(&Query::all().topics("usage"))
+        .unwrap();
     let usage: Value = serde_json::from_str(&usage[0].payload).unwrap();
     assert_eq!(usage["input_tokens"], 800);
     assert_eq!(usage["stop"], "finished");

@@ -156,20 +156,29 @@ then has no `std`-only field left in `Harness`.
 `Model` stays in the core. The loop asks it on every request (constraint 7 bounds it), so it
 is a harness noun, not only a backend.
 
-### 3. The current call's prototypes go through `lend` (about 150 lines)
+### 3. The current call's prototypes stay (found on trying, 20 December 2026)
 
 The current call was closed on 7 December: the session, the call, the waits, the stop and
 the bound, with everything more lent through `Serve::lend`, "whose contents the core gives
-no meaning". Two prototypes still sit in `call.rs` as named functions:
+no meaning". Two prototypes still sit in `call.rs` as named functions: `Progress`,
+`call::progress` and `Serve::progress` (X33), and `call::on_stop`, `call::stop` and `OnStop`
+(X32). The proposal was to move both into the loop.
 
-- `Progress`, `call::progress` and `Serve::progress` (X33). These already go through
-  `lend`. Only their names are in the core. They move to `src/tool_progress.rs` in the loop.
-- `call::on_stop`, `call::stop` and `OnStop` (X32), with a process-wide table keyed by the
-  stop flag's address. It becomes a lent `Stopping` value that whoever runs the call
-  provides. The table moves with it, out of the core.
+That does not hold. On each side of these two there is a crate written against the core
+alone. The side that reports is `corduroy-shell`, which tells progress line by line, and
+`corduroy-mcp`, which is told of a stop while it waits on a server. The side that runs the
+call is the loop. A value lent through `lend` is found by its type, so the type has to live
+in a crate both sides depend on, and that crate is the core. They pass the *agreement* test
+for the same reason `Message` does.
 
-After this the core's `call` module is the closed frame alone, and a prototype carried with a
-call never touches the core again. That was the point of `lend`.
+What `lend` was meant to buy, they already have. Progress is a lent value, and no frame of
+the current call holds a field for it. What is left in the core is the agreement itself:
+one trait and one function for progress, and one function and one guard for a stop. One
+thing could still be made smaller. `on_stop` keeps a table for the whole process, keyed by
+the address of the stop flag, and anything that sets a flag must call `call::stop`, or the
+work waiting on the stop is never told. If the flag were a type of the core that holds its
+own notifications, the table would go, and a stop that tells nobody could not be written.
+That changes `Serve::stopped_by` and is a decision for X32, not a move.
 
 ### 4. Asking a person leaves `Gates` (C15, already decided; about 60 lines in the core)
 
@@ -186,13 +195,25 @@ in the add-on host, which is a wait inside an add-on's call and therefore bounde
 (`nested_wait`). After that, `Gates` is two registries and `decide`. Asks, signals, errands
 and a child's end are then one mechanism.
 
-### 5. Reading the stream: one way, not eight (no lines removed; the most-used trait gets smaller)
+### 5. Reading the stream: one way (done, 20 December 2026)
 
-`EventStream` reads by `read(&Query)`, `read_where`, `events`, `get`, `after`, `matching`,
-`session` and `depth`. All but `get` and `depth` are queries. `Query` gains what the others
-express (`matching`, a keep function). The others become one-line conveniences in the loop,
-or are dropped. The core's surface for constraint 2 is then `commit`, `subscribe`, `read`
-and `get`.
+`EventStream` had eight ways to read. `read` and `read_where` were complete: they asked the
+store for whatever the stream did not hold. `after`, `matching` and `session` answered from
+memory alone and could not fail. With a store that hands the stream only part of the log,
+as the folder store does (X11), those three gave a short answer and said nothing about it.
+The loop read the gate's answers that way (`Journal::refused_saying`), so the words a person
+gave in refusing a call were lost when the run was taken on by another process.
+`tests/gates.rs` now holds that case down
+(`what_a_person_said_in_refusing_reaches_the_model_after_a_restart`).
+
+Built: `after`, `matching` and `session` are gone. Looking for events is `read(&Query)`, or
+`read_where` with a filter, with `Query::all()` for no limit. They read the store as well as
+memory, and they can fail. The readers that cannot fail are kept to what needs no store:
+`events` (what the stream holds now, for a writer of the log and for tests), `get` and
+`depth` (an event and its causes, which are recent). Every caller moved to the complete
+read. The command's own reads (`moved`, `branch`) and the page's now return an error, or
+show that the log cannot be read, where they used to show less. `corduroy-web`'s
+`Agent.events` can now fail with an error.
 
 ### What stays, and why
 
@@ -210,9 +231,9 @@ and `get`.
 | `Service`, `Services`, `SERVICE_CALL` | 3 | the one calling convention between plugins, recorded with its caller |
 | `sync::Lock`, `json` | none | plumbing for `no_std`; not a contract |
 
-After moves 1 to 4 the core is about 4,700 lines of code instead of 5,900. More to the
+After moves 1, 2 and 4 the core is about 4,850 lines of code instead of 5,900. More to the
 point, its frozen surface loses one module of sixteen capability names, three backend
-traits, two decision points, an ask mechanism and two prototypes. What is left is the eight
+traits, two decision points and an ask mechanism. What is left is the eight
 constraints and the nouns they are written in.
 
 ### Considered and kept apart
@@ -281,13 +302,15 @@ harness from scratch (bring your own everything) is
    declared by the add-on host. This reverses "Not a crate of its own" in Design.
 3. **Move 2**: the backends to (b) `corduroy-reach` or (a) `corduroy-add-on`, and the harness
    stops making their registries.
-4. **Move 3**: progress and on-stop through `lend`. This one is mechanical.
+4. **Move 3**: none, since both prototypes are agreements between crates written against the core
+   alone. Whether the stop flag becomes a type of the core that tells its own listeners is
+   for X32.
 5. **Move 4**: build C15 as a wait for a signal, and delete `Asks` from `Gates`.
-6. **Move 5**: one `read(&Query)`.
+6. **Move 5**: one `read(&Query)`. Done.
 7. **The step-layer merge**, then G35's moves out of the loop.
 8. **The standard set as kinds only**, providers and the log store first.
 9. **Background tool calls** as a plugin over errands and `say`, and `Run::call_tool` /
    `record_results` as decided.
 
-Moves 3, 5 and 1 touch the least and say the most, so they come first. Move 2 waits on the
+Move 5 is done (below). Move 1 touches the least of the rest and says the most. Move 2 waits on the
 choice of its home. Move 4 and the step-layer merge are the real design work.

@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 
-use corduroy_harness::core::{Pattern, Scope};
+use corduroy_harness::core::{Query, Scope};
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::wasm::WasmRuntime;
 use corduroy_harness::{Harness, provider};
@@ -77,7 +77,8 @@ fn agent(
 fn outputs(harness: &Harness) -> Vec<String> {
     harness
         .events()
-        .matching(&Pattern::new("tool/result"))
+        .read(&Query::all().topics("tool/result"))
+        .unwrap()
         .iter()
         .filter_map(|event| serde_json::from_str::<Value>(&event.payload).ok())
         .filter_map(|result| Some(result.get("output")?.as_str()?.to_owned()))
@@ -114,7 +115,11 @@ async fn the_change_and_new_files_go_to_the_other_model_and_its_answer_comes_bac
         asked.system
     );
     // What the add-on sent, as the add-on host recorded it.
-    let sent = &harness.events().matching(&Pattern::new("llm/request"))[0].payload;
+    let sent = &harness
+        .events()
+        .read(&Query::all().topics("llm/request"))
+        .unwrap()[0]
+        .payload;
     assert!(
         sent.contains("The change is meant to: make add total"),
         "{sent}"
