@@ -206,12 +206,17 @@ gave in refusing a call were lost when the run was taken on by another process.
 `tests/gates.rs` now holds that case down
 (`what_a_person_said_in_refusing_reaches_the_model_after_a_restart`).
 
-Built: `after`, `matching` and `session` are gone. Looking for events is `read(&Query)`, or
+This builds part of what was decided on 28 November ([What the record
+promises](design.md#what-the-record-promises)), which this review had missed: the reads
+from memory that span the log go, and one read of a session's events stays, saying when the
+session is not held. Built: `after`, `matching` and `session` are gone. Looking for events is `read(&Query)`, or
 `read_where` with a filter, with `Query::all()` for no limit. They read the store as well as
 memory, and they can fail. The readers that cannot fail are kept to what needs no store:
 `events` (what the stream holds now, for a writer of the log and for tests), `get` and
-`depth` (an event and its causes, which are recent). Every caller moved to the complete
-read. The command's own reads (`moved`, `branch`) and the page's now return an error, or
+`depth` (an event and its causes, which are recent). The decision takes `events` and `get`
+away as well, and brings `session` back once the stream holds a session whole or not at
+all. Neither is done here: `events` has some two hundred callers among the log's writers,
+the conformance checks and the tests. Every other caller moved to the complete read. The command's own reads (`moved`, `branch`) and the page's now return an error, or
 show that the log cannot be read, where they used to show less. `corduroy-web`'s
 `Agent.events` can now fail with an error.
 

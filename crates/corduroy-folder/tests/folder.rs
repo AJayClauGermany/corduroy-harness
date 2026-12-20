@@ -170,13 +170,12 @@ fn a_stored_commit_that_cannot_reach_its_file_fails_the_next_one() {
 
     // The commit is stored, in `last.jsonl`, and the stream holds it.
     stream.emit(said("main", "one")).unwrap();
-    assert_eq!(
-        stream
-            .read(&Query::all().session(SessionId::new("main")))
-            .unwrap()
-            .len(),
-        1
-    );
+    let main = SessionId::new("main");
+    let held = stream
+        .events()
+        .into_iter()
+        .filter(|event| event.session.as_ref() == Some(&main));
+    assert_eq!(held.count(), 1);
     // The next cannot be stored while that one is not in its file, and the stream closes.
     assert!(stream.emit(said("main", "two")).is_err());
     assert!(stream.emit(Draft::new(Source::Harness, "other")).is_err());
@@ -435,11 +434,12 @@ async fn told_after_two_answers(
 }
 
 #[tokio::test]
-async fn as_it_stands_a_read_from_memory_loses_what_the_folder_did_not_hand_over() {
+async fn a_persons_words_reach_the_model_over_a_folder_as_over_one_file() {
     // A person's words in refusing a call are told to the model as a message of theirs
-    // once the calls beside it are done, and are read for that from what the stream holds.
-    // Over the single file that is the log. Over a folder it is the workspace file, so a
-    // process that was not the one answered tells the model nothing (C21).
+    // once the calls beside it are done. They are read for that from the log, store and all,
+    // so a process that was not the one answered tells the model them over a folder too,
+    // whose stream holds only the workspace file (C21). They were once read from what the
+    // stream holds, and lost here.
     let file = scratch("folder-memory-file").join("log.jsonl");
     let folder = scratch("folder-memory");
 
@@ -451,5 +451,5 @@ async fn as_it_stands_a_read_from_memory_loses_what_the_folder_did_not_hand_over
         .unwrap();
 
     assert!(over_file.contains("use the other one"), "{over_file}");
-    assert!(!over_folder.contains("use the other one"), "{over_folder}");
+    assert!(over_folder.contains("use the other one"), "{over_folder}");
 }

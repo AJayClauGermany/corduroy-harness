@@ -910,9 +910,10 @@ to travel with the answer.
 
 The read side is built ([What the record promises](design.md#what-the-record-promises)):
 `Log::read` with a default, and `EventStream::read` and `read_where`, which are paged, may
-fail, and are complete. The reads that cannot fail (`events()`, `session()`, `matching()`,
-`after()`, `get()`) answer from memory, so they are complete only while the store hands the
-stream everything, which the JSON Lines file does.
+fail, and are complete. The reads that cannot fail (`events()`, `get()`, `depth()`; and,
+until 20 December 2026, `session()`, `matching()` and `after()`) answer from memory, so
+they are complete only while the store hands the stream everything, which the JSON Lines
+file does.
 
 What they promise is decided (the same section): the stream holds a session whole or not
 at all; one read from memory stays, a session's events or word that the session is not

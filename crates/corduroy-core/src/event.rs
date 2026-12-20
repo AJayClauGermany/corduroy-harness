@@ -1182,11 +1182,13 @@ mod tests {
         // Numbering carries on after the last event stored, which the stream never held.
         let next = stream.emit(user("message").session(side.clone())).unwrap();
         assert_eq!(next.get(), 6);
-        // The convenient read answers from memory; the paged one is complete, once each.
-        assert_eq!(
-            ids(stream.read(&Query::all().session(side.clone())).unwrap()),
-            [6]
-        );
+        // The stream holds only what it was handed and what came since; a read is complete,
+        // once each.
+        let held = stream
+            .events()
+            .into_iter()
+            .filter(|event| event.session.as_ref() == Some(&side));
+        assert_eq!(ids(held.collect()), [6]);
         let page = stream.read(&Query::first(10).session(side)).unwrap();
         assert_eq!(ids(page), [2, 4, 5, 6]);
         assert_eq!(ids(stream.read(&Query::first(3)).unwrap()), [1, 2, 3]);

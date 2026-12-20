@@ -40,9 +40,9 @@ and `turn/end`, and both spellings are read.
 ### from memory
 
 A read answered from what the stream holds in the process, without asking the store. The
-reads that cannot fail (`events()`, `session()`, `matching()`, `after()`, `get()`) are of
-this kind. `EventStream::read` asks the store for whatever the stream does not hold, so it
-is complete and can fail.
+reads that cannot fail (`events()`, `get()`, `depth()`) are of this kind, and are kept to
+what needs no store. `EventStream::read` asks the store for whatever the stream does not
+hold, so it is complete and can fail: it is how events are looked for.
 
 - **Not** an add-on instance's [memory](add-ons.md#memory-of-an-instance) or the `memory`
   add-on.
