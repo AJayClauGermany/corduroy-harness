@@ -5,7 +5,8 @@ in the core, which are built from others, and, for each kind and each thing that
 run time, which of the core's guarantees holds. It is kept here beside
 [Prototypes](prototypes.md) so that a new part arrives with its row filled in. What it led to
 being decided is written where it belongs in [Design](design.md), each marked *decided 7
-December 2026*; this page keeps the method, the matrix and what is still to do.
+December 2026*; this page keeps the method, the matrix and what is still to do. The second review,
+[What the core constrains](core-constraints.md), follows from it.
 
 ## What earns a place in the core
 

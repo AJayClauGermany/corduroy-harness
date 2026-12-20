@@ -2298,6 +2298,10 @@ gets none by default.
 *Found by reading* the loop module by module (12 December 2026), when its prototypes were
 taken out of the standard set into a crate of their own (`corduroy-experimental`).
 
+*Proposed* (20 December 2026): [What the core constrains](core-constraints.md#what-the-loop-should-merge)
+merges `Operation`, `Shaper` and `Loop::take` into one step layer first, so that each
+part above leaves over it without privileged access.
+
 ## H. The standard set, the command and the agent file
 
 ### H3. What of the harness can the agent file set?

@@ -115,6 +115,9 @@ Working on corduroy itself:
 - [Simplifying the core](core-axes.md): what earns a place in the core, the matrix of each
   kind and action against the core's guarantees, and where each verdict of that review
   stands.
+- [What the core constrains](core-constraints.md): the second review of the core, the
+  eight guarantees it makes that no plugin could, the four forms of tool call over them,
+  and what could leave the core and the loop. A proposal.
 - [Prototypes](prototypes.md): open questions for which one form of an answer has been
   built to be tried: what was built, what it found, what was decided since and what is
   still to decide, with a list of what the prototypes found missing. Promised to nobody.
