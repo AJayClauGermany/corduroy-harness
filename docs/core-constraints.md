@@ -7,8 +7,19 @@ no plugin could make for itself?** Those guarantees are what make corduroy a har
 than a framework. Anything that only *uses* them can leave the core, and most of it can
 leave the loop as well.
 
-It is a proposal. Nothing here is decided. [To decide](#to-decide) lists the choices, and
-each move says what it would change.
+It is a proposal. Nothing here is decided but move 5, which builds what was already
+decided. [To decide](#to-decide) lists the choices, and each move says what it would change.
+
+**Where it stands** (21 December 2026):
+
+| Move | State |
+| --- | --- |
+| 1. The add-on contract to `corduroy-add-on` | proposed, not started |
+| 2. The capability backends out of the core | proposed, not started; its home is to choose |
+| 3. The current call's prototypes into the loop | dropped on trying: they stay in the core |
+| 4. Asking a person leaves `Gates` | proposed; C15 is decided, not built |
+| 5. One way to read the stream | built: `read` and `read_where` only, and `depth` |
+| The eight constraints, the step-layer merge, kinds only, background calls | proposed, not started |
 
 ## The core is a constitution, not a toolbox
 
@@ -195,7 +206,7 @@ in the add-on host, which is a wait inside an add-on's call and therefore bounde
 (`nested_wait`). After that, `Gates` is two registries and `decide`. Asks, signals, errands
 and a child's end are then one mechanism.
 
-### 5. Reading the stream: one way (done, 20 December 2026)
+### 5. Reading the stream: one way (built, 20 and 21 December 2026)
 
 `EventStream` had eight ways to read. `read` and `read_where` were complete: they asked the
 store for whatever the stream did not hold. `after`, `matching` and `session` answered from
@@ -209,16 +220,20 @@ gave in refusing a call were lost when the run was taken on by another process.
 This builds part of what was decided on 28 November ([What the record
 promises](design.md#what-the-record-promises)), which this review had missed: the reads
 from memory that span the log go, and one read of a session's events stays, saying when the
-session is not held. Built: `after`, `matching`, `session`, `events` and `get` are gone. Looking for events is `read(&Query)`, or
-`read_where` with a filter, with `Query::all()` for no limit. They read the store as well as
-memory, and they can fail. The one reader that cannot fail is `depth` (an event's causes, which are recent).
-`events` had some two hundred callers among the log's writers, the conformance checks and
-the tests; they read through `read(&Query::all())` now, and a test that looked at what the
-stream holds in memory says what a read returns instead. What the decision still asks is
-not built: memory by whole session, and `session` back once the stream holds a session
-whole or not at all. The command's own reads (`moved`, `branch`) and the page's now return an error, or
-show that the log cannot be read, where they used to show less. `corduroy-web`'s
-`Agent.events` can now fail with an error.
+session is not held.
+
+- *Built:* `after`, `matching`, `session`, `events`, `get`, `len` and `is_empty` are gone.
+  Looking for events is `read(&Query)`, or `read_where` with a filter, with `Query::all()`
+  for no limit. Both read the store as well as memory, and both can fail. The one read
+  that cannot fail is `depth` (an event's causes, which are recent).
+- *What moved with it:* `events` had some two hundred callers among the log's writers, the
+  conformance checks and the tests; they read through `read(&Query::all())`, and a test
+  that looked at what the stream holds in memory says what a read returns instead. The
+  command's own reads (`moved`, `branch`) and the page's return an error, or show that the
+  log cannot be read, where they used to show less. `corduroy-web`'s `Agent.events` can
+  fail with an error.
+- *Not built:* what the decision asks besides, memory by whole session, and `session` back
+  once the stream holds a session whole or not at all.
 
 ### What stays, and why
 
@@ -311,11 +326,12 @@ harness from scratch (bring your own everything) is
    alone. Whether the stop flag becomes a type of the core that tells its own listeners is
    for X32.
 5. **Move 4**: build C15 as a wait for a signal, and delete `Asks` from `Gates`.
-6. **Move 5**: one `read(&Query)`. Done.
+6. **Move 5**: one `read(&Query)`. Built; memory by whole session is what is left of the
+   decision it builds.
 7. **The step-layer merge**, then G35's moves out of the loop.
 8. **The standard set as kinds only**, providers and the log store first.
 9. **Background tool calls** as a plugin over errands and `say`, and `Run::call_tool` /
    `record_results` as decided.
 
-Move 5 is done (below). Move 1 touches the least of the rest and says the most. Move 2 waits on the
+Move 5 is built (above). Move 1 touches the least of the rest and says the most. Move 2 waits on the
 choice of its home. Move 4 and the step-layer merge are the real design work.

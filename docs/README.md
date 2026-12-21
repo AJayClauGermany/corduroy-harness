@@ -117,7 +117,8 @@ Working on corduroy itself:
   stands.
 - [What the core constrains](core-constraints.md): the second review of the core, the
   eight guarantees it makes that no plugin could, the four forms of tool call over them,
-  and what could leave the core and the loop. A proposal.
+  and what could leave the core and the loop. A proposal, with a table of where each move
+  stands; move 5, one way to read the stream, is built.
 - [Prototypes](prototypes.md): open questions for which one form of an answer has been
   built to be tried: what was built, what it found, what was decided since and what is
   still to decide, with a list of what the prototypes found missing. Promised to nobody.

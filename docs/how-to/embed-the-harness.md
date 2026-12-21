@@ -80,7 +80,8 @@ What to know:
   write.
 - `WasmRuntime::protect(path)` puts a path out of reach of every add-on, as the `corduroy`
   command does for its log and agent file. Do it for yours.
-- `harness.events()` is the stream: read it with `read(&Query::all())` for everything so far, or subscribe.
+- `harness.events()` is the stream: read it with `read(&Query::all())` for everything so
+  far (it can fail, when the store cannot be read), or subscribe.
 
 [`examples/demo.rs`](../../examples/demo.rs) is a complete program (`cargo demo` runs it).
 
