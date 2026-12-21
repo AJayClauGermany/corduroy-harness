@@ -6,9 +6,9 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use corduroy_core::{
-    ADD_ON_LOAD, App, FiberState, GATES, Gates, HTTP, HttpClients, KERNELS, Kernels, MODELS,
-    Models, PROMPTS, Pattern, Prompts, SECRETS, SERVICES, Scope, Secrets, Services, TOOL_CALL,
-    TOOLS, ToolError, Tools, Verdict,
+    ADD_ON_LOAD, App, FiberState, GATES, Gates, HTTP, HttpClients, KERNELS, Kernels, LogError,
+    MODELS, Models, PROMPTS, Prompts, Query, SECRETS, SERVICES, Scope, Secrets, Services,
+    TOOL_CALL, TOOLS, ToolError, Tools, Verdict,
 };
 use corduroy_shell::ShellKernel;
 use corduroy_test_support::{add_on, scratch};
@@ -55,12 +55,13 @@ fn load(name: &str, dir: &Path) -> Result<WasmAddOn, WasmError> {
         .named(name))
 }
 
-fn topics(app: &App, pattern: &str) -> Vec<String> {
-    app.events()
-        .matching(&Pattern::new(pattern))
+fn topics(app: &App, pattern: &str) -> Result<Vec<String>, LogError> {
+    Ok(app
+        .events()
+        .read(&Query::all().topics(pattern))?
         .into_iter()
         .map(|event| event.payload)
-        .collect()
+        .collect())
 }
 
 #[test]
@@ -272,7 +273,7 @@ fn calls_outside_the_scope_are_denied_and_logged() {
         assert!(matches!(result, Err(ToolError::Denied(_))), "{result:?}");
     }
     assert!(!dir.join("a.txt").exists());
-    let denied = topics(&host.app, "capability/denied");
+    let denied = topics(&host.app, "capability/denied").unwrap();
     assert_eq!(denied.len(), 4);
     assert_eq!(
         denied[3],
@@ -376,7 +377,10 @@ fn a_gate_that_cannot_be_configured_does_not_start() {
 
     assert!(matches!(host.app.state(id), Some(FiberState::Failed(_))));
     assert_eq!(host.gates.names(), Vec::<String>::new());
-    assert_eq!(topics(&host.app, "add-on/trapped"), Vec::<String>::new());
+    assert_eq!(
+        topics(&host.app, "add-on/trapped").unwrap(),
+        Vec::<String>::new()
+    );
 }
 
 #[test]
@@ -402,13 +406,16 @@ fn a_runaway_add_on_runs_out_of_fuel() {
     };
     assert!(reason.contains("fuel"), "{reason}");
     // Depending on the component build, even instantiation can use up the budget.
-    let trapped = topics(&host.app, "add-on/trapped");
+    let trapped = topics(&host.app, "add-on/trapped").unwrap();
     assert_eq!(trapped.len(), 1, "{reason}");
     let trap: serde_json::Value = serde_json::from_str(&trapped[0]).unwrap();
     assert_eq!(trap["add-on"], "skills");
     assert_eq!(trap["traps"], 1);
     assert!(trap["reason"].as_str().unwrap().contains("fuel"), "{trap}");
-    assert_eq!(topics(&host.app, "add-on/restarted"), Vec::<String>::new());
+    assert_eq!(
+        topics(&host.app, "add-on/restarted").unwrap(),
+        Vec::<String>::new()
+    );
 }
 
 #[test]
@@ -475,7 +482,11 @@ fn log_clock_and_random_answer_within_their_grants() {
     assert_eq!(random.len(), 32);
     assert_ne!(first["random"], second["random"]);
     // The log line is on the stream under the add-on's name.
-    let logged = host.app.events().matching(&Pattern::new("plugin/log"));
+    let logged = host
+        .app
+        .events()
+        .read(&Query::all().topics("plugin/log"))
+        .unwrap();
     assert_eq!(logged.len(), 2);
     assert_eq!(logged[0].source.to_string(), "plugin:testbed");
     assert_eq!(
@@ -520,8 +531,8 @@ fn log_clock_and_random_are_scoped_like_any_capability() {
         probed["random"]["denied"],
         "capability `random` does not cover `secure`"
     );
-    assert_eq!(topics(&host.app, "plugin/log").len(), 0);
-    assert_eq!(topics(&host.app, "capability/denied").len(), 3);
+    assert_eq!(topics(&host.app, "plugin/log").unwrap().len(), 0);
+    assert_eq!(topics(&host.app, "capability/denied").unwrap().len(), 3);
 }
 
 fn restartable(dir: &Path, restarts: u32) -> Result<WasmAddOn, WasmError> {
@@ -567,21 +578,21 @@ fn a_trapped_add_on_starts_again_from_fresh_memory_on_its_next_call() {
         matches!(&trapped, Err(ToolError::Failed(reason)) if reason.contains("trapped")),
         "{trapped:?}"
     );
-    assert_eq!(topics(&host.app, "add-on/restarted").len(), 0);
+    assert_eq!(topics(&host.app, "add-on/restarted").unwrap().len(), 0);
     // The next call finds a new instance, with its registrations intact and its memory new.
     assert_eq!(
         host.tools.call("testbed__count", "{}").unwrap().to_text(),
         "1"
     );
     assert_eq!(
-        topics(&host.app, "add-on/restarted"),
+        topics(&host.app, "add-on/restarted").unwrap(),
         [r#"{"add-on":"testbed","attempt":1}"#]
     );
     assert_eq!(
-        topics(&host.app, "add-on/trapped").len(),
+        topics(&host.app, "add-on/trapped").unwrap().len(),
         1,
         "{:?}",
-        topics(&host.app, "add-on/trapped")
+        topics(&host.app, "add-on/trapped").unwrap()
     );
 }
 
@@ -599,9 +610,9 @@ fn an_add_on_that_keeps_trapping_is_stopped_until_reloaded() {
         stopped.to_string(),
         "tool failed: add-on `testbed` was stopped after trapping 2 times and must be reloaded"
     );
-    assert_eq!(topics(&host.app, "add-on/restarted").len(), 1);
+    assert_eq!(topics(&host.app, "add-on/restarted").unwrap().len(), 1);
     assert_eq!(
-        topics(&host.app, "add-on/stopped"),
+        topics(&host.app, "add-on/stopped").unwrap(),
         [r#"{"add-on":"testbed","traps":2}"#]
     );
 

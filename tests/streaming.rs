@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use corduroy_harness::core::{EventStream, Message, Pattern, SessionId};
+use corduroy_harness::core::{EventStream, Message, Query, SessionId};
 use corduroy_harness::live::WATCH_BYTES;
 use corduroy_harness::scripted::{ScriptedProvider, say};
 use corduroy_harness::{
@@ -29,7 +29,8 @@ fn harness(
 /// The payload of each event of `topic`.
 fn recorded(events: &EventStream, topic: &str) -> Vec<Value> {
     events
-        .matching(&Pattern::new(topic))
+        .read(&Query::all().topics(topic))
+        .unwrap()
         .iter()
         .map(|event| serde_json::from_str(&event.payload).unwrap())
         .collect()

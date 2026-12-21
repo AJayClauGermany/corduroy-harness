@@ -11,7 +11,8 @@ use anyhow::Result;
 use async_trait::async_trait;
 use corduroy_core::call::Serve;
 use corduroy_core::{
-    Decision, Failure, Gates, Message, Role, TOOL_CALL, ToolCall, ToolResult, Tools, Verdict,
+    Decision, Failure, Gates, LogError, Message, Role, TOOL_CALL, ToolCall, ToolResult, Tools,
+    Verdict,
 };
 use serde_json::{Value, json};
 
@@ -89,7 +90,7 @@ impl Operation for GateOperation {
 
     async fn run(&self, session: &Session) -> Result<Next> {
         let journal = self.sessions.journal(session.id())?;
-        if let Some(said) = said(session, |call| journal.refused_saying(call)) {
+        if let Some(said) = said(session, |call| journal.refused_saying(call))? {
             return Ok(Next::Continue(vec![Effect::from(
                 Message::user().text(said),
             )]));
@@ -149,25 +150,36 @@ impl Operation for GateOperation {
 /// What the person said in refusing calls of the model's last message, if every call of
 /// it has its result and they have not been heard yet: each reason once, in the order of
 /// the calls. `refused` gives what the person said in refusing a call, if they did.
-fn said(session: &Session, refused: impl Fn(&str) -> Option<String>) -> Option<String> {
+fn said(
+    session: &Session,
+    refused: impl Fn(&str) -> Result<Option<String>, LogError>,
+) -> Result<Option<String>, LogError> {
     let conversation = session.conversation();
     let asked = conversation
         .iter()
-        .rposition(|message| message.role == Role::Assistant)?;
-    let answered = conversation.get(asked + 1..)?;
+        .rposition(|message| message.role == Role::Assistant);
+    let Some(asked) = asked else {
+        return Ok(None);
+    };
+    let Some(answered) = conversation.get(asked + 1..) else {
+        return Ok(None);
+    };
     // Results only since the model spoke: a message of the person's, this one included,
     // comes after what they said at the gate.
     let heard = answered.is_empty() || !answered.iter().all(Message::is_tool_results);
     if heard || !session.pending_calls().is_empty() {
-        return None;
+        return Ok(None);
     }
     let mut reasons: Vec<String> = Vec::new();
-    for call in conversation.get(asked)?.tool_calls() {
-        if let Some(reason) = refused(&call.id)
+    let Some(message) = conversation.get(asked) else {
+        return Ok(None);
+    };
+    for call in message.tool_calls() {
+        if let Some(reason) = refused(&call.id)?
             && !reasons.contains(&reason)
         {
             reasons.push(reason);
         }
     }
-    (!reasons.is_empty()).then(|| reasons.join("\n"))
+    Ok((!reasons.is_empty()).then(|| reasons.join("\n")))
 }

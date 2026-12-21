@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use corduroy_harness::core::Message;
 use corduroy_harness::core::add_on::scope_key;
-use corduroy_harness::core::{FiberId, Pattern, Scope, SessionId};
+use corduroy_harness::core::{FiberId, Query, Scope, SessionId};
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::wasm::WasmRuntime;
 use corduroy_harness::{Answer, Harness, MAIN, Status};
@@ -67,7 +67,8 @@ fn agent(work: &Path, replies: impl IntoIterator<Item = Message>) -> Result<Agen
 fn payloads(harness: &Harness, topics: &str) -> Vec<String> {
     harness
         .events()
-        .matching(&Pattern::new(topics))
+        .read(&Query::all().topics(topics))
+        .unwrap()
         .into_iter()
         .map(|event| event.payload)
         .collect()

@@ -34,7 +34,7 @@
 //! session and each session's start, and is told where numbering carries on
 //! ([`EventStream::continuing`]). Everything else is read from a session's file when a
 //! read asks for it ([`Log::read`]). This is the strictest of the forms C21 lists, chosen
-//! because it shows every place that reads from memory what is no longer there.
+//! because it showed every place that read from memory what was no longer there.
 //!
 //! **A session's file is named after its id, encoded** (C13): `s-` and then the id, with
 //! every byte but `a` to `z`, `0` to `9`, `-` and `_` written as `%` and two hexadecimal
@@ -60,9 +60,8 @@
 //! stream.emit(Draft::new(Source::User, "message").session(main.clone()).payload("hi"))?;
 //! drop(stream);
 //!
-//! // Later: the stream holds nothing of the session, and a read finds it in its file.
+//! // Later: the stream is handed nothing of the session, and a read finds it in its file.
 //! let stream = corduroy_folder::open(&folder)?;
-//! assert!(stream.is_empty());
 //! assert_eq!(stream.read(&Query::first(10).session(main))?.len(), 1);
 //! assert_eq!(stream.emit(Draft::new(Source::User, "message"))?.get(), 2);
 //! # drop(stream);

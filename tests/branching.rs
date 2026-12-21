@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use corduroy_harness::core::{
-    EventId, EventStream, Message, SessionId, TOOLS, ToolSpec, Tools, plugin_fn, tool_fn,
+    EventId, EventStream, Message, Query, SessionId, TOOLS, ToolSpec, Tools, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Harness, HarnessError, MAIN, Status, removal};
@@ -26,7 +26,8 @@ fn said(harness: &Harness, session: &str) -> Result<Vec<String>, HarnessError> {
 fn message(harness: &Harness, session: &str, text: &str) -> Option<EventId> {
     harness
         .events()
-        .session(&SessionId::new(session))
+        .read(&Query::all().session(SessionId::new(session)))
+        .unwrap()
         .into_iter()
         .find(|event| event.topic == "message" && event.payload.contains(text))
         .map(|event| event.id)
@@ -47,12 +48,12 @@ async fn a_branch_begins_where_the_other_session_stood_and_goes_its_own_way() {
     harness.run("first").await.unwrap();
     harness.run("second").await.unwrap();
     let after_one = message(&harness, MAIN, "one").unwrap();
-    let before = events.events().len();
+    let before = events.read(&Query::all()).unwrap().len();
 
     // Branch after the first answer: the second exchange is not the branch's.
     let alt = harness.branch_session("alt", &main, after_one).unwrap();
     // One event was stored for it: its start, which names where it came from.
-    let stored = events.events();
+    let stored = events.read(&Query::all()).unwrap();
     assert_eq!(stored.len(), before + 1);
     let start = stored.last().unwrap();
     assert_eq!(start.topic, "session/start");
@@ -102,7 +103,7 @@ async fn a_branch_is_read_back_from_the_log_branched_again_and_removed_with_its_
     // Another process reads the branch back from the log as it is, with nothing left to do.
     let again = Harness::resume(
         Arc::new(ScriptedProvider::new([])),
-        Arc::new(EventStream::load(events.events())),
+        Arc::new(EventStream::load(events.read(&Query::all()).unwrap())),
     )
     .unwrap();
     let whole = ["first", "one", "another way", "three"];
@@ -138,8 +139,9 @@ async fn a_branch_begins_only_where_the_conversation_is_whole() {
             .unwrap_err()
             .to_string()
     };
+    let log = harness.events();
     let topic = |topic: &str| {
-        let events = harness.events().session(&main);
+        let events = log.read(&Query::all().session(main.clone())).unwrap();
         events
             .into_iter()
             .find(|event| event.topic == topic)
@@ -163,7 +165,7 @@ async fn a_branch_begins_only_where_the_conversation_is_whole() {
     );
     // An event of another session, or of none, is no place to branch this one.
     harness.start_session("other", None).unwrap();
-    let elsewhere = harness.events().session(&"other".into())[0].id;
+    let elsewhere = log.read(&Query::all().session("other".into())).unwrap()[0].id;
     assert!(refused(elsewhere).contains("is not an event of session `main`"));
     assert!(matches!(
         harness.branch_session("alt", &"nobody".into(), asked),

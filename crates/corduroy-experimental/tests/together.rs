@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use corduroy_experimental::CALLS_TOGETHER;
 use corduroy_experimental::together::TOGETHER;
 use corduroy_harness::core::{
-    Message, Pattern, Scope, TOOLS, ToolCall, ToolSpec, Tools, plugin_fn, tool_fn,
+    LogError, Message, Query, Scope, TOOLS, ToolCall, ToolSpec, Tools, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, say};
 use corduroy_harness::wasm::WasmRuntime;
@@ -87,17 +87,17 @@ fn results_sent(model: &ScriptedProvider) -> Vec<String> {
 }
 
 /// Each call's trail in the log, in the order it was committed, as `topic id`.
-fn trail(harness: &Harness) -> Vec<String> {
-    harness
+fn trail(harness: &Harness) -> Result<Vec<String>, LogError> {
+    Ok(harness
         .events()
-        .matching(&Pattern::new("tool/*"))
+        .read(&Query::all().topics("tool/*"))?
         .iter()
         .filter_map(|event| {
             let payload: Value = serde_json::from_str(&event.payload).ok()?;
             let id = payload.get("id")?.as_str()?;
             Some(format!("{} {id}", event.topic))
         })
-        .collect()
+        .collect())
 }
 
 #[tokio::test]
@@ -140,7 +140,7 @@ async fn a_call_that_is_not_read_only_is_made_alone() {
 
     harness.run("look, write, look").await.unwrap();
 
-    let trail = trail(&harness);
+    let trail = trail(&harness).unwrap();
     let at = |entry: &str| trail.iter().position(|seen| seen == entry).unwrap();
     // The two reads overlap: the second starts before the first is done.
     assert!(at("tool/start 2") < at("tool/result 1"), "{trail:?}");

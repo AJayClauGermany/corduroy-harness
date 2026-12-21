@@ -11,7 +11,7 @@ use corduroy_experimental::layers::LAYERS as LAYERS_LOOP;
 use corduroy_experimental::together::TOGETHER;
 use corduroy_experimental::{ASK_AGAIN, CALLS_TOGETHER, LAYERS};
 use corduroy_harness::core::{
-    Message, Pattern, Plugin, TOOLS, ToolCall, ToolSpec, Tools, plugin_fn, tool_fn,
+    Message, Plugin, Query, TOOLS, ToolCall, ToolSpec, Tools, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Due, End, Harness, HarnessError, Loop, Run, Status, Step, Taken};
@@ -94,7 +94,8 @@ async fn two_loops_that_each_take_a_part_are_on_together() {
     assert_eq!(
         harness
             .events()
-            .matching(&Pattern::new("model/aside"))
+            .read(&Query::all().topics("model/aside"))
+            .unwrap()
             .len(),
         1
     );
@@ -122,7 +123,8 @@ async fn what_no_layer_takes_is_the_standard_steps() {
     assert_eq!(
         harness
             .events()
-            .matching(&Pattern::new("model/aside"))
+            .read(&Query::all().topics("model/aside"))
+            .unwrap()
             .len(),
         0
     );
@@ -207,7 +209,10 @@ async fn a_layer_can_change_what_is_due_and_leave_it_to_the_next() {
     // step asked it, as the record says.
     let requests = model.requests();
     assert_eq!(requests[0].messages, 2);
-    let asked = harness.events().matching(&Pattern::new("model/request"));
+    let asked = harness
+        .events()
+        .read(&Query::all().topics("model/request"))
+        .unwrap();
     let asked: Value = serde_json::from_str(&asked[0].payload).unwrap();
     assert_eq!(asked["shaped"], json!(["reminds"]));
     // The second took the end, which the first left as it was.

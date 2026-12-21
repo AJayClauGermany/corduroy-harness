@@ -7,7 +7,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use corduroy_harness::core::{
-    Pattern, SessionId, TOOLS, ToolError, ToolSpec, Tools, call, plugin_fn, tool_fn,
+    Query, SessionId, TOOLS, ToolError, ToolSpec, Tools, call, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call as ask, say};
 use corduroy_harness::{Harness, MAIN, Status};
@@ -59,13 +59,17 @@ fn agent(told: bool) -> Result<Arc<Harness>, Box<dyn std::error::Error>> {
 fn started(harness: &Harness) -> bool {
     !harness
         .events()
-        .matching(&Pattern::new("tool/start"))
+        .read(&Query::all().topics("tool/start"))
+        .unwrap()
         .is_empty()
 }
 
 /// The output of the call's `tool/result`.
 fn output(harness: &Harness) -> Option<String> {
-    let results = harness.events().matching(&Pattern::new("tool/result"));
+    let results = harness
+        .events()
+        .read(&Query::all().topics("tool/result"))
+        .unwrap();
     let result: Value = serde_json::from_str(&results.first()?.payload).ok()?;
     Some(result.get("output")?.as_str()?.to_owned())
 }

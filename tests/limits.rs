@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use corduroy_harness::core::{
-    Context, EventStream, Message, Pattern, PluginError, TOOLS, ToolCall, ToolSpec, Tools,
-    plugin_fn, tool_fn,
+    Context, EventStream, Message, PluginError, Query, TOOLS, ToolCall, ToolSpec, Tools, plugin_fn,
+    tool_fn,
 };
 use corduroy_harness::{
     Harness, HarnessError, MAIN, ModelReply, ModelRequest, Provider, ProviderError, Status,
@@ -89,7 +89,8 @@ fn harness(provider: Arc<dyn Provider>) -> Result<Harness, HarnessError> {
 fn ends(harness: &Harness) -> Vec<String> {
     harness
         .events()
-        .matching(&Pattern::new("run/end"))
+        .read(&Query::all().topics("run/end"))
+        .unwrap()
         .into_iter()
         .map(|event| event.payload)
         .collect()
@@ -133,7 +134,9 @@ async fn what_the_model_wrote_is_counted_from_the_last_prompt_and_read_from_the_
     }
 
     // A harness opened on the same log counts the same.
-    let events = Arc::new(EventStream::load(harness.events().events()));
+    let events = Arc::new(EventStream::load(
+        harness.events().read(&Query::all()).unwrap(),
+    ));
     let resumed = Harness::resume(model, events).unwrap();
     let session = resumed.journal(&MAIN.into()).unwrap().session();
     assert_eq!(session.turn_output_tokens(), 80);
@@ -170,13 +173,18 @@ async fn a_request_still_being_answered_when_the_time_is_up_is_dropped() {
         began.elapsed()
     );
     // The request is in the log with no answer, and the run has its end.
-    let asked = harness.events().matching(&Pattern::new("model/request"));
+    let asked = harness
+        .events()
+        .read(&Query::all().topics("model/request"))
+        .unwrap();
     assert_eq!(asked.len(), 1);
     assert_eq!(ends(&harness), [r#"{"status":"time-limit"}"#]);
 
     // Taken on again, the run has its whole time again: here, long enough for an answer.
     let model = Counted::new([saying("here", 1)]);
-    let events = Arc::new(EventStream::load(harness.events().events()));
+    let events = Arc::new(EventStream::load(
+        harness.events().read(&Query::all()).unwrap(),
+    ));
     let patient = Harness::resume(model, events)
         .unwrap()
         .with_time_limit(Duration::from_secs(60));
@@ -293,7 +301,8 @@ async fn a_log_that_says_finished_reads_as_finished() {
     harness.run("write").await.unwrap();
     let events: Vec<_> = harness
         .events()
-        .events()
+        .read(&Query::all())
+        .unwrap()
         .into_iter()
         .map(|mut event| {
             if event.topic == "run/end" {
@@ -336,7 +345,7 @@ async fn the_end_of_a_run_says_what_its_requests_used_in_all() {
 
     // A process that stopped after the first request left its `usage` in the log; the one
     // that picks the run up adds its own request to it.
-    let all = whole.events().events();
+    let all = whole.events().read(&Query::all()).unwrap();
     let first_answer = all.iter().position(|event| event.topic == "usage").unwrap();
     let survived = EventStream::load(all.into_iter().take(first_answer + 1));
     let picked_up = Harness::resume(Counted::new([saying("done", 5)]), Arc::new(survived)).unwrap();
@@ -400,7 +409,10 @@ async fn a_tool_call_that_outlasts_its_bound_is_answered_as_timed_out_and_the_ru
     );
     assert_eq!(model.asked(), 2);
     // The call has its whole trail, and its result says what happened to it.
-    let results = harness.events().matching(&Pattern::new("tool/result"));
+    let results = harness
+        .events()
+        .read(&Query::all().topics("tool/result"))
+        .unwrap();
     let [result] = results.as_slice() else {
         panic!("expected one result, found {results:?}");
     };
@@ -425,7 +437,10 @@ async fn a_bounded_tool_that_looks_is_told_to_stop_when_its_time_is_up() {
     // Nothing but the bound ends this tool: without it the test would never return.
     assert!(matches!(outcome.status, Status::Finished { .. }));
     // The run itself was never asked to stop.
-    let stops = harness.events().matching(&Pattern::new("run/stop"));
+    let stops = harness
+        .events()
+        .read(&Query::all().topics("run/stop"))
+        .unwrap();
     assert_eq!(stops, Vec::new());
 }
 
@@ -439,7 +454,10 @@ async fn a_tool_call_within_its_bound_returns_as_it_always_did() {
     let outcome = harness.run("work").await.unwrap();
 
     assert!(matches!(outcome.status, Status::Finished { .. }));
-    let results = harness.events().matching(&Pattern::new("tool/result"));
+    let results = harness
+        .events()
+        .read(&Query::all().topics("tool/result"))
+        .unwrap();
     assert!(
         results
             .iter()

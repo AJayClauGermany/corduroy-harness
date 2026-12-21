@@ -7,9 +7,9 @@ use std::error::Error;
 use std::sync::Arc;
 
 use corduroy_core::{
-    App, Draft, EventStream, FiberState, GATES, Gates, HTTP, HttpClients, KERNELS, Kernels, MODELS,
-    Models, PROMPTS, Pattern, Prompts, SECRETS, SERVICES, Scope, Secrets, Services, Source,
-    TOOL_NAME, TOOLS, Tools, Verdict,
+    App, Draft, EventStream, FiberState, GATES, Gates, HTTP, HttpClients, KERNELS, Kernels,
+    LogError, MODELS, Models, PROMPTS, Prompts, Query, SECRETS, SERVICES, Scope, Secrets, Services,
+    Source, TOOL_NAME, TOOLS, Tools, Verdict,
 };
 use corduroy_test_support::add_on;
 use corduroy_wasm::{WasmAddOn, WasmRuntime};
@@ -46,12 +46,13 @@ fn load(name: &str) -> Result<WasmAddOn, Box<dyn Error>> {
 }
 
 /// The payloads of the `tool/named` events the log holds.
-fn named(app: &App) -> Vec<Value> {
-    app.events()
-        .matching(&Pattern::new("tool/named"))
+fn named(app: &App) -> Result<Vec<Value>, LogError> {
+    Ok(app
+        .events()
+        .read(&Query::all().topics("tool/named"))?
         .into_iter()
         .filter_map(|event| serde_json::from_str(&event.payload).ok())
-        .collect()
+        .collect())
 }
 
 #[test]
@@ -62,7 +63,7 @@ fn a_name_is_recorded_where_it_first_goes_and_again_only_when_it_moves() {
         .app
         .plugin(load("pi-tools").unwrap().bare([("read", "look")]));
     assert_eq!(
-        named(&host.app),
+        named(&host.app).unwrap(),
         [json!({"name": "look", "tool": "pi-tools__read"})]
     );
 
@@ -70,7 +71,7 @@ fn a_name_is_recorded_where_it_first_goes_and_again_only_when_it_moves() {
     host.app.dispose(first).unwrap();
     host.app
         .plugin(load("pi-tools").unwrap().bare([("read", "look")]));
-    assert_eq!(named(&host.app).len(), 1);
+    assert_eq!(named(&host.app).unwrap().len(), 1);
 
     // Another add-on of the same tools: the name moves, and the move is recorded.
     let mut again = started(events).unwrap();
@@ -83,7 +84,7 @@ fn a_name_is_recorded_where_it_first_goes_and_again_only_when_it_moves() {
     );
     assert_eq!(again.app.state(moved), Some(&FiberState::Active));
     assert_eq!(
-        named(&again.app).last(),
+        named(&again.app).unwrap().last(),
         Some(&json!({"name": "look", "tool": "pi-copy__read", "was": "pi-tools__read"}))
     );
     assert!(again.tools.get("look").is_some());
@@ -109,7 +110,7 @@ fn a_tool_that_takes_other_input_does_not_take_the_name_unless_a_gate_allows() {
     assert!(why.contains("`look` would go to `search__grep`"), "{why}");
     assert!(why.contains(TOOL_NAME), "{why}");
     assert!(host.tools.get("look").is_none());
-    assert_eq!(named(&host.app).len(), 1);
+    assert_eq!(named(&host.app).unwrap().len(), 1);
 
     // A gate at the point may allow it, and then the move is recorded.
     host.gates
@@ -128,7 +129,7 @@ fn a_tool_that_takes_other_input_does_not_take_the_name_unless_a_gate_allows() {
     host.app.reload(refused).unwrap();
     assert_eq!(host.app.state(refused), Some(&FiberState::Active));
     assert_eq!(
-        named(&host.app).last(),
+        named(&host.app).unwrap().last(),
         Some(&json!({"name": "look", "tool": "search__grep", "was": "pi-tools__read"}))
     );
 }

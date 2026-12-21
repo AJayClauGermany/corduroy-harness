@@ -8,9 +8,9 @@ use std::time::Duration;
 
 use corduroy_core::{
     App, Draft, EventStream, GATES, Gates, HTTP, HttpClient, HttpClients, HttpRequest,
-    HttpResponse, MODELS, Message, Model, ModelError, ModelReply, ModelRequest, Models, PROMPTS,
-    Pattern, Prompts, SECRETS, SERVICES, Scope, Secret, Secrets, Services, SessionId, Source,
-    StopReason, TOOLS, Tools, Usage,
+    HttpResponse, LogError, MODELS, Message, Model, ModelError, ModelReply, ModelRequest, Models,
+    PROMPTS, Prompts, Query, SECRETS, SERVICES, Scope, Secret, Secrets, Services, SessionId,
+    Source, StopReason, TOOLS, Tools, Usage,
 };
 use corduroy_test_support::add_on;
 use corduroy_wasm::{Limits, WasmAddOn, WasmRuntime};
@@ -75,12 +75,13 @@ fn call(host: &Host, tool: &str, input: &Value) -> Result<Value, Box<dyn Error>>
     )?)
 }
 
-fn payloads(app: &App, topic: &str) -> Vec<Value> {
-    app.events()
-        .matching(&Pattern::new(topic))
+fn payloads(app: &App, topic: &str) -> Result<Vec<Value>, LogError> {
+    Ok(app
+        .events()
+        .read(&Query::all().topics(topic))?
         .iter()
         .filter_map(|event| serde_json::from_str(&event.payload).ok())
-        .collect()
+        .collect())
 }
 
 #[test]
@@ -171,7 +172,7 @@ fn an_add_on_asks_the_models_its_grant_names_and_the_exchange_is_recorded() {
         "{elsewhere}"
     );
     assert_eq!(failed["failed"], "the model failed: overloaded");
-    let requests = payloads(&host.app, "llm/request");
+    let requests = payloads(&host.app, "llm/request").unwrap();
     assert_eq!(requests.len(), 2);
     assert_eq!(requests[0]["model"], "local/small");
     assert_eq!(requests[0]["system"], "terse");
@@ -180,7 +181,7 @@ fn an_add_on_asks_the_models_its_grant_names_and_the_exchange_is_recorded() {
         json!({"role": "user", "text": "hello"})
     );
     // What an add-on's own model call cost is in the record, with why the model stopped.
-    let responses = payloads(&host.app, "llm/response");
+    let responses = payloads(&host.app, "llm/response").unwrap();
     assert_eq!(
         responses[0],
         json!({
@@ -269,17 +270,21 @@ fn an_add_on_sends_requests_to_its_hosts_with_secrets_it_never_sees() {
         ]
     );
     assert_eq!(request.body.as_deref(), Some(&b"ping"[..]));
-    let recorded = &payloads(&host.app, "http/request")[0];
+    let recorded = &payloads(&host.app, "http/request").unwrap()[0];
     assert_eq!(
         recorded["headers"][1],
         json!({"name": "authorization", "secret": "token"})
     );
-    assert_eq!(payloads(&host.app, "http/response")[0]["status"], 200);
+    assert_eq!(
+        payloads(&host.app, "http/response").unwrap()[0]["status"],
+        200
+    );
     // The value is nowhere on the stream.
     assert!(
         host.app
             .events()
-            .events()
+            .read(&Query::all())
+            .unwrap()
             .iter()
             .all(|event| !event.payload.contains("s3cret-value"))
     );
@@ -329,7 +334,7 @@ fn a_secret_that_names_its_hosts_is_written_into_requests_to_those_only() {
     );
     drop(sent);
     assert_eq!(
-        payloads(&host.app, "secret/refused"),
+        payloads(&host.app, "secret/refused").unwrap(),
         [json!({"add-on": "testbed", "secret": "token", "host": "evil.example.org"})]
     );
 }
@@ -394,7 +399,10 @@ fn requests_beyond_the_grant_are_refused_before_they_are_sent() {
         );
     }
     assert_eq!(host.sent.lock().unwrap().len(), 0);
-    assert_eq!(payloads(&host.app, "http/request"), Vec::<Value>::new());
+    assert_eq!(
+        payloads(&host.app, "http/request").unwrap(),
+        Vec::<Value>::new()
+    );
 }
 
 #[test]
@@ -453,5 +461,8 @@ fn an_add_on_cannot_write_its_state_store_through_events() {
         .emit(Draft::new(Source::Harness, "ping").payload(r#"{"key":"k","value":"forged"}"#))
         .unwrap();
 
-    assert_eq!(payloads(&host.app, "state/set"), Vec::<Value>::new());
+    assert_eq!(
+        payloads(&host.app, "state/set").unwrap(),
+        Vec::<Value>::new()
+    );
 }

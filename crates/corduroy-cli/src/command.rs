@@ -61,7 +61,7 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 
 use corduroy_harness::core::{
-    Event, EventId, EventStream, Message, Part, Pattern, Query, SessionId,
+    Event, EventId, EventStream, LogError, Message, Part, Pattern, Query, SessionId,
 };
 use corduroy_harness::{Arrivals, Front, Harness, HarnessError, MAIN, Status};
 use tokio::sync::Notify;
@@ -389,10 +389,10 @@ fn load(
     let opened = agent
         .harness
         .events()
-        .matching(&Pattern::new("process/start"))
+        .read(&Query::all().topics("process/start"))?
         .last()
         .map(|event| event.id);
-    for line in moved(&agent.harness, opened) {
+    for line in moved(&agent.harness, opened)? {
         say(out, &line);
     }
     for line in unmatched(&agent).0 {
@@ -411,12 +411,18 @@ fn load(
 
 /// A line for each bare name the log says went to another tool after the event `after`:
 /// the person is told, and that the tool that had it is still there under its full name.
-fn moved(harness: &Harness, after: Option<EventId>) -> Vec<String> {
-    harness
+///
+/// # Errors
+///
+/// If the log cannot be read.
+fn moved(harness: &Harness, after: Option<EventId>) -> Result<Vec<String>, LogError> {
+    let query = Query::all()
+        .topics("tool/named")
+        .after(after.unwrap_or(EventId::new(0)));
+    let moved = harness
         .events()
-        .matching(&Pattern::new("tool/named"))
+        .read(&query)?
         .into_iter()
-        .filter(|event| after.is_none_or(|after| event.id > after))
         .filter_map(|event| serde_json::from_str::<serde_json::Value>(&event.payload).ok())
         .filter_map(|named| {
             let text = |key: &str| named.get(key)?.as_str().map(str::to_owned);
@@ -426,7 +432,8 @@ fn moved(harness: &Harness, after: Option<EventId>) -> Vec<String> {
                  name; [tools] in the agent file says which"
             ))
         })
-        .collect()
+        .collect();
+    Ok(moved)
 }
 
 /// Read the agent file again between runs and put in place what changed of its add-ons and
@@ -455,14 +462,14 @@ fn read_again(
     };
     let events = agent.harness.events();
     let last = events
-        .matching(&Pattern::new("tool/named"))
+        .read(&Query::all().topics("tool/named"))?
         .last()
         .map(|event| event.id);
     let read = agent.read_again(&file, places, standard)?;
     for line in changed(&read) {
         say(out, &line);
     }
-    for line in moved(&agent.harness, last) {
+    for line in moved(&agent.harness, last)? {
         say(out, &line);
     }
     // Said as the agent was put together, and again only when something changed or a run
@@ -913,7 +920,7 @@ fn branch(harness: &Harness, from: &SessionId, name: &str, at: Option<&str>, out
             .map_err(|_| format!("`{at}` is not an event's number: `corduroy log` shows them"))?,
         None => harness
             .events()
-            .session(from)
+            .read(&Query::all().session(from.clone()))?
             .last()
             .map(|last| last.id)
             .ok_or_else(|| format!("session `{from}` has no events to branch after"))?,

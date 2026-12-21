@@ -49,7 +49,7 @@
 //! ```
 //! # let path = std::env::temp_dir().join(format!("corduroy-jsonl-doc-{}.jsonl", std::process::id()));
 //! # drop(std::fs::remove_file(&path));
-//! use corduroy_core::{Draft, Source};
+//! use corduroy_core::{Draft, Query, Source};
 //!
 //! let stream = corduroy_jsonl::open(&path)?;
 //! stream.emit(Draft::new(Source::User, "message").payload("hi"))?;
@@ -57,7 +57,7 @@
 //!
 //! // Later, perhaps after a crash: the same events, and numbering carries on.
 //! let stream = corduroy_jsonl::open(&path)?;
-//! assert_eq!(stream.len(), 1);
+//! assert_eq!(stream.read(&Query::all())?.len(), 1);
 //! assert_eq!(stream.emit(Draft::new(Source::User, "message"))?.get(), 2);
 //! # drop(stream);
 //! # drop(std::fs::remove_file(&path));
@@ -613,7 +613,7 @@ fn parse_commit(line: &str, mut last: u64) -> Result<Vec<Event>, String> {
 #[cfg(test)]
 mod tests {
 
-    use corduroy_core::Source;
+    use corduroy_core::{Query, Source};
     use corduroy_test_support::scratch;
 
     use super::*;
@@ -643,12 +643,12 @@ mod tests {
                 Draft::new(Source::Agent, "tool/call").cause_in_batch(0),
             ])
             .unwrap();
-        let written = stream.events();
+        let written = stream.read(&Query::all()).unwrap();
         drop(stream);
 
         let stream = open(&path).unwrap();
 
-        assert_eq!(stream.events(), written);
+        assert_eq!(stream.read(&Query::all()).unwrap(), written);
         assert_eq!(stream.emit(user("next")).unwrap().get(), 4);
         // Read once the log lets go of it: on Windows a locked file cannot be read by another.
         drop(stream);
@@ -673,7 +673,7 @@ mod tests {
         // As an earlier build wrote it: a line for every commit, empty ones included.
         fs::write(&path, format!("{text}[]\n[]\n")).unwrap();
         let stream = open(&path).unwrap();
-        assert_eq!(stream.events().len(), 1);
+        assert_eq!(stream.read(&Query::all()).unwrap().len(), 1);
         assert_eq!(stream.emit(user("b")).unwrap().get(), 2);
     }
 
@@ -691,7 +691,7 @@ mod tests {
 
         let stream = open(&path).unwrap();
 
-        assert_eq!(stream.len(), 1);
+        assert_eq!(stream.read(&Query::all()).unwrap().len(), 1);
         assert_eq!(stream.emit(user("next")).unwrap().get(), 2);
         // Read once the log lets go of it: on Windows a locked file cannot be read by another.
         drop(stream);
@@ -701,7 +701,7 @@ mod tests {
         let after = text.strip_prefix(whole.as_str()).unwrap();
         assert_eq!(after.lines().count(), 1, "{after:?}");
         assert!(after.starts_with("[{"), "{after:?}");
-        assert_eq!(open(&path).unwrap().len(), 2);
+        assert_eq!(open(&path).unwrap().read(&Query::all()).unwrap().len(), 2);
     }
 
     #[test]
@@ -715,7 +715,7 @@ mod tests {
 
         let text = fs::read_to_string(&path).unwrap();
         assert!(text.starts_with(r#"{"corduroy-log":4}"#), "{text:?}");
-        assert_eq!(open(&path).unwrap().len(), 1);
+        assert_eq!(open(&path).unwrap().read(&Query::all()).unwrap().len(), 1);
     }
 
     /// The writer's lock keeps every other process from reading on Windows, so reading
@@ -769,13 +769,16 @@ mod tests {
         fs::write(&path, old).unwrap();
 
         let stream = open(&path).unwrap();
-        assert_eq!(stream.events()[0].time, 0);
+        assert_eq!(stream.read(&Query::all()).unwrap()[0].time, 0);
         stream.emit(user("b")).unwrap();
-        let stored = stream.events()[1].time;
+        let stored = stream.read(&Query::all()).unwrap()[1].time;
         drop(stream);
 
         assert!(stored > 0);
-        assert_eq!(open(&path).unwrap().events()[1].time, stored);
+        assert_eq!(
+            open(&path).unwrap().read(&Query::all()).unwrap()[1].time,
+            stored
+        );
     }
 
     #[test]
@@ -797,10 +800,10 @@ mod tests {
         for payload in payloads {
             stream.emit(user("a").payload(payload)).unwrap();
         }
-        let written = stream.events();
+        let written = stream.read(&Query::all()).unwrap();
         drop(stream);
 
-        let read = open(&path).unwrap().events();
+        let read = open(&path).unwrap().read(&Query::all()).unwrap();
         assert_eq!(read, written);
         let read: Vec<&str> = read.iter().map(|event| event.payload.as_str()).collect();
         assert_eq!(read, payloads);
@@ -828,7 +831,7 @@ mod tests {
         fs::write(&path, VERSION_TWO).unwrap();
 
         let stream = open(&path).unwrap();
-        let events = stream.events();
+        let events = stream.read(&Query::all()).unwrap();
         assert_eq!(events.len(), 3);
         assert_eq!(
             events[0].payload,
@@ -850,7 +853,7 @@ mod tests {
         let kept: Vec<&str> = text.lines().skip(1).take(old.len()).collect();
         assert_eq!(kept, old);
         assert!(text.contains(r#""payload":{"a":1}"#), "{text}");
-        let again = open(&path).unwrap().events();
+        let again = open(&path).unwrap().read(&Query::all()).unwrap();
         assert_eq!(again.len(), 4);
         assert_eq!(again[..3], events[..]);
         assert_eq!(again[3].payload, r#"{"a":1}"#);
@@ -866,7 +869,7 @@ mod tests {
         fs::write(&path, VERSION_THREE).unwrap();
 
         let stream = open(&path).unwrap();
-        let events = stream.events();
+        let events = stream.read(&Query::all()).unwrap();
         assert_eq!(events.len(), 4);
         // `host` is what the harness's source was written as, and reads as the harness's.
         assert_eq!(events[1].source, Source::Harness);
@@ -889,7 +892,7 @@ mod tests {
         let kept: Vec<&str> = text.lines().skip(1).take(old.len()).collect();
         assert_eq!(kept, old);
         assert!(text.contains(r#""source":"harness""#), "{text}");
-        assert_eq!(open(&path).unwrap().len(), 5);
+        assert_eq!(open(&path).unwrap().read(&Query::all()).unwrap().len(), 5);
     }
 
     /// The markers removing `sessions` leave, as the harness writes them.
@@ -922,7 +925,7 @@ mod tests {
         drop(stream);
 
         let removed = remove(&path, |events| {
-            assert_eq!(events.len(), 5);
+            assert_eq!(events.read(&Query::all()).unwrap().len(), 5);
             Ok(markers(&["side"]))
         })
         .unwrap();
@@ -930,7 +933,8 @@ mod tests {
         assert_eq!(removed, BTreeSet::from([side.clone()]));
         let stream = open(&path).unwrap();
         let kept: Vec<(u64, String)> = stream
-            .events()
+            .read(&Query::all())
+            .unwrap()
             .into_iter()
             .map(|event| (event.id.get(), event.topic))
             .collect();
@@ -941,8 +945,8 @@ mod tests {
             .zip(topics.map(str::to_owned))
             .collect();
         assert_eq!(kept, expected);
-        assert_eq!(stream.session(&side).len(), 0);
-        assert_eq!(stream.events()[3].payload, "side");
+        assert_eq!(stream.read(&Query::all().session(side)).unwrap().len(), 0);
+        assert_eq!(stream.read(&Query::all()).unwrap()[3].payload, "side");
         assert_eq!(stream.emit(user("e")).unwrap().get(), 7);
         drop(stream);
         let text = fs::read_to_string(&path).unwrap();

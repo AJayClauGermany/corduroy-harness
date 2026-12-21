@@ -88,7 +88,7 @@ impl Hearing {
 
 #[cfg(test)]
 mod tests {
-    use corduroy_core::{Draft, EventStream, Scope, Source};
+    use corduroy_core::{Draft, EventStream, Query, Scope, Source};
 
     use super::*;
 
@@ -99,7 +99,8 @@ mod tests {
             .payload(payload);
         let id = stream.emit(draft).unwrap();
         let event = stream
-            .matching(&Pattern::new(topic))
+            .read(&Query::all().topics(topic))
+            .unwrap()
             .into_iter()
             .find(|event| event.id == id)
             .unwrap();

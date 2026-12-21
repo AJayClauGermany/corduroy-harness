@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use corduroy_harness::core::{
-    EventStream, Message, ModelError, ModelInfo, ModelRequest, Pattern, Scope,
+    EventStream, Message, ModelError, ModelInfo, ModelRequest, Query, Scope,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::wasm::WasmRuntime;
@@ -173,7 +173,10 @@ async fn an_add_on_asks_a_model_a_provider_serves_during_a_run() {
             answer: "done".into()
         }
     );
-    let result = harness.events().matching(&Pattern::new("tool/result"));
+    let result = harness
+        .events()
+        .read(&Query::all().topics("tool/result"))
+        .unwrap();
     let result: serde_json::Value = serde_json::from_str(&result[0].payload).unwrap();
     assert_eq!(result["output"], "\"a summary\"");
     assert_eq!(helper.requests()[0].system, "terse");

@@ -2678,11 +2678,10 @@ core before the freeze for that, and built:
   stream holds with what the store returns. The harness rebuilds sessions and the list of
   them through it, the add-on host rebuilds an add-on's `state` and answers
   `log-read` through it, and `corduroy log` prints through it.
-- The existing ones (`events()`, `session()`, `matching()`, `after()`, `get()`) cannot
-  fail, so they answer from what the stream holds: the whole log while the store loads
-  everything, which the JSON Lines file does.
+- The one read that remains outside them, `depth()`, cannot fail, so it answers from what
+  the stream holds: a chain of causes, which is recent.
 
-**One read answers from memory, and says when it cannot (decided, not built).** Under a
+**One read answers from memory, and says when it cannot (decided, partly built).** Under a
 store that keeps part of the log back, a read from memory that cannot fail answers from a
 part and does not say so: an old session reads as an empty one. A
 [prototype of the folder store](prototypes.md#x11-the-log-as-a-folder) found three such
@@ -2694,6 +2693,11 @@ to what cannot mislead.
 - *The four that read across the whole log from memory go* before the freeze (`events()`,
   `matching()`, `after()`, `get()`). `read` is the primitive, and whatever is convenient is
   built on it, outside the core.
+- *Built so far* (21 December 2026): the four are gone, and `session()` with them; `read`
+  is the one way to read events, by the loop, the command, the page, the log's writers,
+  the conformance checks and the tests alike, and `depth()` the one read from memory. Not
+  built: memory by whole session, and the read from memory of one session, which needs it
+  (`session()` went rather than answer from a part until then).
 - *What a store hands over.* The workspace's own events, and every session with a run
   unfinished or waiting. Any other session is loaded whole the first time a read names it.
   How a store finds either without reading every session's file is still open (C21 in

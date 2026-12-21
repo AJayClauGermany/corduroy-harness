@@ -9,9 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use corduroy_harness::Harness;
-use corduroy_harness::core::{
-    HttpClient, HttpRequest, HttpResponse, Keep, Message, Pattern, Scope,
-};
+use corduroy_harness::core::{HttpClient, HttpRequest, HttpResponse, Keep, Message, Query, Scope};
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::wasm::{WasmAddOn, WasmRuntime};
 use corduroy_test_support::{add_on, bare_names, scratch};
@@ -49,7 +47,8 @@ fn load(work: &Path, name: &str, grants: &[(&str, Scope)]) -> Result<WasmAddOn, 
 fn outputs(harness: &Harness) -> Vec<String> {
     harness
         .events()
-        .matching(&Pattern::new("tool/result"))
+        .read(&Query::all().topics("tool/result"))
+        .unwrap()
         .iter()
         .filter_map(|event| serde_json::from_str::<Value>(&event.payload).ok())
         .filter_map(|result| Some(result.get("output")?.as_str()?.to_owned()))
@@ -173,7 +172,8 @@ async fn a_search_outside_the_grant_is_refused_and_recorded_once() {
     // Asked for as a directory and refused: it is not asked for again as a file.
     let refused = harness
         .events()
-        .matching(&Pattern::new("capability/denied"));
+        .read(&Query::all().topics("capability/denied"))
+        .unwrap();
     assert_eq!(refused.len(), 1, "{refused:?}");
 }
 
@@ -494,7 +494,10 @@ async fn today_does_not_start_with_an_offset_it_cannot_read() {
             .config(json!({"utc_offset": "Europe/Berlin"}).to_string()),
     );
 
-    let failed = harness.events().matching(&Pattern::new("plugin/failed"));
+    let failed = harness
+        .events()
+        .read(&Query::all().topics("plugin/failed"))
+        .unwrap();
     assert!(
         failed[0].payload.contains("utc_offset"),
         "{}",

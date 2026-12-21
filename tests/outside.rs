@@ -11,8 +11,8 @@ use std::thread;
 
 use corduroy_harness::core::call;
 use corduroy_harness::core::{
-    Context, EventStream, GATES, Gate, Gates, Message, Part, PluginError, Role, SERVICES, Services,
-    SessionId, TOOL_CALL, TOOLS, ToolError, ToolSpec, Tools, Verdict, plugin_fn, tool_fn,
+    Context, EventStream, GATES, Gate, Gates, Message, Part, PluginError, Query, Role, SERVICES,
+    Services, SessionId, TOOL_CALL, TOOLS, ToolError, ToolSpec, Tools, Verdict, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call as calls, say};
 use corduroy_harness::{Answer, Harness, HarnessError, MAIN, OUTSIDE, Outcome, Outside, Status};
@@ -78,7 +78,8 @@ fn agent(replies: Vec<Message>, asking: bool) -> Result<(Harness, Arc<Outside>),
 fn recorded(harness: &Harness, session: &str, topic: &str) -> Vec<Value> {
     harness
         .events()
-        .session(&SessionId::new(session))
+        .read(&Query::all().session(SessionId::new(session)))
+        .unwrap()
         .into_iter()
         .filter(|event| event.topic == topic)
         .filter_map(|event| serde_json::from_str(&event.payload).ok())

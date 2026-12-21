@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use corduroy_harness::core::{
-    Pattern, SessionId, TOOLS, ToolError, ToolSpec, Tools, call, plugin_fn, tool_fn,
+    Query, SessionId, TOOLS, ToolError, ToolSpec, Tools, call, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call as ask, say};
 use corduroy_harness::{Checkpoints, Harness, MAIN, Provider, Seen, Shown, Status};
@@ -66,7 +66,8 @@ fn progress(shown: &[Shown]) -> Vec<(String, String)> {
 fn kept_of(harness: &Harness) -> Vec<Value> {
     harness
         .events()
-        .matching(&Pattern::new("tool/progress"))
+        .read(&Query::all().topics("tool/progress"))
+        .unwrap()
         .iter()
         .map(|event| serde_json::from_str(&event.payload).unwrap())
         .collect()
@@ -198,7 +199,8 @@ async fn the_shipped_bash_reports_each_line_of_a_command_as_it_comes() {
     // Each checkpoint is in the log after the call started and before its result.
     let topics: Vec<String> = harness
         .events()
-        .matching(&Pattern::new("tool/*"))
+        .read(&Query::all().topics("tool/*"))
+        .unwrap()
         .iter()
         .map(|event| event.topic.clone())
         .filter(|topic| topic != "tool/call")

@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use corduroy_harness::core::{
-    Content, Context, Message, Pattern, PluginError, TOOLS, ToolCall, ToolError, ToolOutput,
+    Content, Context, Message, PluginError, Query, TOOLS, ToolCall, ToolError, ToolOutput,
     ToolSpec, Tools, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
@@ -64,7 +64,10 @@ fn results(session: &Session) -> Vec<Vec<Content>> {
 
 /// The payload of each `tool/result` event, parsed.
 fn recorded(harness: &Harness) -> Vec<Value> {
-    let events = harness.events().matching(&Pattern::new("tool/result"));
+    let events = harness
+        .events()
+        .read(&Query::all().topics("tool/result"))
+        .unwrap();
     events
         .iter()
         .filter_map(|event| serde_json::from_str(&event.payload).ok())

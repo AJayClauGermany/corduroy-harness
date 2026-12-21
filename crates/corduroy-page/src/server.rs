@@ -190,7 +190,7 @@ impl Front for Page {
             registries: Arc::clone(&self.registries),
             preview: Mutex::new(Preview::new(self.outside.watch(None))),
             json: self.config.json,
-            last: Mutex::new(0),
+            last: Mutex::new((0, 0)),
         });
         let stop = Arc::clone(&opened.stop);
         thread::Builder::new()

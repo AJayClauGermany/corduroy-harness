@@ -2,13 +2,13 @@
 //! No WebAssembly, network or LLM.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
 
 use corduroy_harness::core::{
-    EventStream, GATES, Gate, Gates, Pattern, Plugin, SessionId, TOOL_CALL, TOOLS, ToolSpec, Tools,
-    Verdict, plugin_fn, tool_fn,
+    Event, EventId, EventStream, GATES, Gate, Gates, Log, LogError, Plugin, Query, SessionId,
+    TOOL_CALL, TOOLS, ToolSpec, Tools, Verdict, plugin_fn, tool_fn,
 };
 use corduroy_harness::core::{Message, Role, ToolCall};
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
@@ -75,7 +75,8 @@ fn harness(
 fn payloads(harness: &Harness, topic: &str) -> Vec<Value> {
     harness
         .events()
-        .matching(&Pattern::new(topic))
+        .read(&Query::all().topics(topic))
+        .unwrap()
         .iter()
         .filter_map(|event| serde_json::from_str(&event.payload).ok())
         .collect()
@@ -134,7 +135,8 @@ async fn an_allowed_call_runs_with_its_decision_on_record() {
     // The decision is stored before the tool starts.
     let topics: Vec<String> = harness
         .events()
-        .matching(&Pattern::new("*"))
+        .read(&Query::all().topics("*"))
+        .unwrap()
         .into_iter()
         .map(|event| event.topic)
         .filter(|topic| topic.starts_with("gate/") || topic.starts_with("tool/"))
@@ -452,6 +454,95 @@ async fn a_declined_ask_goes_back_to_the_model_with_the_reason() {
         payloads(&harness, "tool/result")[0]["output"],
         "the person you are working for declined this call: not today"
     );
+}
+
+/// A store that, as the folder one does, hands the stream only the events of no session
+/// and each session's start when it is opened again, and answers the rest when they are read.
+#[derive(Clone, Default)]
+struct Withholding(Arc<Mutex<Vec<Event>>>);
+
+impl Log for Withholding {
+    fn commit(&mut self, batch: &[Event]) -> Result<(), LogError> {
+        self.0
+            .lock()
+            .map_err(|_| LogError::new("poisoned"))?
+            .extend_from_slice(batch);
+        Ok(())
+    }
+
+    fn read(
+        &mut self,
+        query: &Query,
+        keep: &dyn Fn(&Event) -> bool,
+    ) -> Result<Vec<Event>, LogError> {
+        let stored = self.0.lock().map_err(|_| LogError::new("poisoned"))?;
+        let wanted = |event: &&Event| event.id > query.after && query.selects(event) && keep(event);
+        Ok(stored
+            .iter()
+            .filter(wanted)
+            .take(query.limit)
+            .cloned()
+            .collect())
+    }
+}
+
+impl Withholding {
+    /// The stream over this store, as it is opened again after the process that wrote it.
+    fn reopened(&self) -> Result<EventStream, LogError> {
+        let stored = self
+            .0
+            .lock()
+            .map_err(|_| LogError::new("poisoned"))?
+            .clone();
+        let (last, time) = stored
+            .last()
+            .map_or((EventId::new(0), 0), |event| (event.id, event.time));
+        let handed = stored
+            .into_iter()
+            .filter(|event| event.session.is_none() || event.topic == "session/start");
+        Ok(EventStream::load(handed)
+            .continuing(last, time)
+            .with_log(self.clone()))
+    }
+}
+
+#[tokio::test]
+async fn what_a_person_said_in_refusing_reaches_the_model_after_a_restart() {
+    let runs = Arc::new(AtomicUsize::new(0));
+    let mut both = Message::assistant();
+    for (id, tool) in [("c1", "poke"), ("c2", "poke")] {
+        both = both.call(ToolCall::new(id, tool, "{}"));
+    }
+    let store = Withholding::default();
+    let main = SessionId::new(MAIN);
+    let before = harness(EventStream::new().with_log(store.clone()), [both], &runs).unwrap();
+    before.run("poke it").await.unwrap();
+    // Refused with words, while the call beside it waits for its answer: the words wait too.
+    before
+        .answer(&main, "c1", Answer::Deny("poke the other one".into()))
+        .await
+        .unwrap();
+    drop(before);
+
+    // Another process, over a stream that holds none of the session's events: the words
+    // are read from the store.
+    let after = harness(store.reopened().unwrap(), [say("left alone")], &runs).unwrap();
+    let outcome = after.answer(&main, "c2", Answer::Allow).await.unwrap();
+
+    assert_eq!(
+        outcome.status,
+        Status::Finished {
+            answer: "left alone".into()
+        }
+    );
+    let said: Vec<String> = outcome
+        .session
+        .conversation()
+        .iter()
+        .filter(|message| message.role == Role::User && !message.is_tool_results())
+        .map(Message::text_content)
+        .collect();
+    assert_eq!(said, ["poke it", "poke the other one"]);
 }
 
 #[tokio::test]

@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use corduroy_harness::core::{
-    Gate, Message, Pattern, SERVICES, Services, SessionId, TOOL_CALL, TOOLS, ToolError, ToolSpec,
+    Gate, Message, Query, SERVICES, Services, SessionId, TOOL_CALL, TOOLS, ToolError, ToolSpec,
     Tools, Verdict, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
@@ -79,7 +79,8 @@ impl Provider for Silent {
 fn payloads(harness: &Harness, topic: &str) -> Vec<Value> {
     harness
         .events()
-        .matching(&Pattern::new(topic))
+        .read(&Query::all().topics(topic))
+        .unwrap()
         .iter()
         .filter_map(|event| serde_json::from_str(&event.payload).ok())
         .collect()
@@ -244,7 +245,8 @@ async fn stopping_a_run_stops_the_sub_agent_it_waits_for() {
     let child = SessionId::new("main/1");
     let ends: Vec<(Option<String>, Value)> = harness
         .events()
-        .matching(&Pattern::new("run/end"))
+        .read(&Query::all().topics("run/end"))
+        .unwrap()
         .iter()
         .map(|event| {
             let session = event.session.as_ref().map(|id| id.as_str().to_owned());

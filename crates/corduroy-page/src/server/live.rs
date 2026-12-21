@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use corduroy_harness::core::{Event, EventId, EventStream, SessionId, Source};
+use corduroy_harness::core::{Event, EventId, EventStream, Query, SessionId, Source};
 use corduroy_harness::session::MESSAGE;
 use corduroy_harness::{MODEL_REQUEST, Piece, Seen, Watch, ends_run};
 use serde_json::{Value, json};
@@ -91,23 +91,27 @@ impl Writing {
 }
 
 /// Whether the request `request` of `session` has its answer in the log: the model's
-/// message, or the end of its run.
+/// message, or the end of its run. Not while the log cannot be read.
 fn answered(events: &EventStream, session: &str, request: u64) -> bool {
     let answer = |event: &Event| {
-        event.session.as_ref().map(SessionId::as_str) == Some(session)
-            && ((event.topic == MESSAGE && event.source == Source::Agent) || ends_run(&event.topic))
+        (event.topic == MESSAGE && event.source == Source::Agent) || ends_run(&event.topic)
     };
-    !events.after(EventId::new(request), 1, answer).is_empty()
+    let query = Query::first(1)
+        .after(EventId::new(request))
+        .session(SessionId::new(session));
+    events
+        .read_where(&query, answer)
+        .is_ok_and(|page| !page.is_empty())
 }
 
-/// The id of the latest `model/request` of `session` after `after`, if there is one.
+/// The id of the latest `model/request` of `session` after `after`, if there is one, and
+/// the log can be read.
 fn newer_request(events: &EventStream, session: &SessionId, after: u64) -> Option<u64> {
-    let of_session =
-        |event: &Event| event.topic == MODEL_REQUEST && event.session.as_ref() == Some(session);
-    events
-        .after(EventId::new(after), usize::MAX, of_session)
-        .last()
-        .map(|event| event.id.get())
+    let query = Query::all()
+        .after(EventId::new(after))
+        .session(session.clone())
+        .topics(MODEL_REQUEST);
+    events.read(&query).ok()?.last().map(|event| event.id.get())
 }
 
 /// The watch the page reads, and what it has read of each session.

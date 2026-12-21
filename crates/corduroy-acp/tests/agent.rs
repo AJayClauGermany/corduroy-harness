@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 
 use corduroy_acp::agent;
 use corduroy_harness::core::{
-    EventStream, GATES, Gate, Gates, Plugin, SessionId, TOOL_CALL, TOOLS, ToolSpec, Tools, Verdict,
-    plugin_fn, tool_fn,
+    EventStream, GATES, Gate, Gates, Plugin, Query, SessionId, TOOL_CALL, TOOLS, ToolSpec, Tools,
+    Verdict, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Front, Harness, MAIN, Piece};
@@ -236,7 +236,10 @@ async fn a_prompt_is_run_and_the_client_is_told_what_happened_and_how_it_ended()
     assert_eq!(hello["result"]["agentInfo"]["name"], "corduroy");
     // The session is the harness's own, started through the front end.
     assert_eq!(session, "acp-1");
-    let started = harness.events().session(&SessionId::new("acp-1"));
+    let started = harness
+        .events()
+        .read(&Query::all().session(SessionId::new("acp-1")))
+        .unwrap();
     assert_eq!(started[0].topic, "session/start");
     assert_eq!(started[0].payload, r#"{"via":"acp"}"#);
     // The tool call is told as asked for, running and done, and then the answer.
@@ -417,7 +420,8 @@ async fn a_cancel_stops_the_run_and_the_prompt_is_answered_as_cancelled() {
     assert_eq!(answer["result"]["stopReason"], "cancelled");
     let stop = harness
         .events()
-        .session(&SessionId::new("acp-1"))
+        .read(&Query::all().session(SessionId::new("acp-1")))
+        .unwrap()
         .into_iter()
         .find(|event| event.topic == "run/stop")
         .unwrap();
@@ -535,7 +539,8 @@ async fn what_the_agent_cannot_do_is_refused_with_a_code_and_why() {
         .as_str()
         .unwrap();
     assert!(note.starts_with("not connected: files"), "{note}");
-    let noted = harness.events().matching(&"plugin/log".into());
+    let log = harness.events();
+    let noted = log.read(&Query::all().topics("plugin/log")).unwrap();
     assert!(
         noted
             .iter()
@@ -576,7 +581,8 @@ async fn a_client_that_leaves_stops_the_run_it_waited_for_and_the_host_can_tell(
     let session = SessionId::new("acp-1");
     let ended = harness
         .events()
-        .session(&session)
+        .read(&Query::all().session(session.clone()))
+        .unwrap()
         .into_iter()
         .rfind(|event| event.topic == "run/end")
         .unwrap();
@@ -617,6 +623,9 @@ async fn a_client_that_leaves_a_question_unanswered_leaves_the_run_waiting_for_i
     assert_eq!(journal.waiting().len(), 1);
     assert!(journal.unfinished());
     assert_eq!(runs.load(Ordering::SeqCst), 0);
-    let stops = harness.events().matching(&"run/stop".into());
+    let stops = harness
+        .events()
+        .read(&Query::all().topics("run/stop"))
+        .unwrap();
     assert_eq!(stops.len(), 0, "{stops:?}");
 }

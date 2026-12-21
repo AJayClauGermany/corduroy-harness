@@ -5,7 +5,7 @@
 use std::sync::{Arc, Mutex};
 
 use corduroy_harness::core::{
-    CallError, EventStream, Keep, Message, ModelInfo, ModelReply, ModelRequest, Part, Pattern,
+    CallError, EventStream, Keep, Message, ModelInfo, ModelReply, ModelRequest, Part, Query,
     Service, SessionId, TOOLS, ToolCall, ToolSpec, Tools, Usage, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
@@ -107,7 +107,8 @@ fn service(asked: &Arc<Mutex<Vec<Value>>>, due: fn(&Value) -> bool) -> Arc<dyn S
 
 fn payloads(events: &EventStream, topic: &str) -> Vec<Value> {
     events
-        .matching(&Pattern::new(topic))
+        .read(&Query::all().topics(topic))
+        .unwrap()
         .iter()
         .map(|event| serde_json::from_str(&event.payload).unwrap())
         .collect()
@@ -169,7 +170,7 @@ fn harness_from(events: &EventStream) -> (Harness, Arc<Holding>) {
     agent(
         16_384,
         Vec::new(),
-        Arc::new(EventStream::load(events.events())),
+        Arc::new(EventStream::load(events.read(&Query::all()).unwrap())),
     )
 }
 
@@ -264,7 +265,7 @@ async fn a_log_that_ends_in_an_overflow_is_read_back_as_one() {
     let (reloaded, _) = agent(
         1200,
         vec![say("again")],
-        Arc::new(EventStream::load(events.events())),
+        Arc::new(EventStream::load(events.read(&Query::all()).unwrap())),
     );
     let asked = Arc::new(Mutex::new(Vec::new()));
     let due = service(&asked, |payload| payload["overflowed"] == true);
@@ -305,7 +306,7 @@ async fn one_long_turn_is_summarised_while_it_runs() {
     // Once: after the second step, when the question and the first step could give way.
     let cuts = payloads(&events, COMPACTION);
     assert_eq!(cuts.len(), 1);
-    let messages = events.matching(&Pattern::new("message"));
+    let messages = events.read(&Query::all().topics("message")).unwrap();
     // It keeps from the model's second message on: inside the turn, where a step begins.
     assert_eq!(cuts[0]["keep_from"].as_u64(), Some(messages[3].id.get()));
     // The person's request is kept in their words, since the model no longer sees it.

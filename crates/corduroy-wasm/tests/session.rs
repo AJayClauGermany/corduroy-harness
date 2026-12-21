@@ -10,8 +10,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use corduroy_core::call::{Serve, within};
 use corduroy_core::{
     App, Draft, EventStream, GATES, Gates, HTTP, HttpClients, KERNELS, Kernels, MODELS, Models,
-    PROMPTS, Pattern, Prompts, SECRETS, SERVICES, Scope, Secrets, Services, SessionId, Source,
-    TOOLS, Tools,
+    PROMPTS, Prompts, Query, SECRETS, SERVICES, Scope, Secrets, Services, SessionId, Source, TOOLS,
+    Tools,
 };
 use corduroy_test_support::add_on;
 use corduroy_wasm::{WasmAddOn, WasmRuntime};
@@ -108,7 +108,8 @@ fn a_session_the_grant_does_not_reach_is_refused_and_recorded() {
     let denied = host
         .app
         .events()
-        .matching(&Pattern::new("capability/denied"));
+        .read(&Query::all().topics("capability/denied"))
+        .unwrap();
     assert_eq!(
         denied.first().map(|event| event.payload.as_str()),
         // With the call it was serving.
@@ -154,7 +155,7 @@ fn an_event_of_a_session_is_handled_for_that_session() {
         .unwrap();
     events.emit(Draft::new(Source::User, "ping")).unwrap();
 
-    let pongs = events.matching(&Pattern::new("pong"));
+    let pongs = events.read(&Query::all().topics("pong")).unwrap();
     let seen: Vec<(Option<&str>, &str)> = pongs
         .iter()
         .map(|event| {

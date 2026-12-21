@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use corduroy_harness::core::Message;
-use corduroy_harness::core::{Pattern, Scope};
+use corduroy_harness::core::{Query, Scope};
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::wasm::{WasmAddOn, WasmRuntime};
 use corduroy_harness::{Harness, Status, provider};
@@ -47,7 +47,8 @@ fn load(work: &Path, name: &str, grants: &[(&str, Scope)]) -> Result<WasmAddOn, 
 fn outputs(harness: &Harness) -> Vec<String> {
     harness
         .events()
-        .matching(&Pattern::new("tool/result"))
+        .read(&Query::all().topics("tool/result"))
+        .unwrap()
         .iter()
         .filter_map(|event| serde_json::from_str::<Value>(&event.payload).ok())
         .filter_map(|result| Some(result.get("output")?.as_str()?.to_owned()))
@@ -286,7 +287,10 @@ async fn summarize_reads_files_for_a_model_of_its_own() {
 
     assert_eq!(outputs(&harness)[0], "Two Rust files.");
     assert_eq!(helper.requests().len(), 1);
-    let asked = harness.events().matching(&Pattern::new("llm/request"));
+    let asked = harness
+        .events()
+        .read(&Query::all().topics("llm/request"))
+        .unwrap();
     assert!(
         asked[0].payload.contains("=== src/lib.rs ==="),
         "{}",

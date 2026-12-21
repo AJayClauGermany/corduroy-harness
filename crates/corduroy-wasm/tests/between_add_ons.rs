@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 
 use corduroy_core::{
     App, CallError, Content, Draft, EventStream, FiberState, GATES, Gate, Gates, HTTP, HttpClients,
-    KERNELS, Kernels, MODELS, Models, PROMPTS, Pattern, Prompts, SECRETS, SERVICES, Scope, Secrets,
-    Service, Services, SessionId, Source, TOOLS, Tool, ToolSpec, Tools, Verdict, tool_fn,
+    KERNELS, Kernels, LogError, MODELS, Models, PROMPTS, Prompts, Query, SECRETS, SERVICES, Scope,
+    Secrets, Service, Services, SessionId, Source, TOOLS, Tool, ToolSpec, Tools, Verdict, tool_fn,
 };
 use corduroy_test_support::{add_on, scratch};
 use corduroy_wasm::{Limits, WasmAddOn, WasmRuntime};
@@ -87,12 +87,13 @@ fn call(host: &Host, tool: &str, input: &Value) -> Result<Value, Box<dyn Error>>
     )?)
 }
 
-fn payloads(app: &App, topic: &str) -> Vec<Value> {
-    app.events()
-        .matching(&Pattern::new(topic))
+fn payloads(app: &App, topic: &str) -> Result<Vec<Value>, LogError> {
+    Ok(app
+        .events()
+        .read(&Query::all().topics(topic))?
         .iter()
         .filter_map(|event| serde_json::from_str(&event.payload).ok())
-        .collect()
+        .collect())
 }
 
 #[test]
@@ -136,13 +137,17 @@ fn an_add_on_calls_tools_within_its_scope_and_through_the_gates() {
         r#"ToolError::Denied("capability `tools` does not cover `testbed__count`")"#
     );
     // Each call the add-on made is on the stream, with the add-on as its source and caller.
-    let calls = host.app.events().matching(&Pattern::new("tool/call"));
+    let calls = host
+        .app
+        .events()
+        .read(&Query::all().topics("tool/call"))
+        .unwrap();
     assert_eq!(calls.len(), 2);
     assert_eq!(calls[0].source.to_string(), "plugin:testbed");
-    let decisions = payloads(&host.app, "gate/decision");
+    let decisions = payloads(&host.app, "gate/decision").unwrap();
     assert_eq!(decisions[1]["verdict"], "deny");
     assert_eq!(decisions[1]["caller"], "plugin:testbed");
-    let results = payloads(&host.app, "tool/result");
+    let results = payloads(&host.app, "tool/result").unwrap();
     assert_eq!(results[0]["output"], "peek");
     assert_eq!(results[1]["ok"], false);
 }
@@ -270,7 +275,7 @@ fn an_add_on_that_calls_a_tool_receives_its_content_blocks() {
     // The add-on host recorded each result in the one shape every call's has: the image block
     // by block, the text as it always was, and the size of the text as a model reads it.
     assert_eq!(
-        payloads(&host.app, "tool/result"),
+        payloads(&host.app, "tool/result").unwrap(),
         [
             json!({
                 "id": "plugin:testbed:1",
@@ -392,7 +397,10 @@ fn an_add_on_is_never_called_back_while_it_runs() {
         host.tools.call("testbed__count", "{}").unwrap().to_text(),
         "1"
     );
-    assert_eq!(payloads(&host.app, "add-on/trapped"), Vec::<Value>::new());
+    assert_eq!(
+        payloads(&host.app, "add-on/trapped").unwrap(),
+        Vec::<Value>::new()
+    );
 }
 
 /// Two testbeds: `alpha`, which may call `beta`, and `beta`, which may call `alpha` and
@@ -554,7 +562,8 @@ fn as_it_stands_an_add_on_hears_what_its_log_read_grant_does_not_reach() {
     let heard: Vec<String> = host
         .app
         .events()
-        .matching(&Pattern::new("heard"))
+        .read(&Query::all().topics("heard"))
+        .unwrap()
         .iter()
         .map(|event| event.payload.clone())
         .collect();
@@ -623,6 +632,7 @@ fn where_hearing_is_granted_an_add_on_hears_only_the_sessions_its_grant_reaches(
     said_in(&host.app, "someone-else", "theirs").unwrap();
 
     let heard: Vec<String> = payloads(&host.app, "heard")
+        .unwrap()
         .iter()
         .filter_map(|payload| payload["content"].as_str().map(str::to_owned))
         .collect();
@@ -639,20 +649,23 @@ fn an_event_that_arrives_while_an_add_on_is_in_a_call_is_heard_when_the_call_ret
 
     assert_eq!(called, json!({"ok": "pinged"}));
     // Beta heard both once its call had returned, in the order they were raised.
-    assert_eq!(payloads(&host.app, "pong"), [json!(71), json!(72)]);
+    assert_eq!(payloads(&host.app, "pong").unwrap(), [json!(71), json!(72)]);
     let stream = host.app.events();
-    let raised: Vec<_> = stream.matching(&Pattern::new("ping"));
-    let answers: Vec<_> = stream.matching(&Pattern::new("pong"));
+    let raised: Vec<_> = stream.read(&Query::all().topics("ping")).unwrap();
+    let answers: Vec<_> = stream.read(&Query::all().topics("pong")).unwrap();
     assert_eq!(
         answers.iter().map(|pong| pong.cause).collect::<Vec<_>>(),
         raised.iter().map(|ping| Some(ping.id)).collect::<Vec<_>>()
     );
-    assert_eq!(payloads(&host.app, "add-on/missed"), Vec::<Value>::new());
+    assert_eq!(
+        payloads(&host.app, "add-on/missed").unwrap(),
+        Vec::<Value>::new()
+    );
     // An event that arrives while beta is free is heard at once, as before.
     stream
         .emit(Draft::new(Source::Environment, "ping").payload("3"))
         .unwrap();
-    assert_eq!(payloads(&host.app, "pong").last(), Some(&json!(3)));
+    assert_eq!(payloads(&host.app, "pong").unwrap().last(), Some(&json!(3)));
 }
 
 #[test]
@@ -662,11 +675,11 @@ fn an_add_on_kept_more_events_than_the_limit_misses_the_oldest_and_the_log_says_
 
     via(&host, "native", "poke", &json!(7));
 
-    assert_eq!(payloads(&host.app, "pong"), [json!(72)]);
+    assert_eq!(payloads(&host.app, "pong").unwrap(), [json!(72)]);
     let stream = host.app.events();
-    let first = stream.matching(&Pattern::new("ping"))[0].id;
+    let first = stream.read(&Query::all().topics("ping")).unwrap()[0].id;
     assert_eq!(
-        payloads(&host.app, "add-on/missed"),
+        payloads(&host.app, "add-on/missed").unwrap(),
         [json!({"add-on": "beta", "event": first.get()})]
     );
 }
@@ -721,6 +734,7 @@ fn a_service_grant_can_name_one_method() {
     );
     // The refusal is recorded with the method it was for.
     let refused: Vec<Value> = payloads(&host.app, "capability/denied")
+        .unwrap()
         .into_iter()
         .map(|payload| payload["resource"].clone())
         .collect();
@@ -778,7 +792,7 @@ fn state_is_kept_across_restarts_reloads_and_processes_but_not_from_a_trapped_ca
     assert_eq!(state(&host, json!({"op": "get", "key": "public/a"})), "1");
 
     // A new process: the same events, a new app, a new add-on.
-    let events = EventStream::load(host.app.events().events());
+    let events = EventStream::load(host.app.events().read(&Query::all()).unwrap());
     let mut next = self::host(events).unwrap();
     next.app
         .plugin(testbed(&dir, "testbed", &json!({}), scoped()).unwrap());
@@ -789,7 +803,7 @@ fn state_is_kept_across_restarts_reloads_and_processes_but_not_from_a_trapped_ca
     );
     assert_eq!(state(&next, json!({"op": "keys"})), json!([]));
     assert_eq!(
-        payloads(&next.app, "state/*").last(),
+        payloads(&next.app, "state/*").unwrap().last(),
         Some(&json!({"key": "public/a"}))
     );
 }

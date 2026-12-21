@@ -13,7 +13,7 @@ use std::sync::Arc;
 use corduroy_cabi::abi::Extension;
 use corduroy_cabi::{CExtension, LoadError};
 use corduroy_core::{
-    CallError, Draft, FiberState, PROMPTS, Pattern, Prompts, Source, TOOL_CALL, ToolError, Verdict,
+    CallError, Draft, FiberState, PROMPTS, Prompts, Query, Source, TOOL_CALL, ToolError, Verdict,
 };
 use corduroy_harness::scripted::ScriptedProvider;
 use corduroy_harness::{Harness, HarnessError, Status};
@@ -98,7 +98,10 @@ fn a_c_extension_contributes_one_of_each_and_all_of_it_is_taken_back() {
     assert!(harness.secrets().get("notes-key").is_none());
     assert!(services.get("notes").is_none());
     assert!(harness.models().get("c-model").is_none());
-    let closed = harness.events().matching(&Pattern::new("notes/closed"));
+    let closed = harness
+        .events()
+        .read(&Query::all().topics("notes/closed"))
+        .unwrap();
     assert_eq!(closed.len(), 1);
     assert_eq!(closed[0].source, Source::Plugin("notes".into()));
 }
@@ -116,7 +119,10 @@ async fn the_loop_asks_a_model_written_in_c_which_answers_from_its_own_thread() 
             answer: "there are 1 notes".into()
         }
     );
-    let results = harness.events().matching(&Pattern::new("tool/result"));
+    let results = harness
+        .events()
+        .read(&Query::all().topics("tool/result"))
+        .unwrap();
     assert_eq!(results.len(), 1);
     assert!(results[0].payload.contains("noted (1)"));
 }

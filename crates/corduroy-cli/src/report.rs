@@ -385,7 +385,7 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicU32, Ordering};
 
-    use corduroy_harness::core::{Draft, EventStream, Source};
+    use corduroy_harness::core::{Draft, EventStream, Query, Source};
 
     use super::*;
 
@@ -434,7 +434,11 @@ mod tests {
             r#"{"status":"finished"}"#,
         );
 
-        let said = report(&stream.events(), &SessionId::new("main"), 1);
+        let said = report(
+            &stream.read(&Query::all()).unwrap(),
+            &SessionId::new("main"),
+            1,
+        );
 
         // The thinking and the answer are there, whole; the signature is in the log alone.
         assert!(
@@ -473,7 +477,11 @@ mod tests {
         let failed = r#"{"status":"failed","reason":"401 Unauthorized"}"#;
         put(&stream, "main", harness(), "run/end", failed);
 
-        let said = report(&stream.events(), &SessionId::new("main"), 1);
+        let said = report(
+            &stream.read(&Query::all()).unwrap(),
+            &SessionId::new("main"),
+            1,
+        );
         assert!(
             said.contains("run 1 of 1 in `main`: #1 to #8, 1.750s, failed 401 Unauthorized"),
             "{said}"
@@ -525,7 +533,7 @@ mod tests {
             "message",
             &"x".repeat(SHOWN + 7),
         );
-        let events = stream.events();
+        let events = stream.read(&Query::all()).unwrap();
         let main = SessionId::new("main");
 
         let last = report(&events, &main, 1);

@@ -17,8 +17,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use corduroy_core::{
     App, Content, Draft, EventStream, FiberState, GATES, Gates, HTTP, HttpClients, KERNELS, Keep,
-    Kernels, MODELS, Models, PROMPTS, Pattern, Prompts, SECRETS, SERVICES, Scope, Secrets,
-    Services, Source, TOOLS, ToolError, ToolOutput, ToolSpec, Tools, tool_fn,
+    Kernels, MODELS, Models, PROMPTS, Prompts, Query, SECRETS, SERVICES, Scope, Secrets, Services,
+    Source, TOOLS, ToolError, ToolOutput, ToolSpec, Tools, tool_fn,
 };
 use corduroy_test_support::{compile_cache, guest, scratch};
 use corduroy_wasm::{CAPABILITIES, WasmAddOn, WasmRuntime};
@@ -150,7 +150,7 @@ macro_rules! notes_add_on_works {
             // The prompt part counts what is left, and the add-on's own log line was recorded.
             let rendered = host.prompts.render();
             assert!(rendered[0].1.contains("1 saved note"), "{rendered:?}");
-            let logs = events.matching(&Pattern::new("plugin/log"));
+            let logs = events.read(&Query::all().topics("plugin/log")).unwrap();
             assert!(
                 logs.iter().any(|event| event.payload.contains("saved note")),
                 "{logs:?}"
@@ -333,7 +333,7 @@ return {
     events
         .emit(Draft::new(Source::User, "ping").payload(r#"{"n":1}"#))
         .unwrap();
-    let pongs = events.matching(&Pattern::new("pong"));
+    let pongs = events.read(&Query::all().topics("pong")).unwrap();
     assert_eq!(pongs.len(), 1);
     assert_eq!(pongs[0].payload, r#"{"n":1}"#);
     assert_eq!(pongs[0].source.to_string(), "plugin:echo");

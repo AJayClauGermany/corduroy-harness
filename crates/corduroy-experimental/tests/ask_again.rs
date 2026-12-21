@@ -11,8 +11,8 @@ use async_trait::async_trait;
 use corduroy_experimental::ASK_AGAIN;
 use corduroy_experimental::ask_again::ASK_AGAIN as LOOP;
 use corduroy_harness::core::{
-    Message, ModelReply, ModelRequest, Pattern, Role, TOOLS, ToolCall, ToolSpec, Tools, Usage,
-    plugin_fn, tool_fn,
+    LogError, Message, ModelReply, ModelRequest, Query, Role, TOOLS, ToolCall, ToolSpec, Tools,
+    Usage, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Harness, Provider, ProviderError, Status};
@@ -51,13 +51,13 @@ fn agent(
 }
 
 /// The payload of each event of `topic`.
-fn recorded(harness: &Harness, topic: &str) -> Vec<Value> {
-    harness
+fn recorded(harness: &Harness, topic: &str) -> Result<Vec<Value>, LogError> {
+    Ok(harness
         .events()
-        .matching(&Pattern::new(topic))
+        .read(&Query::all().topics(topic))?
         .iter()
         .filter_map(|event| serde_json::from_str(&event.payload).ok())
-        .collect()
+        .collect())
 }
 
 /// The tools the model's answers in `conversation` called, in order.
@@ -94,7 +94,7 @@ async fn an_answer_calling_a_tool_not_offered_is_set_aside_and_asked_for_again()
     assert_eq!(called(conversation), ["look"]);
     assert_eq!(conversation.len(), 4);
     // The answer set aside is in the log, outside the conversation, with why.
-    let aside = recorded(&harness, "model/aside");
+    let aside = recorded(&harness, "model/aside").unwrap();
     assert_eq!(aside.len(), 1);
     assert!(aside[0].to_string().contains("peek"), "{aside:?}");
     assert!(
@@ -102,8 +102,8 @@ async fn an_answer_calling_a_tool_not_offered_is_set_aside_and_asked_for_again()
         "{aside:?}"
     );
     // Every request is recorded, and what each answer cost: three requests, three costs.
-    assert_eq!(recorded(&harness, "model/request").len(), 3);
-    assert_eq!(recorded(&harness, "usage").len(), 3);
+    assert_eq!(recorded(&harness, "model/request").unwrap().len(), 3);
+    assert_eq!(recorded(&harness, "usage").unwrap().len(), 3);
     // The request made again carried the note after the conversation, shaped by the loop.
     let requests = model.requests();
     let again = &requests[1];
@@ -113,7 +113,7 @@ async fn an_answer_calling_a_tool_not_offered_is_set_aside_and_asked_for_again()
         note.contains("not one of your tools") && note.contains("look"),
         "{note}"
     );
-    let shaped = recorded(&harness, "model/request");
+    let shaped = recorded(&harness, "model/request").unwrap();
     assert_eq!(shaped[1]["shaped"], json!(["ask-again"]));
     // The request after the kept answer is the conversation alone again.
     assert_eq!(shaped[2].get("shaped"), None);
@@ -139,8 +139,8 @@ async fn the_last_answer_it_may_ask_for_is_kept_whatever_it_holds() {
     // model, as the standard loop would.
     let conversation = outcome.session.conversation();
     assert_eq!(called(conversation), ["poke", "look"]);
-    assert_eq!(recorded(&harness, "model/aside").len(), 1);
-    let results = recorded(&harness, "tool/result");
+    assert_eq!(recorded(&harness, "model/aside").unwrap().len(), 1);
+    let results = recorded(&harness, "tool/result").unwrap();
     assert_eq!(results[0]["ok"], json!(false));
 }
 
@@ -152,7 +152,7 @@ async fn an_input_that_is_not_an_object_is_asked_for_again_and_a_good_answer_is_
     let outcome = harness.run("look around").await.unwrap();
 
     assert!(matches!(outcome.status, Status::Finished { .. }));
-    let aside = recorded(&harness, "model/aside");
+    let aside = recorded(&harness, "model/aside").unwrap();
     assert_eq!(aside.len(), 1);
     assert!(
         aside[0]["why"]
@@ -205,7 +205,7 @@ async fn what_an_answer_set_aside_wrote_counts_toward_what_the_model_may_write()
     // Two answers set aside wrote twenty tokens, past the fifteen the run may write: the
     // run ends there, and the model is not asked a third time.
     assert_eq!(outcome.status, Status::OutputLimitReached);
-    assert_eq!(recorded(&harness, "model/aside").len(), 2);
+    assert_eq!(recorded(&harness, "model/aside").unwrap().len(), 2);
     assert_eq!(model.asked.load(Ordering::SeqCst), 2);
     assert_eq!(outcome.session.conversation().len(), 1);
 }

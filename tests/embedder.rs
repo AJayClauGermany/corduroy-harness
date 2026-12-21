@@ -22,8 +22,8 @@ use async_trait::async_trait;
 use corduroy_harness::core::call;
 use corduroy_harness::core::{
     Cell, Context, Event, EventStream, GATES, Gates, KERNELS, Kernel, KernelError, Kernels, Log,
-    LogError, Message, PROMPTS, Part, PluginError, Prompts, Role, SERVICES, Services, SessionId,
-    TOOL_CALL, TOOLS, ToolCall, ToolError, ToolSpec, Tools, Verdict, plugin_fn, tool_fn,
+    LogError, Message, PROMPTS, Part, PluginError, Prompts, Query, Role, SERVICES, Services,
+    SessionId, TOOL_CALL, TOOLS, ToolCall, ToolError, ToolSpec, Tools, Verdict, plugin_fn, tool_fn,
 };
 use corduroy_harness::{
     Answer, End, Harness, HarnessError, Loop, MAIN, ModelReply, ModelRequest, OUTSIDE, Outside,
@@ -314,7 +314,8 @@ fn main_session() -> SessionId {
 
 fn topics(events: &EventStream, session: &SessionId) -> Vec<String> {
     events
-        .session(session)
+        .read(&Query::all().session(session.clone()))
+        .unwrap()
         .into_iter()
         .map(|event| event.topic)
         .collect()
@@ -671,7 +672,8 @@ async fn a_loop_of_ones_own_sends_an_answer_back_before_the_run_ends() {
     // source is to say who spoke.
     let said: Vec<(String, String)> = harness
         .events()
-        .session(&main_session())
+        .read(&Query::all().session(main_session()))
+        .unwrap()
         .into_iter()
         .filter(|event| event.topic == "message")
         .filter_map(|event| {
@@ -749,7 +751,10 @@ async fn a_second_model_answers_when_the_first_cannot() {
         second.asked().first().map(|request| request.model.clone()),
         Some("desk-small".to_owned())
     );
-    let events = harness.events().session(&main_session());
+    let events = harness
+        .events()
+        .read(&Query::all().session(main_session()))
+        .unwrap();
     let retry = events
         .iter()
         .find(|event| event.topic == "model/retry")

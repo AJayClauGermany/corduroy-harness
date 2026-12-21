@@ -1040,7 +1040,7 @@ pub fn plain(reason: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use corduroy_harness::core::{Draft, EventStream};
+    use corduroy_harness::core::{Draft, EventStream, Query};
 
     use super::*;
 
@@ -1049,7 +1049,7 @@ mod tests {
         events
             .emit(Draft::new(source, topic).payload(payload))
             .unwrap();
-        describe(&events.events()[0])
+        describe(&events.read(&Query::all()).unwrap()[0])
     }
 
     #[test]

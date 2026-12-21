@@ -7,9 +7,7 @@
 
 use std::sync::Arc;
 
-use corduroy_harness::core::{
-    Draft, EventStream, Gate, Pattern, Scope, SessionId, Source, Verdict,
-};
+use corduroy_harness::core::{Draft, EventStream, Gate, Query, Scope, SessionId, Source, Verdict};
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::wasm::WasmRuntime;
 use corduroy_harness::{Answer, Harness, MAIN, Status};
@@ -59,7 +57,8 @@ fn results(harness: &Harness, session: &str) -> Vec<String> {
 fn trail(harness: &Harness) -> Vec<String> {
     harness
         .events()
-        .matching(&Pattern::new("gate/*"))
+        .read(&Query::all().topics("gate/*"))
+        .unwrap()
         .into_iter()
         .filter_map(|event| {
             let payload: Value = serde_json::from_str(&event.payload).ok()?;
@@ -158,7 +157,7 @@ async fn an_ask_is_answered_by_a_person_only_and_from_any_process() {
     let replies = vec![delegate("b"), say("refused")];
     let again = harness(
         replies,
-        Arc::new(EventStream::load(events.events())),
+        Arc::new(EventStream::load(events.read(&Query::all()).unwrap())),
         "session/start",
     );
     again.answers_asks();

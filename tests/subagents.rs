@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use corduroy_harness::core::{
-    Draft, EventStream, Gate, Pattern, Scope, SessionId, Source, TOOLS, ToolError, ToolSpec, Tools,
+    Draft, EventStream, Gate, Query, Scope, SessionId, Source, TOOLS, ToolError, ToolSpec, Tools,
     Verdict, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
@@ -96,10 +96,19 @@ async fn a_delegated_task_runs_in_a_child_session_and_its_answer_is_the_result()
     assert_eq!(model.requests()[1].messages, 1);
     assert_eq!(results(&harness, MAIN), ["There are 3 files."]);
     // Each part is on the stream: the wait, the child's run, and the signal of its end.
-    assert_eq!(events.matching(&Pattern::new("tool/wait")).len(), 1);
-    let signal = &events.matching(&Pattern::new(SIGNAL))[0];
+    assert_eq!(
+        events
+            .read(&Query::all().topics("tool/wait"))
+            .unwrap()
+            .len(),
+        1
+    );
+    let signal = &events.read(&Query::all().topics(SIGNAL)).unwrap()[0];
     assert!(signal.payload.contains("session/main/1/end"));
-    assert_eq!(events.matching(&Pattern::new("run/end")).len(), 2);
+    assert_eq!(
+        events.read(&Query::all().topics("run/end")).unwrap().len(),
+        2
+    );
 }
 
 #[tokio::test]
@@ -153,7 +162,10 @@ async fn a_gate_asking_in_the_child_holds_the_parent_until_it_is_answered() {
 }
 
 fn harness_from(events: &EventStream, model: &Arc<ScriptedProvider>) -> Harness {
-    harness(model, Arc::new(EventStream::load(events.events())))
+    harness(
+        model,
+        Arc::new(EventStream::load(events.read(&Query::all()).unwrap())),
+    )
 }
 
 #[tokio::test]
@@ -194,7 +206,7 @@ async fn a_call_waiting_for_a_signal_waits_in_the_log_until_it_comes() {
 
     // The call that waited has a result on the stream like any other, stored with the
     // signal and caused by its call.
-    let stored = again.events().events();
+    let stored = again.events().read(&Query::all()).unwrap();
     let call = stored.iter().find(|event| event.topic == "tool/call");
     let signal = stored.iter().position(|event| event.topic == SIGNAL);
     let result = &stored[signal.unwrap() + 1];
@@ -327,7 +339,8 @@ fn flat(asked: &Asked) -> Arc<dyn Gate> {
 fn decisions(harness: &Harness) -> Vec<String> {
     harness
         .events()
-        .matching(&Pattern::new("gate/decision"))
+        .read(&Query::all().topics("gate/decision"))
+        .unwrap()
         .into_iter()
         .map(|event| {
             let payload: serde_json::Value =
@@ -405,7 +418,7 @@ async fn a_run_cut_short_as_a_call_began_waiting_starts_no_second_child() {
     let harness = harness(&model, Arc::clone(&events));
     harness.run("count them").await.unwrap();
     // Keep the log up to and including the `tool/wait`, as a crash just after it would.
-    let all = events.events();
+    let all = events.read(&Query::all()).unwrap();
     let cut = all
         .iter()
         .position(|event| event.topic == "tool/wait")
@@ -473,7 +486,10 @@ async fn a_plugins_event_does_not_answer_a_gate_or_write_the_conversation() {
             .unwrap();
     }
 
-    let again = harness_with(&model, Arc::new(EventStream::load(events.events())));
+    let again = harness_with(
+        &model,
+        Arc::new(EventStream::load(events.read(&Query::all()).unwrap())),
+    );
     again.gates().insert("careful", gate).unwrap();
     let outcome = again.continue_run(&main).await.unwrap();
 

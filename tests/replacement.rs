@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use corduroy_harness::core::{
-    FiberId, Message, Scope, SessionId, TOOLS, ToolSpec, Tools, plugin_fn, tool_fn,
+    FiberId, Message, Query, Scope, SessionId, TOOLS, ToolSpec, Tools, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::wasm::WasmAddOn;
@@ -147,7 +147,8 @@ fn alike(trail: &[(String, Value)]) -> Vec<(String, Value)> {
 fn trail(harness: &Harness, topics: &[&str]) -> Vec<(String, Value)> {
     harness
         .events()
-        .events()
+        .read(&Query::all())
+        .unwrap()
         .into_iter()
         .filter(|event| topics.contains(&event.topic.as_str()))
         .map(|event| {

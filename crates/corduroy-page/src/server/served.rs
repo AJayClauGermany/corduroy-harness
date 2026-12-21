@@ -8,7 +8,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use corduroy_harness::core::{Event, EventId, EventStream, SessionId};
+use corduroy_harness::core::{Event, EventId, EventStream, Query, SessionId};
 use corduroy_harness::{Answer, HarnessError, Outside, Queueing};
 use serde_json::{Value, json};
 
@@ -84,8 +84,9 @@ pub(super) struct Served {
     pub(super) preview: Mutex<Preview>,
     /// Whether what the page reads is served as JSON too, for another front end.
     pub(super) json: bool,
-    /// The id of the last event seen, so that finding the next is not a search.
-    pub(super) last: Mutex<u64>,
+    /// The id of the last event seen, and how many have been seen, so that finding the next
+    /// is not a search.
+    pub(super) last: Mutex<(u64, u64)>,
 }
 
 /// Where a request's path leads.
@@ -197,25 +198,36 @@ impl Served {
         }
     }
 
-    /// The id of the last event in the record.
-    fn last(&self) -> u64 {
-        let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
-        let newer = self.events.after(EventId::new(*last), usize::MAX, |_| true);
+    /// The id of the last event in the record, and how many events it holds. Where the log
+    /// cannot be read just now, what was read before.
+    fn seen(&self) -> (u64, u64) {
+        let mut seen = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+        let (last, count) = &mut *seen;
+        let newer = self
+            .events
+            .read(&Query::all().after(EventId::new(*last)))
+            .unwrap_or_default();
         if let Some(event) = newer.last() {
             *last = event.id.get();
+            *count = count.saturating_add(u64::try_from(newer.len()).unwrap_or(u64::MAX));
         }
-        *last
+        *seen
+    }
+
+    /// The id of the last event in the record: see [`seen`](Self::seen).
+    fn last(&self) -> u64 {
+        self.seen().0
     }
 
     /// The index: how far the events go, and in how many chunks.
     fn index(&self) -> Value {
-        let last = self.last();
+        let (last, count) = self.seen();
         json!({
             "format": FORMAT,
             "generation": 1,
             "chunks": last.div_ceil(CHUNK),
             "last": last,
-            "events": self.events.len(),
+            "events": count,
             "behind": false,
             // Whether a message typed on the page would be run.
             "heard": self.outside.is_heard(),
@@ -228,11 +240,13 @@ impl Served {
         })
     }
 
-    /// The events after the id `after`, at most `limit` of them, oldest first.
+    /// The events after the id `after`, at most `limit` of them, oldest first. Where the log
+    /// cannot be read just now, none, and the page asks again.
     fn events_after(&self, after: u64, limit: usize) -> Value {
         let events: Vec<Value> = self
             .events
-            .after(EventId::new(after), limit, |_| true)
+            .read(&Query::first(limit).after(EventId::new(after)))
+            .unwrap_or_default()
             .iter()
             .map(shown)
             .collect();
@@ -300,9 +314,13 @@ impl Served {
         let from = number.saturating_mul(CHUNK);
         let to = from.saturating_add(CHUNK);
         let limit = usize::try_from(CHUNK).unwrap_or(usize::MAX);
-        let events: Vec<Value> = self
+        let Ok(page) = self
             .events
-            .after(EventId::new(from), limit, |_| true)
+            .read(&Query::first(limit).after(EventId::new(from)))
+        else {
+            return Response::new(503, "text/plain", "the log cannot be read now");
+        };
+        let events: Vec<Value> = page
             .iter()
             .filter(|event| event.id.get() <= to)
             .map(shown)
