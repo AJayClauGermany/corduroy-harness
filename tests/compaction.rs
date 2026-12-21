@@ -115,7 +115,10 @@ async fn earlier_turns_give_way_to_a_summary_and_the_current_turn_is_kept_whole(
 
 fn harness_from(events: &EventStream) -> Harness {
     let model = Arc::new(ScriptedProvider::new([]));
-    harness(&model, Arc::new(EventStream::load(events.events())))
+    harness(
+        &model,
+        Arc::new(EventStream::load(events.read(&Query::all()).unwrap())),
+    )
 }
 
 #[tokio::test]
@@ -240,7 +243,10 @@ async fn the_compact_add_on_is_due_at_a_share_of_what_the_model_says_it_holds() 
     let main = SessionId::new(MAIN);
     let stopped = harness.journal(&main).unwrap().session().stopped();
     assert_eq!(stopped, Some(StopReason::Finished));
-    let reloaded = Harness::open(Arc::new(EventStream::load(harness.events().events()))).unwrap();
+    let reloaded = Harness::open(Arc::new(EventStream::load(
+        harness.events().read(&Query::all()).unwrap(),
+    )))
+    .unwrap();
     let stopped = reloaded.journal(&main).unwrap().session().stopped();
     assert_eq!(stopped, Some(StopReason::Finished));
 }

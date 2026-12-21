@@ -1084,7 +1084,8 @@ mod tests {
 
         let seen: Vec<_> = app
             .events()
-            .events()
+            .read(&Query::all())
+            .unwrap()
             .into_iter()
             .filter(|event| event.topic == "watcher/seen")
             .map(|event| (event.source, event.session))

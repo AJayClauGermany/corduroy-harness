@@ -48,12 +48,12 @@ async fn a_branch_begins_where_the_other_session_stood_and_goes_its_own_way() {
     harness.run("first").await.unwrap();
     harness.run("second").await.unwrap();
     let after_one = message(&harness, MAIN, "one").unwrap();
-    let before = events.events().len();
+    let before = events.read(&Query::all()).unwrap().len();
 
     // Branch after the first answer: the second exchange is not the branch's.
     let alt = harness.branch_session("alt", &main, after_one).unwrap();
     // One event was stored for it: its start, which names where it came from.
-    let stored = events.events();
+    let stored = events.read(&Query::all()).unwrap();
     assert_eq!(stored.len(), before + 1);
     let start = stored.last().unwrap();
     assert_eq!(start.topic, "session/start");
@@ -103,7 +103,7 @@ async fn a_branch_is_read_back_from_the_log_branched_again_and_removed_with_its_
     // Another process reads the branch back from the log as it is, with nothing left to do.
     let again = Harness::resume(
         Arc::new(ScriptedProvider::new([])),
-        Arc::new(EventStream::load(events.events())),
+        Arc::new(EventStream::load(events.read(&Query::all()).unwrap())),
     )
     .unwrap();
     let whole = ["first", "one", "another way", "three"];

@@ -378,7 +378,7 @@ async fn a_request_made_again_is_recorded_with_who_retried() {
         assert!(retry["reason"].is_string(), "{retry}");
     }
     // Between the request and its answer, in the session that asked.
-    let stored = events.events();
+    let stored = events.read(&Query::all()).unwrap();
     let topics: Vec<&str> = stored
         .iter()
         .map(|event| event.topic.as_str())

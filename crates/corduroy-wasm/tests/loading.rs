@@ -508,12 +508,18 @@ fn an_add_on_listening_to_everything_is_not_set_off_by_the_cascade_record() {
         .emit(Draft::new(Source::Harness, "ping"))
         .unwrap();
 
-    let events = host.app.events();
-    let stopped = events.read(&Query::all().topics("add-on/cascade")).unwrap();
+    let events = host.app.events().read(&Query::all()).unwrap();
+    let stopped: Vec<_> = events
+        .iter()
+        .filter(|event| event.topic == "add-on/cascade")
+        .collect();
     assert_ne!(stopped.len(), 0);
     // Each record answers an event of the chain, never another record.
     for record in &stopped {
-        let cause = events.get(record.cause.unwrap()).unwrap();
+        let cause = events
+            .iter()
+            .find(|event| Some(event.id) == record.cause)
+            .unwrap();
         assert_ne!(cause.topic, "add-on/cascade");
     }
 }

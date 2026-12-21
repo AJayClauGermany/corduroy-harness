@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use corduroy_harness::Harness;
-use corduroy_harness::core::Scope;
+use corduroy_harness::core::{Query, Scope};
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::wasm::WasmRuntime;
 use corduroy_shell::shell_kernel;
@@ -99,7 +99,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let mut stdout = io::stdout().lock();
     // Messages and usage reports are on the stream too; they are left out to keep this short.
     let quiet = ["message", "usage"];
-    for event in harness.events().events() {
+    for event in harness.events().read(&Query::all())? {
         if quiet.contains(&event.topic.as_str()) {
             continue;
         }

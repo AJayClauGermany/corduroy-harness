@@ -157,7 +157,7 @@ async fn an_ask_is_answered_by_a_person_only_and_from_any_process() {
     let replies = vec![delegate("b"), say("refused")];
     let again = harness(
         replies,
-        Arc::new(EventStream::load(events.events())),
+        Arc::new(EventStream::load(events.read(&Query::all()).unwrap())),
         "session/start",
     );
     again.answers_asks();

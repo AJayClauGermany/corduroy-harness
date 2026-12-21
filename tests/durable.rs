@@ -58,12 +58,12 @@ async fn a_run_stored_on_disk_carries_on_in_a_new_process() {
     )
     .unwrap();
     first.run("echo hi").await.unwrap();
-    let written = first.events().events();
+    let written = first.events().read(&Query::all()).unwrap();
     // Dropping the harness is all a crash would leave: the file.
     drop(first);
 
     let (second, model) = harness(jsonl::open(&path).unwrap(), [say("hi, as before")]).unwrap();
-    let before = second.events().events();
+    let before = second.events().read(&Query::all()).unwrap();
     let outcome = second.run("what did it say?").await.unwrap();
 
     // The second harness logged its own plugin being activated on top of the first run.
@@ -203,18 +203,12 @@ async fn sessions_the_stream_was_not_handed_are_read_from_the_store() {
     )
     .unwrap();
     first.run("echo hi").await.unwrap();
-    let stored = first.events().events();
+    let stored = first.events().read(&Query::all()).unwrap();
     drop(first);
 
     let (second, model) = harness(Shelf(stored).open(), [say("still here")]).unwrap();
-    // Nothing of the session is in memory, yet it is known and its conversation is whole.
-    let main = SessionId::new(MAIN);
-    let held = second.events().events();
-    assert!(
-        !held
-            .iter()
-            .any(|event| event.session.as_ref() == Some(&main))
-    );
+    // Nothing of the session was handed to the stream, yet it is known and its
+    // conversation is whole.
     assert!(
         second
             .session_list()
@@ -228,7 +222,8 @@ async fn sessions_the_stream_was_not_handed_are_read_from_the_store() {
     assert_eq!(model.requests()[0].messages, 5);
     let ids: Vec<u64> = second
         .events()
-        .events()
+        .read(&Query::all())
+        .unwrap()
         .iter()
         .map(|e| e.id.get())
         .collect();
@@ -256,7 +251,7 @@ async fn a_step_the_log_refuses_ends_the_run_before_anyone_sees_it() {
     assert_eq!(error.to_string(), "event log: the disk is full");
     // The result that was not stored is in neither the stream nor the conversation, and
     // the model was not asked again. (The request's commit also holds the tools it showed.)
-    assert_eq!(harness.events().len(), 8);
+    assert_eq!(harness.events().read(&Query::all()).unwrap().len(), 8);
     let journal = harness.journal(&MAIN.into()).unwrap();
     assert_eq!(journal.session().conversation().len(), 2);
     assert_eq!(model.requests().len(), 1);
@@ -305,7 +300,7 @@ async fn interrupted_run(request: Message, stored: usize) -> Vec<Event> {
     let harness = Harness::resume(model, Arc::new(EventStream::new().with_log(log))).unwrap();
     harness.plugin(rocketry(&Arc::default(), &Arc::default()));
     harness.run("launch it").await.unwrap_err();
-    harness.events().events()
+    harness.events().read(&Query::all()).unwrap()
 }
 
 /// A harness picking up `events`, with fresh counters for its two tools.
@@ -458,7 +453,7 @@ async fn a_finished_image_is_handed_over_from_the_log_and_the_tool_is_not_run_ag
     first.run("take a picture").await.unwrap_err();
     assert_eq!(shots.load(Ordering::SeqCst), 1);
     let stored = payloads(&first, "tool/result");
-    let events = first.events().events();
+    let events = first.events().read(&Query::all()).unwrap();
     drop(first);
 
     // A new process, with nothing but the log.
@@ -511,12 +506,12 @@ async fn continuing_a_finished_run_changes_nothing() {
     let (harness, _model) = harness(EventStream::new(), [say("done")]).unwrap();
     let main = SessionId::new(MAIN);
     let first = harness.run("go").await.unwrap();
-    let events = harness.events().len();
+    let events = harness.events().read(&Query::all()).unwrap().len();
 
     let again = harness.continue_run(&main).await.unwrap();
 
     assert_eq!(again.status, first.status);
-    assert_eq!(harness.events().len(), events);
+    assert_eq!(harness.events().read(&Query::all()).unwrap().len(), events);
 }
 
 #[tokio::test]
@@ -528,7 +523,7 @@ async fn a_run_that_keeps_being_restarted_is_given_up() {
         let (harness, _launches, _peeks) = restarted(events, []);
         let harness = harness.with_operation(Arc::new(Broken));
         harness.continue_run(&main).await.unwrap_err();
-        events = harness.events().events();
+        events = harness.events().read(&Query::all()).unwrap();
     }
     let (harness, launches, peeks) = restarted(events, [say("never asked")]);
     let harness = harness.with_restart_limit(2);

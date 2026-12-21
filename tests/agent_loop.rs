@@ -94,7 +94,8 @@ async fn every_event_records_its_source_and_cause() {
 
     let trace: Vec<String> = harness
         .events()
-        .events()
+        .read(&Query::all())
+        .unwrap()
         .into_iter()
         .filter(|event| event.topic != "usage")
         .map(|event| {
@@ -302,7 +303,7 @@ async fn a_run_can_be_resumed_from_its_event_log() {
     let (first, _model) =
         harness([call("c1", "add", &json!({"terms": [1, 2]})), say("3")]).unwrap();
     first.run("add 1 and 2").await.unwrap();
-    let log = first.events().events();
+    let log = first.events().read(&Query::all()).unwrap();
 
     let stream = Arc::new(EventStream::load(log));
     let model = Arc::new(ScriptedProvider::new([say("still 3")]));
@@ -371,7 +372,9 @@ async fn sessions_come_back_from_the_log_with_their_parents() {
     let child = first.start_session("child", Some(&main)).unwrap();
     first.run_in(&child, "hello").await.unwrap();
 
-    let stream = Arc::new(EventStream::load(first.events().events()));
+    let stream = Arc::new(EventStream::load(
+        first.events().read(&Query::all()).unwrap(),
+    ));
     let model = Arc::new(ScriptedProvider::new([say("still here")]));
     let provider: Arc<ScriptedProvider> = Arc::clone(&model);
     let resumed = Harness::resume(provider, stream).unwrap();

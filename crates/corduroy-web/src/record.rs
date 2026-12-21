@@ -295,7 +295,11 @@ mod tests {
             .session(SessionId::new("main"))
             .payload(r#"{"text":"hi"}"#);
         stream.emit(draft).unwrap();
-        let written = stream.events().pop().unwrap();
+        let written = stream
+            .read(&corduroy_core::Query::all())
+            .unwrap()
+            .pop()
+            .unwrap();
 
         let value = event(&written);
         let read = parse_event(&value).unwrap();

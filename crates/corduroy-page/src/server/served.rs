@@ -84,8 +84,9 @@ pub(super) struct Served {
     pub(super) preview: Mutex<Preview>,
     /// Whether what the page reads is served as JSON too, for another front end.
     pub(super) json: bool,
-    /// The id of the last event seen, so that finding the next is not a search.
-    pub(super) last: Mutex<u64>,
+    /// The id of the last event seen, and how many have been seen, so that finding the next
+    /// is not a search.
+    pub(super) last: Mutex<(u64, u64)>,
 }
 
 /// Where a request's path leads.
@@ -197,29 +198,36 @@ impl Served {
         }
     }
 
-    /// The id of the last event in the record. Where the log cannot be read just now, the
-    /// last one read before.
-    fn last(&self) -> u64 {
-        let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+    /// The id of the last event in the record, and how many events it holds. Where the log
+    /// cannot be read just now, what was read before.
+    fn seen(&self) -> (u64, u64) {
+        let mut seen = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+        let (last, count) = &mut *seen;
         let newer = self
             .events
             .read(&Query::all().after(EventId::new(*last)))
             .unwrap_or_default();
         if let Some(event) = newer.last() {
             *last = event.id.get();
+            *count = count.saturating_add(u64::try_from(newer.len()).unwrap_or(u64::MAX));
         }
-        *last
+        *seen
+    }
+
+    /// The id of the last event in the record: see [`seen`](Self::seen).
+    fn last(&self) -> u64 {
+        self.seen().0
     }
 
     /// The index: how far the events go, and in how many chunks.
     fn index(&self) -> Value {
-        let last = self.last();
+        let (last, count) = self.seen();
         json!({
             "format": FORMAT,
             "generation": 1,
             "chunks": last.div_ceil(CHUNK),
             "last": last,
-            "events": self.events.len(),
+            "events": count,
             "behind": false,
             // Whether a message typed on the page would be run.
             "heard": self.outside.is_heard(),

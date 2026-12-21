@@ -7,8 +7,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use corduroy_harness::core::{
-    Content, EventStream, Keep, Message, Part, Returned, SessionId, TOOLS, ToolCall, ToolOutput,
-    ToolSpec, Tools, plugin_fn,
+    Content, EventStream, Keep, Message, Part, Query, Returned, SessionId, TOOLS, ToolCall,
+    ToolOutput, ToolSpec, Tools, plugin_fn,
 };
 use corduroy_harness::errand::{self, Undone};
 use corduroy_harness::scripted::{ScriptedProvider, say};
@@ -127,9 +127,9 @@ async fn the_host_does_each_errand_and_the_run_goes_on_with_what_it_brought() {
     // And the log says so: the trail is the harness's.
     let results: Vec<Value> = harness
         .events()
-        .events()
+        .read(&Query::all().topics("tool/result"))
+        .unwrap()
         .iter()
-        .filter(|event| event.topic == "tool/result")
         .map(|event| serde_json::from_str(&event.payload).unwrap())
         .collect();
     assert_eq!(results[1]["ok"], json!(false));
@@ -164,7 +164,7 @@ async fn a_result_an_errand_brings_is_held_to_its_tools_budget_and_the_log_rebui
     assert!(text.starts_with("line of the log"));
     assert!(text.contains("[cut: the first"), "{text}");
     // The log keeps the whole of it, and says it was cut and to what.
-    let stored = harness.events().events();
+    let stored = harness.events().read(&Query::all()).unwrap();
     let result = stored
         .iter()
         .find(|event| event.topic == "tool/result")
@@ -266,7 +266,7 @@ async fn an_errand_a_host_no_longer_has_is_answered_as_interrupted_and_the_log_s
         )]
     );
 
-    let stored = again.events().events();
+    let stored = again.events().read(&Query::all()).unwrap();
     let payload = |topic: &str| -> Value {
         let event = stored.iter().find(|event| event.topic == topic).unwrap();
         serde_json::from_str(&event.payload).unwrap()
@@ -334,7 +334,7 @@ async fn an_errand_brings_blocks_and_what_its_work_came_to() {
     assert_eq!(shown_blocks(&model), expected);
 
     // The signal and the call's result record them, with what the work came to.
-    let stored = harness.events().events();
+    let stored = harness.events().read(&Query::all()).unwrap();
     let payload = |topic: &str| -> Value {
         let event = stored.iter().find(|event| event.topic == topic).unwrap();
         serde_json::from_str(&event.payload).unwrap()
@@ -364,5 +364,8 @@ async fn an_errand_brings_blocks_and_what_its_work_came_to() {
 }
 
 fn harness_over(events: &EventStream, model: &Arc<ScriptedProvider>) -> Harness {
-    harness(model, Arc::new(EventStream::load(events.events())))
+    harness(
+        model,
+        Arc::new(EventStream::load(events.read(&Query::all()).unwrap())),
+    )
 }

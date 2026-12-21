@@ -268,7 +268,9 @@ async fn a_message_that_waits_outlives_the_process_and_a_stop() {
     // Another process finds the message in the log. Taking the session on begins nothing
     // after a stop (decided 1 December 2026): it waits until the person speaks again, and
     // then follows what they said.
-    let events = Arc::new(EventStream::load(desk.harness.events().events()));
+    let events = Arc::new(EventStream::load(
+        desk.harness.events().read(&Query::all()).unwrap(),
+    ));
     let script = [say("Going on."), say("Done next.")];
     let later = self::desk(events, ScriptedProvider::new(script)).unwrap();
     assert_eq!(later.harness.journal(&main_session()).unwrap().queued(), 1);

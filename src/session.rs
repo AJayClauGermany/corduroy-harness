@@ -814,9 +814,12 @@ impl Sessions {
         from: &SessionId,
         at: EventId,
     ) -> Result<SessionId, HarnessError> {
+        // From the store too: the event may be older than what the stream holds.
+        let before = EventId::new(at.get().saturating_sub(1));
         let of_session = self
             .events
-            .get(at)
+            .read_where(&Query::first(1).after(before), |event| event.id == at)?
+            .first()
             .is_some_and(|event| event.session.as_ref() == Some(from));
         if !of_session && self.known.with(|known| known.contains_key(from)) {
             return Err(HarnessError::Run(format!(

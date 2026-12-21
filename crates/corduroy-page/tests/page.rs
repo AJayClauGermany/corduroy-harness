@@ -278,7 +278,7 @@ async fn the_events_are_served_as_the_scripts_the_page_loads() {
     open.harness.run("say hello").await.unwrap();
 
     let index = &handed(&open.file("index.js?t=1").unwrap().body, "corduroyIndex").unwrap()[0];
-    let stream = open.harness.events().events();
+    let stream = open.harness.events().read(&Query::all()).unwrap();
     assert_eq!(index["format"], json!(1));
     assert_eq!(index["chunks"], json!(1));
     assert_eq!(index["events"], json!(stream.len()));
@@ -488,7 +488,7 @@ async fn a_front_end_that_is_not_a_browser_reads_the_log_as_json() {
     };
 
     // The index, as the script has it.
-    let stream = open.harness.events().events();
+    let stream = open.harness.events().read(&Query::all()).unwrap();
     let index = json("index.json");
     assert_eq!(index["last"], json!(stream.last().unwrap().id.get()));
     assert_eq!(index["heard"], json!(false));

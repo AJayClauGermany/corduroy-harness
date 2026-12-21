@@ -283,7 +283,8 @@ fn an_add_on_sends_requests_to_its_hosts_with_secrets_it_never_sees() {
     assert!(
         host.app
             .events()
-            .events()
+            .read(&Query::all())
+            .unwrap()
             .iter()
             .all(|event| !event.payload.contains("s3cret-value"))
     );

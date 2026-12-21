@@ -125,7 +125,7 @@ fn read_back<O: Fn() -> Result<EventStream, LogError>>(open: &O) -> Result<(), S
         stream.commit(commit).map_err(|error| said(&error))?;
     }
     // A stream holds whatever was committed through it.
-    let written = stream.events();
+    let written = all(&stream)?;
     drop(stream);
     let read = all(&open().map_err(|error| said(&error))?)?;
     let differs = written
@@ -241,7 +241,7 @@ fn pages<O: Fn() -> Result<EventStream, LogError>>(open: &O) -> Result<(), Strin
     for draft in varied() {
         stream.emit(draft).map_err(|error| said(&error))?;
     }
-    let written = stream.events();
+    let written = all(&stream)?;
     drop(stream);
     let stream = open().map_err(|error| said(&error))?;
     let read = |query: Query| stream.read(&query).map_err(|error| said(&error));

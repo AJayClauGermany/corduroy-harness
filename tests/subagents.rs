@@ -162,7 +162,10 @@ async fn a_gate_asking_in_the_child_holds_the_parent_until_it_is_answered() {
 }
 
 fn harness_from(events: &EventStream, model: &Arc<ScriptedProvider>) -> Harness {
-    harness(model, Arc::new(EventStream::load(events.events())))
+    harness(
+        model,
+        Arc::new(EventStream::load(events.read(&Query::all()).unwrap())),
+    )
 }
 
 #[tokio::test]
@@ -203,7 +206,7 @@ async fn a_call_waiting_for_a_signal_waits_in_the_log_until_it_comes() {
 
     // The call that waited has a result on the stream like any other, stored with the
     // signal and caused by its call.
-    let stored = again.events().events();
+    let stored = again.events().read(&Query::all()).unwrap();
     let call = stored.iter().find(|event| event.topic == "tool/call");
     let signal = stored.iter().position(|event| event.topic == SIGNAL);
     let result = &stored[signal.unwrap() + 1];
@@ -415,7 +418,7 @@ async fn a_run_cut_short_as_a_call_began_waiting_starts_no_second_child() {
     let harness = harness(&model, Arc::clone(&events));
     harness.run("count them").await.unwrap();
     // Keep the log up to and including the `tool/wait`, as a crash just after it would.
-    let all = events.events();
+    let all = events.read(&Query::all()).unwrap();
     let cut = all
         .iter()
         .position(|event| event.topic == "tool/wait")
@@ -483,7 +486,10 @@ async fn a_plugins_event_does_not_answer_a_gate_or_write_the_conversation() {
             .unwrap();
     }
 
-    let again = harness_with(&model, Arc::new(EventStream::load(events.events())));
+    let again = harness_with(
+        &model,
+        Arc::new(EventStream::load(events.read(&Query::all()).unwrap())),
+    );
     again.gates().insert("careful", gate).unwrap();
     let outcome = again.continue_run(&main).await.unwrap();
 

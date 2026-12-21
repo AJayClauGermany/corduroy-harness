@@ -122,7 +122,8 @@ fn shown_ids(dir: &Path) -> Result<Vec<u64>, Box<dyn Error>> {
 fn stream_ids(harness: &Harness) -> Vec<u64> {
     harness
         .events()
-        .events()
+        .read(&Query::all())
+        .unwrap()
         .iter()
         .map(|event| event.id.get())
         .collect()

@@ -209,14 +209,14 @@ gave in refusing a call were lost when the run was taken on by another process.
 This builds part of what was decided on 28 November ([What the record
 promises](design.md#what-the-record-promises)), which this review had missed: the reads
 from memory that span the log go, and one read of a session's events stays, saying when the
-session is not held. Built: `after`, `matching` and `session` are gone. Looking for events is `read(&Query)`, or
+session is not held. Built: `after`, `matching`, `session`, `events` and `get` are gone. Looking for events is `read(&Query)`, or
 `read_where` with a filter, with `Query::all()` for no limit. They read the store as well as
-memory, and they can fail. The readers that cannot fail are kept to what needs no store:
-`events` (what the stream holds now, for a writer of the log and for tests), `get` and
-`depth` (an event and its causes, which are recent). The decision takes `events` and `get`
-away as well, and brings `session` back once the stream holds a session whole or not at
-all. Neither is done here: `events` has some two hundred callers among the log's writers,
-the conformance checks and the tests. Every other caller moved to the complete read. The command's own reads (`moved`, `branch`) and the page's now return an error, or
+memory, and they can fail. The one reader that cannot fail is `depth` (an event's causes, which are recent).
+`events` had some two hundred callers among the log's writers, the conformance checks and
+the tests; they read through `read(&Query::all())` now, and a test that looked at what the
+stream holds in memory says what a read returns instead. What the decision still asks is
+not built: memory by whole session, and `session` back once the stream holds a session
+whole or not at all. The command's own reads (`moved`, `branch`) and the page's now return an error, or
 show that the log cannot be read, where they used to show less. `corduroy-web`'s
 `Agent.events` can now fail with an error.
 

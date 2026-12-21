@@ -10,8 +10,8 @@ use corduroy_experimental::go_on::GO_ON as GO_ON_TEXT;
 use corduroy_experimental::input::INVALID;
 use corduroy_experimental::{FALLBACK, GO_ON, SHORT_TOOLS, TOOL_INPUT, TRIM_RESULTS};
 use corduroy_harness::core::{
-    Message, ModelReply, ModelRequest, Role, StopReason, TOOLS, ToolSpec, Tools, Usage, plugin_fn,
-    tool_fn,
+    Message, ModelReply, ModelRequest, Query, Role, StopReason, TOOLS, ToolSpec, Tools, Usage,
+    plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{
@@ -109,7 +109,8 @@ async fn a_call_whose_input_does_not_fit_is_refused_before_the_tool_runs() {
     // The refused call left no `tool/start`: the harness answered before the tools step.
     let started = harness
         .events()
-        .events()
+        .read(&Query::all())
+        .unwrap()
         .into_iter()
         .filter(|event| event.topic == "tool/start")
         .count();
@@ -220,7 +221,8 @@ async fn old_results_are_sent_as_stubs_and_the_record_keeps_them_whole() {
     // And the request's record names the shaper that changed it.
     let shaped = harness
         .events()
-        .events()
+        .read(&Query::all())
+        .unwrap()
         .into_iter()
         .filter(|event| event.topic == "model/request")
         .filter(|event| event.payload.contains(r#""shaped":["trim-results"]"#))
@@ -239,7 +241,8 @@ async fn tools_are_described_in_a_sentence() {
     // sentence, and the schema is as the tool gave it.
     let shown: Vec<String> = harness
         .events()
-        .events()
+        .read(&Query::all())
+        .unwrap()
         .into_iter()
         .filter(|event| event.topic == "model/shown" && event.payload.contains("refund"))
         .map(|event| event.payload)
@@ -290,7 +293,7 @@ async fn another_providers_model_answers_and_the_record_names_it() {
     );
     // The second was asked for its own model, not the loop's.
     assert_eq!(second.requests().first().unwrap().model, "small");
-    let events = harness.events().events();
+    let events = harness.events().read(&Query::all()).unwrap();
     let payload = |topic: &str| {
         events
             .iter()

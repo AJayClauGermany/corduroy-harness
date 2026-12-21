@@ -170,7 +170,7 @@ fn harness_from(events: &EventStream) -> (Harness, Arc<Holding>) {
     agent(
         16_384,
         Vec::new(),
-        Arc::new(EventStream::load(events.events())),
+        Arc::new(EventStream::load(events.read(&Query::all()).unwrap())),
     )
 }
 
@@ -265,7 +265,7 @@ async fn a_log_that_ends_in_an_overflow_is_read_back_as_one() {
     let (reloaded, _) = agent(
         1200,
         vec![say("again")],
-        Arc::new(EventStream::load(events.events())),
+        Arc::new(EventStream::load(events.read(&Query::all()).unwrap())),
     );
     let asked = Arc::new(Mutex::new(Vec::new()));
     let due = service(&asked, |payload| payload["overflowed"] == true);

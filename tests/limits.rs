@@ -134,7 +134,9 @@ async fn what_the_model_wrote_is_counted_from_the_last_prompt_and_read_from_the_
     }
 
     // A harness opened on the same log counts the same.
-    let events = Arc::new(EventStream::load(harness.events().events()));
+    let events = Arc::new(EventStream::load(
+        harness.events().read(&Query::all()).unwrap(),
+    ));
     let resumed = Harness::resume(model, events).unwrap();
     let session = resumed.journal(&MAIN.into()).unwrap().session();
     assert_eq!(session.turn_output_tokens(), 80);
@@ -180,7 +182,9 @@ async fn a_request_still_being_answered_when_the_time_is_up_is_dropped() {
 
     // Taken on again, the run has its whole time again: here, long enough for an answer.
     let model = Counted::new([saying("here", 1)]);
-    let events = Arc::new(EventStream::load(harness.events().events()));
+    let events = Arc::new(EventStream::load(
+        harness.events().read(&Query::all()).unwrap(),
+    ));
     let patient = Harness::resume(model, events)
         .unwrap()
         .with_time_limit(Duration::from_secs(60));
@@ -297,7 +301,8 @@ async fn a_log_that_says_finished_reads_as_finished() {
     harness.run("write").await.unwrap();
     let events: Vec<_> = harness
         .events()
-        .events()
+        .read(&Query::all())
+        .unwrap()
         .into_iter()
         .map(|mut event| {
             if event.topic == "run/end" {
@@ -340,7 +345,7 @@ async fn the_end_of_a_run_says_what_its_requests_used_in_all() {
 
     // A process that stopped after the first request left its `usage` in the log; the one
     // that picks the run up adds its own request to it.
-    let all = whole.events().events();
+    let all = whole.events().read(&Query::all()).unwrap();
     let first_answer = all.iter().position(|event| event.topic == "usage").unwrap();
     let survived = EventStream::load(all.into_iter().take(first_answer + 1));
     let picked_up = Harness::resume(Counted::new([saying("done", 5)]), Arc::new(survived)).unwrap();

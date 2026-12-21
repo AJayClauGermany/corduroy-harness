@@ -506,7 +506,7 @@ async fn a_wait_an_earlier_process_left_is_answered_as_lost_when_runs_are_next_d
     assert!(matches!(outcome.status, Status::Waiting { .. }));
     assert!(until(|| !recorded(&first.harness, START).unwrap().is_empty()).await);
     // The process ends there: what the log holds is all a later one has.
-    let kept = first.harness.events().events();
+    let kept = first.harness.events().read(&Query::all()).unwrap();
     drop(first);
 
     let later = near(

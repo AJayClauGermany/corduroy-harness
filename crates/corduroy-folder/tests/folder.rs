@@ -89,15 +89,13 @@ fn a_reopened_folder_hands_over_the_workspace_and_reads_the_rest() {
         .commit([started("main/1"), said("main/1", "two")])
         .unwrap();
     stream.emit(said("main", "three")).unwrap();
-    let written = stream.events();
+    let written = stream.read(&Query::all()).unwrap();
     drop(stream);
 
     let stream = corduroy_folder::open(&folder).unwrap();
 
-    // The stream holds what belongs to no session, and each session's start.
-    let held: Vec<u64> = stream.events().iter().map(|event| event.id.get()).collect();
-    assert_eq!(held, [1, 3, 4]);
-    // A read is complete all the same, in the one order of ids, a page at a time.
+    // The stream is handed what belongs to no session, and each session's start; a read
+    // is complete all the same, in the one order of ids, a page at a time.
     assert_eq!(stream.read(&Query::first(100)).unwrap(), written);
     let page = stream
         .read(&Query::first(2).after(EventId::new(2)))
@@ -123,7 +121,12 @@ fn every_file_is_a_log_the_single_file_store_reads() {
     fs::copy(session_file(&folder, "main").unwrap(), &copy).unwrap();
     let alone = corduroy_jsonl::open(&copy).unwrap();
 
-    let ids: Vec<u64> = alone.events().iter().map(|event| event.id.get()).collect();
+    let ids: Vec<u64> = alone
+        .read(&Query::all())
+        .unwrap()
+        .iter()
+        .map(|event| event.id.get())
+        .collect();
     assert_eq!(ids, [2, 3]);
 }
 
@@ -168,14 +171,8 @@ fn a_stored_commit_that_cannot_reach_its_file_fails_the_next_one() {
     let blocked = session_file(&folder, "main").unwrap();
     fs::create_dir(&blocked).unwrap();
 
-    // The commit is stored, in `last.jsonl`, and the stream holds it.
+    // The commit is stored, in `last.jsonl`.
     stream.emit(said("main", "one")).unwrap();
-    let main = SessionId::new("main");
-    let held = stream
-        .events()
-        .into_iter()
-        .filter(|event| event.session.as_ref() == Some(&main));
-    assert_eq!(held.count(), 1);
     // The next cannot be stored while that one is not in its file, and the stream closes.
     assert!(stream.emit(said("main", "two")).is_err());
     assert!(stream.emit(Draft::new(Source::Harness, "other")).is_err());
@@ -251,7 +248,10 @@ fn removing_a_session_deletes_its_file_and_keeps_one_started_again() {
     assert_eq!(of(&stream, "main").unwrap(), Vec::<String>::new());
     assert_eq!(of(&stream, "other").unwrap(), ["{}", "two"]);
     // The marker is numbered after everything the log held, and no id comes back.
-    assert_eq!(stream.events().last().unwrap().id.get(), 6);
+    assert_eq!(
+        stream.read(&Query::all()).unwrap().last().unwrap().id.get(),
+        6
+    );
     stream
         .commit([started("main"), said("main", "again")])
         .unwrap();
@@ -278,7 +278,12 @@ fn a_removal_a_crash_interrupted_is_finished_when_the_folder_opens() {
     let stream = corduroy_folder::open(&folder).unwrap();
 
     assert!(!session_file(&folder, "main").unwrap().exists());
-    let topics: Vec<String> = stream.events().into_iter().map(|e| e.topic).collect();
+    let topics: Vec<String> = stream
+        .read(&Query::all())
+        .unwrap()
+        .into_iter()
+        .map(|e| e.topic)
+        .collect();
     assert_eq!(topics, [SESSION_REMOVED]);
 }
 
