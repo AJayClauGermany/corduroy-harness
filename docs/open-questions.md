@@ -435,14 +435,13 @@ How a host name is read is decided as well ([Capabilities](design.md#capabilitie
 [What is safe by default](design.md#what-is-safe-by-default)): a secret's host names are
 patterns read label by label, so a wildcard stands for whole labels; a secret goes over
 HTTPS, to the default port unless its entry names another; and plain HTTP carries one only
-to this machine.
+to this machine. That much is built.
 
-*Direction.* What is left is the form. A defaulted `hosts()` on `Secret`, checked wherever a
-value is written into a request: the add-on host for an add-on, a kernel's filter for a
-shell, a provider for its key. Then the key by which a `[secrets.*]` entry lists them and
-names a port; how `corduroy secrets set` takes them and `corduroy secrets` shows them; and
-what becomes of an item put in before it had any, which now goes nowhere until the person
-says where.
+*Direction.* What is left is the form. A defaulted `hosts()` on `Secret`, checked wherever
+a value is written into a request: the add-on host for an add-on, a kernel's filter for a
+shell, a provider for its key. Then the key by which a `[secrets.*]` entry lists them; how
+`corduroy secrets set` takes them and `corduroy secrets` shows them; and what becomes of
+an item put in before it had any, which now goes nowhere until the person says where.
 
 *Prototype.* [X1](prototypes.md#x1-a-secret-lists-the-host-names-it-may-go-to):
 `Secret::hosts` as a scope over host names, checked for an add-on's request, a provider's

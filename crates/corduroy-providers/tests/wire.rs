@@ -10,11 +10,13 @@ use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use corduroy_harness::core::{EventStream, Message, ModelInfo, ModelRequest, Query, SessionId};
+use corduroy_harness::core::{
+    EventStream, Message, ModelInfo, ModelRequest, Query, Secret, Secrets, SessionId,
+};
 use corduroy_harness::{
     Checkpoints, Harness, MAIN, Piece, ProviderErrorKind, Seen, Status, provider,
 };
-use corduroy_providers::{BY_CLIENT, ProviderSpec, build};
+use corduroy_providers::{BY_CLIENT, ProviderSpec, build, build_with};
 use serde_json::{Value, json};
 
 /// The JSON body of the request on `stream`.
@@ -426,4 +428,68 @@ async fn a_request_is_made_again_by_one_layer_only() {
     let ends = events.read(&Query::all().topics("run/end")).unwrap();
     let end: Value = serde_json::from_str(&ends[0].payload).unwrap();
     assert_eq!(end["kind"], "rate-limit", "{end}");
+}
+
+/// What `spec` says when it is asked with the secret `key`, which says nothing of where it
+/// goes.
+async fn refused_with_a_key(spec: ProviderSpec) -> Result<String, Box<dyn std::error::Error>> {
+    let secrets = Arc::new(Secrets::new());
+    let key: Arc<dyn Secret> = Arc::new(|| Ok("s3cret".to_owned()));
+    secrets.insert("key", key)?;
+    let spec = ProviderSpec {
+        secret: Some("key".to_owned()),
+        ..spec
+    };
+    let provider = build_with("local", &spec, &secrets)?;
+    let harness = Harness::new(provider)?;
+    match harness.run("hello").await?.status {
+        Status::Failed { reason } => Ok(reason),
+        other => Err(format!("{other:?}").into()),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_secret_is_not_sent_in_the_clear_beyond_this_machine() {
+    let reason = refused_with_a_key(ProviderSpec {
+        // An address of a network that is nobody's: refused before anything is sent.
+        base_url: Some("http://192.0.2.1:8080/v1/chat/completions".to_owned()),
+        streaming: Some(false),
+        ..ProviderSpec::new("openai-compatible")
+    })
+    .await
+    .unwrap();
+
+    assert!(reason.contains("goes over HTTPS alone"), "{reason}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_key_does_not_follow_a_redirect_to_another_address() {
+    let elsewhere = TcpListener::bind("127.0.0.1:0").unwrap();
+    elsewhere.set_nonblocking(true).unwrap();
+    let to = elsewhere.local_addr().unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (asked, requests) = mpsc::channel();
+    thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let _read = body_of(&stream);
+            let _sent = write!(
+                stream,
+                "HTTP/1.1 307 Temporary Redirect\r\nlocation: http://{to}/v1/messages\r\n\
+                 content-length: 0\r\nconnection: close\r\n\r\n"
+            );
+            let _told = asked.send(());
+        }
+    });
+
+    // Anthropic's `x-api-key` is a header a client does not know to take off by itself. A
+    // redirect that is followed is followed at once, so the later tries are not waited for.
+    let request = refused_with_a_key(ProviderSpec {
+        base_url: Some(format!("http://127.0.0.1:{port}")),
+        ..ProviderSpec::new("anthropic-compatible")
+    });
+    let _given_up = tokio::time::timeout(Duration::from_secs(1), request).await;
+
+    assert_eq!(requests.try_recv(), Ok(()), "it was never asked");
+    assert!(elsewhere.accept().is_err(), "the redirect was followed");
 }

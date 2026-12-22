@@ -414,34 +414,44 @@ fn oi_kit(
 ) -> Result<Arc<dyn OiKitProvider>, Refused> {
     let refused = |error: anyhow::Error| refusal(name, &error);
     let protocol = engine(kind).map(|engine| engine.protocol);
-    // Where the requests go, for a secret that lists the host names it may be sent to.
-    let host = config
+    // Where the requests go, for what a secret says of where it may be sent.
+    let url = config
         .get("base_url")
         .and_then(Value::as_str)
-        .and_then(corduroy_harness::core::secret::host_of);
+        .unwrap_or_default();
     Ok(match protocol {
         Some("openai") => {
             let parsed = deserialize_provider_config(&config.to_string()).map_err(refused)?;
             let builder = openai::from_declarative_config(parsed, None, EnvKeyResolver::new())
                 .map_err(refused)?
-                .map_api_client(|client| match secret {
-                    Some((secrets, secret)) => {
-                        client.with_auth(auth::bearer(secrets, secret, host))
-                    }
-                    None => client,
-                });
+                .try_map_api_client(|client| match secret {
+                    // A redirect is followed only where the secret was to go: elsewhere the
+                    // key would go with it, unasked.
+                    Some((secrets, secret)) => client
+                        .with_auth(auth::bearer(
+                            secrets,
+                            secret,
+                            openai::ensure_url_scheme(url),
+                        ))
+                        .with_same_origin_redirects(),
+                    None => Ok(client),
+                })
+                .map_err(refused)?;
             Arc::new(builder.build())
         }
         Some("anthropic") if secret.is_some() => {
             let parsed = deserialize_provider_config(&config.to_string()).map_err(refused)?;
             let builder = anthropic::from_declarative_config(parsed, None, EnvKeyResolver::new())
                 .map_err(refused)?
-                .map_api_client(|client| match secret {
-                    Some((secrets, secret)) => {
-                        client.with_auth(auth::api_key(secrets, secret, host))
-                    }
-                    None => client,
-                });
+                .try_map_api_client(|client| match secret {
+                    // A redirect is followed only where the secret was to go: elsewhere the
+                    // key would go with it, unasked.
+                    Some((secrets, secret)) => client
+                        .with_auth(auth::api_key(secrets, secret, url.to_owned()))
+                        .with_same_origin_redirects(),
+                    None => Ok(client),
+                })
+                .map_err(refused)?;
             Arc::new(builder.build())
         }
         _ => {

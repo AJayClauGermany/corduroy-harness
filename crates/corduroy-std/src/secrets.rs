@@ -15,7 +15,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use corduroy_keyring::{Keyring, hosts_item};
 
-use crate::extension::{Asked, chatgpt_in, env_variable, keyring_item, not_a_host};
+use crate::extension::{Asked, chatgpt_in, env_variable, keyring_item, not_an_address};
 
 /// How a person puts in, and takes out, the value of one kind of secret.
 pub trait Keep: Send + Sync {
@@ -91,7 +91,7 @@ impl Keep for InKeyring {
     }
 
     fn bind(&self, asked: &Asked<'_>, hosts: &[String]) -> Result<(), String> {
-        if let Some(why) = hosts.iter().find_map(|host| not_a_host(host)) {
+        if let Some(why) = hosts.iter().find_map(|host| not_an_address(host)) {
             return Err(format!("`--hosts` names {why}"));
         }
         self.keyring
@@ -234,7 +234,7 @@ mod tests {
         use crate::extension::{ENV_SECRET, Extensions, hosts_said};
 
         let places = Places::new("/work".into(), None);
-        let named = json!({"env": "CORDUROY_TEST_UNSET", "hosts": ["api.example.com", "*.eu"]});
+        let named = json!({"env": "CORDUROY_TEST_UNSET", "hosts": ["api.example.com", "*.eu", "own.org:8443"]});
         let entry = asked("key", &named, &places);
 
         let hosts = hosts_said(&entry).unwrap().unwrap();
@@ -253,6 +253,7 @@ mod tests {
         for bad in [
             json!(["https://a.example"]),
             json!(["a.example:443/x"]),
+            json!(["a.example:0"]),
             json!("a"),
         ] {
             let config = json!({"env": "X", "hosts": bad});
@@ -271,8 +272,15 @@ mod tests {
             .unwrap()
             .unwrap();
         app.plugin(built);
-        assert!(secrets.may_go("key", "api.example.com").is_ok());
-        assert!(secrets.may_go("key", "elsewhere.example").is_err());
+        for (url, goes) in [
+            ("https://api.example.com", true),
+            ("https://elsewhere.example", false),
+            ("http://api.example.com", false),
+            ("https://own.org:8443", true),
+            ("https://own.org", false),
+        ] {
+            assert_eq!(secrets.may_go("key", url).is_ok(), goes, "{url}");
+        }
     }
 
     #[test]

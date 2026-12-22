@@ -13,12 +13,17 @@
 //! ([`Secrets::may_go`]). Until the form is chosen a secret that says nothing is sent as
 //! before, wherever the grants of what uses it reach. `docs/prototypes.md` says what this
 //! is for and what it has found.
+//!
+//! **A secret goes over HTTPS**, listed or not, and over plain HTTP only to this machine; to a
+//! port other than HTTPS's own only where it names that port.
 
 use crate::capability::Scope;
+use crate::pattern::{port_of, split_port};
 use crate::registry::Registry;
 use alloc::format;
-use alloc::string::String;
+use alloc::string::{String, ToString as _};
 use alloc::sync::Arc;
+use core::net::{IpAddr, Ipv6Addr};
 
 /// Name under which the host provides the [`Secrets`] registry.
 pub const SECRETS: &str = "secrets";
@@ -35,8 +40,8 @@ pub trait Secret: Send + Sync {
     /// Returns why the value could not be had, without the value.
     fn reveal(&self) -> Result<String, String>;
 
-    /// The host names this credential may be sent to, if it says: a scope over host names, in
-    /// lowercase and without a port. `None`, the default, is a secret that does not say.
+    /// The host names this credential may be sent to, if it says: a scope over host names in
+    /// lowercase, each with a port where it is not HTTPS's own (`example.org:8443`). `None`, the default, is a secret that does not say.
     ///
     /// A prototype (see [the module](self)): a secret that does not say is sent as it was
     /// before there was this method, and is to go nowhere once the form is settled.
@@ -57,8 +62,8 @@ pub trait Secret: Send + Sync {
 /// let secrets = Secrets::new();
 /// secrets.insert("key", secret::to_hosts(key, Scope::none().allow("api.example.com")))?;
 ///
-/// assert!(secrets.may_go("key", "api.example.com").is_ok());
-/// assert!(secrets.may_go("key", "elsewhere.example").is_err());
+/// assert!(secrets.may_go("key", "https://api.example.com").is_ok());
+/// assert!(secrets.may_go("key", "https://elsewhere.example").is_err());
 /// # Ok::<(), corduroy_core::Duplicate>(())
 /// ```
 #[must_use]
@@ -82,22 +87,77 @@ impl Secret for ToHosts {
     }
 }
 
-/// The host name an absolute URL names, in lowercase and without its port, as a secret's
-/// [`hosts`](Secret::hosts) are written. `None` for anything else, a URL with a user name
-/// included.
-#[must_use]
-pub fn host_of(url: &str) -> Option<String> {
-    let (_, rest) = url.split_once("://")?;
-    let authority = rest.split(['/', '?', '#']).next()?;
-    if authority.contains('@') {
-        return None;
+/// Where a request goes, as far as a secret in it is concerned.
+struct Destination {
+    /// Whether it goes over HTTPS.
+    https: bool,
+    /// The host name, in lowercase, an IPv6 address without its brackets.
+    host: String,
+    /// The port, the scheme's own where the URL names none.
+    port: u16,
+}
+
+impl Destination {
+    /// Where a request to `url` goes, or why that cannot be told. The reason does not repeat
+    /// the URL, which may hold a password.
+    fn of(url: &str) -> Result<Self, &'static str> {
+        let (scheme, rest) = url
+            .split_once("://")
+            .ok_or("the request's address is no absolute URL")?;
+        let https = scheme.eq_ignore_ascii_case("https");
+        if !https && !scheme.eq_ignore_ascii_case("http") {
+            return Err("the request's address is no `http` or `https` URL");
+        }
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        // A client reads a `\` as `/`, drops a tab, decodes a `%` and maps other alphabets, so
+        // the host name it finds could be another than the one checked here.
+        let odd = |character: char| !character.is_ascii_graphic() || "\\@%".contains(character);
+        if authority.contains(odd) {
+            return Err("the request's address holds more than a plain host name and a port");
+        }
+        let (host, port) = split_port(authority);
+        // In brackets it is an IPv6 address, written here as it is always written.
+        let host = if authority.starts_with('[') {
+            host.parse::<Ipv6Addr>()
+                .map(|address| address.to_string())
+                .ok()
+        } else {
+            (!host.is_empty() && !host.contains([':', '[', ']'])).then(|| host.to_ascii_lowercase())
+        };
+        let port = match port {
+            None | Some("") => Some(if https { 443 } else { 80 }),
+            Some(port) => port_of(port),
+        };
+        match (host, port) {
+            (Some(host), Some(port)) => Ok(Self { https, host, port }),
+            _ => Err("the request's address names no host, or a port that is none"),
+        }
     }
-    // An IPv6 address is bracketed: `[::1]:8080`.
-    let host = match authority.strip_prefix('[') {
-        Some(bracketed) => bracketed.split_once(']')?.0,
-        None => authority.split(':').next()?,
-    };
-    (!host.is_empty()).then(|| host.to_ascii_lowercase())
+
+    /// Whether it is this machine: `localhost`, or an address of the loopback interface.
+    fn is_this_machine(&self) -> bool {
+        self.host == "localhost"
+            || self
+                .host
+                .parse::<IpAddr>()
+                .is_ok_and(|address| address.is_loopback())
+    }
+
+    /// Whether its port need not be named: the one HTTPS has unless told otherwise, or any
+    /// of this machine's, where a server is on whatever port it was given.
+    fn is_usual(&self) -> bool {
+        self.is_this_machine() || (self.https && self.port == 443)
+    }
+
+    /// The host name and port, as an entry of a secret's names them.
+    fn named(&self) -> String {
+        let Self { host, port, .. } = self;
+        if host.contains(':') {
+            format!("[{host}]:{port}")
+        } else {
+            format!("{host}:{port}")
+        }
+    }
 }
 
 impl<F> Secret for F
@@ -121,23 +181,53 @@ impl Registry<dyn Secret> {
             .reveal()
     }
 
-    /// Whether the secret registered as `name` may be sent to `host`: it lists that host name
-    /// among its [`hosts`](Secret::hosts), or does not say where it goes. Whatever writes a
-    /// secret's value into a request asks this first, with the host name the request goes to.
+    /// Whether the secret registered as `name` may be written into a request to `url`.
+    /// Whatever writes a secret's value into a request asks this first, with the URL the
+    /// request goes to.
+    ///
+    /// * It goes over HTTPS, and over plain HTTP only to this machine (`localhost`, or a
+    ///   loopback address). This holds for every secret.
+    /// * Where it lists host names ([`hosts`](Secret::hosts)), the URL's is one of them, and its
+    ///   port is named there too (`example.org:8443`), unless it is HTTPS's own or the host is
+    ///   this machine.
     ///
     /// # Errors
     ///
-    /// Returns why not: no such secret, or the secret lists its host names and `host` is not one.
-    pub fn may_go(&self, name: &str, host: &str) -> Result<(), String> {
+    /// Returns why not: no such secret, a URL whose host name cannot be told for certain, or
+    /// one of the above.
+    pub fn may_go(&self, name: &str, url: &str) -> Result<(), String> {
         let secret = self
             .get(name)
             .ok_or_else(|| format!("no secret is registered as `{name}`"))?;
-        match secret.hosts() {
-            Some(hosts) if !hosts.permits_host(&host.to_ascii_lowercase()) => Err(format!(
-                "secret `{name}` does not name `{host}` among the hosts it may be sent to"
-            )),
-            Some(_) | None => Ok(()),
+        let to =
+            Destination::of(url).map_err(|why| format!("secret `{name}` cannot be sent: {why}"))?;
+        if !to.https && !to.is_this_machine() {
+            return Err(format!(
+                "secret `{name}` goes over HTTPS alone, and the request to `{}` is plain HTTP, \
+                 which carries a secret only to this machine",
+                to.host
+            ));
         }
+        let Some(hosts) = secret.hosts() else {
+            return Ok(());
+        };
+        if hosts.permits_address(&to.host, to.port, to.is_usual()) {
+            return Ok(());
+        }
+        Err(if hosts.permits_address(&to.host, to.port, true) {
+            format!(
+                "secret `{name}` names `{}` without port {}: it is sent there once \
+                 `{}` is among the hosts it may be sent to",
+                to.host,
+                to.port,
+                to.named()
+            )
+        } else {
+            format!(
+                "secret `{name}` does not name `{}` among the hosts it may be sent to",
+                to.host
+            )
+        })
     }
 }
 
@@ -175,31 +265,116 @@ mod tests {
             .unwrap();
         secrets.insert("unsaid", token).unwrap();
 
-        assert!(secrets.may_go("named", "api.example.com").is_ok());
-        assert!(secrets.may_go("named", "API.Example.com").is_ok());
-        assert!(secrets.may_go("named", "eu.example.org").is_ok());
+        assert!(secrets.may_go("named", "https://api.example.com").is_ok());
+        assert!(secrets.may_go("named", "https://API.Example.com").is_ok());
+        assert!(secrets.may_go("named", "https://eu.example.org").is_ok());
         assert_eq!(
-            secrets.may_go("named", "evil.example").unwrap_err(),
+            secrets.may_go("named", "https://evil.example").unwrap_err(),
             "secret `named` does not name `evil.example` among the hosts it may be sent to"
         );
         // Naming none is not the same as not saying.
-        assert!(secrets.may_go("nowhere", "api.example.com").is_err());
-        assert!(secrets.may_go("unsaid", "anywhere.example").is_ok());
-        assert!(secrets.may_go("missing", "api.example.com").is_err());
+        assert!(
+            secrets
+                .may_go("nowhere", "https://api.example.com")
+                .is_err()
+        );
+        assert!(secrets.may_go("unsaid", "https://anywhere.example").is_ok());
+        assert!(
+            secrets
+                .may_go("missing", "https://api.example.com")
+                .is_err()
+        );
         assert_eq!(secrets.reveal("named").unwrap(), "s3cret");
     }
 
+    /// A registry with a secret that lists `hosts`, `named`, and one that says nothing,
+    /// `unsaid`.
+    fn listing(hosts: &[&str]) -> Secrets {
+        let secrets = Secrets::new();
+        let token: Arc<dyn Secret> = Arc::new(|| Ok("s3cret".to_owned()));
+        let hosts = hosts
+            .iter()
+            .fold(Scope::none(), |scope, host| scope.allow(*host));
+        drop(secrets.insert("named", to_hosts(Arc::clone(&token), hosts)));
+        drop(secrets.insert("unsaid", token));
+        secrets
+    }
+
     #[test]
-    fn a_url_names_its_host_without_port_or_case() {
-        for (url, host) in [
-            ("https://API.Example.com/v1/x?y#z", Some("api.example.com")),
-            ("http://localhost:8080", Some("localhost")),
-            ("http://[::1]:8080/x", Some("::1")),
-            ("https://user@example.com/", None),
-            ("example.com/path", None),
-            ("https:///path", None),
+    fn a_secret_goes_over_https_and_in_the_clear_only_to_this_machine() {
+        let secrets = listing(&["*"]);
+        for name in ["named", "unsaid"] {
+            for url in [
+                "https://api.example.com/v1",
+                "HTTPS://API.example.com",
+                "http://localhost:8080/v1",
+                "http://127.0.0.1:9",
+                "http://127.8.0.1",
+                "http://[::1]:8080/x",
+            ] {
+                assert_eq!(secrets.may_go(name, url), Ok(()), "{url}");
+            }
+            for url in [
+                "http://api.example.com/v1",
+                "http://192.168.1.10:8080",
+                "http://localhost.example.com",
+                "http://[2001:db8::1]/",
+            ] {
+                let refused = secrets.may_go(name, url).unwrap_err();
+                assert!(refused.contains("over HTTPS alone"), "{url}: {refused}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_port_other_than_https_own_has_to_be_named() {
+        let secrets = listing(&["api.example.com", "own.example.com:8443", "127.0.0.1"]);
+        for url in [
+            "https://api.example.com",
+            "https://api.example.com:443/",
+            "https://api.example.com:/",
+            "https://own.example.com:8443/v1",
+            "http://127.0.0.1:41234",
         ] {
-            assert_eq!(host_of(url).as_deref(), host, "{url}");
+            assert_eq!(secrets.may_go("named", url), Ok(()), "{url}");
+        }
+        assert_eq!(
+            secrets
+                .may_go("named", "https://api.example.com:81")
+                .unwrap_err(),
+            "secret `named` names `api.example.com` without port 81: it is sent there once \
+             `api.example.com:81` is among the hosts it may be sent to"
+        );
+        // The port named is the only one, and this machine still has to be listed.
+        assert!(secrets.may_go("named", "https://own.example.com").is_err());
+        assert!(secrets.may_go("named", "http://localhost:41234").is_err());
+        // One that says nothing says nothing of a port either.
+        assert!(
+            secrets
+                .may_go("unsaid", "https://api.example.com:81")
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn an_address_that_could_be_read_two_ways_is_sent_no_secret() {
+        let secrets = listing(&["*"]);
+        for url in [
+            "example.com/path",
+            "ftp://example.com",
+            "https:///path",
+            "https://user:hunter2@example.com/",
+            "https://evil.test\\.example.com/",
+            "https://evil.test%2F.example.com/",
+            "https://example.com\t.evil.test/",
+            "https://example.com:0/",
+            "https://example.com:x/",
+            "https://[::1/",
+            "https://::1/",
+            "https://[example.com]/",
+        ] {
+            let refused = secrets.may_go("unsaid", url).unwrap_err();
+            assert!(!refused.contains("hunter2"), "{refused}");
         }
     }
 }

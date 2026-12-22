@@ -173,14 +173,14 @@ the agent file. Open: the form.
 patterns read label by label, so a wildcard stands for whole labels; a secret goes over
 HTTPS, to the default port unless its entry names another; and plain HTTP carries one only
 to this machine ([Capabilities](design.md#capabilities), [What is safe by
-default](design.md#what-is-safe-by-default)). That answers findings 5 and 6 below. The code
-is not yet made to match.
+default](design.md#what-is-safe-by-default)). That answers findings 5 and 6 below, and is
+built.
 
 **The form tried.**
 
 - *In the core,* `Secret::hosts()`, a defaulted method that returns a `Scope` over host
   names: the same type, and so the same patterns and the same `deny`, as an `http` grant.
-  `Secrets::may_go(name, host)` is the one check, and `secret::to_hosts` holds any secret
+  `Secrets::may_go(name, url)` is the one check, and `secret::to_hosts` holds any secret
   to a scope.
 - *Checked wherever a value is written into a request:* an add-on's `http` request (the
   add-on host, per header that carries a credential), a provider's key (against the host
@@ -239,7 +239,8 @@ run: the request is refused before the key is sent, saying which secret and whic
    need a command or a flag of their own.
 5. *A host name is a name, and a request has more.* The check sees the host name: not the
    scheme, not the port. A secret named for `api.example.com` also goes to
-   `http://api.example.com:81`.
+   `http://api.example.com:81`. *Built since:* the check takes the whole URL, so it goes over
+   HTTPS, to port 443 or one its entry names, and in the clear only to this machine.
 6. *`*` crosses dots.* The pattern is the grant's, so `*.example.org` does not reach
    `example.org`, and `*example.org` reaches `evilexample.org`, met again with a credential
    behind it. *Built since* ([Capabilities](design.md#capabilities)): host names are read label
@@ -252,8 +253,16 @@ run: the request is refused before the key is sent, saying which secret and whic
    with a wide `http` grant to the host names listed. They do nothing against the file
    itself, which is as decided: such a file is one the person wrote or accepted.
 
-**Still to decide.** Exact names or patterns. Whether the port
-and the scheme are part of what a secret names. One keyring item or two. The names: the key
+9. *What carries the request matters as well.* A redirect took an `x-api-key` header to
+   another address, since a client takes off `Authorization` alone; a provider with a secret
+   now follows one only to the address it was sent to. Not closed: where the command's own
+   environment sets `HTTP_PROXY`, a plain request to this machine may be handed to that
+   proxy, the secret with it, unless `NO_PROXY` names the address.
+10. *A key that is no secret is held to nothing.* `api_key_env` and `bearer_token_env` do not
+    go through `Secrets`, so a key read that way still goes in the clear anywhere. That ends
+    when they give way to naming a secret, as is decided.
+
+**Still to decide.** One keyring item or two. The names: the key
 `hosts`, the flag `--hosts`, the item `<name>.hosts`, the topic `secret/refused`. What
 becomes of a value put in before it had host names, and when "nothing said" stops being
 sent. Whether a provider's refusal should be an event as an add-on's is.

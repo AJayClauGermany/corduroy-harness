@@ -20,8 +20,8 @@ struct FromSecret {
     secrets: Arc<Secrets>,
     name: String,
     scheme: Scheme,
-    /// The host name the provider's requests go to, where its address names one.
-    host: Option<String>,
+    /// The address the provider's requests go to.
+    url: String,
 }
 
 #[async_trait]
@@ -30,19 +30,17 @@ impl AuthProvider for FromSecret {
         // Revealing may take a while (a token renewed over the network), so it is not done
         // on a thread the executor needs. The reason never holds the value:
         // `Secret::reveal` promises as much.
-        let (secrets, name, host) = (
+        let (secrets, name, url) = (
             Arc::clone(&self.secrets),
             self.name.clone(),
-            self.host.clone(),
+            self.url.clone(),
         );
-        // A secret that lists the host names it may go to is not written into a request to
-        // another: an agent file cannot point a key somewhere its owner did not say.
+        // A secret is not written into a request that would go in the clear, or to a host name
+        // it does not list: an agent file cannot point a key somewhere its owner did not say.
         // The value is had first, so that a secret that cannot be read says why itself.
         let reveal = move || {
             let value = secrets.reveal(&name)?;
-            if let Some(host) = &host {
-                secrets.may_go(&name, host)?;
-            }
+            secrets.may_go(&name, &url)?;
             Ok::<_, String>(value)
         };
         let value = tokio::task::spawn_blocking(reveal)
@@ -56,22 +54,22 @@ impl AuthProvider for FromSecret {
     }
 }
 
-/// The secret `name` of `secrets`, sent to `host` as a bearer token.
-pub(crate) fn bearer(secrets: Arc<Secrets>, name: String, host: Option<String>) -> AuthMethod {
+/// The secret `name` of `secrets`, sent to `url` as a bearer token.
+pub(crate) fn bearer(secrets: Arc<Secrets>, name: String, url: String) -> AuthMethod {
     AuthMethod::Custom(Box::new(FromSecret {
         secrets,
         name,
         scheme: Scheme::Bearer,
-        host,
+        url,
     }))
 }
 
-/// The secret `name` of `secrets`, sent to `host` as Anthropic's `x-api-key`.
-pub(crate) fn api_key(secrets: Arc<Secrets>, name: String, host: Option<String>) -> AuthMethod {
+/// The secret `name` of `secrets`, sent to `url` as Anthropic's `x-api-key`.
+pub(crate) fn api_key(secrets: Arc<Secrets>, name: String, url: String) -> AuthMethod {
     AuthMethod::Custom(Box::new(FromSecret {
         secrets,
         name,
         scheme: Scheme::ApiKey,
-        host,
+        url,
     }))
 }

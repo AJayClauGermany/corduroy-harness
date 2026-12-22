@@ -420,9 +420,10 @@ pub fn env_variable<'a>(asked: &'a Asked<'_>) -> Result<&'a str, String> {
 /// form is not (B9 in `docs/open-questions.md`; see `docs/prototypes.md`).
 pub const HOSTS: &str = "hosts";
 
-/// The host names a `[secrets.<name>]` entry names under [`HOSTS`], if it has the key: a list of
-/// host names, each a pattern as an `http` grant's are. An empty list names none, and the
-/// secret then goes nowhere.
+/// The host names a `[secrets.<name>]` entry names under [`HOSTS`], if it has the key.
+///
+/// It is a list of host names, each a pattern as an `http` grant's are, with a port where it
+/// is not HTTPS's own. An empty list names none, and the secret then goes nowhere.
 ///
 /// # Errors
 ///
@@ -432,7 +433,7 @@ pub fn hosts_said(asked: &Asked<'_>) -> Result<Option<Scope>, String> {
         return Ok(None);
     }
     let hosts = asked.texts(HOSTS)?;
-    if let Some(why) = hosts.iter().find_map(|host| not_a_host(host)) {
+    if let Some(why) = hosts.iter().find_map(|host| not_an_address(host)) {
         return Err(format!("`{HOSTS}` names {why}"));
     }
     Ok(Some(hosts.into_iter().fold(Scope::none(), Scope::allow)))
@@ -440,20 +441,40 @@ pub fn hosts_said(asked: &Asked<'_>) -> Result<Option<Scope>, String> {
 
 /// Why `host` is neither a host name nor a pattern over them, if it is neither.
 ///
-/// It is neither where it holds something other than lowercase letters, digits, `.`, `-`, `:` (in an IPv6 address) and `*`,
-/// or a `*` beside other characters in a label.
+/// It is neither where it holds something other than lowercase letters, digits, `.`, `-`, `:`
+/// (in an IPv6 address) and `*`, or a `*` beside other characters in a label.
 #[must_use]
 pub fn not_a_host(host: &str) -> Option<String> {
-    let plain = |character: char| {
-        character.is_ascii_lowercase() || character.is_ascii_digit() || ".-:*".contains(character)
-    };
-    if host.is_empty() || !host.chars().all(plain) {
+    if !spelled(host, ".-:*") || host.matches(':').count() == 1 {
         return Some(format!(
             "`{host}`, which is no host name: a host name is one such as api.example.com, \
              without a scheme, a port or a path"
         ));
     }
     Pattern::new(host).host_flaw()
+}
+
+/// Why `address` cannot say where a secret may be sent, if it cannot.
+///
+/// It is a host name or a pattern over them, as [`not_a_host`] reads one, with a port after it where the secret goes
+/// to another than HTTPS's own (`example.org:8443`, `[::1]:8080`).
+#[must_use]
+pub fn not_an_address(address: &str) -> Option<String> {
+    if !spelled(address, ".-:*[]") {
+        return Some(format!(
+            "`{address}`, which is no host name: a host name is one such as api.example.com, \
+             or api.example.com:8443 for a port of its own, without a scheme or a path"
+        ));
+    }
+    Pattern::new(address).address_flaw()
+}
+
+/// Whether `text` is there and holds only lowercase letters, digits and what is in `also`.
+fn spelled(text: &str, also: &str) -> bool {
+    let plain = |character: char| {
+        character.is_ascii_lowercase() || character.is_ascii_digit() || also.contains(character)
+    };
+    !text.is_empty() && text.chars().all(plain)
 }
 
 /// The entry's name, if it can name what a person keeps: a sign-in's file, an item of a

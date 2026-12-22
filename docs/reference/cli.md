@@ -312,10 +312,12 @@ the workspace's: every agent of yours that names a secret alike reads the same i
 
 With `--hosts`, the host names the value may be sent to are kept beside it, separated by
 commas, each a host name or a pattern over them (`--hosts api.anthropic.com`, `--hosts
-"*.example.org,api.example.com"`); `--hosts ""` names none. A provider, an MCP server or an
+"*.example.org,api.example.com"`), with a port where it is not HTTPS's own
+(`git.example.org:8443`); `--hosts ""` names none. A provider, an MCP server or an
 add-on's request is then refused the secret for any other host name, whatever the agent file
 that names it says, and `corduroy secrets` lists where it goes. A value put in without
-`--hosts` is sent as before. This is a
+`--hosts` is sent as before, over HTTPS or to this machine
+([Secrets](agent-file.md#secretsname)). This is a
 [prototype](../prototypes.md#x1-a-secret-lists-the-host-names-it-may-go-to) of a decision whose
 form is still open, and may change.
 

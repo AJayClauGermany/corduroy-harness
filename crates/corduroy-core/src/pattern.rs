@@ -55,6 +55,45 @@ impl Pattern {
         self.0 == "*" || segments(&self.0, host, '.', label)
     }
 
+    /// Whether this pattern, one of a secret's, names `host` at `port`.
+    ///
+    /// A pattern with a port (`example.org:8443`, `[::1]:8080`) names that port alone, and one
+    /// without names the host name where `usual` says the port need not be named. A `*` by
+    /// itself is everything, every port included.
+    pub(crate) fn names(&self, host: &str, port: u16, usual: bool) -> bool {
+        self.0 == "*" || self.at_port(port, usual, |pattern| pattern.matches_host(host))
+    }
+
+    /// As [`names`](Self::names), read as a `deny` is ([`denies`](Self::denies)): one without a
+    /// port keeps out every port.
+    pub(crate) fn denies_at(&self, host: &str, port: u16) -> bool {
+        self.0 == "*" || self.at_port(port, true, |pattern| pattern.denies(host))
+    }
+
+    /// Whether the host name this pattern holds passes `host`, and its port is `port`, or it
+    /// has none and `unsaid` lets that be.
+    fn at_port(&self, port: u16, unsaid: bool, host: impl Fn(&Self) -> bool) -> bool {
+        let (name, said) = split_port(&self.0);
+        said.map_or(unsaid, |said| port_of(said) == Some(port)) && host(&Self::new(name))
+    }
+
+    /// Why this cannot say where a secret may be sent, if it cannot: a host name, or a pattern
+    /// over them, and a port if it needs one ([`host_flaw`](Self::host_flaw)).
+    #[must_use]
+    pub fn address_flaw(&self) -> Option<String> {
+        let (host, port) = split_port(&self.0);
+        if port.is_some_and(|port| port_of(port).is_none()) {
+            return Some(format!(
+                "`{}`: a port is a number from 1 to 65535, after the host name's `:`",
+                self.0
+            ));
+        }
+        if host.is_empty() || host.contains(['[', ']']) {
+            return Some(format!("`{}` names no host", self.0));
+        }
+        Self::new(host).host_flaw()
+    }
+
     /// Whether `value` matches this pattern as a `deny` reads it: as
     /// [`matches`](Self::matches) or [`matches_host`](Self::matches_host) does, and with `*`
     /// matching any run of characters besides, across segments too.
@@ -118,6 +157,30 @@ impl Pattern {
                 )
             })
     }
+}
+
+/// A host name and the port after it, if there is one. An IPv6 address with a port is in
+/// brackets (`[::1]:8080`), and one without may be bare.
+pub(crate) fn split_port(address: &str) -> (&str, Option<&str>) {
+    if let Some((host, rest)) = address
+        .strip_prefix('[')
+        .and_then(|bracketed| bracketed.split_once(']'))
+    {
+        // What follows the bracket is a port or nothing: anything else is no port, and is
+        // kept so that it is refused as one.
+        let port = rest.strip_prefix(':').unwrap_or(rest);
+        return (host, (!rest.is_empty()).then_some(port));
+    }
+    match address.split_once(':') {
+        Some((host, port)) if !port.contains(':') => (host, Some(port)),
+        _ => (address, None),
+    }
+}
+
+/// The port `digits` say, if they say one.
+pub(crate) fn port_of(digits: &str) -> Option<u16> {
+    let plain = digits.bytes().all(|byte| byte.is_ascii_digit());
+    digits.parse().ok().filter(|port| plain && *port != 0)
 }
 
 /// `pattern` as [`segments`] is to read it where it is what is matched: a `*` by itself is
@@ -300,6 +363,45 @@ mod tests {
         assert!(!reaches("**.example.org", "evilexample.org"));
         assert!(!reaches("*example.org", "evilexample.org"));
         assert!(reaches("*", "a.b") && reaches("::1", "::1"));
+    }
+
+    #[test]
+    fn a_port_is_named_or_is_the_usual_one() {
+        let names = |pattern: &str, host: &str, port: u16, usual: bool| {
+            Pattern::new(pattern).names(host, port, usual)
+        };
+        assert!(names("a.org", "a.org", 443, true));
+        assert!(!names("a.org", "a.org", 8443, false));
+        assert!(names("a.org:8443", "a.org", 8443, false));
+        assert!(!names("a.org:8443", "a.org", 443, true));
+        assert!(names("*.a.org:8443", "x.a.org", 8443, false));
+        // A wildcard at the end is a label, and does not take a port in.
+        assert!(!names("a.*", "a.org", 8443, false));
+        assert!(names("*", "a.org", 8443, false));
+        assert!(names("::1", "::1", 80, true) && names("[::1]", "::1", 80, true));
+        assert!(names("[::1]:8080", "::1", 8080, false));
+        assert!(!names("[::1]:8080", "::1", 80, true));
+
+        assert!(Pattern::new("a.org").denies_at("a.org", 8443));
+        assert!(!Pattern::new("a.org:81").denies_at("a.org", 443));
+
+        let flaw = |pattern: &str| Pattern::new(pattern).address_flaw();
+        for fine in ["*", "a.org", "**.a.org:8443", "::1", "[::1]:80", "[::1]"] {
+            assert_eq!(flaw(fine), None, "{fine}");
+        }
+        for bad in [
+            "a.org:",
+            "a.org:0",
+            "a.org:+1",
+            "a.org:65536",
+            "a.org:*",
+            ":443",
+            "[::1]80x",
+            "[::1",
+            "*a.org:1",
+        ] {
+            assert!(flaw(bad).is_some(), "{bad}");
+        }
     }
 
     #[test]
