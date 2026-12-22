@@ -6,11 +6,13 @@ use std::error::Error;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use corduroy_backends::{
+    HTTP, HttpClient, HttpClients, HttpRequest, HttpResponse, SECRETS, Secret, Secrets,
+};
 use corduroy_core::{
-    App, Draft, EventStream, FiberState, GATES, Gates, HTTP, HttpClient, HttpClients, HttpRequest,
-    HttpResponse, LogError, MODELS, Message, Model, ModelError, ModelReply, ModelRequest, Models,
-    PROMPTS, Prompts, Query, SECRETS, SERVICES, Scope, Secret, Secrets, Services, SessionId,
-    Source, StopReason, TOOLS, Tools, Usage,
+    App, Draft, EventStream, FiberState, GATES, Gates, LogError, MODELS, Message, Model,
+    ModelError, ModelReply, ModelRequest, Models, PROMPTS, Prompts, Query, SERVICES, Scope,
+    Services, SessionId, Source, StopReason, TOOLS, Tools, Usage,
 };
 use corduroy_test_support::add_on;
 use corduroy_wasm::{Limits, WasmAddOn, WasmRuntime};
@@ -297,7 +299,7 @@ fn an_add_on_sends_requests_to_its_hosts_with_secrets_it_never_sees() {
 fn a_secret_that_names_its_hosts_is_written_into_requests_to_those_only() {
     let mut host = host(EventStream::new()).unwrap();
     let token: Arc<dyn Secret> = Arc::new(|| Ok("s3cret-value".to_owned()));
-    let bound = corduroy_core::secret::to_hosts(token, Scope::none().allow("api.example.com"));
+    let bound = corduroy_backends::secret::to_hosts(token, Scope::none().allow("api.example.com"));
     host.secrets.insert("token", bound).unwrap();
     // A client that sends in the clear is there too, and is never asked.
     let plain: Arc<dyn HttpClient> =

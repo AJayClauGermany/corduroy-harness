@@ -32,10 +32,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
+use corduroy_backends::{KERNELS, Kernels, Spawn};
 use corduroy_harness::core::call;
 use corduroy_harness::core::{
-    Context, Event, GATES, Gate, Gates, KERNELS, Kernels, Plugin, PluginError, SessionId, Spawn,
-    TOOLS, Tool, ToolError, ToolOutput, ToolSpec, Tools, Verdict,
+    Context, Event, GATES, Gate, Gates, Plugin, PluginError, SessionId, TOOLS, Tool, ToolError,
+    ToolOutput, ToolSpec, Tools, Verdict,
 };
 use corduroy_harness::{FRONTS, Front, Fronts, OUTSIDE, Outside};
 use serde_json::{Value, json};

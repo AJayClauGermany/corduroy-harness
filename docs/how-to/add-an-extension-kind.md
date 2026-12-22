@@ -6,7 +6,7 @@ native library, add a step to the loop or declare a decision point of its own. O
 write an [add-on](../tutorials/first-add-on.md); it needs no rebuild and is sandboxed.
 
 Extensions get into an agent by **kind**. The shipped command has the kinds `shell-kernel`,
-`powershell-kernel`, `mcp`, `page`, `env-secret`, `chatgpt-secret` and `http-client`. A new kind means a command of
+`powershell-kernel`, `mcp`, `page`, `env-secret`, `chatgpt-secret`, `compaction-layer` and `http-client`. A new kind means a command of
 your own: the shipped command with more kinds, rebuilt. The agent file then turns it on.
 
 ## 1. Make a binary crate
@@ -50,8 +50,8 @@ implements `corduroy_core::Plugin` will do.
 
 Everything the plugin registers goes through its `Context`, so it is undone when the plugin
 is unloaded: tools, prompt parts, kernels (`Kernels`), HTTP clients, models, secrets,
-services (`Services`), decision points (`Gates::declare`), and loop steps
-(`corduroy_harness::Operations`). A provision the plugin uses in `apply` (`ctx.injected`)
+services (`Services`), decision points (`Gates::declare`), and layers
+of the loop (`corduroy_harness::Layers`). A provision the plugin uses in `apply` (`ctx.injected`)
 must be listed in `inject`, as the README's `audit` example does with `GATES`.
 
 ## 3. Turn it on

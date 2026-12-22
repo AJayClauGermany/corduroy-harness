@@ -28,7 +28,7 @@ same core is underneath enforcing the same rules.
 | Tier | What | Gets in by | Trusted with |
 | --- | --- | --- | --- |
 | **Core** | the plugin tree, capabilities, event stream, registries, the loop, and the [add-on world](../../wit/corduroy.wit) | always there | everything; it is the contract |
-| **Extensions** | plugins compiled in, in Rust: kernels, HTTP clients, model providers, MCP, loop steps | compiled into the command | the host's authority |
+| **Extensions** | plugins compiled in, in Rust: kernels, HTTP clients, model providers, MCP, layers of the loop | compiled into the command | the host's authority |
 | **Add-ons** | plugins that are WebAssembly components: tools, prompt text, gates, automations | a `.wasm` file, at start or while running | only what they are granted |
 
 *Plugin* means either of the last two. The line between them is **how they get in, not what
@@ -74,9 +74,9 @@ wait is in the log, so it outlives the process.
 ## The loop
 
 A run is a loop of **steps**. Each step looks at the conversation and either does something
-(its effects become one commit) or passes to the next. The standard order is: operations
-extensions added, compaction, the gates, the tools, waiting for a signal, the turn limit, and
-finally asking the model. The loop itself is a plugin-provided part (`Loops`), so a different
+(its effects become one commit) or passes to the next. The standard order is: the
+gates, the tools, waiting for a signal, the turn limit, and finally asking the model; what
+extensions add ([layers](../design.md#one-way-to-take-part-in-a-step), compaction among them) is asked before each. The loop itself is a plugin-provided part (`Loops`), so a different
 order (plan first, review before answering) is a swap, not a fork. What every run must keep,
 whatever loop takes it (stopping, waits, child sessions, recording how it ended), stays in
 the harness.

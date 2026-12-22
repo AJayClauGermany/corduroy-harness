@@ -6,10 +6,12 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
+use corduroy_add_on::{AddOnHost, Load, RESTARTED, STOPPED, TRAPPED};
 use corduroy_conformance::add_on::{Probe, check};
-use corduroy_core::add_on::{AddOnHost, Load, RESTARTED, STOPPED, TRAPPED};
 use corduroy_core::call::{self, Serve};
-use corduroy_core::{App, EventStream, FiberState, Query, SessionId, TOOLS, ToolError, Tools};
+use corduroy_core::{
+    App, EventStream, FiberState, GATES, Gates, Query, SessionId, TOOLS, ToolError, Tools,
+};
 use corduroy_js::{JsHost, Limits};
 use corduroy_test_support::scratch;
 use serde_json::{Value, json};
@@ -42,6 +44,8 @@ fn loaded(host: &JsHost, name: &str) -> Result<Tree, String> {
     let tools = Arc::new(Tools::new());
     let mut app = App::with_events(Arc::clone(&events));
     app.provide(TOOLS, Arc::clone(&tools))
+        .map_err(|error| error.to_string())?;
+    app.provide(GATES, Arc::new(Gates::new()))
         .map_err(|error| error.to_string())?;
     let loaded = host.load(Load::new("odd", script(name)))?;
     let id = app.plugin(loaded.plugin);

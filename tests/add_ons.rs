@@ -6,8 +6,8 @@ use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
+use corduroy_add_on::scope_key;
 use corduroy_harness::core::Message;
-use corduroy_harness::core::add_on::scope_key;
 use corduroy_harness::core::{FiberId, Query, Scope, SessionId};
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::wasm::WasmRuntime;
@@ -37,6 +37,7 @@ fn agent(work: &Path, replies: impl IntoIterator<Item = Message>) -> Result<Agen
     let skills_dir = work.join("skills");
     let skills_scope = Scope::subtree(&skills_dir.to_string_lossy());
 
+    harness.plugin(corduroy_backends::Backends::new());
     let kernel = harness.plugin(shell_kernel("shell", work));
     harness.plugin(
         runtime
@@ -580,6 +581,7 @@ async fn an_add_on_loaded_during_a_run_is_there_for_the_next_step() {
         say("loaded and counted"),
     ]));
     let harness = Harness::new(model).unwrap();
+    harness.plugin(corduroy_backends::Backends::new());
     let mut loader = WasmRuntime::new()
         .unwrap()
         .load(&built)

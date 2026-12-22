@@ -10,12 +10,13 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::task::{Poll, Waker};
 use std::time::Duration;
 
-use corduroy_core::secret::to_hosts;
+use corduroy_backends::secret::to_hosts;
 use std::str::FromStr as _;
 
+use corduroy_backends::{Backends, Secret};
 use corduroy_core::{
-    Draft, EventStream, GATES, Gates, Keep, ListenerId, PROMPTS, Prompts, Query, Scope, Secret,
-    SessionId, Source, TOOLS, ToolSpec, Tools, plugin_fn,
+    Draft, EventStream, GATES, Gates, Keep, ListenerId, PROMPTS, Prompts, Query, Scope, SessionId,
+    Source, TOOLS, ToolSpec, Tools, plugin_fn,
 };
 use corduroy_harness::{Done, Errand, Harness, HarnessError, Outcome, Watch};
 use js_sys::{Array, Function, Promise, Reflect};
@@ -52,6 +53,8 @@ static AGENTS: AtomicU32 = AtomicU32::new(0);
 pub struct Agent {
     number: u32,
     harness: Rc<Harness>,
+    /// What holds the secrets the web page registers.
+    backends: Backends,
     events: Arc<EventStream>,
     /// The web page's listeners, by the number it was given for each.
     listeners: RefCell<BTreeMap<u32, ListenerId>>,
@@ -216,8 +219,11 @@ impl Agent {
             harness = harness.with_system_prompt(system);
         }
         let harness = budgets(harness, options)?;
+        let backends = Backends::new();
+        harness.plugin(backends.clone());
         Ok(Self {
             number,
+            backends,
             harness: Rc::new(harness),
             events,
             listeners: RefCell::default(),
@@ -316,7 +322,10 @@ impl Agent {
             });
             secret = to_hosts(secret, scope);
         }
-        self.harness.secrets().insert(name, secret).map_err(refused)
+        self.backends
+            .secrets()
+            .insert(name, secret)
+            .map_err(refused)
     }
 
     /// The value of the secret `name`, to be written into a request to `url`: only if the
@@ -328,7 +337,7 @@ impl Agent {
     /// the secret does not list, or no value.
     #[wasm_bindgen(js_name = secretFor)]
     pub fn secret_for(&self, name: &str, url: &str) -> Result<String, JsError> {
-        let secrets = self.harness.secrets();
+        let secrets = self.backends.secrets();
         let value = secrets.reveal(name).map_err(refused)?;
         secrets.may_go(name, url).map_err(refused)?;
         Ok(value)
@@ -510,7 +519,7 @@ impl Agent {
         let described = serde_json::json!({
             "tools": names(self.harness.tools().names()),
             "gates": names(self.harness.gates().names()),
-            "secrets": names(self.harness.secrets().names()),
+            "secrets": names(self.backends.secrets().names()),
         });
         js_of(&described)
     }

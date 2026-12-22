@@ -9,12 +9,13 @@ Standard library only (Python 3.11+, for `tomllib`). Run it from anywhere.
 Most of what the diagrams show is read from the sources each time, so a name that is added
 or changed there shows up here on the next run:
 
-* the registries and provisions the harness provides: `Harness::open` in `src/harness.rs`
+* the registries and provisions the harness provides: `Harness::open` in `src/harness.rs`,
+  and those `Backends` does, in `crates/corduroy-backends/src/lib.rs`
 * the plugin contract: `Plugin` and `Context` in `crates/corduroy-core/src/context.rs`
 * the core's modules: the bullet list in `crates/corduroy-core/src/lib.rs`
-* decision points: `POINTS` in the core, and every `declare` / `declare_point` call
+* decision points: `POINTS` in the core and in `corduroy-add-on`, and every `declare` / `declare_point` call
 * the add-on world: `wit/corduroy.wit` (imports, exports, each interface's functions)
-* capabilities: `CAPABILITIES`, `LENT` and `DECIDED_BY` in `crates/corduroy-core/src/add_on.rs`,
+* capabilities: `CAPABILITIES`, `LENT` and `DECIDED_BY` in `crates/corduroy-add-on/src/lib.rs`,
   and the imports table of `docs/reference/capabilities.md`
 * event topics: the tables of `docs/reference/events.md` (which `crates/corduroy-cli/tests/topics.rs`
   keeps in step with the code)
@@ -49,11 +50,13 @@ ROOT = HERE.parent.parent
 
 # The tier of each crate of the root workspace (see "Three tiers" in docs/design.md).
 # "core" is the trusted base with the add-on hosts; "extension" is native Rust plugged in by
-# the command; "add-on host" is an extension that loads add-ons and keeps the core's contract;
+# the command; "add-on host" is an extension that loads add-ons and keeps the add-on contract;
 # "host" puts an agent together; "prototype" is promised to nobody; "support" is for tests.
 CRATE_TIERS: dict[str, str] = {
     "corduroy-harness": "core",
     "corduroy-core": "core",
+    "corduroy-backends": "core",
+    "corduroy-add-on": "core",
     "corduroy-wasm": "add-on host",
     "corduroy-std": "extension",
     "corduroy-jsonl": "extension",
@@ -76,7 +79,7 @@ CRATE_TIERS: dict[str, str] = {
 }
 
 # What each capability reaches beyond the add-on: (area, what in that area). Capabilities
-# the add-on host lends a registry for (LENT in the core's add_on.rs) are drawn through that registry
+# the add-on host lends a registry for (LENT in corduroy-add-on) are drawn through that registry
 # whatever is written here; the area says what sits behind it.
 CAPABILITY_AREAS: dict[str, tuple[str, str]] = {
     "fs-read": ("Filesystem", "files and folders"),
@@ -107,21 +110,20 @@ CAPABILITY_TOPICS: dict[str, list[str]] = {
     "add-ons": ["add-on/requested"],
 }
 
-# The standard loop's step, in the order `Harness::step_once` and `Run::due` try things:
+# The standard loop's step, in the order `Harness::step_once` and `Run::standard` try things:
 # (node id, label, topics it records). Checked: every topic is in the events reference.
 STEP_ORDER: list[tuple[str, str, list[str]]] = [
     ("requests", "apply plugin requests<br/>(App::apply_requests)",
      ["plugin/activated", "plugin/disposed"]),
     ("stop", "a stop asked?", ["run/end"]),
     ("queue", "a message waiting<br/>(Queueing::NextRequest)?", ["message"]),
-    ("ops", "operations: the host's, then<br/>plugins' (Operations registry)", []),
-    ("compact", "compaction<br/>(CompactOperation)", ["compaction"]),
-    ("gates", "gates on pending calls<br/>(GateOperation)", ["gate/decision"]),
+    ("gates", "gates on pending calls<br/>(Run::ask_gates)", ["gate/decision"]),
     ("calls", "pending tool calls?", ["tool/start", "tool/result", "tool/wait", "message"]),
     ("wait", "a call waits for a person or a signal?", []),
     ("answered", "last message is the model's?", ["run/end"]),
     ("limit", "max_turns reached?", ["run/end"]),
-    ("ask", "ask the model<br/>(shapers, then the provider)",
+    ("compact", "compaction<br/>(compaction-layer)", ["compaction"]),
+    ("ask", "ask the model<br/>(the layers, the provider)",
      ["model/shown", "model/request", "model/progress", "model/retry", "message",
       "tool/call", "usage"]),
 ]
@@ -273,7 +275,7 @@ def block_after(text: str, start: int) -> str:
 class Provision:
     name: str  # the name it is provided under
     type: str  # the Rust type
-    crate: str  # "core" or "loop"
+    crate: str  # "core", "backends" or "loop"
     holds: str  # what the registry holds, if it is one
     doc: str
 
@@ -362,8 +364,12 @@ def read_core_modules() -> tuple[list[tuple[list[str], str]], list[str]]:
 
 
 def type_info(name: str) -> tuple[str, str, str]:
-    """(crate, what it holds, doc) of a type of the core or the loop."""
-    for crate, d in (("core", "crates/corduroy-core/src"), ("loop", "src")):
+    """(crate, what it holds, doc) of a type of the core, the backends or the loop."""
+    for crate, d in (
+        ("core", "crates/corduroy-core/src"),
+        ("backends", "crates/corduroy-backends/src"),
+        ("loop", "src"),
+    ):
         for path in rust_files(d):
             text = path.read_text(encoding="utf-8")
             lines = text.splitlines()
@@ -381,7 +387,7 @@ def type_info(name: str) -> tuple[str, str, str]:
                     inner = re.search(r"Registry<dyn (\w+)>", body)
                     holds = inner.group(1) if inner else ""
                 return crate, holds, doc
-    raise Stale(f"no type `{name}` in the core or the loop")
+    raise Stale(f"no type `{name}` in the core, the backends or the loop")
 
 
 def read_provisions(consts: dict[str, str]) -> tuple[list[Provision], list[tuple[str, str, str]]]:
@@ -396,6 +402,12 @@ def read_provisions(consts: dict[str, str]) -> tuple[list[Provision], list[tuple
         provisions.append(Provision(resolve(const, consts), type_name, crate, holds, doc))
     if not provisions:
         raise Stale("no `app.provide` in src/harness.rs")
+    # What the plugin `Backends` provides, where a host plugs it in.
+    backends = code_of(read("crates/corduroy-backends/src/lib.rs"))
+    fields = dict(re.findall(r"^    (\w+): Arc<(\w+)>,", backends, re.M))
+    for const, var in re.findall(r"ctx\.provide\((\w+), Arc::clone\(&self\.(\w+)\)\)", backends):
+        crate, holds, doc = type_info(fields[var])
+        provisions.append(Provision(resolve(const, consts), fields[var], crate, holds, doc))
     # What the harness registers itself (`register_own`).
     own_start = text.index("fn register_own")
     own = block_after(text, own_start)
@@ -441,6 +453,11 @@ def read_points(consts: dict[str, str]) -> list[tuple[str, str]]:
     if not m:
         raise Stale("`POINTS` not found in crates/corduroy-core/src/gate.rs")
     points = [(resolve(t, consts), "core") for t in m.group(1).split(",") if t.strip()]
+    shared = code_of(read("crates/corduroy-add-on/src/lib.rs"))
+    m = re.search(r"pub const POINTS: \[[^=]*= \[(.*?)\];", shared, re.S)
+    if not m:
+        raise Stale("`POINTS` not found in crates/corduroy-add-on/src/lib.rs")
+    points += [(resolve(t, consts), "corduroy-add-on") for t in re.findall(r"\((\w+),", m.group(1))]
     for path in rust_files("src", "crates"):
         text = code_of(path.read_text(encoding="utf-8"))
         local = dict(PRIVATE_CONST_RE.findall(text))
@@ -468,10 +485,10 @@ def read_wit() -> tuple[list[tuple[str, str]], list[str], dict[str, list[str]], 
 
 
 def read_capabilities(imports: list[str], functions: dict[str, list[str]], consts: dict[str, str]):
-    add_on = code_of(read("crates/corduroy-core/src/add_on.rs"))
+    add_on = code_of(read("crates/corduroy-add-on/src/lib.rs"))
     m = re.search(r"pub const CAPABILITIES: &\[&str\] = &\[([^\]]*)\]", add_on)
     if not m:
-        raise Stale("`CAPABILITIES` not found in crates/corduroy-core/src/add_on.rs")
+        raise Stale("`CAPABILITIES` not found in crates/corduroy-add-on/src/lib.rs")
     names = re.findall(r'"([\w-]+)"', m.group(1))
     lent = {}
     lent_m = re.search(r"const LENT: [^=]*= &?\[(.*?)\];", add_on, re.S)
@@ -638,7 +655,11 @@ def read_crates() -> list[tuple[str, str, str]]:
 
 
 def read_all() -> Sources:
-    consts = constants(rust_files("crates/corduroy-core/src", "src"))
+    consts = constants(
+        rust_files(
+            "crates/corduroy-core/src", "crates/corduroy-backends/src", "crates/corduroy-add-on/src", "src"
+        )
+    )
     core_modules, core_mods = read_core_modules()
     provisions, harness_own = read_provisions(consts)
     plugin_methods, context_methods = read_methods()
@@ -837,14 +858,15 @@ def page_building_blocks(s: Sources) -> str:
     # --- Provisions and registries --------------------------------------------------------
     out.append("## What plugins contribute to\n")
     out.append(
-        "The provisions the harness provides when it opens (`Harness::open`), by the name a "
+        "The provisions the harness provides when it opens (`Harness::open`), and those the "
+        "plugin `Backends` does where a host plugs it in, as the command does, by the name a "
         "plugin `inject`s. Most are registries: a plugin registers into one through its "
         "`Context`, so the entry goes when the plugin does.\n"
     )
     out.append("```mermaid\nflowchart LR")
     out.append('  P(["a plugin"]) -->|"ctx.injected(name)"| reg')
-    out.append('  subgraph reg["provided by the harness"]')
-    for crate, title in (("core", "core registries (corduroy-core)"), ("loop", "loop registries and handles (corduroy-harness)")):
+    out.append('  subgraph reg["provided by the harness, and by Backends"]')
+    for crate, title in (("core", "core registries (corduroy-core)"), ("backends", "Backends (corduroy-backends)"), ("loop", "loop registries and handles (corduroy-harness)")):
         out.append(f'    subgraph {crate}_regs["{title}"]')
         for p in s.provisions:
             if p.crate == crate:
@@ -1176,8 +1198,8 @@ def page_capabilities(s: Sources) -> str:
     out.append("## What each capability reaches\n")
     out.append(
         "Grouped by the part of the system behind it. A capability the add-on host serves "
-        "through a registry the harness provides is drawn through that registry (read from "
-        "`LENT` in `crates/corduroy-core/src/add_on.rs`).\n"
+        "through a registry is drawn through that registry (read from "
+        "`LENT` in `crates/corduroy-add-on/src/lib.rs`).\n"
     )
     out.append("```mermaid\nflowchart LR")
     out.append('  A(["add-on"]) --> check{"linked only if granted<br/>scope checked at every call<br/>protected paths refused"}')

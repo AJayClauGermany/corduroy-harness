@@ -21,6 +21,7 @@ harness = ["dep:corduroy-harness", "dep:async-trait", "dep:serde_json"]
 load = ["dep:libloading"]
 
 [dependencies]
+corduroy-backends = { workspace = true, features = ["std"] }
 corduroy-core = { workspace = true, features = ["std"] }
 corduroy-harness = { workspace = true, features = ["std", "tokio"], optional = true }
 async-trait = { workspace = true, optional = true }

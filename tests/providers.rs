@@ -158,6 +158,7 @@ async fn an_add_on_asks_a_model_a_provider_serves_during_a_run() {
     ]));
     let helper = Arc::new(ScriptedProvider::new([say("a summary")]));
     let harness = Harness::new(main).unwrap();
+    harness.plugin(corduroy_backends::Backends::new());
     harness.plugin(provider("helper", Arc::<ScriptedProvider>::clone(&helper)));
     let mut testbed = WasmRuntime::new().unwrap().load(add_on("testbed")).unwrap();
     for capability in testbed.requires().to_vec() {

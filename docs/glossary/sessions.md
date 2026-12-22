@@ -21,8 +21,8 @@ word means two things there.
 
 ### unit of concurrency
 
-The session. Inside one, one thing happens at a time: one run, one step, one tool call.
-Sessions may run side by side, so nothing may depend on two of them overlapping, or on
+The session. Inside one there is one run and one step at a time. The tool calls of one step
+may overlap where a loop makes them so, but what is recorded is always in order. Sessions may run side by side, so nothing may depend on two of them overlapping, or on
 their not doing so.
 
 ## Child sessions

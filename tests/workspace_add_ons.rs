@@ -8,8 +8,9 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use corduroy_backends::{Backends, HttpClient, HttpRequest, HttpResponse};
 use corduroy_harness::Harness;
-use corduroy_harness::core::{HttpClient, HttpRequest, HttpResponse, Keep, Message, Query, Scope};
+use corduroy_harness::core::{Keep, Message, Query, Scope};
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::wasm::{WasmAddOn, WasmRuntime};
 use corduroy_test_support::{add_on, bare_names, scratch};
@@ -291,7 +292,9 @@ fn web(harness: &Harness) -> Result<Sent, Box<dyn Error>> {
             body: body.into_bytes(),
         })
     });
-    harness.http().insert("https", client)?;
+    let backends = Backends::new();
+    backends.http().insert("https", client)?;
+    harness.plugin(backends);
     Ok(sent)
 }
 

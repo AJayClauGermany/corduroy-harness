@@ -131,14 +131,12 @@ fn the_switches_are_listed_and_an_agent_says_which_it_has_on() {
     assert!(listed.contains("off  fallback"), "{listed}");
     assert!(listed.contains("off  store"), "{listed}");
 
-    // `check` shows the steps and shapers the switches added, and each switch that is on.
+    // `check` shows the layers the switches added, and each switch that is on.
     let check = run(&workspace, &["check"]);
     assert!(
-        check.contains("steps     go-on/cut-off, tool-input/check"),
-        "{check}"
-    );
-    assert!(
-        check.contains("shapers   short-tools, trim-results"),
+        check.contains(
+            "layers    compaction-layer, go-on, short-tools, tool-input/check, trim-results"
+        ),
         "{check}"
     );
     for trying in [
@@ -164,7 +162,7 @@ fn an_agent_without_the_table_is_what_it_was() {
 
     let check = run(&workspace, &["check"]);
     assert!(!check.contains("trying"), "{check}");
-    assert!(!check.contains("shapers"), "{check}");
+    assert!(check.contains("layers    compaction-layer\n"), "{check}");
     assert!(run(&workspace, &["run", "say hello"]).contains("Hello."));
     assert!(workspace.join(".corduroy").join("log.jsonl").is_file());
 }

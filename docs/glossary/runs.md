@@ -52,7 +52,7 @@ How a run ended: the `status` of its `run/end` (`End` in the loop, `Status` in a
 
 Whatever ends a run, a call the model asked for that nothing answered is answered first:
 as not run, or as interrupted if it had begun. So the next run's conversation holds a
-result for every call, however the last one ended (by a person, an operation, a loop or
+result for every call, however the last one ended (by a person, a layer, a loop or
 the restart limit).
 
 The three limits are not failures: what the run did is done, and the next message goes on in
@@ -142,8 +142,8 @@ cannot look, by being told (`call::on_stop`, a prototype:
 
 - **Not** a [stop reason](models.md#stop-reason), which is why a model stopped
   writing.
-- **Not** an add-on that was *stopped* after trapping too often, and not `Next::Stop`, by
-  which an operation ends a run without the ending `stopped`.
+- **Not** an add-on that was *stopped* after trapping too often, and not a layer that ends a
+  run, which does not give the ending `stopped`.
 
 ### queue
 

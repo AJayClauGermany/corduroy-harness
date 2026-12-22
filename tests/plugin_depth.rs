@@ -319,6 +319,7 @@ fn chain() -> Result<Chain, Box<dyn Error>> {
     fs::write(work.join("secret.txt"), "secret")?;
     let model = Arc::new(ScriptedProvider::new(chain_script(&work)));
     let harness = Harness::new(model)?;
+    harness.plugin(corduroy_backends::Backends::new());
     let ledger = Arc::new(Ledger::default());
     let runtime = WasmRuntime::new()?.with_root(&work);
     // Out of order on purpose: each waits for what it builds on.
@@ -571,6 +572,7 @@ fn denied(service: &str) -> Value {
 fn siblings_and_cousins_reach_each_other_only_as_far_as_each_grant_reaches() {
     let work = scratch("plugin-depth-family");
     let harness = Harness::new(Arc::new(ScriptedProvider::new([]))).unwrap();
+    harness.plugin(corduroy_backends::Backends::new());
     harness.plugin(ledger_store(Arc::default()));
     harness.plugin(ledger_service());
     family(&harness, &work).unwrap();
@@ -602,6 +604,7 @@ fn siblings_and_cousins_reach_each_other_only_as_far_as_each_grant_reaches() {
 fn a_service_acts_with_its_providers_grants_and_the_gates_see_only_the_provider() {
     let work = scratch("plugin-depth-deputy");
     let harness = Harness::new(Arc::new(ScriptedProvider::new([]))).unwrap();
+    harness.plugin(corduroy_backends::Backends::new());
     let asked = family(&harness, &work).unwrap();
 
     // `kin-a1` may call no tool itself...
@@ -634,6 +637,7 @@ fn a_service_acts_with_its_providers_grants_and_the_gates_see_only_the_provider(
 fn withdrawing_a_base_extension_takes_down_everything_built_on_it_and_loads_are_not_kept() {
     let work = scratch("plugin-depth-withdraw");
     let harness = Harness::new(Arc::new(ScriptedProvider::new([]))).unwrap();
+    harness.plugin(corduroy_backends::Backends::new());
     let ledger = Arc::new(Ledger::default());
     let base = harness.plugin(ledger_store(Arc::clone(&ledger)));
     harness.plugin(ledger_service());
@@ -653,7 +657,10 @@ fn withdrawing_a_base_extension_takes_down_everything_built_on_it_and_loads_are_
     let names = |harness: &Harness| -> Vec<String> {
         tree(harness).into_iter().map(|(name, _)| name).collect()
     };
-    assert_eq!(names(&harness), ["ledger-service", "broker"]);
+    assert_eq!(
+        names(&harness),
+        ["corduroy-backends", "ledger-service", "broker"]
+    );
     let services = harness.app().provided::<Services>(SERVICES).unwrap();
     assert!(services.get("ledger").is_none());
 
@@ -675,6 +682,7 @@ type Rooted = (Harness, FiberId);
 /// `root`, loaded by the host, has loaded `tier-1` from the testbed with every service.
 fn rooted(work: &Path) -> Result<Rooted, Box<dyn Error>> {
     let harness = Harness::new(Arc::new(ScriptedProvider::new([])))?;
+    harness.plugin(corduroy_backends::Backends::new());
     let runtime = WasmRuntime::new()?.with_root(work);
     let root = harness.plugin(testbed(
         &runtime,
@@ -792,6 +800,7 @@ fn onward(name: &str) -> Value {
 fn as_it_stands_nothing_but_the_names_granted_bounds_how_deep_loads_go() {
     let work = scratch("plugin-depth-deep");
     let harness = Harness::new(Arc::new(ScriptedProvider::new([]))).unwrap();
+    harness.plugin(corduroy_backends::Backends::new());
     let runtime = WasmRuntime::new().unwrap().with_root(&work);
     let readable = Scope::subtree(&built().to_string_lossy());
     harness.plugin(
@@ -824,6 +833,7 @@ fn as_it_stands_nothing_but_the_names_granted_bounds_how_deep_loads_go() {
 fn a_gate_can_bound_how_deep_loads_go_from_the_loaders_it_is_shown() {
     let work = scratch("plugin-depth-bounded");
     let harness = Harness::new(Arc::new(ScriptedProvider::new([]))).unwrap();
+    harness.plugin(corduroy_backends::Backends::new());
     let runtime = WasmRuntime::new().unwrap().with_root(&work);
     let readable = Scope::subtree(&built().to_string_lossy());
     harness.plugin(
@@ -885,6 +895,7 @@ async fn as_it_stands_an_add_on_holding_no_authority_can_load_a_guard_over_every
         say("nor here"),
     ]));
     let harness = Harness::new(model).unwrap();
+    harness.plugin(corduroy_backends::Backends::new());
     let asked = watching(&harness).unwrap();
     let runtime = WasmRuntime::new().unwrap().with_root(&work);
     // The root may load one add-on, called `guard`, and pass on nothing at all.
@@ -964,6 +975,7 @@ fn where_guards_are_declared_an_add_on_guards_only_the_points_it_was_declared_to
         .with_root(&work)
         .with_declared_guards();
     let harness = Harness::new(Arc::new(ScriptedProvider::new([]))).unwrap();
+    harness.plugin(corduroy_backends::Backends::new());
 
     // Never declared, it may guard nothing, and does not start...
     harness.plugin(refusing(&runtime).unwrap());
@@ -975,6 +987,7 @@ fn where_guards_are_declared_an_add_on_guards_only_the_points_it_was_declared_to
 
     // ...and declared, it guards that point.
     let harness = Harness::new(Arc::new(ScriptedProvider::new([]))).unwrap();
+    harness.plugin(corduroy_backends::Backends::new());
     let guard = refusing(&runtime)
         .unwrap()
         .guarding(vec!["tool/call".to_owned()]);
@@ -993,6 +1006,7 @@ async fn where_guards_are_declared_an_add_on_with_no_authority_cannot_load_a_gua
         say("counted"),
     ]));
     let harness = Harness::new(model).unwrap();
+    harness.plugin(corduroy_backends::Backends::new());
     let asked = watching(&harness).unwrap();
     let runtime = WasmRuntime::new()
         .unwrap()

@@ -7,16 +7,16 @@
 
 use std::sync::Arc;
 
+use corduroy_backends::{KERNELS, Kernels};
 use corduroy_harness::core::{
-    Context, GATES, Gates, KERNELS, Kernels, MODELS, Models, PluginError, SERVICES, Services,
-    TOOLS, Tools,
+    Context, GATES, Gates, MODELS, Models, PluginError, SERVICES, Services, TOOLS, Tools,
 };
-use corduroy_harness::{FRONTS, Fronts, LOOPS, Loops, OPERATIONS, Operations, SHAPERS, Shapers};
+use corduroy_harness::{FRONTS, Fronts, LAYERS, LOOPS, Layers, Loops};
 use serde_json::{Value, json};
 
 /// The names of the provisions [`Registries::injected`] takes, for the plugin's `inject`.
-pub(super) const INJECTED: [&str; 9] = [
-    TOOLS, GATES, KERNELS, SERVICES, MODELS, OPERATIONS, LOOPS, SHAPERS, FRONTS,
+pub(super) const INJECTED: [&str; 8] = [
+    TOOLS, GATES, KERNELS, SERVICES, MODELS, LOOPS, LAYERS, FRONTS,
 ];
 
 /// The registries the page reads.
@@ -26,9 +26,8 @@ pub(super) struct Registries {
     kernels: Arc<Kernels>,
     services: Arc<Services>,
     models: Arc<Models>,
-    operations: Arc<Operations>,
     loops: Arc<Loops>,
-    shapers: Arc<Shapers>,
+    layers: Arc<Layers>,
     fronts: Arc<Fronts>,
 }
 
@@ -45,9 +44,8 @@ impl Registries {
             kernels: ctx.injected(KERNELS)?,
             services: ctx.injected(SERVICES)?,
             models: ctx.injected(MODELS)?,
-            operations: ctx.injected(OPERATIONS)?,
             loops: ctx.injected(LOOPS)?,
-            shapers: ctx.injected(SHAPERS)?,
+            layers: ctx.injected(LAYERS)?,
             fronts: ctx.injected(FRONTS)?,
         })
     }
@@ -87,9 +85,8 @@ impl Registries {
             "models": self.models.names(),
             "kernels": self.kernels.names(),
             "services": self.services.names(),
-            "steps": self.operations.names(),
             "loops": self.loops.names(),
-            "shapers": self.shapers.names(),
+            "layers": self.layers.names(),
             "fronts": self.fronts.names(),
         })
     }

@@ -1,4 +1,4 @@
-//! A prototype (G25 in `docs/open-questions.md`; X31 in `docs/prototypes.md`): the loop
+//! A prototype (G25 in `docs/open-questions.md`; X31 in `docs/prototypes.md`): the layer
 //! `x-together`, which makes the read-only calls of a step side by side, built from its
 //! extension kind as the `[experimental]` table builds it, with a scripted model. No network
 //! and no LLM.
@@ -23,13 +23,14 @@ type Failure = Box<dyn std::error::Error>;
 
 /// A harness whose model says `replies`, with three tools that sleep for the milliseconds
 /// they are given: `look` and `peek`, read-only, and `write`, which is not. `together`
-/// says whether it takes its steps with the loop `x-together` registers.
+/// says whether the layer `x-together` registers takes part in its steps.
 fn agent(
     replies: impl IntoIterator<Item = Message>,
     together: bool,
 ) -> Result<(Harness, Arc<ScriptedProvider>), Failure> {
     let model = Arc::new(ScriptedProvider::new(replies));
-    let mut harness = Harness::new(Arc::<ScriptedProvider>::clone(&model))?;
+    let harness = Harness::new(Arc::<ScriptedProvider>::clone(&model))?;
+    harness.plugin(corduroy_backends::Backends::new());
     harness.plugin(plugin_fn("desk", &[TOOLS], |ctx| {
         let tools = ctx.injected::<Tools>(TOOLS)?;
         for (name, read_only) in [("look", true), ("peek", true), ("write", false)] {
@@ -59,7 +60,6 @@ fn agent(
             .build(CALLS_TOGETHER, &asked)
             .ok_or("no kind")??;
         harness.plugin(plugin);
-        harness = harness.with_loop(TOGETHER);
     }
     Ok((harness, model))
 }

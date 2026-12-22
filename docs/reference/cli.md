@@ -105,10 +105,10 @@ log: such a run is stopped where it is driven, with Ctrl-C, or SIGINT sent to th
 which records the stop and exits 130. The error says so.
 
 **`check`** Load the agent, every plugin included, and print the agent file it read, its
-model, log, providers, kernels, gates, decision points, front ends, extra loop steps and
+model, log, providers, kernels, gates, decision points, front ends, layers and
 tools, without calling a model. An agent that has prototypes switched on says so, a line
 beginning `trying` for each ([`[experimental]`](agent-file.md#experimental)), with a
-`shapers` line for what changes a request before it is sent, a `narrow` line for each
+`narrow` line for each
 pattern of a grant whose `*` reaches one level ([Grants](agent-file.md#grants)), and an
 `unheld` line for each thing a kernel does not hold. Lists plugins that did not start, and
 exits non-zero if any did not.
@@ -119,6 +119,9 @@ exits non-zero if any did not.
 - `fronts` is what you reach the agent through besides the terminal: `page` where the
   [`page`](agent-file.md#extensionsname) extension is turned on, `none` where it is not.
   `check` serves nothing; the page opens when a run is about to go.
+- `layers` is what takes part in the steps of a run
+  ([layer](../glossary/loop.md#layer)), in the order it is asked: `compaction-layer`, which
+  every agent has, and what extensions add.
 - `tool` lists each tool by the name the model is offered, with `(read-only)` for one that
   only looks and, for a bare name the agent file gives, the tool it is
   (`(= pi-tools__read)`; [`[tools]`](agent-file.md#tools)).

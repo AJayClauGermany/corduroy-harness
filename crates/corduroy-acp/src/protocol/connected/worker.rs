@@ -13,11 +13,10 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use corduroy_backends::{Kernels, Process};
 use corduroy_harness::Outside;
 use corduroy_harness::core::call::Serve;
-use corduroy_harness::core::{
-    Asked, Decision, Emitter, Gates, Kernels, Process, SessionId, Verdict,
-};
+use corduroy_harness::core::{Asked, Decision, Emitter, Gates, SessionId, Verdict};
 use serde_json::{Value, json};
 
 use super::super::wire::{self, Failure, Incoming, Sender};

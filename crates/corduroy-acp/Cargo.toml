@@ -15,6 +15,7 @@ categories.workspace = true
 workspace = true
 
 [dependencies]
+corduroy-backends = { workspace = true, features = ["std"] }
 corduroy-harness = { workspace = true, features = ["std"] }
 # A picture in a prompt is base64 on the wire and bytes in the harness.
 base64 = { workspace = true, features = ["std"] }

@@ -9,17 +9,17 @@
 //! | Part | Question | What it is |
 //! | --- | --- | --- |
 //! | [`input`] | B25 | a step of the loop that refuses a tool call whose input does not fit the tool's schema, before the gates are asked |
-//! | [`shapers`] | G19 | two steps that change what the model is sent: old tool results sent as stubs, and tools described in a sentence |
-//! | [`go_on`] | G10 | a step that asks the model to go on after an answer that was cut off |
+//! | [`shapers`] | G19 | two layers that change what the model is sent: old tool results sent as stubs, and tools described in a sentence |
+//! | [`go_on`] | G10 | a layer that asks the model to go on after an answer that was cut off |
 //! | [`fallback`] | G21 | a provider made of two: the second answers when the first cannot |
 //! | [`corduroy_acp::agent()`] | H16 | the agent as something a program drives over the Agent Client Protocol, on standard input and output |
 //! | [`corduroy_acp::connected()`] | the connected harness | another harness connected as a plugin, over the same protocol: a tool that hands it a task and waits for its answer |
 //! | [`scheduler`] | I6, E6, G29 | a tool call, the model's or an add-on's, that waits for a time, and is armed again by a later process |
 //! | [`shaping`] | G19 | an add-on shapes what the model is sent, through the service `shaping` |
 //! | [`packages`] | I6, E16 | add-ons the agent writes as packages, which the person allows and which come back at every start |
-//! | [`together`] | G25 | a loop that makes the read-only calls of a step side by side, and records their results in the model's order |
-//! | [`ask_again`] | G28 | a loop that looks at the model's answer before it is recorded, and asks again where it calls a tool it was not offered |
-//! | [`layers`] | G5 | a loop made of other loops, each taking the part of the standard step it changes |
+//! | [`together`] | G25 | a layer that makes the read-only calls of a step side by side, and records their results in the model's order |
+//! | [`ask_again`] | G28 | a layer that looks at the model's answer before it is recorded, and asks again where it calls a tool it was not offered |
+//! | [`prompt_order`] | B10 | a layer that sends the prompt parts that stay the same before those that vary |
 //! | [`page_json`] | P14 | the `page` kind, built with what the page reads served as JSON as well, for another front end |
 //!
 //! Each is an extension like any other (a plugin compiled in, registered through its
@@ -41,8 +41,8 @@ pub mod ask_again;
 pub mod fallback;
 pub mod go_on;
 pub mod input;
-pub mod layers;
 pub mod packages;
+pub mod prompt_order;
 pub mod scheduler;
 pub mod shapers;
 pub mod shaping;
@@ -52,7 +52,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use corduroy_acp::{Connect, Permissions};
-use corduroy_harness::core::Spawn;
+use corduroy_backends::Spawn;
 use serde_json::Value;
 
 use corduroy_std::Places;
@@ -91,16 +91,17 @@ pub const ADD_ON_SHAPING: &str = "x-add-on-shaping";
 /// The extension kind of [`scheduler::scheduler`]: a tool call that waits for a time.
 pub const SCHEDULER: &str = "x-scheduler";
 
-/// The extension kind of [`together::together`]: a loop that makes the read-only calls of a
-/// step side by side.
+/// The extension kind of [`together::together`]: a layer that makes the read-only calls of
+/// a step side by side.
 pub const CALLS_TOGETHER: &str = "x-together";
 
-/// The extension kind of [`ask_again::ask_again`]: a loop that asks the model again where
-/// its answer calls a tool it was not offered.
+/// The extension kind of [`ask_again::ask_again`]: a layer that asks the model again
+/// where its answer calls a tool it was not offered.
 pub const ASK_AGAIN: &str = "x-ask-again";
 
-/// The extension kind of [`layers::layers`]: a loop made of other loops.
-pub const LAYERS: &str = "x-layers";
+/// The extension kind of [`prompt_order::steady_first`]: a layer that sends the prompt parts
+/// that vary last.
+pub const PROMPT_ORDER: &str = "x-prompt-order";
 
 /// The page, with what it reads served as JSON as well.
 ///
@@ -139,22 +140,6 @@ fn needed<'a>(asked: &'a Asked<'_>, key: &str) -> Result<&'a str, String> {
 /// The harness an entry of the kind [`ACP_CLIENT`] connects: the `command` a kernel starts
 /// (`shell` unless it names another), with the directory its sessions are for, what its
 /// requests for permission are answered with where no gate says, and what it is for.
-/// The `x-layers` kind: a loop made of the loops `layers` names, in order.
-fn layers_in(asked: &Asked<'_>) -> Built {
-    asked.only(&["layers"])?;
-    let names = asked
-        .config
-        .get("layers")
-        .and_then(Value::as_array)
-        .ok_or("`layers` is required: the names of the loops, in order")?;
-    let names = names
-        .iter()
-        .map(|name| name.as_str().map(str::to_owned))
-        .collect::<Option<Vec<_>>>()
-        .ok_or("each of `layers` is the name of a loop")?;
-    Ok(Box::new(layers::layers(asked.name, names)))
-}
-
 fn connected_in(asked: &Asked<'_>) -> Built {
     asked.only(&[
         "command",
@@ -211,6 +196,16 @@ fn packages_in(asked: &Asked<'_>) -> Built {
     Ok(Box::new(packages::packages(asked.name, setup)))
 }
 
+/// The scheduler an entry of the kind [`SCHEDULER`] asks for, with the longest wait it takes.
+fn scheduler_in(asked: &Asked<'_>) -> Built {
+    asked.only(&["most_seconds"])?;
+    let most = match count(asked, "most_seconds", 0)? {
+        0 => scheduler::MOST,
+        seconds => Duration::from_secs(u64::try_from(seconds).unwrap_or(u64::MAX)),
+    };
+    Ok(Box::new(scheduler::scheduler(asked.name, most)))
+}
+
 /// `kinds` with the kinds of this module added, each built from its entry's keys:
 ///
 /// | Kind | Configuration | What it adds |
@@ -224,9 +219,9 @@ fn packages_in(asked: &Asked<'_>) -> Built {
 /// | `x-packages` | `dir` (`{data}/packages`), `answers` (`packages.json` in the person's own directory), `script_host` | [`packages::packages`], under the entry's name; needs the host to provide [`packages::RUNTIME`] |
 /// | `x-add-on-shaping` | none | [`shaping::add_on_shaping`], under the entry's name |
 /// | `x-scheduler` | `most_seconds` (3600) | [`scheduler::scheduler`], under the entry's name |
-/// | `x-together` | none | [`together::together`], a loop registered under the entry's name |
-/// | `x-ask-again` | `times` (1) | [`ask_again::ask_again`], a loop registered under the entry's name |
-/// | `x-layers` | `layers` (loop names, in order) | [`layers::layers`], a loop registered under the entry's name |
+/// | `x-together` | none | [`together::together`], a layer registered under the entry's name |
+/// | `x-ask-again` | `times` (1) | [`ask_again::ask_again`], a layer registered under the entry's name |
+/// | `x-prompt-order` | none | [`prompt_order::steady_first`], a layer registered under the entry's name |
 /// | `x-acp-client` | `command`, `args`, `env`, `kernel` (`shell`), `cwd` (`{workspace}`), `permissions` (`gated` or `allowed`), `timeout_seconds` (60), `purpose` | [`corduroy_acp::connected()`], under the entry's name |
 #[must_use]
 pub fn kinds(kinds: Extensions) -> Extensions {
@@ -263,22 +258,17 @@ pub fn kinds(kinds: Extensions) -> Extensions {
             let times = count(asked, "times", ask_again::TIMES)?;
             Ok(Box::new(ask_again::ask_again(asked.name, times)))
         })
-        .kind(LAYERS, layers_in)
+        .kind(PROMPT_ORDER, |asked| -> Built {
+            asked.only(&[])?;
+            Ok(Box::new(prompt_order::steady_first(asked.name)))
+        })
         .kind(ACP_CLIENT, connected_in)
         .kind(PACKAGES, packages_in)
         .kind(ADD_ON_SHAPING, |asked| -> Built {
             asked.only(&[])?;
             Ok(Box::new(shaping::add_on_shaping(asked.name)))
         })
-        .kind(SCHEDULER, |asked| -> Built {
-            asked.only(&["most_seconds"])?;
-            let most = count(asked, "most_seconds", 0)?;
-            let most = match most {
-                0 => scheduler::MOST,
-                seconds => Duration::from_secs(u64::try_from(seconds).unwrap_or(u64::MAX)),
-            };
-            Ok(Box::new(scheduler::scheduler(asked.name, most)))
-        })
+        .kind(SCHEDULER, scheduler_in)
         .kind(FALLBACK, |asked| -> Built {
             asked.only(&["first", "second", "model"])?;
             let both = fallback::Both::new(

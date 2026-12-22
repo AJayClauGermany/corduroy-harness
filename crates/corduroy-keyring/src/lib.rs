@@ -31,7 +31,8 @@ mod os;
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use corduroy_core::{Context, FnPlugin, PluginError, SECRETS, Scope, Secret, Secrets, plugin_fn};
+use corduroy_backends::{SECRETS, Secret, Secrets};
+use corduroy_core::{Context, FnPlugin, PluginError, Scope, plugin_fn};
 
 pub use memory::{Memory, Missing};
 pub use os::Os;

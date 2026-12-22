@@ -6,10 +6,10 @@
 //! keep its own context in order. Nothing here is promised; `docs/prototypes.md`, X28, says
 //! what it found.
 //!
-//! A shaper is a native step ([`Shape`]); an add-on cannot be one, and the add-on world's
-//! exports are closed. So this extension is a shaper that asks, before every request,
-//! whichever plugin provides the service [`SERVICE`] (method `shape`), as the loop asks
-//! whichever provides `compaction`. The add-on is handed the request as JSON text:
+//! A [layer](corduroy_harness::Layer) is native; an add-on cannot be one, and the add-on
+//! world's exports are closed. So this extension is a layer that asks, before every request,
+//! whichever plugin provides the service [`SERVICE`] (method `shape`), as
+//! compaction asks whichever provides `compaction`. The add-on is handed the request as JSON text:
 //!
 //! ```json
 //! {"session": "main", "system": "…", "messages": [<a `message` event's payload>, …], "tools": ["read", "bash", …]}
@@ -19,55 +19,48 @@
 //! place), `messages` (the messages to send in place of all of them, in the same form) and
 //! `tools` (the names of the tools to offer, of those it was handed: it may leave tools out,
 //! never add one). `{}` changes nothing. An answer that cannot be read, or a call that
-//! fails, changes nothing either: a request is never held up by its shaper. Why is noted as
+//! fails, changes nothing either: a request is never held up by what shapes it. Why is noted as
 //! a `plugin/log` line of this extension, in the session, so that whoever wrote the add-on
 //! can find it.
 
-use std::fmt;
 use std::sync::Arc;
 
 use corduroy_harness::core::call::Serve;
 use corduroy_harness::core::{Emitter, Message, Plugin, SERVICES, Services, plugin_fn};
 use corduroy_harness::message::{decode, encode};
-use corduroy_harness::{ModelRequest, SHAPERS, Session, Shape, Shapers};
+use corduroy_harness::{LAYERS, Layers, ModelRequest, Session, shape_fn};
 use serde_json::{Value, json};
 
 /// The service a plugin provides to shape requests: the harness's name for it, as
 /// `compaction` is.
 pub const SERVICE: &str = "shaping";
 
-/// The extension, as the plugin `name`, registering the shaper `name`.
+/// The extension, as the plugin `name`, registering the layer `name`.
 #[must_use]
 pub fn add_on_shaping(name: impl Into<String>) -> impl Plugin + 'static {
     let name = name.into();
-    plugin_fn(name.clone(), &[SHAPERS, SERVICES], move |ctx| {
+    plugin_fn(name.clone(), &[LAYERS, SERVICES], move |ctx| {
         let asking = Asking {
             name: name.clone(),
             services: ctx.injected::<Services>(SERVICES)?,
             emitter: ctx.emitter(),
         };
-        ctx.injected::<Shapers>(SHAPERS)?
-            .register(ctx, name.clone(), Arc::new(asking))?;
+        let layer = shape_fn(move |run, request| asking.shape(&run.session(), request));
+        ctx.injected::<Layers>(LAYERS)?
+            .register(ctx, name.clone(), Arc::new(layer))?;
         Ok(())
     })
 }
 
-/// The shaper that asks the plugin providing [`SERVICE`].
+/// What asks the plugin providing [`SERVICE`].
 struct Asking {
     name: String,
     services: Arc<Services>,
     emitter: Emitter,
 }
 
-impl fmt::Debug for Asking {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Asking")
-            .field("name", &self.name)
-            .finish_non_exhaustive()
-    }
-}
-
-impl Shape for Asking {
+impl Asking {
+    /// `request` as the plugin that provides [`SERVICE`] shapes it for `session`.
     fn shape(&self, session: &Session, request: ModelRequest) -> ModelRequest {
         if self.services.get(SERVICE).is_none() {
             return request;

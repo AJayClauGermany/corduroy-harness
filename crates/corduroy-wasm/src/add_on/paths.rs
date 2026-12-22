@@ -2,7 +2,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
-pub(super) use corduroy_core::add_on::{resolve, scope_key};
+pub(super) use corduroy_add_on::{resolve, scope_key};
 
 /// A relative path that exists under `root` and ends as `path` does, the longest such:
 /// `notes.txt` for `/workspace/notes.txt`, `src/lib.rs` for `project/src/lib.rs`. `None`

@@ -8,7 +8,7 @@
 //! over ask over allow. The outcome therefore does not depend on which plugin was loaded
 //! first, and a permissive gate cannot overrule a strict one.
 //!
-//! **Decision points are declared.** The core declares the three it defines
+//! **Decision points are declared.** The core declares the one it defines, [`TOOL_CALL`]
 //! ([`POINTS`]). Whatever else asks the gates (an extension deciding whether a request
 //! may leave, say) first [declares](Gates::declare) its point, with a description of the
 //! request it sends. A point nobody declared does not exist: asking at one is denied, and a
@@ -27,6 +27,7 @@
 //! `docs/prototypes.md`).
 
 use alloc::borrow::ToOwned;
+use alloc::collections::BTreeMap;
 use alloc::format;
 use alloc::string::String;
 use alloc::sync::Arc;
@@ -46,25 +47,9 @@ pub const GATES: &str = "gates";
 /// where `caller` is `agent` for the model's calls and `plugin:<name>` for a plugin's.
 pub const TOOL_CALL: &str = "tool/call";
 
-/// The decision point asked before an add-on loads another add-on.
-///
-/// Its request is JSON text: `{"loader", "name", "hash", "requires", "grants"}`, where
-/// `hash` is the SHA-256 of the component's bytes in hex, `requires` the capabilities it
-/// imports and `grants` maps each capability to `{"allow", "deny"}` as requested.
-pub const ADD_ON_LOAD: &str = "add-on/load";
-
-/// The decision point asked before a bare name goes to a tool that takes other input.
-///
-/// It is asked where the name goes to a tool other than the one that last held it, and the
-/// new tool's input schema is not the same in shape as the one the model was shown under
-/// the name. Its request is JSON text: `{"name", "tool", "was", "input_schema", "shown_schema"}`, the
-/// name, the tool it would go to and the one that held it, and the two schemas. Unlike the
-/// other points, the name does not move unless a gate allows it: with no gate's answer, it
-/// is refused. Whatever moves the name asks here.
-pub const TOOL_NAME: &str = "tool/name";
-
-/// The decision points the core defines. Every [`Gates`] starts with them declared.
-pub const POINTS: [&str; 3] = [TOOL_CALL, ADD_ON_LOAD, TOOL_NAME];
+/// The decision points the core defines: the one every tool call passes. Every [`Gates`]
+/// starts with them declared.
+pub const POINTS: [&str; 1] = [TOOL_CALL];
 
 /// The name a [`Decision`] carries when the registry itself refused, because the point
 /// asked at was never declared.
@@ -75,6 +60,8 @@ pub struct Gates {
     registered: Arc<Registry<dyn Gate>>,
     /// Each declared point, with a description of what is decided there.
     points: Arc<Registry<str>>,
+    /// The points several plugins stand behind ([`Gates::share`]), and how many do now.
+    shared: Arc<Lock<BTreeMap<String, usize>>>,
     /// Where an ask is put to a person, if the host set somewhere.
     asks: Lock<Option<Arc<dyn Asks>>>,
 }
@@ -102,6 +89,17 @@ pub trait Asks: Send + Sync {
     fn settle(&self, point: &str, request: &str, decision: &Decision) -> Asked;
 }
 
+/// One plugin fewer shares `point`: once none does, it is no longer declared.
+fn unshare(shared: &mut BTreeMap<String, usize>, points: &Registry<str>, point: &str) {
+    let left = shared.get(point).map_or(0, |count| count.saturating_sub(1));
+    if left > 0 {
+        shared.insert(point.to_owned(), left);
+        return;
+    }
+    shared.remove(point);
+    drop(points.remove(point));
+}
+
 impl Default for Gates {
     fn default() -> Self {
         Self::new()
@@ -113,6 +111,7 @@ impl fmt::Debug for Gates {
         f.debug_struct("Gates")
             .field("gates", &self.registered.names())
             .field("points", &self.points.names())
+            .field("shared", &self.shared.with(|shared| shared.clone()))
             .field("asks", &self.asks.with(|held| held.is_some()))
             .finish()
     }
@@ -123,20 +122,12 @@ impl Gates {
     #[must_use]
     pub fn new() -> Self {
         let points = Registry::new();
-        for (point, description) in [
-            (TOOL_CALL, "before a tool call runs"),
-            (ADD_ON_LOAD, "before an add-on loads another add-on"),
-            (
-                TOOL_NAME,
-                "before a bare name goes to a tool whose input differs from the one that held it",
-            ),
-        ] {
-            // The registry is new, so neither name is taken.
-            drop(points.insert(point, Arc::from(description)));
-        }
+        // The registry is new, so the name is not taken.
+        drop(points.insert(TOOL_CALL, Arc::from("before a tool call runs")));
         Self {
             registered: Arc::new(Registry::new()),
             points: Arc::new(points),
+            shared: Arc::new(Lock::new(BTreeMap::new())),
             asks: Lock::new(None),
         }
     }
@@ -204,6 +195,38 @@ impl Gates {
         description: &str,
     ) -> Result<(), Duplicate> {
         self.points.register(ctx, point, Arc::from(description))
+    }
+
+    /// Declare the decision point `point` on behalf of the plugin behind `ctx`, as one of
+    /// several plugins of a kind that ask there: every add-on asks at the points of the
+    /// add-on contract, whichever add-on host loaded it. The first to share a point declares
+    /// it, with its description, and it goes away when the last that shares it is unloaded.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Duplicate`] if the point was [declared](Self::declare) by a plugin that
+    /// does not share it.
+    pub fn share(
+        &self,
+        ctx: &mut Context<'_>,
+        point: impl Into<String>,
+        description: &str,
+    ) -> Result<(), Duplicate> {
+        let point = point.into();
+        // The count and the point change under one lock, so that they never disagree.
+        self.shared.with(|shared| {
+            if let Some(count) = shared.get_mut(&point) {
+                *count = count.saturating_add(1);
+                return Ok(());
+            }
+            self.points.insert(point.clone(), Arc::from(description))?;
+            shared.insert(point.clone(), 1);
+            Ok(())
+        })?;
+        let shared = Arc::clone(&self.shared);
+        let points = Arc::clone(&self.points);
+        ctx.effect(move || shared.with(|shared| unshare(shared, &points, &point)));
+        Ok(())
     }
 
     /// Declare a decision point with no owner. Prefer [`declare`](Self::declare) inside
@@ -409,16 +432,62 @@ mod tests {
         gates
             .insert("tools-only", always(Verdict::Deny("no".into())))
             .unwrap();
-        assert_eq!(gates.decide(ADD_ON_LOAD, "{}"), None);
+        gates
+            .declare_point("notes/keep", "before a note is kept")
+            .unwrap();
+        assert_eq!(gates.decide("notes/keep", "{}"), None);
         assert_eq!(gates.names(), ["tools-only"]);
         gates.remove("tools-only");
         assert_eq!(gates.names(), Vec::<String>::new());
     }
 
     #[test]
+    fn a_shared_point_lasts_as_long_as_one_plugin_shares_it() {
+        let gates = Arc::new(Gates::new());
+        let mut app = crate::context::App::new();
+        app.provide(GATES, Arc::clone(&gates)).unwrap();
+        let mut sharing = |name: &str| {
+            app.plugin(crate::context::plugin_fn(name, &[GATES], |ctx| {
+                let gates = ctx.injected::<Gates>(GATES)?;
+                gates.share(ctx, "notes/keep", "before a note is kept")?;
+                Ok(())
+            }))
+        };
+        let first = sharing("first");
+        let second = sharing("second");
+        assert!(gates.declared("notes/keep"));
+
+        // Whichever goes first, the point stays for the other.
+        app.dispose(first).unwrap();
+        assert!(gates.declared("notes/keep"));
+        app.dispose(second).unwrap();
+        assert!(!gates.declared("notes/keep"));
+    }
+
+    #[test]
+    fn a_point_one_plugin_declared_for_itself_is_not_shared() {
+        let gates = Arc::new(Gates::new());
+        gates
+            .declare_point("notes/keep", "before a note is kept")
+            .unwrap();
+        let mut app = crate::context::App::new();
+        app.provide(GATES, Arc::clone(&gates)).unwrap();
+        let id = app.plugin(crate::context::plugin_fn("p", &[GATES], |ctx| {
+            let gates = ctx.injected::<Gates>(GATES)?;
+            gates.share(ctx, "notes/keep", "mine")?;
+            Ok(())
+        }));
+        assert!(matches!(
+            app.state(id),
+            Some(crate::context::FiberState::Failed(_))
+        ));
+        assert!(gates.declared("notes/keep"));
+    }
+
+    #[test]
     fn a_point_must_be_declared_before_it_is_asked_at() {
         let gates = Arc::new(Gates::new());
-        assert_eq!(gates.points(), [ADD_ON_LOAD, TOOL_CALL, TOOL_NAME]);
+        assert_eq!(gates.points(), [TOOL_CALL]);
         let refused = gates.decide("http/request", "{}").unwrap();
         assert_eq!(refused.gate, UNDECLARED);
         assert_eq!(refused.verdict.kind(), "deny");

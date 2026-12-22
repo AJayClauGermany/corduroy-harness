@@ -129,8 +129,7 @@ Where a plugin can say *no* before something happens. A gate is asked only at a 
 ```mermaid
 flowchart LR
   p_tool_call{"tool/call<br/>declared by core"}
-  p_add_on_load{"add-on/load<br/>declared by core"}
-  p_tool_name{"tool/name<br/>declared by core"}
+  p_add_on_load{"add-on/load<br/>declared by corduroy-add-on"}
   p_session_start{"session/start<br/>declared by loop"}
   p_connected_permission{"connected/permission<br/>declared by corduroy-acp"}
   g_approval(["gate: approval"]) --> p_tool_call
@@ -161,7 +160,7 @@ flowchart LR
 | `model/retry` | harness | an attempt at the request failed for `reason` (its `kind` as a failed `run/end` names them) and the request… |
 | `model/progress` | harness | a checkpoint of an answer the model is still writing |
 | `model/partial` | harness | the same fields, holding the whole of what the model had written when its request ended without an answer,… |
-| `model/aside` | agent | the answer, as a `message` event holds it, with `"why"` |
+| `model/aside` | agent | the answer, as a `message` event holds it, with `"by"`, the layer that did not keep it, and `"why"` |
 | `model/request` | harness | the model is about to be asked, with that many messages and tools |
 | `model/shown` | harness | each `{"name", "description", "input_schema"}`) |
 | `usage` | agent | cut off at the most it may write, `tool_calls` or `refused`), if the provider said |

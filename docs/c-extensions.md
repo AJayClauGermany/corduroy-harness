@@ -121,14 +121,14 @@ decides G23.
    function. None is hard. Together they are the real cost: **every addition to the core
    is three edits here** (the Rust mirror, the header, the code that crosses), and the
    header is written by hand. Generating it is untried.
-9. *`Operation`, `Loop`, `Kernel` and `Front` were not attempted.* An operation reads a
-   `&Session` and a loop is handed a `&Run`: borrowed views with methods, not data. Over C
+9. *`Layer`, `Loop`, `Kernel` and `Front` were not attempted.* A layer and a loop are
+   handed a `&Run`: a borrowed view with methods, not data. Over C
    each becomes a table of host functions of its own, or the session serialised whole on
    every step. A kernel holds pipes.
 10. *An extension's own provision is a Rust type.* `Context::provide` and
     `Context::injected` hand out an `Arc<T>` found by type. The prototype reaches `Tools`,
     `Gates`, `Prompts`, `Secrets`, `Services` and `Models` because it has a hand-written
-    function for each. A registry some other extension provides (the harness's `Operations`,
+    function for each. A registry some other extension provides (the harness's `Layers`,
     `Loops`, `Fronts`, `Outside`, or a third party's) is invisible to C until someone writes
     its mirror. Only what is in `Services` crosses without new code, because only that is
     called in text.

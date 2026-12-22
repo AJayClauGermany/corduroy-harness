@@ -1,4 +1,4 @@
-//! `nudges`: two things said to a model that has lost its way, as steps of the loop.
+//! `nudges`: two things said to a model that has lost its way, as layers of the loop.
 //!
 //! A small model, and now and then a large one, ends a run with a reply that says nothing,
 //! or makes the same tool call again and again though the result does not change. Neither
@@ -15,14 +15,14 @@
 //!   same input and the same result each time: a model that alternates between two calls
 //!   that change nothing is as lost as one that repeats one.
 //!
-//! It is opt-in (`[extensions.<name>] kind = "nudges"`), and an [`Operation`] like any
-//! other: it reads the session and says what to record.
+//! It is opt-in (`[extensions.<name>] kind = "nudges"`), and two [layers](Layer) like
+//! any other: one asked as a run is about to end, one as its calls go to the gates.
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use corduroy_harness::core::{Message, Plugin, Role, StopReason, ToolCall, ToolResult, plugin_fn};
-use corduroy_harness::{Effect, Next, OPERATIONS, Operation, Operations, Session};
+use corduroy_harness::{Due, Effect, HarnessError, LAYERS, Layer, Layers, Run, Session, Taken};
 use serde_json::Value;
 
 /// What a model is told once when its reply had no words in it and asked for nothing.
@@ -80,42 +80,35 @@ impl Config {
     }
 }
 
-/// The extension, as the plugin `name`. Its steps are `<name>/empty-answer` and
+/// The extension, as the plugin `name`. Its layers are `<name>/empty-answer` and
 /// `<name>/repeats`, and leave the loop with it.
 #[must_use]
 pub fn nudges(name: impl Into<String>, config: Config) -> impl Plugin + 'static {
     let name = name.into();
-    plugin_fn(name.clone(), &[OPERATIONS], move |ctx| {
-        let operations = ctx.injected::<Operations>(OPERATIONS)?;
+    plugin_fn(name.clone(), &[LAYERS], move |ctx| {
+        let layers = ctx.injected::<Layers>(LAYERS)?;
         if config.empty_answer {
-            let step = format!("{name}/empty-answer");
-            operations.register(ctx, step.clone(), Arc::new(EmptyAnswer { name: step }))?;
+            layers.register(ctx, format!("{name}/empty-answer"), Arc::new(EmptyAnswer))?;
         }
         if config.repeats > 0 {
-            let step = format!("{name}/repeats");
             let limit = config.repeats;
-            operations.register(ctx, step.clone(), Arc::new(Repeats { name: step, limit }))?;
+            layers.register(ctx, format!("{name}/repeats"), Arc::new(Repeats { limit }))?;
         }
         Ok(())
     })
 }
 
 /// Asks once for the answer a reply did not hold.
-struct EmptyAnswer {
-    name: String,
-}
+struct EmptyAnswer;
 
 #[async_trait]
-impl Operation for EmptyAnswer {
-    fn name(&self) -> &str {
-        &self.name
-    }
-
-    async fn run(&self, session: &Session) -> anyhow::Result<Next> {
-        Ok(if said_nothing(session) {
-            Next::Continue(vec![Effect::from(Message::user().text(EMPTY_ANSWER))])
-        } else {
-            Next::Pass
+impl Layer for EmptyAnswer {
+    async fn take(&self, run: &Run<'_>, due: &Due) -> Result<Taken, HarnessError> {
+        Ok(match due {
+            Due::End(_) if said_nothing(&run.session()) => {
+                Taken::Record(vec![Effect::from(Message::user().text(EMPTY_ANSWER))])
+            }
+            _ => Taken::Left,
         })
     }
 }
@@ -139,29 +132,26 @@ fn said_nothing(session: &Session) -> bool {
 /// Keeps a call from being made again once it has been made `limit` times in a row with
 /// the same result.
 struct Repeats {
-    name: String,
     limit: usize,
 }
 
 #[async_trait]
-impl Operation for Repeats {
-    fn name(&self) -> &str {
-        &self.name
-    }
-
-    async fn run(&self, session: &Session) -> anyhow::Result<Next> {
-        let made = made(session);
-        let refused = session
-            .pending_calls()
-            .into_iter()
-            .filter_map(|call| Some((repeated(&made, &call, self.limit)?, call)))
+impl Layer for Repeats {
+    async fn take(&self, run: &Run<'_>, due: &Due) -> Result<Taken, HarnessError> {
+        let Due::Gate(calls) = due else {
+            return Ok(Taken::Left);
+        };
+        let made = made(&run.session());
+        let refused = calls
+            .iter()
+            .filter_map(|call| Some((repeated(&made, call, self.limit)?, call)))
             .fold(Message::user(), |message, (cycle, call)| {
-                message.result(ToolResult::failed(call.id, refusal(self.limit, cycle)))
+                message.result(ToolResult::failed(&call.id, refusal(self.limit, cycle)))
             });
         Ok(if refused.is_empty() {
-            Next::Pass
+            Taken::Left
         } else {
-            Next::Continue(vec![Effect::from(refused)])
+            Taken::Record(vec![Effect::from(refused)])
         })
     }
 }

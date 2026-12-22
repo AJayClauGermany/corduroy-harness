@@ -20,25 +20,31 @@
 //!   what `events` refuses whatever its grant is one list ([`kept_topic`]);
 //! * the events every add-on host raises ([`TRAPPED`], [`RESTARTED`], [`STOPPED`],
 //!   [`MISSED`], [`CASCADE`], [`REQUESTED`], [`CAPABILITY_DENIED`]);
-//! * the clients the `http` capability sends through, which follow no redirect ([`http`]);
 //! * with `std`: paths resolved before they are checked and kept from protected paths
 //!   ([`resolve`], [`protects`]), waits on the outside world bounded ([`bounded`]), and the
 //!   [`AddOnHost`] trait by which an add-on host is plugged in.
 //!
 //! A secret crosses to an add-on as a handle and is sent only where it says
-//! ([`Secrets::may_go`](crate::Secrets::may_go)); every load is asked of the gates at
-//! [`ADD_ON_LOAD`].
+//! ([`Secrets::may_go`](corduroy_backends::Secrets::may_go)); every load is asked of the
+//! gates at [`ADD_ON_LOAD`], which each add-on [declares](share_points) as it is applied.
+//!
+//! It is a crate of its own because a harness with no add-on host never meets it, and
+//! because the capabilities are what grows: a new one changes nothing in the core.
+
+#![no_std]
+
+extern crate alloc;
+#[cfg(any(feature = "std", test))]
+extern crate std;
 
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::capability::{Grants, Scope};
-use crate::gate::{ADD_ON_LOAD, TOOL_CALL};
+use corduroy_core::{Context, Duplicate, Gates, Grants, Scope, TOOL_CALL};
 
 #[cfg(feature = "std")]
 mod hosts;
-pub mod http;
 #[cfg(feature = "std")]
 mod paths;
 
@@ -64,10 +70,51 @@ pub const UNGRANTED: &[&str] = &["names", "returned"];
 /// under: an add-on that holds one needs that registry.
 pub const LENT: &[(&str, &str)] = &[
     ("kernel", "kernels"),
-    ("llm", crate::model::MODELS),
-    ("secret", crate::secret::SECRETS),
-    ("http", http::HTTP),
+    ("llm", corduroy_core::MODELS),
+    ("secret", corduroy_backends::SECRETS),
+    ("http", corduroy_backends::HTTP),
 ];
+
+/// The decision point asked before an add-on loads another add-on.
+///
+/// Its request is JSON text: `{"loader", "name", "hash", "requires", "grants"}`, where
+/// `hash` is the SHA-256 of the component's bytes in hex, `requires` the capabilities it
+/// imports and `grants` maps each capability to `{"allow", "deny"}` as requested.
+pub const ADD_ON_LOAD: &str = "add-on/load";
+
+/// The decision point asked before a bare name goes to a tool that takes other input.
+///
+/// It is asked where the name goes to a tool other than the one that last held it, and the
+/// new tool's input schema is not the same in shape as the one the model was shown under
+/// the name. Its request is JSON text: `{"name", "tool", "was", "input_schema", "shown_schema"}`, the
+/// name, the tool it would go to and the one that held it, and the two schemas. Unlike the
+/// other points, the name does not move unless a gate allows it: with no gate's answer, it
+/// is refused. Whatever moves the name asks here.
+pub const TOOL_NAME: &str = "tool/name";
+
+/// The decision points of the add-on contract, each with what is decided there.
+pub const POINTS: [(&str, &str); 2] = [
+    (ADD_ON_LOAD, "before an add-on loads another add-on"),
+    (
+        TOOL_NAME,
+        "before a bare name goes to a tool whose input differs from the one that held it",
+    ),
+];
+
+/// Declare the contract's decision points ([`POINTS`]) in `gates` on behalf of the add-on
+/// behind `ctx`.
+///
+/// An add-on host calls it as it applies each add-on, before anything of the add-on's is
+/// registered, so that an add-on may guard them and an agent with no add-on has neither.
+///
+/// # Errors
+///
+/// Returns [`Duplicate`] if a plugin that is no add-on declared one of them.
+pub fn share_points(ctx: &mut Context<'_>, gates: &Gates) -> Result<(), Duplicate> {
+    POINTS
+        .iter()
+        .try_for_each(|(point, description)| gates.share(ctx, *point, description))
+}
 
 /// For each decision point, the capability whose use is decided there. An add-on may not
 /// gate a point and hold its capability: it would be asked about its own calls while
@@ -306,6 +353,6 @@ mod tests {
     #[cfg(feature = "std")]
     #[test]
     fn the_lent_registries_are_the_ones_the_core_names() {
-        assert!(LENT.contains(&("kernel", crate::KERNELS)));
+        assert!(LENT.contains(&("kernel", corduroy_backends::KERNELS)));
     }
 }

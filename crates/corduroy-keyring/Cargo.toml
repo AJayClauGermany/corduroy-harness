@@ -15,6 +15,7 @@ categories.workspace = true
 workspace = true
 
 [dependencies]
+corduroy-backends = { workspace = true, features = ["std"] }
 corduroy-core = { workspace = true, features = ["std"] }
 # The one interface the three stores below are reached through.
 keyring-core = "1.1.0"

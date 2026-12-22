@@ -10,6 +10,7 @@
 
 use std::sync::Arc;
 
+use corduroy_backends::Backends;
 use corduroy_cabi::abi::Extension;
 use corduroy_cabi::{CExtension, LoadError};
 use corduroy_core::{
@@ -36,6 +37,8 @@ fn harness() -> Result<Harness, HarnessError> {
 #[test]
 fn a_c_extension_contributes_one_of_each_and_all_of_it_is_taken_back() {
     let harness = harness().unwrap();
+    let backends = Backends::new();
+    harness.plugin(backends.clone());
     let id = harness.plugin(notes().unwrap());
     assert_eq!(
         harness.with_app(|app| app.state(id).cloned()),
@@ -73,7 +76,7 @@ fn a_c_extension_contributes_one_of_each_and_all_of_it_is_taken_back() {
         prompts.render(),
         [("notes".to_owned(), "You have taken 1 notes.".to_owned())]
     );
-    assert_eq!(harness.secrets().reveal("notes-key").unwrap(), "s3cret");
+    assert_eq!(backends.secrets().reveal("notes-key").unwrap(), "s3cret");
     let services = harness.services();
     assert_eq!(services.call("test", "notes", "count", "").unwrap(), "1");
     assert!(matches!(
@@ -95,7 +98,7 @@ fn a_c_extension_contributes_one_of_each_and_all_of_it_is_taken_back() {
     assert!(tools.get("note").is_none());
     assert_eq!(harness.gates().names(), Vec::<String>::new());
     assert_eq!(prompts.render(), Vec::new());
-    assert!(harness.secrets().get("notes-key").is_none());
+    assert!(backends.secrets().get("notes-key").is_none());
     assert!(services.get("notes").is_none());
     assert!(harness.models().get("c-model").is_none());
     let closed = harness
@@ -109,6 +112,7 @@ fn a_c_extension_contributes_one_of_each_and_all_of_it_is_taken_back() {
 #[tokio::test]
 async fn the_loop_asks_a_model_written_in_c_which_answers_from_its_own_thread() {
     let harness = harness().unwrap().with_provider("c-model");
+    harness.plugin(Backends::new());
     harness.plugin(notes().unwrap());
 
     let outcome = harness.run("take a note").await.unwrap();
@@ -130,6 +134,7 @@ async fn the_loop_asks_a_model_written_in_c_which_answers_from_its_own_thread() 
 #[test]
 fn a_registration_that_fails_fails_apply_even_if_the_extension_did_not_look() {
     let harness = harness().unwrap();
+    harness.plugin(Backends::new());
     // SAFETY: `notes.c` is written to the header's rules.
     let careless = unsafe { CExtension::load(corduroy_extension_careless) }.unwrap();
     let id = harness.plugin(careless);
@@ -150,6 +155,7 @@ fn an_extension_is_taken_from_a_shared_library_when_the_program_runs() {
 
     let library = Path::new(env!("CORDUROY_NOTES_LIBRARY"));
     let harness = harness().unwrap();
+    harness.plugin(Backends::new());
     // SAFETY: the library is `notes.c`, built by this crate's build script.
     let loaded = unsafe { CExtension::open(library, "corduroy_extension_notes") }.unwrap();
     let id = harness.plugin(loaded);

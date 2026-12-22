@@ -89,14 +89,13 @@ flowchart TD
   requests["apply plugin requests<br/>(App::apply_requests)<br/><small><i>records plugin/activated, plugin/disposed</i></small>"]
   stop{{"a stop asked?<br/><small><i>records run/end</i></small>"}}
   queue{{"a message waiting<br/>(Queueing::NextRequest)?<br/><small><i>records message</i></small>"}}
-  ops["operations: the host's, then<br/>plugins' (Operations registry)"]
-  compact["compaction<br/>(CompactOperation)<br/><small><i>records compaction</i></small>"]
-  gates["gates on pending calls<br/>(GateOperation)<br/><small><i>records gate/decision</i></small>"]
+  gates["gates on pending calls<br/>(Run::ask_gates)<br/><small><i>records gate/decision</i></small>"]
   calls{{"pending tool calls?<br/><small><i>records tool/start, tool/result, tool/wait, message</i></small>"}}
   wait{{"a call waits for a person or a signal?"}}
   answered{{"last message is the model's?<br/><small><i>records run/end</i></small>"}}
   limit{{"max_turns reached?<br/><small><i>records run/end</i></small>"}}
-  ask["ask the model<br/>(shapers, then the provider)<br/><small><i>records model/shown, model/request, model/progress, model/retry, message, tool/call, usage</i></small>"]
+  compact["compaction<br/>(compaction-layer)<br/><small><i>records compaction</i></small>"]
+  ask["ask the model<br/>(the layers, the provider)<br/><small><i>records model/shown, model/request, model/progress, model/retry, message, tool/call, usage</i></small>"]
   start --> requests --> stop
   stop -->|"yes"| ended(["run/end: stopped"])
   stop -->|"no"| queue

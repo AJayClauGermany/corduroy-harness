@@ -8,11 +8,9 @@ use std::sync::atomic::AtomicBool;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use corduroy_backends::{KERNELS, Kernels, Spawn};
 use corduroy_core::call::{self, Serve};
-use corduroy_core::{
-    App, Content, FiberState, KERNELS, Kernels, SessionId, Spawn, TOOLS, ToolError, ToolOutput,
-    Tools,
-};
+use corduroy_core::{App, Content, FiberState, SessionId, TOOLS, ToolError, ToolOutput, Tools};
 use corduroy_mcp::{Transport, mcp_server};
 use corduroy_shell::shell_kernel;
 

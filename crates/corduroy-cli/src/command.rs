@@ -572,9 +572,9 @@ fn changed(read: &crate::agent::ReadAgain) -> Vec<String> {
 
 /// What each kernel does not hold of what it was asked ([`Kernel::unheld`]), a note each.
 ///
-/// [`Kernel::unheld`]: corduroy_harness::core::Kernel::unheld
+/// [`Kernel::unheld`]: corduroy_backends::Kernel::unheld
 fn unheld(agent: &Agent) -> Vec<(String, String)> {
-    let kernels = agent.harness.kernels();
+    let kernels = agent.backends.kernels();
     kernels
         .names()
         .into_iter()
@@ -1124,20 +1124,15 @@ fn described(agent: &Agent) -> Vec<String> {
         format!("model     {} from {}", file.model, file.provider),
         format!("log       {}", agent.log.display()),
         format!("models    {}", harness.models().names().join(", ")),
-        format!("kernels   {}", harness.kernels().names().join(", ")),
+        format!("kernels   {}", agent.backends.kernels().names().join(", ")),
         format!("gates     {}", harness.gates().names().join(", ")),
         format!("points    {}", harness.gates().points().join(", ")),
         format!("fronts    {fronts}"),
     ];
-    // What extensions added to the loop, if any did.
-    let steps = harness.operations().names();
-    if !steps.is_empty() {
-        lines.push(format!("steps     {}", steps.join(", ")));
-    }
-    // What changes a request before it is sent, if anything does (a prototype).
-    let shapers = harness.shapers().names();
-    if !shapers.is_empty() {
-        lines.push(format!("shapers   {}", shapers.join(", ")));
+    // What extensions added to the loop's steps, if any did.
+    let layers = harness.layers().names();
+    if !layers.is_empty() {
+        lines.push(format!("layers    {}", layers.join(", ")));
     }
     // The prototypes this agent has switched on, which make it another agent than the
     // one its other lines describe.

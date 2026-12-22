@@ -63,6 +63,7 @@ fn harness(work: &Path) -> Result<Harness, Box<dyn Error>> {
 
     let harness =
         Harness::new(Arc::new(script()))?.with_system_prompt("You are a careful coding agent.");
+    harness.plugin(corduroy_backends::Backends::new());
     harness.plugin(shell_kernel("shell", work));
     harness.plugin(
         // Each add-on's tool is `<add-on>__<tool>` unless given a bare name, as an agent

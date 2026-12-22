@@ -14,6 +14,8 @@ flowchart TB
   subgraph core["Core tier: always there; with the add-on hosts, the trusted base"]
     direction LR
     corduroy_harness["corduroy-harness"]
+    corduroy_add_on["corduroy-add-on"]
+    corduroy_backends["corduroy-backends"]
     corduroy_core["corduroy-core"]
   end
   subgraph ext["Extensions: native Rust, compiled into the command"]
@@ -81,10 +83,12 @@ flowchart TB
 | --- | --- | --- |
 | `corduroy-harness` | core | A plugin-first agent harness: capability-gated add-ons around a small core. |
 | `corduroy-acp` | prototype | A prototype: corduroy speaking the Agent Client Protocol, as the agent another harness drives and as the client that drives another. |
+| `corduroy-add-on` | core | The contract every corduroy add-on host keeps, whatever it loads add-ons with. |
+| `corduroy-backends` | core | What a corduroy plugin reaches outside the harness through: kernels, secrets and HTTP clients, as traits and registries. |
 | `corduroy-cabi` | prototype | A prototype: extensions for the corduroy harness written against a C interface. |
 | `corduroy-chatgpt` | extension | Sign in with ChatGPT for the corduroy harness: a ChatGPT plan as a secret a provider sends, signed in to through the browser and renewed as it runs out. |
 | `corduroy-cli` | host | The corduroy command: an agent described by a file, run in a terminal. |
-| `corduroy-conformance` | prototype | A prototype: checks that a log store, an HTTP client, a kernel and an add-on host written by someone else keep the rules of the corduroy core's traits. |
+| `corduroy-conformance` | prototype | A prototype: checks that a log store, an HTTP client, a kernel and an add-on host written by someone else keep the rules of the traits corduroy gives them. |
 | `corduroy-core` | core | Dependency-free core of the corduroy harness: plugin contexts, capabilities, the event stream and the registries plugins contribute to. |
 | `corduroy-experimental` | prototype | A prototype: the prototypes a person switches on from an agent file's [experimental] table, each an extension kind beginning with x-, promised to nobody. |
 | `corduroy-folder` | prototype | A prototype: a folder with a file for each session as the durable log behind a corduroy event stream. |
@@ -110,12 +114,11 @@ flowchart LR
   subgraph core["corduroy-core (no_std + alloc)"]
     context["<b>context</b><br/>the plugin tree"]
     capability["<b>capability</b><br/>what an add-on may do"]
-    add_on["<b>add_on</b><br/>what every add-on host keeps, whatever it loads add-ons with"]
     event["<b>event</b><br/>the append-only event stream that records a run and connects plugins"]
     registry["<b>registry</b><br/>the one shape of every kind of contribution, a name to an…"]
     message["<b>message</b><br/>what a conversation is made of"]
     call["<b>call</b><br/>the tool call a thread is serving, so that what it calls in turn…"]
-    helpers["<b>gate, json, kernel, model, pattern, prompt, secret, service, sync, tool</b><br/>helpers"]
+    helpers["<b>gate, json, model, pattern, prompt, service, sync, tool</b><br/>helpers"]
   end
 ```
 
@@ -196,28 +199,29 @@ stateDiagram-v2
 
 ## What plugins contribute to
 
-The provisions the harness provides when it opens (`Harness::open`), by the name a plugin `inject`s. Most are registries: a plugin registers into one through its `Context`, so the entry goes when the plugin does.
+The provisions the harness provides when it opens (`Harness::open`), and those the plugin `Backends` does where a host plugs it in, as the command does, by the name a plugin `inject`s. Most are registries: a plugin registers into one through its `Context`, so the entry goes when the plugin does.
 
 ```mermaid
 flowchart LR
   P(["a plugin"]) -->|"ctx.injected(name)"| reg
-  subgraph reg["provided by the harness"]
+  subgraph reg["provided by the harness, and by Backends"]
     subgraph core_regs["core registries (corduroy-core)"]
       r_tools["<b>tools</b><br/>Tools<br/>holds Tool"]
       r_prompts["<b>prompts</b><br/>Prompts<br/>holds PromptPart"]
-      r_kernels["<b>kernels</b><br/>Kernels<br/>holds Kernel"]
       r_gates["<b>gates</b><br/>Gates<br/>holds Gate"]
       r_services["<b>services</b><br/>Services<br/>holds Service"]
       r_models["<b>models</b><br/>Models<br/>holds Model"]
+    end
+    subgraph backends_regs["Backends (corduroy-backends)"]
+      r_kernels["<b>kernels</b><br/>Kernels<br/>holds Kernel"]
       r_secrets["<b>secrets</b><br/>Secrets<br/>holds Secret"]
       r_http["<b>http</b><br/>HttpClients<br/>holds HttpClient"]
     end
     subgraph loop_regs["loop registries and handles (corduroy-harness)"]
       r_fronts["<b>fronts</b><br/>Fronts<br/>holds Front"]
       r_outside["<b>outside</b><br/>Outside"]
-      r_operations["<b>operations</b><br/>Operations<br/>holds Operation"]
       r_loops["<b>loops</b><br/>Loops<br/>holds Loop"]
-      r_shapers["<b>shapers</b><br/>Shapers<br/>holds Shape"]
+      r_layers["<b>layers</b><br/>Layers<br/>holds Layer"]
     end
   end
   Hdefault["StandardLoop"] -->|"harness registers default"| r_loops
@@ -229,17 +233,16 @@ flowchart LR
 | --- | --- | --- | --- | --- |
 | `tools` | `Tools` | `Tool` | core | The registry of every tool currently available to the model |
 | `prompts` | `Prompts` | `PromptPart` | core | The registry of every prompt part, rendered in name order |
-| `kernels` | `Kernels` | `Kernel` | core | The registry of every running kernel |
 | `gates` | `Gates` | `Gate` | core | The gates, asked in name order, and the decision points they may be asked at |
 | `services` | `Services` | `Service` | core | The registry of every service plugins provide, by name |
 | `models` | `Models` | `Model` | core | The registry of what plugins may ask a model of |
-| `secrets` | `Secrets` | `Secret` | core | The registry of every secret, by name |
-| `http` | `HttpClients` | `HttpClient` | core | The registry of HTTP clients, by the URL scheme each serves |
 | `fronts` | `Fronts` | `Front` | loop | The front ends of an agent, by the name of the plugin that registered each |
 | `outside` | `Outside` |  | loop | What an extension may do to runs from outside them |
-| `operations` | `Operations` | `Operation` | loop | Steps of the loop that extensions contribute |
 | `loops` | `Loops` | `Loop` | loop | The registry of every loop, by name |
-| `shapers` | `Shapers` | `Shape` | loop | The registry of every shaper, by name |
+| `layers` | `Layers` | `Layer` | loop | The registry of every layer, by name |
+| `kernels` | `Kernels` | `Kernel` | backends | The registry of every running kernel |
+| `secrets` | `Secrets` | `Secret` | backends | The registry of every secret, by name |
+| `http` | `HttpClients` | `HttpClient` | backends | The registry of HTTP clients, by the URL scheme each serves |
 
 ## Two ways in: extensions and add-ons
 
@@ -308,6 +311,7 @@ mindmap
       powershell-kernel
       confined-kernel
       http-client
+      compaction-layer
       page
       nudges
       mcp
@@ -322,7 +326,7 @@ mindmap
       x-acp-agent
       x-together
       x-ask-again
-      x-layers
+      x-prompt-order
       x-acp-client
       x-packages
       x-add-on-shaping

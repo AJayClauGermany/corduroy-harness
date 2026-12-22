@@ -7,10 +7,11 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use corduroy_backends::{HTTP, HttpClients, KERNELS, Kernels, SECRETS, Secrets};
 use corduroy_core::{
-    App, CallError, Content, Draft, EventStream, FiberState, GATES, Gate, Gates, HTTP, HttpClients,
-    KERNELS, Kernels, LogError, MODELS, Models, PROMPTS, Prompts, Query, SECRETS, SERVICES, Scope,
-    Secrets, Service, Services, SessionId, Source, TOOLS, Tool, ToolSpec, Tools, Verdict, tool_fn,
+    App, CallError, Content, Draft, EventStream, FiberState, GATES, Gate, Gates, LogError, MODELS,
+    Models, PROMPTS, Prompts, Query, SERVICES, Scope, Service, Services, SessionId, Source, TOOLS,
+    Tool, ToolSpec, Tools, Verdict, tool_fn,
 };
 use corduroy_test_support::{add_on, scratch};
 use corduroy_wasm::{Limits, WasmAddOn, WasmRuntime};

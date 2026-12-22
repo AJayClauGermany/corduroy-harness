@@ -9,13 +9,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
-use corduroy_core::add_on::{
+use corduroy_add_on::{
     self as contract, AddOnHost, CAPABILITIES, CAPABILITY_DENIED, Load, Loaded, RESTARTED, STOPPED,
     TRAPPED, protects, resolve, scope_key,
 };
 use corduroy_core::{
-    Context, Draft, EventStream, Grants, Plugin, PluginError, Source, TOOLS, Tool, ToolError,
-    ToolOutput, ToolSpec, Tools, call, json,
+    Context, Draft, EventStream, GATES, Gates, Grants, Plugin, PluginError, Source, TOOLS, Tool,
+    ToolError, ToolOutput, ToolSpec, Tools, call, json,
 };
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
@@ -176,10 +176,11 @@ impl Plugin for JsAddOn {
     }
 
     fn inject(&self) -> Vec<String> {
-        vec![TOOLS.to_owned()]
+        vec![TOOLS.to_owned(), GATES.to_owned()]
     }
 
     fn apply(&mut self, ctx: &mut Context<'_>) -> Result<(), PluginError> {
+        contract::share_points(ctx, &*ctx.injected::<Gates>(GATES)?)?;
         let missing = contract::missing(&self.requires, &self.grants);
         if !missing.is_empty() {
             return Err(PluginError::new(format!(

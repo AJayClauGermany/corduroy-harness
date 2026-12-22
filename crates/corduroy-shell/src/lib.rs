@@ -36,9 +36,8 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 /// How often a running cell looks whether the run it is for was asked to stop.
 const STOP_POLL: Duration = Duration::from_millis(100);
 
-use corduroy_core::{
-    Cell, KERNELS, Kernel, KernelError, Kernels, MAX_OUTPUT, Plugin, Process, Spawn, plugin_fn,
-};
+use corduroy_backends::{Cell, KERNELS, Kernel, KernelError, Kernels, MAX_OUTPUT, Process, Spawn};
+use corduroy_core::{Plugin, plugin_fn};
 
 mod confine;
 

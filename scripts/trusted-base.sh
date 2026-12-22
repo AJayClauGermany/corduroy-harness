@@ -9,7 +9,8 @@
 #        scripts/trusted-base.sh --budget   compare them with scripts/trusted-base.budget,
 #                                           and fail if one is over
 #
-# The trusted base is taken as the design's core tier, corduroy-core, the add-on world
+# The trusted base is taken as the design's core tier, corduroy-core, the two crates that hold
+# what some plugins share (corduroy-backends, corduroy-add-on), the add-on world
 # (wit/corduroy.wit) and the loop (corduroy-harness), with the add-on host the command
 # loads, the WebAssembly one (corduroy-wasm): an extension, but it enforces the sandbox.
 # Lines are lines of code: not blank, not a comment, and not a file's unit tests. Crates are
@@ -37,16 +38,18 @@ crates() {
 }
 
 core_lines=$(lines crates/corduroy-core/src)
+shared_lines=$(lines crates/corduroy-backends/src crates/corduroy-add-on/src)
 add_on_host_lines=$(lines crates/corduroy-wasm/src)
 loop_lines=$(lines src)
 wit_lines=$(grep -cv -e '^[[:space:]]*$' -e '^[[:space:]]*//' wit/corduroy.wit)
-total_lines=$((core_lines + add_on_host_lines + loop_lines + wit_lines))
+total_lines=$((core_lines + shared_lines + add_on_host_lines + loop_lines + wit_lines))
 core_crates=$(crates -p corduroy-core)
 loop_crates=$(crates -p corduroy-harness --no-default-features --features std,tokio)
 all_crates=$(crates -p corduroy-harness -p corduroy-wasm)
 
 figures=$(cat <<FIGURES
 lines.core $core_lines
+lines.shared $shared_lines
 lines.add-on-host $add_on_host_lines
 lines.loop $loop_lines
 lines.world $wit_lines

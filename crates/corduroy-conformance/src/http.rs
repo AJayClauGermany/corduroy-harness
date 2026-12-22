@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use corduroy_core::{HttpClient, HttpRequest, HttpResponse};
+use corduroy_backends::{HttpClient, HttpRequest, HttpResponse};
 
 use crate::{Broken, hold, note};
 

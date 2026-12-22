@@ -2,7 +2,7 @@
 //! a step's results together, compaction inside a turn, and a session that can be used
 //! again after a request was too much. No network or LLM.
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use corduroy_harness::core::{
     CallError, EventStream, Keep, Message, ModelInfo, ModelReply, ModelRequest, Part, Query,
@@ -12,6 +12,7 @@ use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{
     COMPACTION, Harness, MAIN, Provider, ProviderError, ProviderErrorKind, Status,
 };
+use corduroy_std::compaction::compaction;
 use serde_json::{Value, json};
 
 /// A model that holds `context` tokens of three bytes, counts what it is sent, and refuses a
@@ -20,6 +21,9 @@ struct Holding {
     script: ScriptedProvider,
     context: u64,
 }
+
+/// What a helper gives, or why it could not.
+type Made<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
 /// The bytes of text, tool calls and tool results in `messages`.
 fn bytes(messages: &[Message]) -> usize {
@@ -38,7 +42,7 @@ fn bytes(messages: &[Message]) -> usize {
 #[async_trait::async_trait]
 impl Provider for Holding {
     async fn complete(&self, request: &ModelRequest) -> Result<ModelReply, ProviderError> {
-        let tokens = u64::try_from(bytes(&request.messages)).unwrap() / 3;
+        let tokens = u64::try_from(bytes(&request.messages)).unwrap_or(u64::MAX) / 3;
         if tokens > self.context {
             return Err(ProviderError::new("Context length exceeded")
                 .of(ProviderErrorKind::ContextOverflow));
@@ -57,14 +61,19 @@ impl Provider for Holding {
 
 /// A harness on `events` whose model holds `context` tokens and gives `replies`, with a
 /// `big` tool that returns as many bytes as it is asked for and says it keeps the start.
-fn agent(context: u64, replies: Vec<Message>, events: Arc<EventStream>) -> (Harness, Arc<Holding>) {
+fn agent(
+    context: u64,
+    replies: Vec<Message>,
+    events: Arc<EventStream>,
+) -> Made<(Harness, Arc<Holding>)> {
     let model = Arc::new(Holding {
         script: ScriptedProvider::new(replies),
         context,
     });
-    let harness = Harness::resume(Arc::<Holding>::clone(&model), events).unwrap();
+    let harness = Harness::resume(Arc::<Holding>::clone(&model), events)?;
+    harness.plugin(compaction("compaction-layer"));
     with_big(&harness);
-    (harness, model)
+    Ok((harness, model))
 }
 
 /// Give `harness` the `big` tool.
@@ -76,8 +85,12 @@ fn with_big(harness: &Harness) {
             .result(16_384, Keep::Head);
         let tool = tool_fn(spec, |input| {
             let input: Value = serde_json::from_str(input).unwrap_or(Value::Null);
-            let size = usize::try_from(input["bytes"].as_u64().unwrap_or(0)).unwrap_or(0);
-            let line = format!("{} line\n", input["name"].as_str().unwrap_or("a"));
+            let size = usize::try_from(input.get("bytes").and_then(Value::as_u64).unwrap_or(0))
+                .unwrap_or(0);
+            let line = format!(
+                "{} line\n",
+                input.get("name").and_then(Value::as_str).unwrap_or("a")
+            );
             Ok(line.repeat(size / line.len()))
         });
         ctx.injected::<Tools>(TOOLS)?
@@ -99,19 +112,18 @@ fn service(asked: &Arc<Mutex<Vec<Value>>>, due: fn(&Value) -> bool) -> Arc<dyn S
         };
         asked
             .lock()
-            .unwrap()
+            .unwrap_or_else(PoisonError::into_inner)
             .push(json!({"method": method, "payload": payload}));
         Ok(answer.to_string())
     })
 }
 
-fn payloads(events: &EventStream, topic: &str) -> Vec<Value> {
-    events
-        .read(&Query::all().topics(topic))
-        .unwrap()
+fn payloads(events: &EventStream, topic: &str) -> Made<Vec<Value>> {
+    let events = events.read(&Query::all().topics(topic))?;
+    let read = events
         .iter()
-        .map(|event| serde_json::from_str(&event.payload).unwrap())
-        .collect()
+        .map(|event| serde_json::from_str(&event.payload));
+    Ok(read.collect::<Result<_, _>>()?)
 }
 
 #[tokio::test]
@@ -124,7 +136,8 @@ async fn eight_results_in_one_step_are_cut_to_what_the_model_has_room_for() {
         reads = reads.call(ToolCall::new(read.to_string(), "big", input.to_string()));
     }
     let events = Arc::new(EventStream::new());
-    let (harness, model) = agent(16_384, vec![reads, say("read them")], Arc::clone(&events));
+    let (harness, model) =
+        agent(16_384, vec![reads, say("read them")], Arc::clone(&events)).unwrap();
 
     let outcome = harness.run("read the eight files").await.unwrap();
 
@@ -150,7 +163,7 @@ async fn eight_results_in_one_step_are_cut_to_what_the_model_has_room_for() {
         assert!(text.contains("of 49995 bytes are shown"), "{text}");
     }
     // The log has what each tool returned, whole.
-    let results = payloads(&events, "tool/result");
+    let results = payloads(&events, "tool/result").unwrap();
     assert_eq!(results.len(), 8);
     assert!(
         results
@@ -158,7 +171,7 @@ async fn eight_results_in_one_step_are_cut_to_what_the_model_has_room_for() {
             .all(|result| result["output"].as_str().unwrap().len() == 49_995)
     );
     // And a harness that reads the log back shows the model what this one did.
-    let (reloaded, _) = harness_from(&events);
+    let (reloaded, _) = harness_from(&events).unwrap();
     let main = SessionId::new(MAIN);
     assert_eq!(
         reloaded.journal(&main).unwrap().session().for_model(),
@@ -166,11 +179,11 @@ async fn eight_results_in_one_step_are_cut_to_what_the_model_has_room_for() {
     );
 }
 
-fn harness_from(events: &EventStream) -> (Harness, Arc<Holding>) {
+fn harness_from(events: &EventStream) -> Made<(Harness, Arc<Holding>)> {
     agent(
         16_384,
         Vec::new(),
-        Arc::new(EventStream::load(events.read(&Query::all()).unwrap())),
+        Arc::new(EventStream::load(events.read(&Query::all())?)),
     )
 }
 
@@ -201,34 +214,43 @@ async fn one_result_is_held_to_its_tools_budget_where_the_model_says_nothing() {
 
 /// What the compaction service was asked, in order.
 fn calls(asked: &Mutex<Vec<Value>>) -> Vec<Value> {
-    asked.lock().unwrap().clone()
+    asked.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }
+
+/// A harness, its events and what its compaction service was asked.
+type Overflowed = (Harness, Arc<EventStream>, Arc<Mutex<Vec<Value>>>);
 
 /// A session on a model of 1200 tokens (3600 bytes) whose second prompt made a request the
 /// model could not hold, with a compaction service that is due only for a session that
 /// overflowed.
-async fn overflowed(replies: Vec<Message>) -> (Harness, Arc<EventStream>, Arc<Mutex<Vec<Value>>>) {
+async fn overflowed(replies: Vec<Message>) -> Made<Overflowed> {
     let events = Arc::new(EventStream::new());
-    let (harness, _) = agent(1200, replies, Arc::clone(&events));
+    let (harness, _) = agent(1200, replies, Arc::clone(&events))?;
     let asked = Arc::new(Mutex::new(Vec::new()));
-    let due = service(&asked, |payload| payload["overflowed"] == true);
-    harness.services().insert(COMPACTION, due).unwrap();
-    harness.run(&"a".repeat(3000)).await.unwrap();
-    let failed = harness.run(&"b".repeat(3000)).await.unwrap();
+    let due = service(&asked, |payload| {
+        payload.get("overflowed") == Some(&Value::Bool(true))
+    });
+    harness.services().insert(COMPACTION, due)?;
+    harness.run(&"a".repeat(3000)).await?;
+    let failed = harness.run(&"b".repeat(3000)).await?;
     assert!(
         matches!(failed.status, Status::Failed { .. }),
         "{:?}",
         failed.status
     );
-    (harness, events, asked)
+    Ok((harness, events, asked))
 }
 
 #[tokio::test]
 async fn a_session_whose_request_was_too_much_can_be_used_again() {
-    let (harness, events, asked) =
-        overflowed(vec![say("first"), say("third"), say("fourth")]).await;
-    assert_eq!(payloads(&events, "run/end")[1]["kind"], "context-overflow");
-    assert_eq!(payloads(&events, COMPACTION).len(), 0);
+    let (harness, events, asked) = overflowed(vec![say("first"), say("third"), say("fourth")])
+        .await
+        .unwrap();
+    assert_eq!(
+        payloads(&events, "run/end").unwrap()[1]["kind"],
+        "context-overflow"
+    );
+    assert_eq!(payloads(&events, COMPACTION).unwrap().len(), 0);
 
     // The next run is told the session overflowed, summarises what came before, and the
     // model is asked something it can hold.
@@ -236,7 +258,7 @@ async fn a_session_whose_request_was_too_much_can_be_used_again() {
 
     let answer = "third".into();
     assert_eq!(outcome.status, Status::Finished { answer });
-    assert_eq!(payloads(&events, COMPACTION).len(), 1);
+    assert_eq!(payloads(&events, COMPACTION).unwrap().len(), 1);
     let first = calls(&asked);
     let due = first.iter().rev().find(|call| call["method"] == "due");
     let due = &due.unwrap()["payload"];
@@ -261,12 +283,13 @@ async fn a_session_whose_request_was_too_much_can_be_used_again() {
 
 #[tokio::test]
 async fn a_log_that_ends_in_an_overflow_is_read_back_as_one() {
-    let (_, events, _) = overflowed(vec![say("first")]).await;
+    let (_, events, _) = overflowed(vec![say("first")]).await.unwrap();
     let (reloaded, _) = agent(
         1200,
         vec![say("again")],
         Arc::new(EventStream::load(events.read(&Query::all()).unwrap())),
-    );
+    )
+    .unwrap();
     let asked = Arc::new(Mutex::new(Vec::new()));
     let due = service(&asked, |payload| payload["overflowed"] == true);
     reloaded.services().insert(COMPACTION, due).unwrap();
@@ -275,12 +298,15 @@ async fn a_log_that_ends_in_an_overflow_is_read_back_as_one() {
 
     let answer = "again".into();
     assert_eq!(outcome.status, Status::Finished { answer });
-    assert_eq!(payloads(reloaded.events(), COMPACTION).len(), 1);
+    assert_eq!(payloads(reloaded.events(), COMPACTION).unwrap().len(), 1);
 }
+
+/// A harness, its model, its events and what its compaction service was asked.
+type LongTurn = (Harness, Arc<Holding>, Arc<EventStream>, Vec<Value>);
 
 /// A run of three steps on a model that holds plenty, with a compaction service that is
 /// due once three messages would give way.
-async fn long_turn() -> (Harness, Arc<Holding>, Arc<EventStream>, Vec<Value>) {
+async fn long_turn() -> Made<LongTurn> {
     let events = Arc::new(EventStream::new());
     let replies = vec![
         call("1", "big", &json!({"bytes": 60})),
@@ -288,23 +314,25 @@ async fn long_turn() -> (Harness, Arc<Holding>, Arc<EventStream>, Vec<Value>) {
         call("3", "big", &json!({"bytes": 60})),
         say("done"),
     ];
-    let (harness, model) = agent(16_384, replies, Arc::clone(&events));
+    let (harness, model) = agent(16_384, replies, Arc::clone(&events))?;
     let asked = Arc::new(Mutex::new(Vec::new()));
-    let due = service(&asked, |payload| payload["messages"].as_u64() >= Some(3));
-    harness.services().insert(COMPACTION, due).unwrap();
-    let outcome = harness.run("count the lines").await.unwrap();
+    let due = service(&asked, |payload| {
+        payload.get("messages").and_then(Value::as_u64) >= Some(3)
+    });
+    harness.services().insert(COMPACTION, due)?;
+    let outcome = harness.run("count the lines").await?;
     let answer = "done".into();
     assert_eq!(outcome.status, Status::Finished { answer });
     let asked = calls(&asked);
-    (harness, model, events, asked)
+    Ok((harness, model, events, asked))
 }
 
 #[tokio::test]
 async fn one_long_turn_is_summarised_while_it_runs() {
-    let (harness, model, events, asked) = long_turn().await;
+    let (harness, model, events, asked) = long_turn().await.unwrap();
 
     // Once: after the second step, when the question and the first step could give way.
-    let cuts = payloads(&events, COMPACTION);
+    let cuts = payloads(&events, COMPACTION).unwrap();
     assert_eq!(cuts.len(), 1);
     let messages = events.read(&Query::all().topics("message")).unwrap();
     // It keeps from the model's second message on: inside the turn, where a step begins.
@@ -343,7 +371,7 @@ async fn one_long_turn_is_summarised_while_it_runs() {
     let session = harness.journal(&main).unwrap().session();
     assert_eq!(session.conversation()[0].text_content(), "count the lines");
     assert_eq!(session.conversation().len(), 8);
-    let (reloaded, _) = harness_from(&events);
+    let (reloaded, _) = harness_from(&events).unwrap();
     assert_eq!(
         reloaded.journal(&main).unwrap().session().for_model(),
         session.for_model()

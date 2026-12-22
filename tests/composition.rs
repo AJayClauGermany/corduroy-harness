@@ -22,9 +22,9 @@ use corduroy_harness::core::{
 };
 use corduroy_harness::scripted::{ScriptedProvider, call as ask_call, say};
 use corduroy_harness::{
-    Answer, DEFAULT_PROVIDER, Due, Effect, End, Harness, HarnessError, LOOPS, Loop, Loops, MAIN,
-    Next, OPERATIONS, OUTSIDE, Operation, Operations, Outside, Provider, Queueing, REACH, Reach,
-    Reached, Run, SHAPERS, Session, Shapers, Status, Step, Taken, as_model,
+    Answer, DEFAULT_PROVIDER, Due, Effect, End, Harness, HarnessError, LAYERS, LOOPS, Layer,
+    Layers, Loops, MAIN, OUTSIDE, Outside, Provider, Queueing, REACH, Reach, Reached, Run, Status,
+    Step, Taken, as_model, shape_fn,
 };
 use serde_json::{Value, json};
 
@@ -608,7 +608,7 @@ async fn a_message_kept_while_a_run_waits_for_a_person_begins_the_next_run() {
 }
 
 // ---------------------------------------------------------------------------------------
-// Operations, shapers and a layered loop, each in its place in a step.
+// Layers, each in its turn in a step.
 // ---------------------------------------------------------------------------------------
 
 type Trace = Arc<Mutex<Vec<String>>>;
@@ -620,77 +620,75 @@ fn note(trace: &Trace, what: impl Into<String>) {
         .push(what.into());
 }
 
+/// A layer that looks at every point and leaves it.
 struct Noting(Trace);
 
 #[async_trait::async_trait]
-impl Operation for Noting {
-    fn name(&self) -> &'static str {
-        "noting"
-    }
-
-    async fn run(&self, _session: &Session) -> anyhow::Result<Next> {
-        note(&self.0, "operation");
-        Ok(Next::Pass)
+impl Layer for Noting {
+    async fn take(&self, _run: &Run<'_>, due: &Due) -> Result<Taken, HarnessError> {
+        if matches!(due, Due::Shape(_)) {
+            note(&self.0, "looked");
+        }
+        Ok(Taken::Left)
     }
 }
 
-/// A loop that takes the request the shapers left and adds a word to the system prompt,
-/// leaving the rest to the standard step.
+/// A layer that adds a word to the system prompt, and looks at the request as it is sent.
 struct Stamping(Trace);
 
 #[async_trait::async_trait]
-impl Loop for Stamping {
-    async fn step(&self, run: &Run<'_>) -> Result<Step, HarnessError> {
-        run.take_with(&[self]).await
-    }
-
-    async fn take(&self, _run: &Run<'_>, due: Due) -> Result<Taken, HarnessError> {
-        Ok(Taken::Left(match due {
-            Due::Ask(mut shaped) => {
-                note(&self.0, format!("loop saw shaped by {:?}", shaped.by));
-                shaped.request.system.push_str(" [stamped]");
-                Due::Ask(shaped)
+impl Layer for Stamping {
+    async fn take(&self, _run: &Run<'_>, due: &Due) -> Result<Taken, HarnessError> {
+        Ok(match due {
+            Due::Shape(shaped) => {
+                note(&self.0, "layer");
+                let mut request = shaped.request.clone();
+                request.system.push_str(" [stamped]");
+                Taken::Changed(request)
             }
-            other => other,
-        }))
+            Due::Ask(shaped) => {
+                note(&self.0, format!("sent as shaped by {:?}", shaped.by));
+                Taken::Left
+            }
+            _ => Taken::Left,
+        })
     }
 }
 
-/// Finish once the deterministic operations have no more work. Both layers would
-/// take the request, but only the first should ever see it.
+/// Ends the run once there is nothing left to do but ask the model. Of two of them, only the
+/// first should ever be asked.
 struct Finish(Trace, &'static str);
 
 #[async_trait::async_trait]
-impl Loop for Finish {
-    async fn step(&self, run: &Run<'_>) -> Result<Step, HarnessError> {
-        let second = Self(Arc::clone(&self.0), "second");
-        run.take_with(&[self, &second]).await
-    }
-
-    async fn take(&self, _run: &Run<'_>, due: Due) -> Result<Taken, HarnessError> {
-        assert!(matches!(due, Due::Ask(_)), "already completed: {due:?}");
+impl Layer for Finish {
+    async fn take(&self, _run: &Run<'_>, due: &Due) -> Result<Taken, HarnessError> {
+        assert!(matches!(due, Due::Shape(_)), "already completed: {due:?}");
         note(&self.0, self.1);
         Ok(Taken::Step(Step::End(End::Yielded)))
     }
 }
 
 #[tokio::test]
-async fn completed_operations_bypass_layers_and_the_first_taker_can_finish_without_a_model() {
+async fn a_layer_that_records_makes_the_step_and_the_first_taker_can_finish_without_a_model() {
     let trace: Trace = Arc::default();
-    let harness = Harness::open(Arc::default())
-        .unwrap()
-        .with_operation(Arc::new(Noting(Arc::clone(&trace))))
-        .with_operation(repeating("check", 1, || Next::Continue(Vec::new())))
-        .with_loop("finish");
-    harness
-        .loops()
-        .insert("finish", Arc::new(Finish(Arc::clone(&trace), "first")))
+    let harness = Harness::open(Arc::default()).unwrap();
+    let layers = harness.layers();
+    layers
+        .insert("a-look", Arc::new(Noting(Arc::clone(&trace))))
         .unwrap();
+    layers
+        .insert("check", repeating(1, || Taken::Record(Vec::new())))
+        .unwrap();
+    for name in ["first", "second"] {
+        layers
+            .insert(name, Arc::new(Finish(Arc::clone(&trace), name)))
+            .unwrap();
+    }
 
     let outcome = harness.run("check").await.unwrap();
 
     assert_eq!(outcome.status, Status::Yielded);
-    assert_eq!(recorded(&trace), ["operation", "operation", "first"]);
+    assert_eq!(recorded(&trace), ["looked", "looked", "first"]);
     assert_eq!(
         payloads(&harness, &main_session(), "model/request"),
         Vec::<Value>::new()
@@ -698,37 +696,28 @@ async fn completed_operations_bypass_layers_and_the_first_taker_can_finish_witho
     assert_eq!(payloads(&harness, &main_session(), "run/end").len(), 1);
 }
 
-/// An operation, a shaper and a layered loop, each from a plugin of its own, see one step
-/// in order: the operation first, then the shaper, then the loop with what the shaper
-/// left; and what the model is sent carries both changes.
+/// Two layers, each from a plugin of its own, see one step in name order; and what the model
+/// is sent carries both changes, as the first sees when it is asked again just before.
 #[tokio::test]
-async fn an_operation_a_shaper_and_a_layered_loop_each_see_the_step_in_turn() {
+async fn two_plugins_layers_each_see_the_step_in_turn() {
     let model = scripted([say("Hello.")]);
     let provider: Arc<dyn Provider> = Arc::<ScriptedProvider>::clone(&model);
-    let harness = Harness::new(provider).unwrap().with_loop("stamping");
+    let harness = Harness::new(provider).unwrap();
     let trace: Trace = Arc::default();
-    let (operation, shaper, layer) = (Arc::clone(&trace), Arc::clone(&trace), Arc::clone(&trace));
-    harness.plugin(plugin_fn("ops", &[OPERATIONS], move |ctx| {
-        ctx.injected::<Operations>(OPERATIONS)?.register(
-            ctx,
-            "ops/noting",
-            Arc::new(Noting(Arc::clone(&operation))),
-        )?;
-        Ok(())
-    }));
-    harness.plugin(plugin_fn("shaper", &[SHAPERS], move |ctx| {
+    let (shaper, layer) = (Arc::clone(&trace), Arc::clone(&trace));
+    harness.plugin(plugin_fn("wording", &[LAYERS], move |ctx| {
         let shaper = Arc::clone(&shaper);
-        let shape = move |_: &Session, mut request: corduroy_harness::ModelRequest| {
+        let shape = shape_fn(move |_run, mut request| {
             note(&shaper, "shaper");
             request.system.push_str(" [shaped]");
             request
-        };
-        ctx.injected::<Shapers>(SHAPERS)?
-            .register(ctx, "shaper/mark", Arc::new(shape))?;
+        });
+        ctx.injected::<Layers>(LAYERS)?
+            .register(ctx, "wording/mark", Arc::new(shape))?;
         Ok(())
     }));
-    harness.plugin(plugin_fn("layer", &[LOOPS], move |ctx| {
-        ctx.injected::<Loops>(LOOPS)?.register(
+    harness.plugin(plugin_fn("layer", &[LAYERS], move |ctx| {
+        ctx.injected::<Layers>(LAYERS)?.register(
             ctx,
             "stamping",
             Arc::new(Stamping(Arc::clone(&layer))),
@@ -743,20 +732,17 @@ async fn an_operation_a_shaper_and_a_layered_loop_each_see_the_step_in_turn() {
         "{:?}",
         outcome.status
     );
-    // The step that asks the model; the step after it, which ends the run, asks the
-    // operations again and goes no further.
     assert_eq!(
         recorded(&trace),
         [
-            "operation",
+            "layer",
             "shaper",
-            r#"loop saw shaped by ["shaper/mark"]"#,
-            "operation",
+            r#"sent as shaped by ["stamping", "wording/mark"]"#,
         ]
     );
     let sent = model.requests();
     assert!(
-        sent[0].system.ends_with(" [shaped] [stamped]"),
+        sent[0].system.ends_with(" [stamped] [shaped]"),
         "{:?}",
         sent[0].system
     );
@@ -1039,24 +1025,21 @@ async fn two_sessions_side_by_side_keep_their_calls_and_signals_apart() {
     assert_eq!(outputs(&harness, &b), ["for b"]);
 }
 
-/// A compaction an operation records hides the earlier turns from what a shaper reads, as
-/// from the model: both read one projection of the session.
+/// A compaction one layer records hides the earlier turns from what the next reads, as from
+/// the model: both read one projection of the session.
 #[tokio::test]
-async fn a_shaper_reads_the_session_as_compaction_left_it() {
+async fn what_shapes_a_request_reads_the_session_as_compaction_left_it() {
     struct CompactOnce(AtomicUsize, Arc<corduroy_harness::core::EventStream>);
 
     #[async_trait::async_trait]
-    impl Operation for CompactOnce {
-        fn name(&self) -> &'static str {
-            "compact-once"
-        }
-
-        async fn run(&self, session: &Session) -> anyhow::Result<Next> {
+    impl Layer for CompactOnce {
+        async fn take(&self, run: &Run<'_>, due: &Due) -> Result<Taken, HarnessError> {
             // On the second run's first step, hide the first run behind a summary.
-            if session.model_turns() > 0 || self.0.fetch_add(1, Ordering::SeqCst) != 1 {
-                return Ok(Next::Pass);
+            if !matches!(due, Due::Shape(_)) || self.0.fetch_add(1, Ordering::SeqCst) != 1 {
+                return Ok(Taken::Left);
             }
-            // `Session` says nothing of event ids: the operation reads the stream for the
+            let session = run.session();
+            // `Session` says nothing of event ids: the layer reads the stream for the
             // message the turn began with.
             let keep_from = self
                 .1
@@ -1066,9 +1049,9 @@ async fn a_shaper_reads_the_session_as_compaction_left_it() {
                 .map(|event| event.id)
                 .next_back();
             let Some(keep_from) = keep_from else {
-                return Ok(Next::Pass);
+                return Ok(Taken::Left);
             };
-            Ok(Next::Continue(vec![Effect::Compacted {
+            Ok(Taken::Record(vec![Effect::Compacted {
                 summary: "they said hello".into(),
                 keep_from,
                 by: "compact-once".into(),
@@ -1082,21 +1065,21 @@ async fn a_shaper_reads_the_session_as_compaction_left_it() {
     let seen: Arc<Mutex<Vec<usize>>> = Arc::default();
     let shaper_saw = Arc::clone(&seen);
     let stream = Arc::clone(harness.events());
-    harness.plugin(plugin_fn("parts", &[OPERATIONS, SHAPERS], move |ctx| {
-        ctx.injected::<Operations>(OPERATIONS)?.register(
+    harness.plugin(plugin_fn("parts", &[LAYERS], move |ctx| {
+        let layers = ctx.injected::<Layers>(LAYERS)?;
+        layers.register(
             ctx,
             "parts/compact",
             Arc::new(CompactOnce(AtomicUsize::new(0), Arc::clone(&stream))),
         )?;
         let saw = Arc::clone(&shaper_saw);
-        let shape = move |session: &Session, request: corduroy_harness::ModelRequest| {
+        let count = shape_fn(move |run, request| {
             saw.lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .push(session.for_model().len());
+                .push(run.session().for_model().len());
             request
-        };
-        ctx.injected::<Shapers>(SHAPERS)?
-            .register(ctx, "parts/count", Arc::new(shape))?;
+        });
+        layers.register(ctx, "parts/count", Arc::new(count))?;
         Ok(())
     }));
 
@@ -1112,50 +1095,48 @@ async fn a_shaper_reads_the_session_as_compaction_left_it() {
 }
 
 // ---------------------------------------------------------------------------------------
-// What an operation can and cannot make a run do.
+// What a layer can and cannot make a run do.
 // ---------------------------------------------------------------------------------------
 
-/// An operation that answers `next` on every step until it has done so `times` times.
+/// A layer that says `taken` where the model is about to be asked, until it has done so
+/// `times` times.
 struct Repeating {
-    name: &'static str,
     times: usize,
     done: AtomicUsize,
-    next: fn() -> Next,
+    taken: fn() -> Taken,
 }
 
 #[async_trait::async_trait]
-impl Operation for Repeating {
-    fn name(&self) -> &str {
-        self.name
-    }
-
-    async fn run(&self, _session: &Session) -> anyhow::Result<Next> {
-        if self.done.fetch_add(1, Ordering::SeqCst) < self.times {
-            Ok((self.next)())
+impl Layer for Repeating {
+    async fn take(&self, _run: &Run<'_>, due: &Due) -> Result<Taken, HarnessError> {
+        let shaping = matches!(due, Due::Shape(_));
+        if shaping && self.done.fetch_add(1, Ordering::SeqCst) < self.times {
+            Ok((self.taken)())
         } else {
-            Ok(Next::Pass)
+            Ok(Taken::Left)
         }
     }
 }
 
-fn repeating(name: &'static str, times: usize, next: fn() -> Next) -> Arc<dyn Operation> {
+fn repeating(times: usize, taken: fn() -> Taken) -> Arc<dyn Layer> {
     Arc::new(Repeating {
-        name,
         times,
         done: AtomicUsize::new(0),
-        next,
+        taken,
     })
 }
 
-/// `Next::Wait` makes a run wait only where a call already waits: no [`Effect`] records a
-/// wait, so an operation cannot hold a run between steps (for a person's look at a plan,
-/// a rate limit, a time) by itself. The run goes on as if it had said `Continue`. Gap 31; G32.
+/// `Step::Wait` makes a run wait only where a call already waits: no [`Effect`] records a
+/// wait, so a layer cannot hold a run between steps (for a person's look at a plan, a rate
+/// limit, a time) by itself. The run goes on as if it had recorded nothing. Gap 31; G32.
 #[tokio::test]
-async fn as_it_stands_an_operation_cannot_make_a_run_wait() {
+async fn as_it_stands_a_layer_cannot_make_a_run_wait() {
     let model = scripted([say("Went on.")]);
-    let harness = Harness::new(model)
-        .unwrap()
-        .with_operation(repeating("hold", 1, || Next::Wait(Vec::new())));
+    let harness = Harness::new(model).unwrap();
+    harness
+        .layers()
+        .insert("hold", repeating(1, || Taken::Step(Step::Wait)))
+        .unwrap();
 
     let outcome = harness.run("go").await.unwrap();
 
@@ -1167,19 +1148,20 @@ async fn as_it_stands_an_operation_cannot_make_a_run_wait() {
     assert_eq!(harness.journal(&main_session()).unwrap().waiting().len(), 0);
 }
 
-/// An operation that does something on every step keeps a run going without asking the
+/// A layer that does something on every step keeps a run going without asking the
 /// model, and `max_turns` counts the model's turns, so it does not end such a run: only
-/// the operation's own count does, or a time limit where one is set. A run's steps have no
+/// the layer's own count does, or a time limit where one is set. A run's steps have no
 /// bound of their own. Gap 32; G33.
 #[tokio::test]
 async fn as_it_stands_steps_that_never_ask_the_model_are_not_bounded_by_the_turn_limit() {
     let model = scripted([say("Finally.")]);
-    let harness = Harness::new(model)
-        .unwrap()
-        .with_max_turns(2)
-        .with_operation(repeating("busy", 500, || Next::Continue(Vec::new())));
+    let harness = Harness::new(model).unwrap().with_max_turns(2);
+    harness
+        .layers()
+        .insert("busy", repeating(500, || Taken::Record(Vec::new())))
+        .unwrap();
 
-    // The operation gives up after its 500th step.
+    // The layer gives up after its 500th step.
     let outcome = harness.run("go").await.unwrap();
 
     // Five hundred steps under a limit of two turns, and the run finished all the same.
@@ -1192,15 +1174,18 @@ async fn as_it_stands_steps_that_never_ask_the_model_are_not_bounded_by_the_turn
 
 /// A prototype of one answer to G33 (`docs/prototypes.md`, X43): a bound the harness keeps
 /// on steps in a row that ask the model nothing ends the same run as failed, naming the
-/// operation that took the last step, and the model is never asked.
+/// layer that took the last step, and the model is never asked.
 #[tokio::test]
 async fn a_step_limit_ends_a_run_whose_steps_never_ask_the_model() {
     let model = scripted([say("Never asked.")]);
     let harness = Harness::new(Arc::<ScriptedProvider>::clone(&model))
         .unwrap()
         .with_max_turns(2)
-        .with_step_limit(50)
-        .with_operation(repeating("busy", 500, || Next::Continue(Vec::new())));
+        .with_step_limit(50);
+    harness
+        .layers()
+        .insert("busy", repeating(500, || Taken::Record(Vec::new())))
+        .unwrap();
 
     let outcome = harness.run("go").await.unwrap();
 
@@ -1246,28 +1231,24 @@ async fn a_step_limit_counts_again_from_each_model_turn() {
 }
 
 /// The time limit holds before every step, not only before the model is asked: a run
-/// whose operation keeps it going without ever asking the model ends at its time.
+/// whose layer keeps it going without ever asking the model ends at its time.
 #[tokio::test]
 async fn the_time_limit_ends_a_run_whose_steps_never_ask_the_model() {
     struct Slow;
 
     #[async_trait::async_trait]
-    impl Operation for Slow {
-        fn name(&self) -> &'static str {
-            "slow"
-        }
-
-        async fn run(&self, _session: &Session) -> anyhow::Result<Next> {
+    impl Layer for Slow {
+        async fn take(&self, _run: &Run<'_>, _due: &Due) -> Result<Taken, HarnessError> {
             std::thread::sleep(Duration::from_millis(5));
-            Ok(Next::Continue(Vec::new()))
+            Ok(Taken::Record(Vec::new()))
         }
     }
 
     let model = scripted([say("Never asked.")]);
     let harness = Harness::new(Arc::<ScriptedProvider>::clone(&model))
         .unwrap()
-        .with_time_limit(Duration::from_millis(50))
-        .with_operation(Arc::new(Slow));
+        .with_time_limit(Duration::from_millis(50));
+    harness.layers().insert("slow", Arc::new(Slow)).unwrap();
 
     let outcome = harness.run("go").await.unwrap();
 
@@ -1276,31 +1257,28 @@ async fn the_time_limit_ends_a_run_whose_steps_never_ask_the_model() {
     assert!(!harness.journal(&main_session()).unwrap().unfinished());
 }
 
-/// An operation that stops a run whose last answer asked for calls leaves those calls
+/// A layer that ends a run whose last answer asked for calls leaves those calls
 /// answered, so the conversation is whole for the model on the next run.
 #[tokio::test]
-async fn an_operation_that_stops_a_run_with_calls_asked_for_leaves_the_conversation_whole() {
+async fn a_layer_that_ends_a_run_with_calls_asked_for_leaves_the_conversation_whole() {
     struct StopOnCalls;
 
     #[async_trait::async_trait]
-    impl Operation for StopOnCalls {
-        fn name(&self) -> &'static str {
-            "stop-on-calls"
-        }
-
-        async fn run(&self, session: &Session) -> anyhow::Result<Next> {
-            Ok(if session.pending_calls().is_empty() {
-                Next::Pass
-            } else {
-                Next::Stop(Vec::new())
+    impl Layer for StopOnCalls {
+        async fn take(&self, run: &Run<'_>, due: &Due) -> Result<Taken, HarnessError> {
+            Ok(match due {
+                Due::Gate(_) => Taken::Step(Step::End(End::settled(&run.session()))),
+                _ => Taken::Left,
             })
         }
     }
 
     let model = scripted([ask_call("c1", "echo", &json!({})), say("Next run.")]);
-    let harness = Harness::new(Arc::<ScriptedProvider>::clone(&model))
-        .unwrap()
-        .with_operation(Arc::new(StopOnCalls));
+    let harness = Harness::new(Arc::<ScriptedProvider>::clone(&model)).unwrap();
+    harness
+        .layers()
+        .insert("stop-on-calls", Arc::new(StopOnCalls))
+        .unwrap();
     harness.plugin(plugin_fn("echo", &[TOOLS], |ctx| {
         ctx.injected::<Tools>(TOOLS)?.register(
             ctx,
@@ -1340,24 +1318,24 @@ async fn an_operation_that_stops_a_run_with_calls_asked_for_leaves_the_conversat
 // Offered is not allowed; global is not per session.
 // ---------------------------------------------------------------------------------------
 
-/// A shaper that takes a tool off what the model is offered does not take it out of
+/// A layer that takes a tool off what the model is offered does not take it out of
 /// reach: a call to it, asked for anyway, runs. Only a gate keeps a tool from running.
-/// Shapers and gates are orthogonal on purpose, and this is the line between them.
+/// Shaping and gates are orthogonal on purpose, and this is the line between them.
 #[tokio::test]
-async fn a_tool_a_shaper_hides_still_runs_if_asked_for_and_only_a_gate_refuses_it() {
+async fn a_tool_a_layer_hides_still_runs_if_asked_for_and_only_a_gate_refuses_it() {
     let model = scripted([ask_call("c1", "hidden", &json!({})), say("Done.")]);
     let harness = Harness::new(Arc::<ScriptedProvider>::clone(&model)).unwrap();
-    harness.plugin(plugin_fn("hider", &[TOOLS, SHAPERS], |ctx| {
+    harness.plugin(plugin_fn("hider", &[TOOLS, LAYERS], |ctx| {
         ctx.injected::<Tools>(TOOLS)?.register(
             ctx,
             "hidden",
             Arc::new(tool_fn(spec("hidden"), |_| Ok("ran"))),
         )?;
-        let hide = |_: &Session, mut request: corduroy_harness::ModelRequest| {
+        let hide = shape_fn(|_run, mut request| {
             request.tools.retain(|tool| tool.name != "hidden");
             request
-        };
-        ctx.injected::<Shapers>(SHAPERS)?
+        });
+        ctx.injected::<Layers>(LAYERS)?
             .register(ctx, "hider/hide", Arc::new(hide))?;
         Ok(())
     }));
@@ -1372,19 +1350,19 @@ async fn a_tool_a_shaper_hides_still_runs_if_asked_for_and_only_a_gate_refuses_i
 #[derive(Default)]
 struct Slot(String);
 
-impl corduroy_harness::core::Kernel for Slot {
+impl corduroy_backends::Kernel for Slot {
     fn exec(
         &mut self,
         code: &str,
         _timeout: Duration,
-    ) -> Result<corduroy_harness::core::Cell, corduroy_harness::core::KernelError> {
+    ) -> Result<corduroy_backends::Cell, corduroy_backends::KernelError> {
         let output = if let Some(word) = code.strip_prefix("set ") {
             word.clone_into(&mut self.0);
             String::new()
         } else {
             self.0.clone()
         };
-        Ok(corduroy_harness::core::Cell {
+        Ok(corduroy_backends::Cell {
             output,
             status: 0,
             truncated: false,
@@ -1402,7 +1380,7 @@ impl corduroy_harness::core::Kernel for Slot {
 /// Gap 33.
 #[tokio::test]
 async fn as_it_stands_sessions_share_one_kernel_and_its_state() {
-    use corduroy_harness::core::{KERNELS, Kernels};
+    use corduroy_backends::{Backends, KERNELS, Kernels};
     let model = scripted([
         ask_call("c1", "slot", &json!({"code": "set from-a"})),
         say("a done"),
@@ -1410,6 +1388,7 @@ async fn as_it_stands_sessions_share_one_kernel_and_its_state() {
         say("b done"),
     ]);
     let harness = Harness::new(model).unwrap();
+    harness.plugin(Backends::new());
     harness.plugin(plugin_fn("slots", &[TOOLS, KERNELS], |ctx| {
         let kernels = ctx.injected::<Kernels>(KERNELS)?;
         kernels.register(ctx, "slot", Arc::new(Mutex::new(Slot::default())))?;

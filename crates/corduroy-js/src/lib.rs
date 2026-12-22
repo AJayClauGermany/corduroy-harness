@@ -2,7 +2,7 @@
 //!
 //! **A prototype, promised to nobody** (F7 in `docs/open-questions.md`, decided and not yet
 //! built; `docs/prototypes.md`, X36, says what it found). It is the proof the order of work
-//! asks for: an add-on host built from the contract in `corduroy_core::add_on` alone, with
+//! asks for: an add-on host built from the contract in `corduroy_add_on` alone, with
 //! nothing taken from `corduroy-wasm`. The agent file reaches it by the switch
 //! `js_add_ons = true` of its `[experimental]` table, which adds it to the command's
 //! `Standard` as the kind `x-js`, and an `[[add-ons]]` entry with `runtime = "x-js"`.

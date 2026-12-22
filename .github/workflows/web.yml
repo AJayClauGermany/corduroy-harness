@@ -16,6 +16,8 @@ on:
       - web/**
       - crates/corduroy-web/**
       - crates/corduroy-core/**
+      - crates/corduroy-backends/**
+      - crates/corduroy-add-on/**
       - src/**
       - add-ons/**
       - wit/**

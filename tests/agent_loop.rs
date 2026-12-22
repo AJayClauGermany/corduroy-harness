@@ -10,8 +10,8 @@ use corduroy_harness::core::{
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{
-    Effect, Harness, HarnessError, MAIN, Next, OPERATIONS, Operation, Operations, Session,
-    SessionInfo, Status, Stepped,
+    Due, Effect, Harness, HarnessError, LAYERS, Layer, Layers, MAIN, Run, SessionInfo, Status,
+    Stepped, Taken,
 };
 use serde_json::json;
 
@@ -208,35 +208,36 @@ async fn unloading_a_plugin_takes_its_tools_away_from_the_next_request() {
     assert_eq!(offered, [vec!["add".to_owned()], vec![]]);
 }
 
-/// An operation that refuses every call to one tool before it can run.
+/// A layer that refuses every call to one tool before it can run.
 struct Forbid(&'static str);
 
 #[async_trait]
-impl Operation for Forbid {
-    fn name(&self) -> &'static str {
-        "forbid"
-    }
-
-    async fn run(&self, session: &Session) -> Result<Next> {
-        let refusals = session
-            .pending_calls()
-            .into_iter()
+impl Layer for Forbid {
+    async fn take(&self, _run: &Run<'_>, due: &Due) -> Result<Taken, HarnessError> {
+        let Due::Gate(calls) = due else {
+            return Ok(Taken::Left);
+        };
+        let refusals = calls
+            .iter()
             .filter(|call| call.name == self.0)
             .fold(Message::user(), |refusals, call| {
-                refusals.result(ToolResult::failed(call.id, "not allowed here"))
+                refusals.result(ToolResult::failed(&call.id, "not allowed here"))
             });
         if refusals.is_empty() {
-            return Ok(Next::Pass);
+            return Ok(Taken::Left);
         }
-        Ok(Next::Continue(vec![Effect::from(refusals)]))
+        Ok(Taken::Record(vec![Effect::from(refusals)]))
     }
 }
 
 #[tokio::test]
-async fn a_custom_operation_can_step_in_before_tools_run() {
+async fn a_layer_of_the_hosts_can_step_in_before_tools_run() {
     let (harness, _model) =
         harness([call("c1", "add", &json!({"terms": [1, 1]})), say("ok")]).unwrap();
-    let harness = harness.with_operation(Arc::new(Forbid("add")));
+    harness
+        .layers()
+        .insert("forbid", Arc::new(Forbid("add")))
+        .unwrap();
 
     harness.run("add").await.unwrap();
 
@@ -249,7 +250,7 @@ async fn a_custom_operation_can_step_in_before_tools_run() {
 }
 
 #[tokio::test]
-async fn an_extension_contributes_a_step_that_leaves_with_it() {
+async fn an_extension_contributes_a_layer_that_leaves_with_it() {
     let script = [
         call("c1", "add", &json!({"terms": [1, 1]})),
         say("refused"),
@@ -257,18 +258,18 @@ async fn an_extension_contributes_a_step_that_leaves_with_it() {
         say("four"),
     ];
     let (harness, _model) = harness(script).unwrap();
-    let policy = harness.plugin(plugin_fn("policy", &[OPERATIONS], |ctx| {
-        let operations = ctx.injected::<Operations>(OPERATIONS)?;
-        operations.register(ctx, "policy/forbid", Arc::new(Forbid("add")))?;
+    let policy = harness.plugin(plugin_fn("policy", &[LAYERS], |ctx| {
+        let layers = ctx.injected::<Layers>(LAYERS)?;
+        layers.register(ctx, "policy/forbid", Arc::new(Forbid("add")))?;
         Ok(())
     }));
-    assert_eq!(harness.operations().names(), ["policy/forbid"]);
+    assert_eq!(harness.layers().names(), ["policy/forbid"]);
 
     harness.run("add").await.unwrap();
     harness.app().dispose(policy).unwrap();
     harness.run("add again").await.unwrap();
 
-    assert_eq!(harness.operations().names(), Vec::<String>::new());
+    assert_eq!(harness.layers().names(), Vec::<String>::new());
     assert_eq!(
         tool_results(&harness),
         [
