@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::task::{Poll, Waker};
 use std::time::Duration;
 
-use corduroy_core::secret::{host_of, to_hosts};
+use corduroy_core::secret::to_hosts;
 use std::str::FromStr as _;
 
 use corduroy_core::{
@@ -320,18 +320,17 @@ impl Agent {
     }
 
     /// The value of the secret `name`, to be written into a request to `url`: only if the
-    /// secret may go to that URL's host name.
+    /// secret may go to that URL: over HTTPS or to this machine, and to a host name it lists.
     ///
     /// # Errors
     ///
-    /// Why not: no such secret, a URL with no host name, a host name the secret does not
-    /// list, or no value.
+    /// Why not: no such secret, a URL with no host name or over plain HTTP, a host name or port
+    /// the secret does not list, or no value.
     #[wasm_bindgen(js_name = secretFor)]
     pub fn secret_for(&self, name: &str, url: &str) -> Result<String, JsError> {
-        let host = host_of(url).ok_or_else(|| refused(format!("`{url}` names no host")))?;
         let secrets = self.harness.secrets();
         let value = secrets.reveal(name).map_err(refused)?;
-        secrets.may_go(name, &host).map_err(refused)?;
+        secrets.may_go(name, url).map_err(refused)?;
         Ok(value)
     }
 

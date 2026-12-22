@@ -115,6 +115,9 @@ can also declare new decision points. Adding a new capability to the
   That is a [prototype](../prototypes.md#x1-a-secret-lists-the-host-names-it-may-go-to) of a
   decision whose form is still open, and a key put in without `--hosts` goes wherever the
   file sends it, so this is one more reason to read such a file first.
+- **A key read through a variable's name is held to nothing.** A secret goes over HTTPS, or to
+  this machine; a provider's `api_key_env` and an MCP server's `bearer_token_env` go wherever
+  the entry points, in the clear too. Name a `secret` instead.
 - **Extensions are not checked.** An extension kind you compile in can do anything.
 - **The model's own message is logged before any gate sees it.** If the model writes a
   secret into a tool call, a denial does not keep it out of the log.

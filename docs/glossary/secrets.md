@@ -45,8 +45,9 @@ is set, the item is there, somebody is signed in, or why not and what the person
 ### hosts (of a secret)
 
 **Prototype (X1).** The [host names](capabilities.md#host-name) a secret's value may be sent
-to, as patterns: the `hosts` key of its entry, or `--hosts` where the value is put in.
-What writes a secret into a request asks `Secrets::may_go` first. That a secret lists its
+to, as patterns, each with a port where it is not HTTPS's own: the `hosts` key of its entry, or `--hosts` where the value is put in.
+What writes a secret into a request asks `Secrets::may_go` first, with the request's URL;
+it also refuses plain HTTP to another machine, for every secret (built). That a secret lists its
 host names, and that one listing none goes nowhere, is decided. The form is not, and today a
 secret that says nothing is sent as before.
 

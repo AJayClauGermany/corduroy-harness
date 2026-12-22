@@ -146,7 +146,7 @@ add-on may use through the `secret` capability without ever seeing its value.
 | --- | --- | --- |
 | `kind` | string | Where the value comes from: `keyring`, `env` or `chatgpt`, unless the command brings other kinds. Left out, it is `keyring`, unless the entry has an `env` key: then it is `env`. The entry's other keys are that kind's. |
 | `env` | string | For `env`: the environment variable holding the value, read when a request needs it. |
-| `hosts` | list of strings | For `env`, and a [prototype](../prototypes.md#x1-a-secret-lists-the-host-names-it-may-go-to): the host names the value may be sent to, each one or a pattern over them as an [`http` grant's](capabilities.md) are (`["api.github.com"]`, `["*.example.org"]`). A provider or an MCP server that names the secret, or an add-on's request that carries it, is refused it for any other host. An empty list names none, and the secret goes nowhere. Left out, the secret is sent as before, wherever what uses it sends it. |
+| `hosts` | list of strings | For `env`, and a [prototype](../prototypes.md#x1-a-secret-lists-the-host-names-it-may-go-to): the host names the value may be sent to, each one or a pattern over them as an [`http` grant's](capabilities.md) are (`["api.github.com"]`, `["*.example.org"]`), with a port where it is not HTTPS's own (`["git.example.org:8443"]`). A provider or an MCP server that names the secret, or an add-on's request that carries it, is refused it for any other host. An empty list names none, and the secret goes nowhere. Left out, the secret is sent as before, wherever what uses it sends it. |
 | `keep` | string | For `chatgpt`: where the sign-in is kept, `keyring` (the default) or `file`. |
 
 The keyring is where a secret is kept unless the entry says otherwise, so the safer source
@@ -174,6 +174,15 @@ the value, by whoever puts it in (`corduroy secrets set <name> --hosts api.anthr
 so that an agent file somebody else wrote cannot name your key and send it elsewhere. This
 is a [prototype](../prototypes.md#x1-a-secret-lists-the-host-names-it-may-go-to): they are kept
 as a second item, `<name>.hosts`, and a value put in without any is sent as before.
+
+A secret of any kind goes over HTTPS. Plain HTTP carries one only to this machine
+(`localhost`, or a loopback address such as `127.0.0.1`), so a provider or an MCP server at
+`http://192.168.1.10:8080` is refused it, and so is an add-on's request. A secret that lists
+its host names goes to HTTPS's own port, 443, unless the entry names another
+(`git.example.org:8443`, `[2001:db8::1]:8443`): that port and no other. On this machine the
+port need not be named. A provider follows a redirect with a secret only to the address it
+was sent to. A key read through `api_key_env` or `bearer_token_env` is not a secret, and none
+of this holds it.
 
 ```toml
 [providers.main]

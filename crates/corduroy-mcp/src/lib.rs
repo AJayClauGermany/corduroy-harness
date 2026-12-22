@@ -132,18 +132,14 @@ impl McpPlugin {
 }
 
 impl McpPlugin {
-    /// The value of `secret`, to send as the bearer token of the server at `url`. A secret
-    /// that lists the host names it may go to is sent to no other; the value is had first, so
+    /// The value of `secret`, to send as the bearer token of the server at `url`. It is
+    /// sent only where the secret may go ([`Secrets::may_go`]); the value is had first, so
     /// that a secret that cannot be read says why itself.
     fn token(&self, ctx: &Context<'_>, secret: &str, url: &str) -> Result<String, PluginError> {
         let secrets = ctx.injected::<Secrets>(SECRETS)?;
-        let value =
-            secrets
-                .reveal(secret)
-                .and_then(|value| match corduroy_core::secret::host_of(url) {
-                    Some(host) => secrets.may_go(secret, &host).map(|()| value),
-                    None => Ok(value),
-                });
+        let value = secrets
+            .reveal(secret)
+            .and_then(|value| secrets.may_go(secret, url).map(|()| value));
         value.map_err(|why| {
             PluginError::new(format!(
                 "MCP server `{}`: secret `{secret}`: {why}",

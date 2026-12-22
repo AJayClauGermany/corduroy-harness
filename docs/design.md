@@ -3163,7 +3163,12 @@ credential is then in one of three states as far as a shell is concerned:
   for an add-on, a shell and a provider alike.
 - *A host name is read with its scheme and port understood.* A secret goes over HTTPS, to
   the default port unless its entry names another, and plain HTTP carries one only to this
-  machine. A secret's host names are patterns read label by label, so `*example.org` is
+  machine (built). As built: `Secrets::may_go` takes the request's URL, so no caller can leave
+  the scheme or the port out. An entry names a port as a URL does (`example.org:8443`), and
+  then that port alone. This machine is `localhost` or a loopback address, whose port need
+  not be named. The scheme holds every secret; the port holds one that lists its host names,
+  since one that does not has nowhere to name it. A redirect carries a secret to no other
+  address. A secret's host names are patterns read label by label, so `*example.org` is
   refused where it is written ([Capabilities](#capabilities)).
 - *A secret in the keyring has its host names beside its value.* The person says them when
   they put the value in (`corduroy secrets set`), and they are kept with it, where no
@@ -3840,9 +3845,8 @@ the step it waits on is done.
     through the kernel.
 20. The rest of this round. *Decided, not built:* in [what the record
     promises](#what-the-record-promises), one read from memory for one session in place of
-    five, what a store hands over, and a store that may hand out ids; in
-    [capabilities](#capabilities), a secret held to HTTPS and its port; the connected
-    harness as a client of the Agent Client Protocol ([What the freeze waits
+    five, what a store hands over, and a store that may hand out ids; the connected harness
+    as a client of the Agent Client Protocol ([What the freeze waits
     on](#what-the-freeze-waits-on)), and a package that asks for a connection; the
     [demonstration](#what-it-is-for), and the command that calls a loaded tool with no
     model.

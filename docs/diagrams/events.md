@@ -200,7 +200,7 @@ flowchart LR
 | `add-on/cascade` | harness | the add-on was not called for the event, because it was too many causes deep |
 | `add-on/missed` | harness | an add-on did not hear the event, because it was in a call and as many events were already kept for it as… |
 | `capability/denied` | harness | a call outside a grant |
-| `secret/refused` | harness | a secret was not written into an add-on's request, because it lists the host names it may be sent to and the… |
+| `secret/refused` | harness | a secret was not written into an add-on's request to `host` |
 | `state/set` | the add-on | a write to its `state` store |
 | `state/remove` | the add-on | a write to its `state` store |
 | `llm/request` | the add-on, or an extension | a completion through `llm`, or an extension's through `Reach::complete` |

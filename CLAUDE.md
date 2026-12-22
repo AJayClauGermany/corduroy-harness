@@ -305,9 +305,10 @@ as design guidance, not noise.
   is its policy, so it is asked about again when the code changes, and only the person
   takes a guard away (decided, not built).
 - **A secret is sent only where it says.** Whatever writes a secret's value into a request
-  asks `Secrets::may_go` with the request's host name, after the value is revealed (so a
-  secret that cannot be read says why itself). A new place that sends a secret does the
-  same.
+  asks `Secrets::may_go` with the request's whole URL, after the value is revealed (so a
+  secret that cannot be read says why itself): it holds the secret to HTTPS (plain HTTP to
+  this machine alone), to its host names and to their port. A new place that sends a secret
+  does the same, and follows no redirect to another address.
 - **Secrets never reach an add-on or the log.** `secret` hands out a `credential` handle;
   host functions that take one write the value into what they send and record only the
   secret's name. Do not record response bodies, which may echo it. An `HttpClient` must not

@@ -21,6 +21,8 @@ struct Host {
     tools: Arc<Tools>,
     models: Arc<Models>,
     secrets: Arc<Secrets>,
+    /// The HTTP clients: one, for `https`.
+    http: Arc<HttpClients>,
     /// What the `https` client was sent.
     sent: Sent,
 }
@@ -44,6 +46,7 @@ fn host(events: EventStream) -> Result<Host, Box<dyn Error>> {
         tools,
         models,
         secrets,
+        http,
         sent,
     })
 }
@@ -296,6 +299,10 @@ fn a_secret_that_names_its_hosts_is_written_into_requests_to_those_only() {
     let token: Arc<dyn Secret> = Arc::new(|| Ok("s3cret-value".to_owned()));
     let bound = corduroy_core::secret::to_hosts(token, Scope::none().allow("api.example.com"));
     host.secrets.insert("token", bound).unwrap();
+    // A client that sends in the clear is there too, and is never asked.
+    let plain: Arc<dyn HttpClient> =
+        Arc::new(|_: &HttpRequest, _: Duration| Err("it was asked".to_owned()));
+    host.http.insert("http", plain).unwrap();
     // The add-on's own grant is wide: any host name, with the secret.
     host.app.plugin(
         testbed(vec![
@@ -316,6 +323,8 @@ fn a_secret_that_names_its_hosts_is_written_into_requests_to_those_only() {
 
     let named = fetch("https://api.example.com/", with_token());
     let elsewhere = fetch("https://evil.example.org/", with_token());
+    let clear = fetch("http://api.example.com/", with_token());
+    let port = fetch("https://api.example.com:81/", with_token());
     let without = fetch("https://evil.example.org/", json!([]));
 
     assert_eq!(named["status"], 200);
@@ -323,6 +332,10 @@ fn a_secret_that_names_its_hosts_is_written_into_requests_to_those_only() {
         elsewhere["denied"],
         "secret `token` does not name `evil.example.org` among the hosts it may be sent to"
     );
+    // Nor in the clear, nor to a port the secret does not name, whatever the grant reaches.
+    let said = |refused: &Value| refused["denied"].as_str().unwrap_or_default().to_owned();
+    assert!(said(&clear).contains("over HTTPS alone"), "{clear}");
+    assert!(said(&port).contains("without port 81"), "{port}");
     // The host name itself is within the grant: what was refused is the secret going there.
     assert_eq!(without["status"], 200);
     let sent = host.sent.lock().unwrap();
@@ -335,7 +348,14 @@ fn a_secret_that_names_its_hosts_is_written_into_requests_to_those_only() {
     drop(sent);
     assert_eq!(
         payloads(&host.app, "secret/refused").unwrap(),
-        [json!({"add-on": "testbed", "secret": "token", "host": "evil.example.org"})]
+        [
+            ("evil.example.org", &elsewhere),
+            ("api.example.com", &clear),
+            ("api.example.com", &port),
+        ]
+        .map(|(host, refused)| json!({
+            "add-on": "testbed", "secret": "token", "host": host, "reason": said(refused),
+        }))
     );
 }
 
