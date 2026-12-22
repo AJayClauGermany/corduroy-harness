@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 use std::time::Duration;
 
-use corduroy_core::{HttpClient, HttpRequest};
+use corduroy_backends::{HttpClient, HttpRequest};
 use serde_json::Value;
 
 /// How long one request to the sign-in service may take.

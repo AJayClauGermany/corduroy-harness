@@ -6,9 +6,10 @@
 use std::error::Error;
 use std::sync::Arc;
 
+use corduroy_backends::{HTTP, HttpClients, KERNELS, Kernels, SECRETS, Secrets};
 use corduroy_core::{
-    App, FiberState, GATES, Gates, HTTP, HttpClients, KERNELS, Kernels, MODELS, Models, PROMPTS,
-    Prompts, SECRETS, SERVICES, Scope, Secrets, Services, TOOLS, Tools,
+    App, FiberState, GATES, Gates, MODELS, Models, PROMPTS, Prompts, SERVICES, Scope, Services,
+    TOOLS, Tools,
 };
 use corduroy_wasm::{CAPABILITIES, WORLD, WasmError, WasmRuntime};
 use wit_component::{ComponentEncoder, StringEncoding, dummy_module, embed_component_metadata};

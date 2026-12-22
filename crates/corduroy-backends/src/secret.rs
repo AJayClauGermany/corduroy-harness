@@ -17,19 +17,36 @@
 //! **A secret goes over HTTPS**, listed or not, and over plain HTTP only to this machine; to a
 //! port other than HTTPS's own only where it names that port.
 
-use crate::capability::Scope;
-use crate::pattern::{port_of, split_port};
-use crate::registry::Registry;
 use alloc::format;
 use alloc::string::{String, ToString as _};
 use alloc::sync::Arc;
+use corduroy_core::pattern::{port_of, split_port};
+use corduroy_core::{Registry, Scope};
 use core::net::{IpAddr, Ipv6Addr};
+use core::ops::Deref;
 
 /// Name under which the host provides the [`Secrets`] registry.
 pub const SECRETS: &str = "secrets";
 
 /// The registry of every secret, by name.
-pub type Secrets = Registry<dyn Secret>;
+#[derive(Debug, Default)]
+pub struct Secrets(Arc<Registry<dyn Secret>>);
+
+impl Secrets {
+    /// No secrets.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl Deref for Secrets {
+    type Target = Arc<Registry<dyn Secret>>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
 
 /// Something that yields a credential when the host needs it.
 pub trait Secret: Send + Sync {
@@ -56,7 +73,8 @@ pub trait Secret: Send + Sync {
 ///
 /// ```
 /// use std::sync::Arc;
-/// use corduroy_core::{Scope, Secret, Secrets, secret};
+/// use corduroy_backends::{Secret, Secrets, secret};
+/// use corduroy_core::Scope;
 ///
 /// let key: Arc<dyn Secret> = Arc::new(|| Ok("s3cret".to_owned()));
 /// let secrets = Secrets::new();
@@ -169,7 +187,7 @@ where
     }
 }
 
-impl Registry<dyn Secret> {
+impl Secrets {
     /// The value of the secret registered as `name`.
     ///
     /// # Errors

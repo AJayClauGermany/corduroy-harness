@@ -44,6 +44,7 @@ jobs:
       # The core and the loop without the standard library, and the loop again without its
       # default features.
       - run: cargo clippy -p corduroy-core --no-default-features --features critical-section --target thumbv7em-none-eabihf -- -D warnings
+      - run: cargo clippy -p corduroy-backends -p corduroy-add-on --no-default-features --features corduroy-backends/critical-section,corduroy-add-on/critical-section --target thumbv7em-none-eabihf -- -D warnings
       - run: cargo clippy -p corduroy-harness --no-default-features --features critical-section --target thumbv7em-none-eabihf -- -D warnings
       - run: cargo clippy -p corduroy-harness --all-targets --no-default-features --features std -- -D warnings
       # The core and the loop in a web page (a prototype: X40), as the browser runs them.

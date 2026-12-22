@@ -1277,7 +1277,7 @@ Where guards are held ([X39](prototypes.md#x39-a-guard-declared-before-it-starts
 loaded by an add-on may guard exactly what its loader may: `load-request` has no field for
 points, so a loader cannot pass on part of its list, nor a person read in the request which
 points the child is meant to guard. A loader that may pass a guard on is itself a guard, and
-may not import the capability its point decides (`corduroy_core::add_on::DECIDED_BY`).
+may not import the capability its point decides (`corduroy_add_on::DECIDED_BY`).
 The same holds for anything else [D14](#d14-how-are-shared-prompt-parts-and-service-names-authorized) would
 hold: a prompt part, a service name.
 
@@ -1373,7 +1373,7 @@ matches, which is in large part now: see below.
 
 Where the code stands. The order of work is done, as far as building it went:
 
-1. *The contract is in the core*, `corduroy_core::add_on`: the capabilities and which are
+1. *The contract is a crate*, `corduroy-add-on`: the capabilities and which are
    linked with no grant, lent a registry or decided at a point (`CAPABILITIES`,
    `UNGRANTED`, `LENT`, `DECIDED_BY`), the add-on events' topics, naming (`tool_name`),
    narrowing a grant (`narrowed`), a gate that holds what it decides (`gates_its_own`),
@@ -1387,7 +1387,7 @@ Where the code stands. The order of work is done, as far as building it went:
    the add-on host's own form): what its code asks for, that one not granted it does not
    start, naming and bare names, a call within the grant, beyond it, and to a protected
    path.
-4. *An add-on host that is not WebAssembly* passes those checks, built from the core alone:
+4. *An add-on host that is not WebAssembly* passes those checks, built from that crate and the core alone:
    `corduroy-js`, JavaScript on QuickJS, behind the switch `js_add_ons`.
 
 *Prototype.* [X36](prototypes.md#x36-an-add-on-host-that-is-not-webassembly) says what the

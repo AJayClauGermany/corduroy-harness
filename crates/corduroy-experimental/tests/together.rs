@@ -30,6 +30,7 @@ fn agent(
 ) -> Result<(Harness, Arc<ScriptedProvider>), Failure> {
     let model = Arc::new(ScriptedProvider::new(replies));
     let mut harness = Harness::new(Arc::<ScriptedProvider>::clone(&model))?;
+    harness.plugin(corduroy_backends::Backends::new());
     harness.plugin(plugin_fn("desk", &[TOOLS], |ctx| {
         let tools = ctx.injected::<Tools>(TOOLS)?;
         for (name, read_only) in [("look", true), ("peek", true), ("write", false)] {

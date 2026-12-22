@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
 
-use corduroy_core::{Cell, Kernel as _, KernelError};
+use corduroy_backends::{Cell, Kernel as _, KernelError};
 use corduroy_shell::{Confinement, ShellKernel};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -181,13 +181,13 @@ fn a_process_the_confined_kernel_spawns_is_held_too() {
         return;
     };
     let outside = elsewhere.join("made");
-    let spawn = corduroy_core::Spawn {
+    let spawn = corduroy_backends::Spawn {
         program: "sh".to_owned(),
         args: vec![
             "-c".to_owned(),
             format!("echo out > '{}'; echo done", outside.display()),
         ],
-        ..corduroy_core::Spawn::default()
+        ..corduroy_backends::Spawn::default()
     };
     let mut process = kernel.spawn(&spawn).unwrap();
     let mut said = String::new();

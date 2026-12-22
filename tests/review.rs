@@ -55,6 +55,7 @@ fn agent(
     helper: &Arc<ScriptedProvider>,
 ) -> Result<Harness, Box<dyn Error>> {
     let harness = Harness::new(Arc::<ScriptedProvider>::clone(main))?;
+    harness.plugin(corduroy_backends::Backends::new());
     harness.plugin(shell_kernel("shell", work));
     harness.plugin(provider("helper", Arc::<ScriptedProvider>::clone(helper)));
     harness.plugin(

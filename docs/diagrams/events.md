@@ -129,8 +129,7 @@ Where a plugin can say *no* before something happens. A gate is asked only at a 
 ```mermaid
 flowchart LR
   p_tool_call{"tool/call<br/>declared by core"}
-  p_add_on_load{"add-on/load<br/>declared by core"}
-  p_tool_name{"tool/name<br/>declared by core"}
+  p_add_on_load{"add-on/load<br/>declared by corduroy-add-on"}
   p_session_start{"session/start<br/>declared by loop"}
   p_connected_permission{"connected/permission<br/>declared by corduroy-acp"}
   g_approval(["gate: approval"]) --> p_tool_call

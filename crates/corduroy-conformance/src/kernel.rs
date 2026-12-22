@@ -8,8 +8,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use corduroy_backends::{Kernel, KernelError};
+use corduroy_core::SessionId;
 use corduroy_core::call::Serve;
-use corduroy_core::{Kernel, KernelError, SessionId};
 
 use crate::{Broken, hold, note};
 

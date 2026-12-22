@@ -572,9 +572,9 @@ fn changed(read: &crate::agent::ReadAgain) -> Vec<String> {
 
 /// What each kernel does not hold of what it was asked ([`Kernel::unheld`]), a note each.
 ///
-/// [`Kernel::unheld`]: corduroy_harness::core::Kernel::unheld
+/// [`Kernel::unheld`]: corduroy_backends::Kernel::unheld
 fn unheld(agent: &Agent) -> Vec<(String, String)> {
-    let kernels = agent.harness.kernels();
+    let kernels = agent.backends.kernels();
     kernels
         .names()
         .into_iter()
@@ -1124,7 +1124,7 @@ fn described(agent: &Agent) -> Vec<String> {
         format!("model     {} from {}", file.model, file.provider),
         format!("log       {}", agent.log.display()),
         format!("models    {}", harness.models().names().join(", ")),
-        format!("kernels   {}", harness.kernels().names().join(", ")),
+        format!("kernels   {}", agent.backends.kernels().names().join(", ")),
         format!("gates     {}", harness.gates().names().join(", ")),
         format!("points    {}", harness.gates().points().join(", ")),
         format!("fronts    {fronts}"),

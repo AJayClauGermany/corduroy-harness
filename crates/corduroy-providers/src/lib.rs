@@ -59,7 +59,7 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
-use corduroy_harness::core::Secrets;
+use corduroy_backends::Secrets;
 use corduroy_harness::{ModelInfo, Provider};
 use oi_kit_provider_types::base::Provider as OiKitProvider;
 use oi_kit_providers::declarative::{

@@ -12,7 +12,7 @@
 //!   [`Vault`] such as the system's keyring.
 //! - [`ChatGpt::token`] gives the access token, renewing it first when it is about to run
 //!   out. Renewal replaces the refresh token, so processes take turns through a lock.
-//! - [`chatgpt_secret`] is that token as a [`Secret`](corduroy_core::Secret): the plugin an
+//! - [`chatgpt_secret`] is that token as a [`Secret`](corduroy_backends::Secret): the plugin an
 //!   agent file's `[secrets.<name>]` entry of `kind = "chatgpt"` asks for. A provider entry
 //!   that names it sends the token of the moment with every request.
 //!
@@ -33,7 +33,7 @@ pub mod web;
 
 use std::sync::Arc;
 
-use corduroy_core::HttpClient;
+use corduroy_backends::HttpClient;
 
 pub use secret::chatgpt_secret;
 pub use store::{Record, Store, Vault};

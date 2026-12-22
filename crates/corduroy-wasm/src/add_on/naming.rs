@@ -10,8 +10,9 @@
 
 use std::collections::BTreeMap;
 
+use corduroy_add_on::TOOL_NAME;
 use corduroy_core::{
-    Asked, Draft, Event, EventStream, Gates, LogError, Query, Source, TOOL_NAME, Tools, Verdict,
+    Asked, Draft, Event, EventStream, Gates, LogError, Query, Source, Tools, Verdict,
 };
 use serde_json::{Value, json};
 

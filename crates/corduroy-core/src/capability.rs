@@ -99,9 +99,10 @@ impl Scope {
             && self.within.iter().all(|outer| outer.permits(resource))
     }
 
-    /// Whether a secret listing this scope may go to `host` at `port`; `usual` where the port
-    /// need not be named.
-    pub(crate) fn permits_address(&self, host: &str, port: u16, usual: bool) -> bool {
+    /// Whether this scope, one over host names, permits `host` at `port`; `usual` where the
+    /// port need not be named. It is what a secret that lists its host names is held to.
+    #[must_use]
+    pub fn permits_address(&self, host: &str, port: u16, usual: bool) -> bool {
         self.allow
             .iter()
             .any(|pattern| pattern.names(host, port, usual))

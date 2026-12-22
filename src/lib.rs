@@ -12,7 +12,7 @@
 //! | From | Idea | Where |
 //! | --- | --- | --- |
 //! | Cordis | Plugins whose effects revert on unload and which follow their dependencies | [`corduroy_core::context`] |
-//! | Prime Intellect | Long-lived kernels that keep state between calls | [`corduroy_core::kernel`] |
+//! | Prime Intellect | Long-lived kernels that keep state between calls | `corduroy-backends` |
 //! | Hermes | Skills the agent writes and repairs for itself | the `skills` add-on |
 //! | Pi | A minimal toolset: read, write, edit, bash | the `pi-tools` add-on |
 //! | `OpenHands` | An append-only event stream as the source of truth | [`corduroy_core::event`], [`session`] |

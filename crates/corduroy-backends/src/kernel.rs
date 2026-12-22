@@ -5,7 +5,7 @@
 //! so an agent can build up a computation over many steps instead of re-deriving it each time.
 //!
 //! Kernels are registered by name in the [`Kernels`] registry, which the host provides under the
-//! name [`KERNELS`]. Implementations live outside the core: `corduroy-shell` has a
+//! name [`KERNELS`]. Implementations live elsewhere: `corduroy-shell` has a
 //! persistent POSIX shell.
 //!
 //! A kernel is also the only way to start a long-lived process, such as an MCP server that
@@ -13,26 +13,45 @@
 //! cells it runs (a container, a sandbox, a timeout) it can do to its processes, so choosing
 //! a kernel stays the one security decision about running code.
 //!
-//! Kernels need the `std` feature: a core built without it has none.
+//! Kernels need the `std` feature: a build without it has none.
 
 use alloc::borrow::ToOwned;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::String;
+use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::error::Error;
 use core::fmt;
+use core::ops::Deref;
 use core::time::Duration;
 use std::io::{Read, Write};
 use std::sync::{Mutex, PoisonError};
 
-use crate::registry::Registry;
+use corduroy_core::Registry;
 
 /// Name under which the host provides the [`Kernels`] registry.
 pub const KERNELS: &str = "kernels";
 
-/// The registry of every running kernel.
-pub type Kernels = Registry<Mutex<dyn Kernel>>;
+/// The registry of every running kernel. It is a [`Registry`], used as one.
+#[derive(Debug, Default)]
+pub struct Kernels(Arc<Registry<Mutex<dyn Kernel>>>);
+
+impl Kernels {
+    /// No kernels.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl Deref for Kernels {
+    type Target = Arc<Registry<Mutex<dyn Kernel>>>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
 
 /// Most output kept from one cell, in bytes. The rest is dropped and the cell is marked
 /// [`truncated`](Cell::truncated).
@@ -67,7 +86,7 @@ pub enum KernelError {
         /// What the cell wrote before the kernel went away.
         output: String,
     },
-    /// The run the cell was for was asked to stop ([`crate::call::stopping`]), so the cell
+    /// The run the cell was for was asked to stop ([`corduroy_core::call::stopping`]), so the cell
     /// was ended. Like a timeout, that cost the kernel its state.
     Stopped {
         /// What the cell wrote before it was ended.
@@ -164,7 +183,7 @@ pub trait Process: Send {
     fn kill(&mut self);
 }
 
-impl Registry<Mutex<dyn Kernel>> {
+impl Kernels {
     /// Run `code` in the kernel registered as `name`.
     ///
     /// # Errors
@@ -211,7 +230,6 @@ impl Registry<Mutex<dyn Kernel>> {
 #[cfg(test)]
 mod tests {
     use alloc::format;
-    use alloc::sync::Arc;
 
     use super::*;
 

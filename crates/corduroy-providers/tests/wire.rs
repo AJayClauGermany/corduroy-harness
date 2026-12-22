@@ -10,9 +10,8 @@ use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use corduroy_harness::core::{
-    EventStream, Message, ModelInfo, ModelRequest, Query, Secret, Secrets, SessionId,
-};
+use corduroy_backends::{Secret, Secrets};
+use corduroy_harness::core::{EventStream, Message, ModelInfo, ModelRequest, Query, SessionId};
 use corduroy_harness::{
     Checkpoints, Harness, MAIN, Piece, ProviderErrorKind, Seen, Status, provider,
 };

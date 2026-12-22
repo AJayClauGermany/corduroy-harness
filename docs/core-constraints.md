@@ -7,19 +7,24 @@ no plugin could make for itself?** Those guarantees are what make corduroy a har
 than a framework. Anything that only *uses* them can leave the core, and most of it can
 leave the loop as well.
 
-It is a proposal. Nothing here is decided but move 5, which builds what was already
-decided. [To decide](#to-decide) lists the choices, and each move says what it would change.
+It was a proposal. The person decided the constraints, moves 1 and 2, and a prototype of the
+step-layer merge on 22 December 2026; the [core boundary](design.md#the-core-boundary) in
+Design is where the first three are written now. The rest is still proposed, and
+[To decide](#to-decide) lists it. The text below argues each move as it was put, before it
+was built.
 
-**Where it stands** (21 December 2026):
+**Where it stands** (22 December 2026):
 
 | Move | State |
 | --- | --- |
-| 1. The add-on contract to `corduroy-add-on` | proposed, not started |
-| 2. The capability backends out of the core | proposed, not started; its home is to choose |
+| 1. The add-on contract to `corduroy-add-on` | built |
+| 2. The capability backends out of the core | built, as (b), in a crate named `corduroy-backends`: the loop has a type `Reach` already |
 | 3. The current call's prototypes into the loop | dropped on trying: they stay in the core |
 | 4. Asking a person leaves `Gates` | proposed; C15 is decided, not built |
 | 5. One way to read the stream | built: `read` and `read_where` only, and `depth` |
-| The eight constraints, the step-layer merge, kinds only, background calls | proposed, not started |
+| The eight constraints | decided, in Design |
+| The step-layer merge | a prototype: [X45](prototypes.md#x45-one-layer-in-place-of-three) |
+| Kinds only, background calls | proposed, not started |
 
 ## The core is a constitution, not a toolbox
 
@@ -315,23 +320,13 @@ harness from scratch (bring your own everything) is
 
 ## To decide
 
-1. **Adopt the eight constraints** as the core's stated contract: a section in
-   [Design](design.md#the-core-boundary) replacing the three-point list, and constraint 8 in
-   place of "one tool call at a time" in `CLAUDE.md`.
-2. **Move 1**: the add-on contract to `corduroy-add-on`, with `add-on/load` and `tool/name`
-   declared by the add-on host. This reverses "Not a crate of its own" in Design.
-3. **Move 2**: the backends to (b) `corduroy-reach` or (a) `corduroy-add-on`, and the harness
-   stops making their registries.
-4. **Move 3**: none, since both prototypes are agreements between crates written against the core
-   alone. Whether the stop flag becomes a type of the core that tells its own listeners is
-   for X32.
-5. **Move 4**: build C15 as a wait for a signal, and delete `Asks` from `Gates`.
-6. **Move 5**: one `read(&Query)`. Built; memory by whole session is what is left of the
-   decision it builds.
-7. **The step-layer merge**, then G35's moves out of the loop.
-8. **The standard set as kinds only**, providers and the log store first.
-9. **Background tool calls** as a plugin over errands and `say`, and `Run::call_tool` /
+1. **Move 4**: build C15 as a wait for a signal, and delete `Asks` from `Gates`.
+2. **Move 5**: memory by whole session, which is what is left of the decision it builds.
+3. **The step-layer merge**: whether the prototype
+   ([X45](prototypes.md#x45-one-layer-in-place-of-three)) passes, then G35's moves out of
+   the loop.
+4. **The standard set as kinds only**, providers and the log store first.
+5. **Background tool calls** as a plugin over errands and `say`, and `Run::call_tool` /
    `record_results` as decided.
 
-Move 5 is built (above). Move 1 touches the least of the rest and says the most. Move 2 waits on the
-choice of its home. Move 4 and the step-layer merge are the real design work.
+Whether the stop flag becomes a type of the core that tells its own listeners is for X32.

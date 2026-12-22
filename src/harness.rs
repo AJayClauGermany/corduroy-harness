@@ -18,13 +18,10 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use corduroy_core::call::Serve;
 use corduroy_core::sync::Lock;
 use corduroy_core::{
-    App, Asks, ContextError, EventId, EventStream, Failure, FiberId, GATES, Gates, HTTP,
-    HttpClients, LogError, MODELS, Message, ModelInfo, ModelReply, ModelRequest, Models, PROMPTS,
-    Plugin, Prompts, Registry, Role, SECRETS, SERVICES, Secrets, Services, SessionId, TOOLS,
-    ToolCall, ToolOutput, ToolResult, Tools,
+    App, Asks, ContextError, EventId, EventStream, Failure, FiberId, GATES, Gates, LogError,
+    MODELS, Message, ModelInfo, ModelReply, ModelRequest, Models, PROMPTS, Plugin, Prompts,
+    Registry, Role, SERVICES, Services, SessionId, TOOLS, ToolCall, ToolOutput, ToolResult, Tools,
 };
-#[cfg(feature = "std")]
-use corduroy_core::{KERNELS, Kernels};
 
 use crate::asks::{LogAsks, OpenAsk};
 use crate::bound::Bounds;
@@ -255,8 +252,7 @@ pub enum Stepped {
 /// It starts with the session [`MAIN`], which [`run`](Self::run) uses.
 ///
 /// The harness itself does very little. It provides the registries plugins contribute to
-/// ([`Tools`], [`Prompts`], the kernels (with `std`), [`Gates`],
-/// [`Services`], [`Models`], [`Secrets`], [`HttpClients`], [`Operations`],
+/// ([`Tools`], [`Prompts`], [`Gates`], [`Services`], [`Models`], [`Operations`],
 /// [`Loops`]), journals the conversation to the event stream, and drives a run step by step
 /// until it ends or waits. What each step does is the [`Loop`](crate::Loop)'s, looked up in
 /// [`Loops`] on every step: the [`StandardLoop`] unless [`with_loop`](Self::with_loop) names
@@ -271,13 +267,9 @@ pub struct Harness {
     events: Arc<EventStream>,
     tools: Arc<Tools>,
     prompts: Arc<Prompts>,
-    #[cfg(feature = "std")]
-    kernels: Arc<Kernels>,
     gates: Arc<Gates>,
     services: Arc<Services>,
     models: Arc<Models>,
-    secrets: Arc<Secrets>,
-    http: Arc<HttpClients>,
     sessions: Arc<Sessions>,
     /// The name of the entry of `models` the loop asks, looked up on every request.
     provider: String,
@@ -509,23 +501,15 @@ impl Harness {
         let sessions = Arc::new(Sessions::load(Arc::clone(&events))?);
         let tools = Arc::new(Tools::new());
         let prompts = Arc::new(Prompts::new());
-        #[cfg(feature = "std")]
-        let kernels = Arc::new(Kernels::new());
         let gates = Arc::new(Gates::new());
         let services = Arc::new(Services::new());
         let models = Arc::new(Models::new());
-        let secrets = Arc::new(Secrets::new());
-        let http = Arc::new(HttpClients::new());
         let mut app = App::with_events(Arc::clone(&events));
         app.provide(TOOLS, Arc::clone(&tools))?;
         app.provide(PROMPTS, Arc::clone(&prompts))?;
-        #[cfg(feature = "std")]
-        app.provide(KERNELS, Arc::clone(&kernels))?;
         app.provide(GATES, Arc::clone(&gates))?;
         app.provide(SERVICES, Arc::clone(&services))?;
         app.provide(MODELS, Arc::clone(&models))?;
-        app.provide(SECRETS, Arc::clone(&secrets))?;
-        app.provide(HTTP, Arc::clone(&http))?;
         let (contributed, loops, shapers) = Self::provide_steps(&mut app)?;
         let (fronts, outside) = Self::provide_outside(&mut app, &sessions)?;
         Self::register_own(&loops, &services, &sessions, &gates, &outside)?;
@@ -543,13 +527,9 @@ impl Harness {
             events,
             tools,
             prompts,
-            #[cfg(feature = "std")]
-            kernels,
             gates,
             services,
             models,
-            secrets,
-            http,
             sessions,
             provider: DEFAULT_PROVIDER.to_owned(),
             model: "default".to_owned(),
@@ -607,7 +587,7 @@ impl Harness {
         loops
             .insert(DEFAULT_LOOP, Arc::new(StandardLoop))
             .map_err(duplicate)?;
-        // The loop's own decision point, beside the core's two.
+        // The loop's own decision point, beside the core's own.
         gates
             .declare_point(SESSION_START, "before a session is started")
             .map_err(duplicate)?;
@@ -863,13 +843,6 @@ impl Harness {
         &self.tools
     }
 
-    /// The kernels plugins have registered. Kernels need the `std` feature.
-    #[cfg(feature = "std")]
-    #[must_use]
-    pub const fn kernels(&self) -> &Arc<Kernels> {
-        &self.kernels
-    }
-
     /// The gates plugins have registered.
     #[must_use]
     pub const fn gates(&self) -> &Arc<Gates> {
@@ -887,18 +860,6 @@ impl Harness {
     #[must_use]
     pub const fn models(&self) -> &Arc<Models> {
         &self.models
-    }
-
-    /// The secrets plugins may use without seeing.
-    #[must_use]
-    pub const fn secrets(&self) -> &Arc<Secrets> {
-        &self.secrets
-    }
-
-    /// The HTTP clients the `http` capability sends through, by URL scheme.
-    #[must_use]
-    pub const fn http(&self) -> &Arc<HttpClients> {
-        &self.http
     }
 
     /// Say whether this host takes on messages recorded from outside a run

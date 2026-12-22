@@ -21,9 +21,13 @@ python3 docs/diagrams/generate.py --check
 
 step "clippy (warnings are errors)"
 cargo clippy --all-targets --all-features -- -D warnings
-# The core and the loop without the standard library, on a microcontroller, and the loop
+# The core, what is shared over it and the loop without the standard library, on a
+# microcontroller, and the loop
 # with the standard library but without tokio, WebAssembly, the shell or a log file.
 cargo clippy -p corduroy-core --no-default-features --features critical-section \
+  --target thumbv7em-none-eabihf -- -D warnings
+cargo clippy -p corduroy-backends -p corduroy-add-on --no-default-features \
+  --features corduroy-backends/critical-section,corduroy-add-on/critical-section \
   --target thumbv7em-none-eabihf -- -D warnings
 cargo clippy -p corduroy-harness --no-default-features --features critical-section \
   --target thumbv7em-none-eabihf -- -D warnings

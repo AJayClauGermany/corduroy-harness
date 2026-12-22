@@ -52,7 +52,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use corduroy_acp::{Connect, Permissions};
-use corduroy_harness::core::Spawn;
+use corduroy_backends::Spawn;
 use serde_json::Value;
 
 use corduroy_std::Places;

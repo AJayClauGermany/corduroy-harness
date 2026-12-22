@@ -92,6 +92,7 @@ fn agent_with(
     let runtime = WasmRuntime::new()?.with_root(&place.work);
     let workspace = Scope::subtree(&place.work.to_string_lossy());
     let kernel = Scope::none().allow("shell");
+    harness.plugin(corduroy_backends::Backends::new());
     harness.plugin(shell_kernel("shell", &place.work));
     let files = runtime
         .load(add_on("pi-tools"))?
@@ -461,6 +462,7 @@ async fn the_second_add_on_given_a_bare_name_already_held_is_refused_whole() {
 async fn a_tool_left_to_another_add_on_is_not_offered_and_an_unknown_one_is_refused() {
     let place = place("replacement-without").unwrap();
     let harness = Harness::new(Arc::new(ScriptedProvider::new([say("done")]))).unwrap();
+    harness.plugin(corduroy_backends::Backends::new());
     let runtime = WasmRuntime::new().unwrap().with_root(&place.work);
     let load = |config: Value| {
         runtime

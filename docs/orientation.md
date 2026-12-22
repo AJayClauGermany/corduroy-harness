@@ -167,7 +167,7 @@ Questions worth asking of any entry:
    answer can change later. Prefer the outermost tier that works.
 2. **Is it frozen or stable?** If frozen, the choice is for good: is the place marked for
    growth, or should it be?
-3. **Can it be made from the seven kinds plus sessions and events?** If so it is not a new
+3. **Can it be made from the five kinds plus sessions and events?** If so it is not a new
    primitive.
 4. **Does it serve one of the two uses?** If it only serves adoption, it can wait.
 5. **Does it keep the three properties?** Granted-only, clean unload, durable.

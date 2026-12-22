@@ -1,4 +1,4 @@
-//! The rules of an add-on host: [`AddOnHost`], and the contract of `corduroy_core::add_on`.
+//! The rules of an add-on host: [`AddOnHost`], and the contract of `corduroy_add_on`.
 //!
 //! An add-on host's add-ons are in its own form, so whoever checks one hands over a probe in
 //! that form: [`Probe`]. The check plugs what the add-on host loads into a plugin tree of its
@@ -9,11 +9,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use corduroy_core::add_on::{AddOnHost, CAPABILITY_DENIED, Load, full_name};
+use corduroy_add_on::{AddOnHost, CAPABILITY_DENIED, Load, full_name};
+use corduroy_backends::{HTTP, HttpClients, KERNELS, Kernels, SECRETS, Secrets};
 use corduroy_core::{
-    App, EventStream, FiberState, GATES, Gates, Grants, HTTP, HttpClients, KERNELS, Kernels,
-    MODELS, Models, PROMPTS, Prompts, Query, SECRETS, SERVICES, Scope, Secrets, Services, TOOLS,
-    ToolOutput, Tools,
+    App, EventStream, FiberState, GATES, Gates, Grants, MODELS, Models, PROMPTS, Prompts, Query,
+    SERVICES, Scope, Services, TOOLS, ToolOutput, Tools,
 };
 
 use crate::{Broken, hold, note};
@@ -148,7 +148,7 @@ impl Files {
 
 /// `path` as scopes are matched against.
 fn key(path: &Path) -> String {
-    corduroy_core::add_on::scope_key(path)
+    corduroy_add_on::scope_key(path)
 }
 
 /// A plugin tree with every registry an add-on may need, over an event stream in memory.

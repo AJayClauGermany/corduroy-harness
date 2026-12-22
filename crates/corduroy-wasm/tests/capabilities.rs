@@ -5,10 +5,11 @@ use std::fs;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use corduroy_add_on::ADD_ON_LOAD;
+use corduroy_backends::{HTTP, HttpClients, KERNELS, Kernels, SECRETS, Secrets};
 use corduroy_core::{
-    ADD_ON_LOAD, App, FiberState, GATES, Gates, HTTP, HttpClients, KERNELS, Kernels, LogError,
-    MODELS, Models, PROMPTS, Prompts, Query, SECRETS, SERVICES, Scope, Secrets, Services,
-    TOOL_CALL, TOOLS, ToolError, Tools, Verdict,
+    App, FiberState, GATES, Gates, LogError, MODELS, Models, PROMPTS, Prompts, Query, SERVICES,
+    Scope, Services, TOOL_CALL, TOOLS, ToolError, Tools, Verdict,
 };
 use corduroy_shell::ShellKernel;
 use corduroy_test_support::{add_on, scratch};

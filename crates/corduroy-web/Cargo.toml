@@ -20,6 +20,7 @@ workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+corduroy-backends = { workspace = true, features = ["critical-section"] }
 # Without the standard library: on `wasm32-unknown-unknown` the clock and threads it would
 # use are not there. The page hands in a clock, and the lock is a critical section.
 corduroy-harness = { workspace = true, features = ["critical-section"] }

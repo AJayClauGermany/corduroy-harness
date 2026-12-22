@@ -28,10 +28,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use corduroy_backends::{KernelError, SECRETS, Secret, Secrets, Spawn};
 use corduroy_chatgpt::{ChatGpt, Store, Vault, chatgpt_secret};
-use corduroy_harness::core::{
-    KernelError, Pattern, Plugin, SECRETS, Scope, Secret, Secrets, Spawn, plugin_fn,
-};
+use corduroy_harness::core::{Pattern, Plugin, Scope, plugin_fn};
 use corduroy_keyring::{Keyring, Os, keyring_secret};
 use corduroy_mcp::{Transport, mcp_server};
 use corduroy_shell::{Confinement, ShellKernel, shell_kernel_of};
@@ -392,7 +391,7 @@ fn env_secret_in(asked: &Asked<'_>) -> Built {
                 std::env::var(&variable).map_err(|_| format!("${variable} is not set"))
             });
             let secret = match hosts.clone() {
-                Some(hosts) => corduroy_harness::core::secret::to_hosts(secret, hosts),
+                Some(hosts) => corduroy_backends::secret::to_hosts(secret, hosts),
                 None => secret,
             };
             ctx.injected::<Secrets>(SECRETS)?

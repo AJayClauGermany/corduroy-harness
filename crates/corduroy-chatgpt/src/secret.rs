@@ -2,7 +2,8 @@
 
 use std::sync::{Arc, Mutex};
 
-use corduroy_core::{FnPlugin, PluginError, SECRETS, Secret, Secrets, plugin_fn};
+use corduroy_backends::{SECRETS, Secret, Secrets};
+use corduroy_core::{FnPlugin, PluginError, plugin_fn};
 
 use crate::store::Record;
 use crate::token::{self, Refused};

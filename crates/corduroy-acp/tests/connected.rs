@@ -11,10 +11,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use corduroy_acp::{Connect, END, PERMISSION, Permissions, START, UPDATE, agent, connected};
+use corduroy_backends::{Cell, KERNELS, Kernel, KernelError, Kernels, Process, Spawn};
 use corduroy_harness::core::{
-    Cell, Event, EventStream, FiberId, GATES, Gate, Gates, KERNELS, Kernel, KernelError, Kernels,
-    LogError, Message, Plugin, Process, Query, SessionId, Spawn, TOOL_CALL, TOOLS, ToolSpec, Tools,
-    Verdict, plugin_fn, tool_fn,
+    Event, EventStream, FiberId, GATES, Gate, Gates, LogError, Message, Plugin, Query, SessionId,
+    TOOL_CALL, TOOLS, ToolSpec, Tools, Verdict, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Harness, MAIN, Outcome, Piece, Status};
@@ -144,6 +144,7 @@ fn corduroy(
         .build()?;
     runtime.block_on(async {
         let harness = Harness::resume(Arc::new(model), Arc::new(EventStream::new()))?;
+        harness.plugin(corduroy_backends::Backends::new());
         harness.plugin(poke(asks));
         harness.plugin(agent("acp", WORKSPACE).over(read, write));
         let front = harness.fronts().get("acp").ok_or("no front end")?;
@@ -206,6 +207,7 @@ fn near(
     permissions: Permissions,
 ) -> Result<Near, Failed> {
     let harness = Harness::resume(Arc::new(ScriptedProvider::new(replies)), events)?;
+    harness.plugin(corduroy_backends::Backends::new());
     let started = Arc::new(AtomicUsize::new(0));
     let ended = Arc::new(Mutex::new(Vec::new()));
     let (starts, ends) = (Arc::clone(&started), Arc::clone(&ended));

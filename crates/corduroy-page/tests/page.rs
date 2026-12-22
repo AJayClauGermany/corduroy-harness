@@ -65,6 +65,7 @@ fn open_on(model: ScriptedProvider, config: Config) -> Result<Open, Box<dyn Erro
     let runs = Arc::new(AtomicUsize::new(0));
     let model = Arc::new(model);
     let harness = Harness::resume(model, Arc::new(EventStream::new()))?;
+    harness.plugin(corduroy_backends::Backends::new());
     harness.plugin(asked_about(&runs));
     harness.plugin(page("page", config));
     let front = harness

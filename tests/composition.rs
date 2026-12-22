@@ -1372,19 +1372,19 @@ async fn a_tool_a_shaper_hides_still_runs_if_asked_for_and_only_a_gate_refuses_i
 #[derive(Default)]
 struct Slot(String);
 
-impl corduroy_harness::core::Kernel for Slot {
+impl corduroy_backends::Kernel for Slot {
     fn exec(
         &mut self,
         code: &str,
         _timeout: Duration,
-    ) -> Result<corduroy_harness::core::Cell, corduroy_harness::core::KernelError> {
+    ) -> Result<corduroy_backends::Cell, corduroy_backends::KernelError> {
         let output = if let Some(word) = code.strip_prefix("set ") {
             word.clone_into(&mut self.0);
             String::new()
         } else {
             self.0.clone()
         };
-        Ok(corduroy_harness::core::Cell {
+        Ok(corduroy_backends::Cell {
             output,
             status: 0,
             truncated: false,
@@ -1402,7 +1402,7 @@ impl corduroy_harness::core::Kernel for Slot {
 /// Gap 33.
 #[tokio::test]
 async fn as_it_stands_sessions_share_one_kernel_and_its_state() {
-    use corduroy_harness::core::{KERNELS, Kernels};
+    use corduroy_backends::{Backends, KERNELS, Kernels};
     let model = scripted([
         ask_call("c1", "slot", &json!({"code": "set from-a"})),
         say("a done"),
@@ -1410,6 +1410,7 @@ async fn as_it_stands_sessions_share_one_kernel_and_its_state() {
         say("b done"),
     ]);
     let harness = Harness::new(model).unwrap();
+    harness.plugin(Backends::new());
     harness.plugin(plugin_fn("slots", &[TOOLS, KERNELS], |ctx| {
         let kernels = ctx.injected::<Kernels>(KERNELS)?;
         kernels.register(ctx, "slot", Arc::new(Mutex::new(Slot::default())))?;

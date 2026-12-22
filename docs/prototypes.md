@@ -21,8 +21,13 @@ The rules a prototype is held to:
 
 - *It is marked where it lives.* The code's own documentation says "a prototype" and names
   the question, so that nobody reading the code takes it for a contract.
-- *It changes a stable contract only by adding,* and only where the decision it serves says
-  the addition belongs there. Nothing here changes the add-on world (`wit/corduroy.wit`).
+- *It is given the test that ends it* (decided 22 December 2026). Before it is built its
+  entry says what would make it pass and what would make it fail. One that passes becomes
+  standard: its code moves where it belongs, its mark and its switch go, and what it
+  replaces is deleted. One that fails is deleted, and what it found is kept. The entries
+  from before that rule are given their test when they are next worked on.
+- *It may change the Rust API, within the limits [Design](design.md#what-is-stable) sets.*
+  Nothing here changes the add-on world (`wit/corduroy.wit`).
 - *It leaves what exists working.* An agent file, a log or a keyring item from before it
   reads and runs as it did.
 - *It is promised to nobody.* A name, a key or a field on this page may change or go.
@@ -52,7 +57,7 @@ remain opt-in even where the underlying mechanism now belongs to the harness.
 
 | | Question | What is built | Where |
 | --- | --- | --- | --- |
-| [X1](#x1-a-secret-lists-the-host-names-it-may-go-to) | [B9](open-questions.md#b9-how-does-a-secret-say-where-it-may-be-sent), with [T4](trials.md#t4-is-a-secrets-name-the-right-name-for-its-item) | A secret lists its host names, and a provider, an MCP server and an add-on's request are refused it for any other | `corduroy-core` (`secret`), `corduroy-wasm`, `corduroy-std`, `corduroy-keyring`, `corduroy-providers`, `corduroy-mcp`, the command |
+| [X1](#x1-a-secret-lists-the-host-names-it-may-go-to) | [B9](open-questions.md#b9-how-does-a-secret-say-where-it-may-be-sent), with [T4](trials.md#t4-is-a-secrets-name-the-right-name-for-its-item) | A secret lists its host names, and a provider, an MCP server and an add-on's request are refused it for any other | `corduroy-backends` (`secret`), `corduroy-wasm`, `corduroy-std`, `corduroy-keyring`, `corduroy-providers`, `corduroy-mcp`, the command |
 | [X2](#x2-shaping-a-request) | [G19](open-questions.md#g19-who-decides-what-the-model-sees) | Steps that change what the model is sent, registered by name, with what they did recorded | `src/shape.rs`, `src/loops.rs` |
 | [X3](#x3-one-list-of-topics-checked) | [C11](open-questions.md#c11-which-topics-and-payload-fields-are-frozen-and-where-is-the-one-list) | A test that holds the events reference to the topics the code raises | `crates/corduroy-cli/tests/topics.rs` |
 | [X4](#x4-the-trusted-base-measured) | [A4](open-questions.md#a4-what-enforces-the-freeze) | A script that measures the trusted base and compares it with a budget | `scripts/trusted-base.sh` |
@@ -89,7 +94,7 @@ remain opt-in even where the underlying mechanism now belongs to the harness.
 | [X36](#x36-an-add-on-host-that-is-not-webassembly) | [F7](open-questions.md#f7-is-the-contract-of-every-add-on-host-written-in-the-core) | A second add-on host, JavaScript on QuickJS, built from the core's contract alone and held to the same checks as the reference one | `crates/corduroy-js`, `corduroy-conformance` (`add_on`), `corduroy-cli` (`experimental`) |
 | [X37](#x37-what-an-add-on-hears-held-to-its-grant) | [D13](open-questions.md#d13-how-do-session-grants-narrow-event-delivery) | What a WebAssembly add-on hears held to its `log-read` grant: refused at start, filtered at delivery | `corduroy-wasm` (`add_on/hearing`, `WasmRuntime::with_granted_hearing`), `corduroy-cli` (`experimental`, the default agent) |
 | [X38](#x38-an-add-on-replaced-while-the-agent-runs) | [F8](open-questions.md#f8-can-an-add-on-be-replaced-while-the-agent-runs) | `App::replace`, a plugin put in another's place in the tree, and the command replacing an add-on whose code changed before the next run | `corduroy-core` (`context`), `corduroy-cli` (`agent`, `command`, `experimental`) |
-| [X39](#x39-a-guard-declared-before-it-starts) | [D13](open-questions.md#d13-how-do-session-grants-narrow-event-delivery), [H19](open-questions.md#h19-may-a-run-go-on-without-a-part-that-did-not-start) | An add-on gates only the points its entry lists in `gates`, one an add-on loads only what its loader may; and every load shows the gates the loads that led to it | `corduroy-core` (`add_on::undeclared`, `Load`), `corduroy-wasm` (`WasmRuntime::with_declared_guards`), `corduroy-cli` (`experimental`, the default agent) |
+| [X39](#x39-a-guard-declared-before-it-starts) | [D13](open-questions.md#d13-how-do-session-grants-narrow-event-delivery), [H19](open-questions.md#h19-may-a-run-go-on-without-a-part-that-did-not-start) | An add-on gates only the points its entry lists in `gates`, one an add-on loads only what its loader may; and every load shows the gates the loads that led to it | `corduroy-add-on` (`undeclared`, `Load`), `corduroy-wasm` (`WasmRuntime::with_declared_guards`), `corduroy-cli` (`experimental`, the default agent) |
 | [X40](#x40-the-harness-in-a-web-page) | [P14](open-questions.md#p14-how-does-it-reach-people), [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives), [F7](open-questions.md#f7-is-the-contract-of-every-add-on-host-written-in-the-core) | The core and the loop built for `wasm32-unknown-unknown` and bound to JavaScript, a web page as the host, and the shipped add-ons on the browser's own WebAssembly engine | `crates/corduroy-web`, `web/`, `scripts/web.sh`, `.github/workflows/web.yml` |
 | [X41](#x41-errands-a-tools-work-done-by-the-host) | [G29](open-questions.md#g29-how-does-a-tool-do-work-that-outlasts-its-call), [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives) | A tool whose work the host does: it only waits, the host lists such calls from the log and `carry_out` brings what each came to | `src/errand.rs`, `tests/errands.rs` |
 | [X43](#x43-a-bound-on-steps-that-ask-the-model-nothing) | [G33](open-questions.md#g33-what-bounds-a-runs-steps) | The driver ends a run after it exceeds a limit on consecutive applied steps without a model turn | `src/harness.rs` (`Harness::with_step_limit`, `Idle`), `corduroy-cli` (`experimental`), `tests/composition.rs` |
@@ -1778,7 +1783,9 @@ through the shell kernel;
    ([C15](open-questions.md#c15-can-a-person-answer-an-ask-at-add-onload)).
 5. *A decision point belongs to one plugin.* Two connected harnesses ask at the same
    point. The first to load declares it, and unloading that one takes the point from the
-   other, whose requests are then refused as asked at a point nobody declared.
+   other, whose requests are then refused as asked at a point nobody declared. *Built
+   since:* `Gates::share`, a declaration several plugins hold together, which the add-on
+   hosts use and the connected harness is still to.
 6. *Its session's grants do not reach the other side.* The design has work handed to
    another harness act "within the session it acts for". Nothing narrows it here: the
    other side has what the kernel gave it, which for the plain shell is everything this
@@ -2816,8 +2823,8 @@ the contract in the core alone", as the proof that the contract was moved whole.
 
 **The form tried.** `crates/corduroy-js`: `JsHost`, an `AddOnHost` that loads a JavaScript
 file setting a global `addOn` (`requires`, `activate(config)`, `callTool(name, input)`) and
-runs it on QuickJS (`rquickjs`). It depends on `corduroy-core` and nothing of ours besides;
-every rule it keeps it takes from `corduroy_core::add_on` (naming, `missing`, `resolve`,
+runs it on QuickJS (`rquickjs`). It depends on `corduroy-core`, `corduroy-backends` and
+`corduroy-add-on` and nothing of ours besides; every rule it keeps it takes from the last (naming, `missing`, `resolve`,
 `protects`, the topics). One thread owns each instance and takes one call at a time;
 what a call raises is committed once it returns, for the session the call served, and the
 current call is carried to that thread, so a stop ends a call. A call is bounded by
@@ -2993,7 +3000,7 @@ call of the agent, in every session (*What is missing*, 34).
 **The form tried.** `WasmRuntime::with_declared_guards` (`crates/corduroy-wasm`). When it is
 on, each add-on carries the points it was declared to guard (`WasmAddOn::guarding`, from
 `Load::guards`), and `register_gate` refuses one that answers for any other point as it
-starts, with `corduroy_core::add_on::undeclared`, beside the check that a gate does not hold
+starts, with `corduroy_add_on::undeclared`, beside the check that a gate does not hold
 what it decides. An add-on never declared may guard nothing. One loaded by an add-on is
 declared to guard what its loader may and no more, and the `add-on/load` request shows the
 gates that list as `guards` before anything is loaded. An `[[add-ons]]` entry says it with
@@ -3393,7 +3400,6 @@ what an embedder meets early, then what is only untidy.
 | 15 | **The types an embedder names are not all in the stable set,** and four shapes it depends on are JSON text no type describes. | the `use` lines of `tests/embedder.rs` | Decided for the types: what only a host touches is not promised at 1.0 ([G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set)). The shapes are still [D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract) and [E18](open-questions.md#e18-which-service-names-are-the-harnesss) |
 | 16 | **A signal that arrives before its wait is recorded is dropped.** Whoever raises one has to hear the `tool/wait` first. | nothing: the connected harness waits to hear it, so that none can | Decided, not built: such a signal is kept ([What an extension can reach](design.md#what-an-extension-can-reach)). Two narrower forms of it were faults, and are mended ([X21](#x21-another-harness-connected-as-a-plugin), 1) |
 | 17 | **Nothing tells an extension that runs are about to be driven** but a front end's opening, so one that is no front end registers as one. | `a_wait_an_earlier_process_left_is_answered_as_lost_when_runs_are_next_driven` (`crates/corduroy-acp/tests/connected.rs`) | no open question yet |
-| 19 | **A decision point belongs to the one plugin that declared it,** so two extensions of a kind cannot both stand behind one. | nothing | [D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract) |
 | 20 | **A process a kernel starts has no error stream,** so what it says when it cannot start is lost. | nothing | [B6](open-questions.md#b6-what-does-a-cell-return-and-what-can-a-spawned-process-be-given) |
 | 21 | **A tool says of itself only whether it reads,** and an answer to a gate cannot say that it lasts: both are things a protocol other harnesses speak has words for. | `only_the_option_that_allows_is_a_yes`, `a_title_is_one_short_line_…` (`crates/corduroy-acp`) | [B26](open-questions.md#b26-how-are-tool-names-kept-apart), [G6](open-questions.md#g6-what-can-a-person-answer-to-an-ask) |
 | 22 | **Each front end projects the log into what a person looks at itself:** sessions, runs, calls and waits, four times so far. | nothing | [P14](open-questions.md#p14-how-does-it-reach-people) ([X25](#x25-the-pages-reads-as-json-for-another-front-end), 1) |

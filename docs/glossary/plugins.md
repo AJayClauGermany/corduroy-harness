@@ -205,18 +205,26 @@ of the gates with the extension as the caller and leaves `tool/call`, `gate/deci
 
 ### kinds of contribution
 
-The seven kinds of thing a plugin contributes as far as the core is concerned, each with a
-registry, in two groups. The *harness kinds* (tools, prompt parts, gates, services) are
-what the loop consumes and an add-on can contribute. The *capability backends* (models,
-kernels, secrets) are what the add-on host's capabilities consume, and only extensions
-contribute them. The set is closed: after the freeze there is no eighth, and a new kind is
-a registry some extension provides, which an add-on reaches as a service. An extension also
+The five kinds of thing a plugin contributes as far as the core is concerned, each with a
+registry. The *harness kinds* (tools, prompt parts, gates, services) are what the loop
+consumes and an add-on can contribute; *models* are the fifth, and only extensions
+contribute them. The set is closed: after the freeze there is no sixth, and a new kind is
+a registry some extension provides, as the [backends](#capability-backend) are, which an add-on reaches as a service. An extension also
 contributes to the loop's own registries (operations, loops), which may gain more.
-
-- **Not** an [HTTP client](#http-client), which is part of the add-on contract.
 
 - **Not** an [extension kind](#extension-kind), a provider kind or a secret kind: see
   [kind](command.md#kind).
+
+### capability backend
+
+What a plugin uses to reach outside the harness: a kernel, a secret or an HTTP client. The
+crate `corduroy-backends` has their traits, their registries (`Kernels`, `Secrets`,
+`HttpClients`) and `Backends`, the plugin that provides the three. The harness provides
+none of them, so a host that wants them plugs `Backends` in, as the command does. A plugin
+that injects one stays pending where nobody has. The capabilities `kernel`, `secret` and
+`http` are how an add-on is lent one.
+
+- **Not** `Reach`, which is how an extension [reaches](#reach) other plugins.
 
 ### prompt part
 
@@ -234,10 +242,9 @@ that vary after the rest. An add-on's part cannot say so. A prototype
 ### HTTP client
 
 What the `http` capability sends a request through (`HttpClient`), registered in
-`HttpClients` by URL scheme. The core checks and records the request; the client sends it. A
-client must not follow redirects, since the add-on host checked one host name against the
-grant. Part of the add-on contract (`corduroy_core::add_on::http`), not a
-[kind of contribution](#kinds-of-contribution): only `http` consumes one.
+`HttpClients` by URL scheme. The add-on host checks and records the request; the client
+sends it. A client must not follow redirects, since the add-on host checked one host name
+against the grant. A [capability backend](#capability-backend).
 
 ## How an extension gets in
 

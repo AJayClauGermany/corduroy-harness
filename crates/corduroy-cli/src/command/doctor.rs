@@ -91,7 +91,7 @@ fn ask(agent: &Agent, model: &str) -> Result<String, String> {
 fn run_in(agent: &Agent, name: &str) -> Result<String, String> {
     let began = Instant::now();
     let cell = agent
-        .harness
+        .backends
         .kernels()
         .exec(name, &format!("echo {WORD}"), KERNEL_WAIT)
         .map_err(|error| error.to_string())?;
@@ -161,7 +161,7 @@ pub(super) fn doctor(agent: &Agent, places: &Places, standard: &Standard, out: &
         tried.result("plugin", &unstarted.plugin, Err(unstarted.reason.clone()));
     }
     credentials(agent, places, standard, &mut tried);
-    for kernel in agent.harness.kernels().names() {
+    for kernel in agent.backends.kernels().names() {
         tried.result("kernel", &kernel, run_in(agent, &kernel));
     }
     for model in models(agent) {

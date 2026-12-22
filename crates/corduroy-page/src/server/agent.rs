@@ -7,9 +7,9 @@
 
 use std::sync::Arc;
 
+use corduroy_backends::{KERNELS, Kernels};
 use corduroy_harness::core::{
-    Context, GATES, Gates, KERNELS, Kernels, MODELS, Models, PluginError, SERVICES, Services,
-    TOOLS, Tools,
+    Context, GATES, Gates, MODELS, Models, PluginError, SERVICES, Services, TOOLS, Tools,
 };
 use corduroy_harness::{FRONTS, Fronts, LOOPS, Loops, OPERATIONS, Operations, SHAPERS, Shapers};
 use serde_json::{Value, json};

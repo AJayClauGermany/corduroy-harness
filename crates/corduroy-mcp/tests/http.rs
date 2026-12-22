@@ -8,7 +8,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use corduroy_core::{App, FiberState, SECRETS, Secret, Secrets, TOOLS, Tools};
+use corduroy_backends::{SECRETS, Secret, Secrets};
+use corduroy_core::{App, FiberState, TOOLS, Tools};
 use corduroy_mcp::{Transport, mcp_server};
 
 /// The `Authorization` header among a request's header lines, or nothing.

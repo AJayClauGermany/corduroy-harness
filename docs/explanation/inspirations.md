@@ -13,7 +13,7 @@ version, with the research dates.
 | Project | The idea taken | Where it lives here |
 | --- | --- | --- |
 | [Cordis](#cordis-plugins-that-clean-up-after-themselves) | every registration is an effect that unloading reverts; plugins follow what they depend on | `corduroy-core::context` |
-| [Prime Intellect](#prime-intellect-a-kernel-that-remembers) | a long-lived kernel the model computes in, keeping state between calls | `corduroy-core::kernel`, `corduroy-shell` |
+| [Prime Intellect](#prime-intellect-a-kernel-that-remembers) | a long-lived kernel the model computes in, keeping state between calls | `corduroy-backends::kernel`, `corduroy-shell` |
 | [Hermes](#hermes-skills-the-agent-writes-for-itself) | skills the agent writes, loads and repairs for itself | `add-ons/skills` |
 | [Pi](#pi-a-run-that-survives-a-crash) | from Pi Durable: durability as a property of the loop and the log, each step one commit and each tool call's intent stored before it runs | `src/session.rs`, `src/harness.rs`, `corduroy-core::event`, `corduroy-jsonl` |
 | [OpenHands](#openhands-the-log-is-the-truth) | an append-only event stream as the source of truth; the conversation as a view of it | `corduroy-core::event`, `src/session.rs` |
@@ -123,9 +123,9 @@ and restore of the namespace, and a bridge that lets code in the kernel make req
 to the harness that runs it. The model builds up a computation over many steps instead of
 starting over each time, and keeps large data in the kernel rather than in its context.
 
-**How it works here.** A kernel is a core trait, `corduroy_core::Kernel`: run a cell with a
+**How it works here.** A kernel is a trait, `corduroy_backends::Kernel`: run a cell with a
 timeout, get back its output, its status and whether the output was cut short (past 1 MiB).
-Kernels are registered by name in the `Kernels` registry. The core ships none; `corduroy-shell`
+Kernels are registered by name in the `Kernels` registry. That crate ships none; `corduroy-shell`
 provides `ShellKernel`, a persistent POSIX shell (or PowerShell), and the agent file names
 them under `[kernels.*]`. The `bash` tool in `pi-tools` is a thin layer over the `kernel`
 capability, so state carries over between the model's calls. From the event stream

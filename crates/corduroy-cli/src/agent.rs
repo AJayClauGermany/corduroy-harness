@@ -66,8 +66,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use corduroy_add_on::{AddOnHost, CAPABILITIES, Load};
+use corduroy_backends::Backends;
 use corduroy_experimental::packages;
-use corduroy_harness::core::add_on::{AddOnHost, CAPABILITIES, Load};
 use corduroy_harness::core::{
     FiberId, FiberState, Grants, ModelInfo, Pattern, Plugin, Scope, capability,
 };
@@ -1370,6 +1371,9 @@ impl fmt::Display for Narrow {
 pub struct Agent {
     /// The harness, with every plugin loaded.
     pub harness: Harness,
+    /// What the plugins reach outside it through: the kernels, the secrets, the HTTP
+    /// clients.
+    pub backends: Backends,
     /// What it was put together from.
     pub file: AgentFile,
     /// The agent file that was read, if it came from one and is not the default agent.
@@ -1784,7 +1788,9 @@ pub fn assemble_from(
         harness = harness.with_output_limit(tokens);
     }
     let harness = file.experimental.settings(harness, file);
-    let mut failed = natives(&harness, file, places, standard)?;
+    let backends = Backends::new();
+    harness.plugin(backends.clone());
+    let mut failed = natives(&harness, &backends, file, places, standard)?;
     failed.extend(extend(&harness, file, places, standard)?);
     failed.extend(tried(&harness, file, places, standard)?);
     let (unstarted_add_ons, in_place) = add_ons(&harness, file, places, standard, &log)?;
@@ -1798,6 +1804,7 @@ pub fn assemble_from(
     };
     Ok(Agent {
         harness,
+        backends,
         file: file.clone(),
         source: places.file.clone(),
         log,
@@ -1858,6 +1865,7 @@ fn load(
 /// providers that could not be built but that the agent can do without.
 fn natives(
     harness: &Harness,
+    backends: &Backends,
     file: &AgentFile,
     places: &Places,
     standard: &Standard,
@@ -1879,7 +1887,7 @@ fn natives(
         )?;
         loaded.push((format!("extension {kind}"), id));
     }
-    let mut failed = providers(harness, file)?;
+    let mut failed = providers(harness, backends, file)?;
     // Before what names one: an MCP server reveals its token when it connects.
     for (name, secret) in &file.secrets {
         let what = format!("secret `{name}`");
@@ -1922,7 +1930,11 @@ fn natives(
 }
 
 /// The providers. Returns those that could not be built but that the agent can do without.
-fn providers(harness: &Harness, file: &AgentFile) -> Result<Vec<Unstarted>, AgentError> {
+fn providers(
+    harness: &Harness,
+    backends: &Backends,
+    file: &AgentFile,
+) -> Result<Vec<Unstarted>, AgentError> {
     let mut failed = Vec::new();
     for (name, entry) in &file.providers {
         if let Some(secret) = &entry.spec.secret
@@ -1941,7 +1953,7 @@ fn providers(harness: &Harness, file: &AgentFile) -> Result<Vec<Unstarted>, Agen
             .iter()
             .map(|(model, stated)| (model.clone(), stated.info()))
             .collect();
-        match corduroy_providers::build_with(name, &spec, harness.secrets()) {
+        match corduroy_providers::build_with(name, &spec, backends.secrets()) {
             Ok(built) => {
                 let described = entry
                     .models
@@ -2227,7 +2239,8 @@ fn built(
 
 #[cfg(test)]
 mod tests {
-    use corduroy_harness::core::{SECRETS, Secret, Secrets, plugin_fn};
+    use corduroy_backends::{SECRETS, Secret, Secrets};
+    use corduroy_harness::core::plugin_fn;
     use corduroy_std::ENV_SECRET;
 
     use super::*;
@@ -2577,7 +2590,7 @@ mod tests {
         assert_eq!(agent.failed, Vec::new());
         let point = format!("{}/leave", workspace.display());
         assert!(agent.harness.gates().declared(&point));
-        assert_eq!(agent.harness.kernels().names(), ["scratch"]);
+        assert_eq!(agent.backends.kernels().names(), ["scratch"]);
     }
 
     #[test]
@@ -2609,7 +2622,7 @@ mod tests {
         let places = Places::new(corduroy_test_support::scratch("cli-kernel-kinds"), None);
         let bash = format!("{BARE}[kernels.work]\nkind = \"shell\"\nprogram = \"bash\"\n");
         let agent = assemble(&AgentFile::parse(&bash).unwrap(), &places).unwrap();
-        assert_eq!(agent.harness.kernels().names(), ["work"]);
+        assert_eq!(agent.backends.kernels().names(), ["work"]);
         // The log stays locked while an agent holds it.
         drop(agent);
 
@@ -2636,7 +2649,7 @@ mod tests {
                 Ok(Box::new(corduroy_std::shell::shell_kernel(asked.name, "/")))
             }));
         let agent = assemble_from(&file, &places, &with_docker).unwrap();
-        assert_eq!(agent.harness.kernels().names(), ["box"]);
+        assert_eq!(agent.backends.kernels().names(), ["box"]);
     }
 
     #[test]
@@ -2649,11 +2662,11 @@ mod tests {
 
         // The HTTP client comes with every agent, unless the command leaves it out.
         let agent = assemble(&file, &places).unwrap();
-        assert_eq!(agent.harness.http().names(), ["http", "https"]);
+        assert_eq!(agent.backends.http().names(), ["http", "https"]);
         drop(agent);
         let bare = Standard::new().without_kind("http-client");
         let agent = assemble_from(&file, &places, &bare).unwrap();
-        assert_eq!(agent.harness.http().names(), Vec::<String>::new());
+        assert_eq!(agent.backends.http().names(), Vec::<String>::new());
         drop(agent);
 
         // Another store for the log: here, none at all.
@@ -2679,8 +2692,8 @@ mod tests {
     struct Echoing;
 
     impl AddOnHost for Echoing {
-        fn load(&self, load: Load) -> Result<corduroy_harness::core::add_on::Loaded, String> {
-            use corduroy_harness::core::add_on::Loaded;
+        fn load(&self, load: Load) -> Result<corduroy_add_on::Loaded, String> {
+            use corduroy_add_on::Loaded;
 
             let said = format!(
                 "{} {} {}",
@@ -2775,7 +2788,7 @@ mod tests {
                 Ok(Box::new(plugin_fn(asked.name, &[], |_| Ok(()))))
             });
         let agent = assemble_with(&file, &places, &own).unwrap();
-        assert_eq!(agent.harness.secrets().names(), ["token-from-the-keyring"]);
+        assert_eq!(agent.backends.secrets().names(), ["token-from-the-keyring"]);
         assert!(agent.failed.is_empty(), "{:?}", agent.failed);
     }
 

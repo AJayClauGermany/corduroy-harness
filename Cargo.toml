@@ -21,6 +21,10 @@ categories = ["development-tools"]
 corduroy-harness = { path = ".", version = "0.1.0", default-features = false }
 # Without `std` unless a member asks for it, so the harness can be built for a device.
 corduroy-core = { path = "crates/corduroy-core", version = "0.1.0", default-features = false }
+# What a plugin reaches outside the harness through: kernels, secrets, HTTP clients.
+corduroy-backends = { path = "crates/corduroy-backends", version = "0.1.0", default-features = false }
+# The contract every add-on host keeps.
+corduroy-add-on = { path = "crates/corduroy-add-on", version = "0.1.0", default-features = false }
 corduroy-wasm = { path = "crates/corduroy-wasm", version = "0.1.0" }
 corduroy-jsonl = { path = "crates/corduroy-jsonl", version = "0.1.0" }
 corduroy-folder = { path = "crates/corduroy-folder", version = "0.1.0" }
@@ -118,6 +122,8 @@ serde_json = { workspace = true }
 tokio = { workspace = true, optional = true }
 
 [dev-dependencies]
+corduroy-add-on = { workspace = true, features = ["std"] }
+corduroy-backends = { workspace = true, features = ["std"] }
 # Extensions the demo and the tests plug in: a shell kernel and a log in a file.
 corduroy-jsonl = { workspace = true }
 corduroy-shell = { workspace = true }

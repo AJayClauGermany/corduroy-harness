@@ -8,11 +8,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use corduroy_core::add_on::scope_key;
+use corduroy_add_on::ADD_ON_LOAD;
+use corduroy_add_on::scope_key;
+use corduroy_backends::{HTTP, HttpClients, KERNELS, Kernels, SECRETS, Secrets};
 use corduroy_core::{
-    ADD_ON_LOAD, App, Asked, Asks, Decision, Draft, EventStream, FiberState, GATES, Gate, Gates,
-    HTTP, HttpClients, KERNELS, Kernels, MODELS, Models, PROMPTS, Prompts, Query, SECRETS,
-    SERVICES, Scope, Secrets, Source, TOOLS, ToolError, Tools, Verdict,
+    App, Asked, Asks, Decision, Draft, EventStream, FiberState, GATES, Gate, Gates, MODELS, Models,
+    PROMPTS, Prompts, Query, SERVICES, Scope, Source, TOOLS, ToolError, Tools, Verdict,
 };
 use corduroy_shell::ShellKernel;
 use corduroy_test_support::{add_on, scratch};
