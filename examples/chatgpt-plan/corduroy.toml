@@ -1,4 +1,5 @@
-# The default agent with its model paid for by a ChatGPT plan, not an API key.
+# An agent with most of the shipped add-ons on, its model paid for by a ChatGPT plan, not an
+# API key.
 #
 #   cargo corduroy --agent examples/chatgpt-plan/corduroy.toml login
 #   cargo corduroy --agent examples/chatgpt-plan/corduroy.toml --workspace DIR run "..."

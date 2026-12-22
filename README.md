@@ -108,8 +108,9 @@ cargo corduroy --workspace ~/some/project      # talk to the agent; /help for co
 
 `init` writes the agent to `corduroy.toml` so you can change it: the providers, the kernels,
 each add-on and exactly what it is granted, with each key read from your operating system's
-keyring where the machine has one. It is the Pi tools on a shell in the workspace, skills,
-and an approval gate that asks before anything that writes. Without an agent file the same
+keyring where the machine has one. It is the Pi tools on a shell in the workspace, search, a
+web page as text, and an approval gate that asks before anything that writes; skills, memory,
+sub-agents and the rest are in the file, off, a line each from being on. Without an agent file the same
 agent runs on a model served on this machine by Ollama: no key is read from the environment
 unless a file says so.
 `corduroy run <prompt>` runs one prompt; `corduroy

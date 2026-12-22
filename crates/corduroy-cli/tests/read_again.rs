@@ -216,12 +216,16 @@ fn without_the_switch_new_code_waits_for_a_restart() {
 }
 
 /// The default agent with hearing held to the grant, `text` its file, and only those of its
-/// add-ons that listen: `skills`, `inspect` and `viewer`.
+/// add-ons that listen: `skills` (which it leaves off, turned on here), `inspect` and
+/// `viewer`.
 fn listeners(text: &str) -> Result<AgentFile, AgentError> {
     let mut file = AgentFile::parse(text)?;
     file.experimental.hearing = Some("granted".to_owned());
     file.add_ons
         .retain(|entry| ["skills", "inspect", "viewer"].contains(&entry.name.as_str()));
+    for entry in &mut file.add_ons {
+        entry.enabled = true;
+    }
     Ok(file)
 }
 
@@ -231,7 +235,7 @@ fn listeners(text: &str) -> Result<AgentFile, AgentError> {
 fn the_default_agents_listeners_start_where_hearing_is_granted() {
     let places = Places::new(scratch("cli-hearing-granted"), None);
     let file = listeners(&AgentFile::default_text()).unwrap();
-    assert!(file.add_ons.len() >= 2, "{:?}", file.add_ons);
+    assert_eq!(file.add_ons.len(), 3, "{:?}", file.add_ons);
 
     let agent = assemble(&file, &places).unwrap();
 
@@ -285,4 +289,71 @@ fn the_default_agents_guards_start_where_guards_are_declared() {
         .map(|unstarted| unstarted.plugin.as_str())
         .collect();
     assert_eq!(refused, ["approval"]);
+}
+
+/// The names of the tools `agent` has, in order.
+fn tools_of(agent: &Agent) -> Vec<String> {
+    let mut names: Vec<String> = agent
+        .harness
+        .tools()
+        .specs()
+        .into_iter()
+        .map(|spec| spec.name)
+        .collect();
+    names.sort();
+    names
+}
+
+/// The default agent offers few tools, and does not warn that approval's allow list names
+/// tools of the add-ons it leaves off.
+#[test]
+fn the_default_agent_offers_few_tools_and_warns_of_none_it_leaves_off() {
+    let places = Places::new(scratch("cli-default-on"), None);
+    let file = AgentFile::parse(&AgentFile::default_text()).unwrap();
+
+    let agent = assemble(&file, &places).unwrap();
+
+    assert!(agent.failed.is_empty(), "{:?}", agent.failed);
+    assert_eq!(
+        tools_of(&agent),
+        [
+            "bash",
+            "edit",
+            "find",
+            "grep",
+            "now",
+            "read",
+            "tree",
+            "web_fetch",
+            "write"
+        ]
+    );
+    assert_eq!(agent.unmatched(), []);
+}
+
+/// Each add-on the default agent leaves off works once it is turned on: its grants, its
+/// tools' bare names and their place on approval's allow list are ready.
+#[test]
+fn what_the_default_agent_leaves_off_is_ready_to_be_turned_on() {
+    let places = Places::new(scratch("cli-default-off"), None);
+    let mut file = AgentFile::parse(&AgentFile::default_text()).unwrap();
+    // `pi-tools` and the like start in the test above; `approval` holds the allow list.
+    file.add_ons
+        .retain(|entry| !entry.enabled || entry.name == "approval");
+    for entry in &mut file.add_ons {
+        entry.enabled = true;
+    }
+    let mut ready: Vec<&str> = corduroy_test_support::SHIPPED_NAMES
+        .iter()
+        .filter(|(add_on, ..)| file.add_ons.iter().any(|entry| entry.name == *add_on))
+        .map(|(_, _, bare)| *bare)
+        .collect();
+    ready.sort_unstable();
+    assert_eq!(ready.len(), 17);
+
+    let agent = assemble(&file, &places).unwrap();
+
+    assert!(agent.failed.is_empty(), "{:?}", agent.failed);
+    assert_eq!(tools_of(&agent), ready);
+    assert_eq!(agent.unmatched(), []);
 }

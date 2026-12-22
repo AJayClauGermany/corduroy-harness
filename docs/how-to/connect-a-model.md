@@ -119,7 +119,7 @@ file, and the entry has to say so: add `keep = "file"`. It is then in
 browser either, sign in on one that has, with `keep = "file"`, then copy that file over a
 secure channel to the same place there.
 
-`examples/chatgpt-plan/corduroy.toml` is the default agent set up this way.
+`examples/chatgpt-plan/corduroy.toml` is an agent set up this way.
 
 ## Ollama
 
@@ -179,7 +179,7 @@ context_tokens = 16384
 ```
 
 [`examples/local-model/corduroy.toml`](../../examples/local-model/corduroy.toml) is a whole
-agent set up this way.
+agent set up this way, with more of the shipped add-ons on than `corduroy init` turns on.
 
 A model of a billion parameters or two is led astray by a long list of tools: asked to
 change one file, it may list skills or search its own history first.

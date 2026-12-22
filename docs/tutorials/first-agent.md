@@ -135,10 +135,10 @@ log       /home/you/corduroy-tutorial/.corduroy/log.jsonl
 models    main
 kernels   shell
 gates     approval, inspect
-points    add-on/load, session/start, tool/call
+points    add-on/load, session/start, tool/call, tool/name
 fronts    none (the terminal alone)
+layers    compaction-layer
 tool      bash (= pi-tools__bash)
-tool      delegate (= subagents__delegate)
 tool      edit (= pi-tools__edit)
 tool      find (read-only) (= search__find)
 tool      grep (read-only) (= search__grep)
@@ -155,7 +155,9 @@ inside the workspace, from being written. Two of the add-ons are
 decision point). Tools marked `read-only` said they change nothing, and `approval`, in its
 default `smart` mode, lets those through without asking you. Each tool is named by the
 add-on that offers it (`pi-tools__bash`), and the `[tools]` table near the top of the file
-gives it the short name the model knows it by (`bash`).
+gives it the short name the model knows it by (`bash`). More add-ons (a to-do list, memory,
+sub-agents and others) are at the end of the file, off: take out an entry's
+`enabled = false` to turn it on.
 
 ## 6. Give it a task
 

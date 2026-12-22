@@ -251,8 +251,11 @@ a ChatGPT plan's is followed by what to do about it, as after a run.
   [ChatGPT plan](../how-to/connect-a-model.md#a-chatgpt-plan-instead-of-an-api-key)) or
   `ollama`. Left out, it is chosen from the environment: Anthropic if `ANTHROPIC_API_KEY` is
   set, else OpenAI if `OPENAI_API_KEY` is set, else a local Ollama. With both keys set, it
-  also writes a second provider, `reviewer`, so the `review` add-on asks the other vendor's
-  model.
+  also writes a second provider, `reviewer`, and turns the `review` add-on on, which asks the
+  other vendor's model.
+- *What it can do.* Nine tools: files, a shell, searching, a web page and the date. The other
+  [shipped add-ons](shipped-add-ons.md) are in the file and off, each turned on by taking out
+  its `enabled = false`.
 - *Where its keys come from.* Each provider names a `[secrets.<name>]` entry (`anthropic`,
   `openai`, `chatgpt`). The entry is of `kind = "keyring"` where this machine has a
   keyring, and reads the environment variable (`env = "ANTHROPIC_API_KEY"`) where it has
@@ -458,7 +461,7 @@ several. The agent is not put together for this.
 | `<workspace>/.corduroy/log.jsonl` | the event log (the agent file's `log` moves it) |
 | `<workspace>/.corduroy/log/` | the event log as a folder, where the agent file says [`store = "folder"`](agent-file.md#experimental) (a prototype) |
 | `<workspace>/.corduroy/cache/` | compiled add-ons, so a second start is fast |
-| `<workspace>/.corduroy/skills/`, `memory/` | what the default agent's `skills` and `memory` add-ons keep |
+| `<workspace>/.corduroy/skills/`, `memory/` | what the `skills` and `memory` add-ons keep, where the agent file turns them on |
 | `<workspace>/.corduroy/viewer/` | the [`viewer`](shipped-add-ons.md#viewer) add-on's page of the log, as files, for when `corduroy` is not running: open `index.html` in a browser. A copy of the log, which add-ons granted the workspace can read |
 | `~/.config/corduroy/` (`$XDG_CONFIG_HOME/corduroy`; on Windows `%APPDATA%\corduroy`) | what is yours whatever you work on: `chatgpt/<secret>.json`, a ChatGPT sign-in (readable by you alone) where its entry says `keep = "file"`, and `host-id`, a random name for this computer that the sign-in sends |
 | your keyring, service `corduroy` | the values of `kind = "keyring"` secrets, each under its secret's name, and the ChatGPT sign-ins kept there, as `chatgpt-sign-in.<secret>`: in the macOS Keychain (Keychain Access shows them), the Windows Credential Manager (as `<name>.corduroy`) or the Secret Service on Linux (`secret-tool search service corduroy`) |

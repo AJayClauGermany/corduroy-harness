@@ -191,7 +191,8 @@ fix itself, and disclose them progressively:
   improve a skill. A curator later ages out skills nobody uses.
 
 **How it works here.** `add-ons/skills` is an add-on that holds `fs-read` and `fs-write` on
-its own skills directory (`.corduroy/skills` in the default agent) and `events` on
+its own skills directory (`.corduroy/skills` in the default agent, which lists it and leaves
+it off) and `events` on
 `skills/*`, and nothing else. It offers `skills_list`, `skill_view` and `skill_manage`
 (`create`, `patch` by one unique string or by whole content, `delete`), validates names and
 front matter, and contributes the index to every system prompt:

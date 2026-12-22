@@ -8,8 +8,8 @@
 #
 # What is left is `pi-tools` (read, write, edit, bash, tree) and `search` (grep, find). No
 # skills, to-do list, memory, recall, summarize or sub-agents: add an entry back from
-# `examples/local-model/corduroy.toml`, which is the whole default agent, when a model
-# shows it can use it. `approval` and `compact` stay; neither offers the model a tool. The
+# `examples/local-model/corduroy.toml`, which has most of the shipped add-ons on, when a
+# model shows it can use it. `approval` and `compact` stay; neither offers the model a tool. The
 # `nudges` extension is on, which the default agent leaves off.
 
 system = """

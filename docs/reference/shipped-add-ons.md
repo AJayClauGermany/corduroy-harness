@@ -2,14 +2,21 @@
 
 The add-ons in [`add-ons/`](../../add-ons), built with `cargo add-ons` to
 `add-ons/target/wasm32-unknown-unknown/release/<name>.wasm` (with `-` as `_`). Every one but
-`add-on-manager` is in the default agent (`corduroy init`), which grants each exactly what is
-listed here. Configuration goes in the entry's `config`; every key is optional unless marked.
+`lean-shell` has an entry in the default agent (`corduroy init`), which grants each exactly
+what is listed here. Configuration goes in the entry's `config`; every key is optional unless marked.
 
 Each crate's documentation (`src/lib.rs`) is the authoritative description.
 
 A tool is named here by its own name. In an agent it is `<add-on>__<tool>` (`todo__write`),
 unless the agent file's [`[tools]`](agent-file.md#tools) gives it a bare name; `init` gives
 each the name in brackets where one is shown (`todo_write`), and every other its own.
+
+In the default agent these are on: `pi-tools`, `search`, `fetch`, `approval`, `inspect`,
+`hints`, `today`, `compact` and `viewer`, which offer the model nine tools between them. The
+others are there and off, because each tool more is described to the model in every request:
+`skills`, `todo`, `memory`, `recall`, `summarize`, `review` (on where `init` finds a second
+vendor's key), `subagents` and `add-on-manager`. Take an entry's `enabled = false` out to
+turn one on; its grants and its tools' bare names are ready.
 
 ## pi-tools
 
@@ -144,8 +151,8 @@ A gate at `tool/call`: permission modes, after Goose.
 Config: `mode`, `allow` (tool names that always run), `deny` (tool names that never run;
 wins over `allow`). Names are matched exactly, as the tools go by in this agent (the bare
 name where [`[tools]`](agent-file.md#tools) gives one): a `deny` entry that is the name of no
-tool keeps `corduroy` from driving any run, and an `allow` entry that is warns. Grants:
-none. Its entry says `gates = ["tool/call"]`, which only
+tool keeps `corduroy` from driving any run, and an `allow` entry that is warns, unless
+`[tools]` gives the name to an add-on that is listed and off. Grants: none. Its entry says `gates = ["tool/call"]`, which only
 [`guards = "declared"`](agent-file.md#experimental) (a prototype) holds it to.
 
 ## inspect
@@ -221,8 +228,8 @@ A second model reviews the change in the workspace: what `git diff <base>` shows
 files git does not track yet, sent once through `llm` with what the change is meant to do.
 Its findings are the tool's result, for the model in the loop to fix. The reviewer has no
 tools of its own; it sees what it is sent. In the agent `corduroy init` writes it is the
-other vendor's model when both `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` are set where `init`
-is run, else the same model.
+other vendor's model, and on, when both `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` are set
+where `init` is run; else it is the same model, and off.
 
 Tool: `review` (`goal`, `base`, `paths`: more files to read whole; read-only). With no
 change and no `paths`, the reviewer is not asked. Config: `model` (required, as

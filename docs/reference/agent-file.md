@@ -347,7 +347,8 @@ todo_write = "todo__write"
   allows it; with no gate's answer, the add-on taking it does not start.
 - **The approval gate's lists name tools by what they go by here.** A name on its `deny`
   list that no tool goes by (a line taken out, a tool renamed) stops any run from being
-  driven, since it would refuse nothing; one on its `allow` list is warned about.
+  driven, since it would refuse nothing; one on its `allow` list is warned about, unless
+  this table gives it to an add-on that is listed and off (`enabled = false`).
 - **What an add-on loads holds no bare name,** nor does a package the agent writes: their
   tools go by their full names.
 
@@ -472,4 +473,4 @@ config = { mode = "smart", allow = ["fetch__fetch"] }
 
 `corduroy init` writes the full default agent, with a comment on each entry; it is the best
 starting point. [`examples/local-model/corduroy.toml`](../../examples/local-model/corduroy.toml)
-is the same agent with a model on this machine.
+is one with a model on this machine and more of the shipped add-ons on.
