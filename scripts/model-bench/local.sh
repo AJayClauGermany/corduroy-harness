@@ -7,8 +7,9 @@
 #
 # Usage: scripts/model-bench/local.sh run MODELS NAME [trials=N] [tier=T,..] [only=TASK,..]
 #                                         [climb=RATE] [fresh] [lean] [agent=NAME]
-#                                         [skip-coding]
-#        scripts/model-bench/local.sh models      the models that can be named
+#                                         [skip-coding] [engine=llama|mlx]
+#        scripts/model-bench/local.sh models [engine=llama|mlx]
+#                                                 the models that can be named
 #        scripts/model-bench/local.sh tasks       the tasks that can be named
 #        scripts/model-bench/local.sh check       the sandbox alone, no model (macOS)
 #        scripts/model-bench/local.sh stop        stop the model server
@@ -21,7 +22,8 @@
 # exactly as the same words on this command line are, and they are done one at a time.
 #
 # MODELS is `all` or names from `models`, separated by commas. NAME names the run: its
-# results are in .bench-runs/NAME. On macOS the agent's shell is behind the sandbox runtime
+# results are in .bench-runs/NAME. `engine=mlx` serves them with MLX (a Mac with Apple
+# Silicon) in place of llama.cpp; `models engine=mlx` lists the ones it can. On macOS the agent's shell is behind the sandbox runtime
 # (`--srt`); elsewhere run.sh's own wall applies (see README.md).
 set -euo pipefail
 
@@ -31,6 +33,15 @@ cd "$root"
 refuse() {
   printf 'local.sh: %s\n' "$1" >&2
   exit 2
+}
+
+# `engine=llama` or `engine=mlx`, checked; the engine to serve with is then in `engine`.
+engine=llama
+choose_engine() {
+  case $1 in
+    engine=llama | engine=mlx) engine=${1#engine=} ;;
+    *) refuse "engine is llama or mlx" ;;
+  esac
 }
 
 # Nothing of the caller's choosing reaches the scripts below but the arguments checked here.
@@ -89,8 +100,9 @@ shift
 
 case $action in
   models)
-    [ $# -eq 0 ] || refuse "models takes no arguments"
-    exec scripts/local-model.sh models
+    [ $# -le 1 ] || refuse "models takes one setting at most, engine="
+    [ $# -eq 0 ] || choose_engine "$1"
+    CORDUROY_LOCAL_MODEL_ENGINE=$engine exec scripts/local-model.sh models
     ;;
   stop)
     [ $# -eq 0 ] || refuse "stop takes no arguments"
@@ -142,7 +154,10 @@ esac
 models=$1 run=$2
 shift 2
 
-known=$(scripts/local-model.sh models | awk '{print $1}')
+for setting in "$@"; do
+  case $setting in engine=*) choose_engine "$setting" ;; esac
+done
+known=$(CORDUROY_LOCAL_MODEL_ENGINE=$engine scripts/local-model.sh models | awk '{print $1}')
 if [ "$models" != all ]; then
   [[ $models =~ ^[a-z0-9][a-z0-9.-]*(,[a-z0-9][a-z0-9.-]*)*$ ]] || refuse "models are names separated by commas, or \`all\`"
   IFS=, read -ra asked <<<"$models"
@@ -159,7 +174,7 @@ if [ -d ".bench-runs/$run" ] && [ -n "$(find ".bench-runs/$run" -name trials -pr
   refuse ".bench-runs/$run holds a link; remove it or name the run something else"
 fi
 
-arguments=(--models "$models" --out ".bench-runs/$run")
+arguments=(--models "$models" --out ".bench-runs/$run" --engine "$engine")
 for setting in "$@"; do
   case $setting in
     trials=*)
@@ -187,7 +202,8 @@ for setting in "$@"; do
       esac
       ;;
     skip-coding) arguments+=(--skip-coding) ;;
-    *) refuse "unknown setting \`$setting\`: trials=, tier=, only=, climb=, fresh, lean, agent= or skip-coding" ;;
+    engine=*) ;; # chosen above, before the models were checked
+    *) refuse "unknown setting \`$setting\`: trials=, tier=, only=, climb=, fresh, lean, agent=, skip-coding or engine=" ;;
   esac
 done
 needed=(cargo python3 git)

@@ -325,6 +325,8 @@ class Config:
             {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}.get(args.provider or "")
         )
         self.platform = f"{platform.system()} {platform.machine()}"
+        # What served the model, where the bench served it: llama.cpp or MLX.
+        self.engine: str | None = getattr(args, "engine", None) if getattr(args, "models", None) else None
         self.srt = args.srt_path
         self.srt_path_env = args.srt_path_env
         if self.srt and not self.out.is_relative_to(ROOT / ".bench-runs"):
@@ -756,6 +758,7 @@ class Trial:
             "trial": number,
             "model": self.config.model,
             "platform": self.config.platform,
+            "engine": self.config.engine,
             "passed": not self.failures and not crashed,
             "failures": self.failures + ([f"the bench itself failed: {crashed}"] if crashed else []),
             "notes": self.notes,
@@ -939,6 +942,9 @@ def compare(
     lines = []
     platforms = sorted({record.get("platform", "?") for rs in models.values() for record in rs})
     lines.append(f"Platform: {', '.join(platforms)}.")
+    engines = sorted({r["engine"] for rs in models.values() for r in rs if r.get("engine")})
+    if engines:
+        lines.append(f"Engine: {', '.join(engines)}.")
     if any(not record.get("isolated") for records in models.values() for record in records):
         lines.append("NOT ISOLATED in at least one trial: an agent could read the checks.")
     lines.append("")
@@ -1080,8 +1086,11 @@ def collect(
 
 
 def local_model(action: str, model: str, check: bool = True, port: int | None = None) -> str:
-    """Run `scripts/local-model.sh` for one of the models it knows by name."""
-    env = {**os.environ, "CORDUROY_LOCAL_MODEL": model}
+    """Run `scripts/local-model.sh` for one of the models it knows by name (its default
+    without one), with the engine `--engine` chose."""
+    env = dict(os.environ)
+    if model:
+        env["CORDUROY_LOCAL_MODEL"] = model
     if port:
         env["CORDUROY_LOCAL_MODEL_PORT"] = str(port)
     done = subprocess.run(
@@ -1401,6 +1410,13 @@ def main() -> int:
     )
     parser.add_argument("--port", type=int, help="the port a model of --models is served on (8080)")
     parser.add_argument(
+        "--engine",
+        choices=["llama", "mlx"],
+        default=os.environ.get("CORDUROY_LOCAL_MODEL_ENGINE", "llama"),
+        help="what serves --models: llama.cpp (`llama`) or, on a Mac with Apple Silicon, MLX "
+        "(`mlx`); `scripts/local-model.sh models` lists each one's models. Records say which",
+    )
+    parser.add_argument(
         "--provider",
         help="a hosted model in the local one's place: the provider's kind (`anthropic`, "
         "`openai`), with --model-id; results go under <out>/<label>",
@@ -1452,6 +1468,8 @@ def main() -> int:
         "--add-ons", default=str(ROOT / "add-ons/target/wasm32-unknown-unknown/release")
     )
     args = parser.parse_args()
+    # `scripts/local-model.sh` reads the engine from its environment, wherever it is run from.
+    os.environ["CORDUROY_LOCAL_MODEL_ENGINE"] = args.engine
     if args.lean and args.agent not in (None, "lean"):
         parser.error("--lean is --agent lean; give one of them")
     if args.keyring_secret is not None:
@@ -1537,7 +1555,7 @@ def main() -> int:
         if args.provider:
             sys.stdout.write(collect(base, tasks.TIERS, tasks.LADDER, tasks.TASKS) + "\n")
         return 0
-    known = [line.split()[0] for line in local_model("models", "lfm3-1.7b").splitlines()]
+    known = [line.split()[0] for line in local_model("models", "").splitlines()]
     models = known if args.models == "all" else args.models.split(",")
     unknown = [model for model in models if model not in known]
     if unknown:
@@ -1551,7 +1569,7 @@ def main() -> int:
         for model in models:
             local_model("setup", model)
         first = args.port or 8080
-        if not MACOS:
+        if not MACOS and args.engine == "llama":
             # On a processor alone, servers that each take every core starve one another
             # (a twentieth of the speed, measured): share the cores out. A Mac's GPU does
             # the work there, and is shared by itself.
