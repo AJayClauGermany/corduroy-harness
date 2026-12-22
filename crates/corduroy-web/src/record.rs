@@ -264,6 +264,9 @@ pub fn grants(value: &Value) -> Result<Grants, String> {
         };
         grants = grants.grant(capability.clone(), scope);
     }
+    if let Some(why) = grants.flaw() {
+        return Err(why);
+    }
     Ok(grants)
 }
 

@@ -47,7 +47,7 @@ fn built() -> PathBuf {
 /// `path` and everything under it, as patterns of a grant request.
 fn under(path: &Path) -> [String; 2] {
     let path = path.to_string_lossy();
-    [path.to_string(), format!("{path}/*")]
+    [path.to_string(), format!("{path}/**")]
 }
 
 /// A load request's grants: every capability in `imports` with an empty scope, but those
@@ -134,7 +134,7 @@ fn broker(runtime: WasmRuntime, work: PathBuf) -> impl Plugin {
     plugin_fn("broker", &[LEDGER], move |ctx| {
         let readable = Scope::subtree(&built().to_string_lossy())
             .allow(work.to_string_lossy().into_owned())
-            .allow(format!("{}/*", work.to_string_lossy()));
+            .allow(format!("{}/**", work.to_string_lossy()));
         let root = testbed(
             &runtime,
             "root",

@@ -196,7 +196,7 @@ class AddOn:
 
     def on(self, *topics: str):
         """Call the decorated function with each event whose topic matches one of `topics`
-        (`*` matches any run of characters)."""
+        (`*` matches within a `/`-segment, and alone everything)."""
 
         def register(run):
             for topic in topics:

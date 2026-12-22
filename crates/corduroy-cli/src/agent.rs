@@ -22,7 +22,7 @@
 //! name = "pi-tools"
 //! path = "pi_tools.wasm"
 //! config = { kernel = "shell" }
-//! grants = { fs-read = ["{workspace}", "{workspace}/*"], kernel = "shell" }
+//! grants = { fs-read = ["{workspace}/**"], kernel = "shell" }
 //! ```
 //!
 //! MCP servers go under `[mcp.<name>]`, with a `command` (started through a kernel, `shell`
@@ -68,7 +68,9 @@ use std::time::Duration;
 
 use corduroy_experimental::packages;
 use corduroy_harness::core::add_on::{AddOnHost, CAPABILITIES, Load};
-use corduroy_harness::core::{FiberId, FiberState, Grants, ModelInfo, Plugin, Scope};
+use corduroy_harness::core::{
+    FiberId, FiberState, Grants, ModelInfo, Pattern, Plugin, Scope, capability,
+};
 use corduroy_harness::wasm::WORLD;
 use corduroy_harness::{Harness, ProcessInfo, provider};
 use corduroy_providers::ProviderSpec;
@@ -335,6 +337,19 @@ pub struct AddOnEntry {
     pub gates: Option<Vec<String>>,
 }
 
+impl AddOnEntry {
+    /// Why one of its grants cannot be read, if one cannot.
+    fn flaw(&self) -> Option<String> {
+        self.grants.iter().find_map(|(capability, grant)| {
+            grant
+                .patterns()
+                .into_iter()
+                .find_map(|pattern| capability::flaw(capability, &Pattern::new(pattern)))
+                .map(|why| format!("its grant of `{capability}` cannot be read: {why}"))
+        })
+    }
+}
+
 const fn yes() -> bool {
     true
 }
@@ -410,6 +425,43 @@ impl AgentFile {
         Self::parse(&text).map_err(|error| AgentError::new(format!("{}: {error}", path.display())))
     }
 
+    /// Refuse a grant whose pattern is none, as its capability reads patterns.
+    fn check_patterns(&self) -> Result<(), AgentError> {
+        let flaw = self
+            .add_ons
+            .iter()
+            .filter(|add_on| add_on.enabled)
+            .find_map(|add_on| Some((&add_on.name, add_on.flaw()?)));
+        if let Some((add_on, why)) = flaw {
+            return Err(AgentError::new(format!("add-on `{add_on}`: {why}")));
+        }
+        Ok(())
+    }
+
+    /// The grants a `*` narrows: what an entry allows one level of, where before `*` stopped
+    /// at a segment's end it allowed the whole tree.
+    #[must_use]
+    pub fn narrow(&self) -> Vec<Narrow> {
+        self.add_ons
+            .iter()
+            .filter(|add_on| add_on.enabled)
+            .flat_map(|add_on| {
+                add_on.grants.iter().flat_map(|(capability, grant)| {
+                    grant
+                        .narrow(capability)
+                        .into_iter()
+                        .map(|(pattern, folder)| Narrow {
+                            add_on: add_on.name.clone(),
+                            capability: capability.clone(),
+                            wide: deeper(capability, &pattern),
+                            pattern,
+                            folder,
+                        })
+                })
+            })
+            .collect()
+    }
+
     fn check(&self) -> Result<(), AgentError> {
         if !self.providers.contains_key(&self.provider) {
             return Err(AgentError::new(format!(
@@ -430,6 +482,7 @@ impl AgentFile {
                 CAPABILITIES.join(", ")
             )));
         }
+        self.check_patterns()?;
         self.no_old_keyring_word()?;
         self.check_tools()?;
         for (name, server) in &self.mcp {
@@ -789,7 +842,7 @@ write = ["{workspace}"]
 # and corduroy says so each time it starts.
 read_only = ["{workspace}/corduroy.toml", "{data}"]
 # read = ["{home}/.cargo", "{home}/.rustup"]   # folders it may read as well, such as a toolchain
-# hosts = ["crates.io", "*.crates.io"]          # host names it may reach; none by default
+# hosts = ["**.crates.io"]                      # host names it may reach; none by default
 # network = "unconfined"   # Linux 6.2 to 6.6 cannot hold connections: start anyway, said each time
 "#;
 
@@ -1034,8 +1087,8 @@ name = "pi-tools"
 path = "pi_tools.wasm"
 config = { kernel = "shell" }
 [add-ons.grants]
-fs-read = ["{workspace}", "{workspace}/*"]
-fs-write = { allow = ["{workspace}", "{workspace}/*"], deny = ["{workspace}/.git/*"] }
+fs-read = ["{workspace}/**"]
+fs-write = { allow = ["{workspace}/**"], deny = ["{workspace}/.git/**"] }
 kernel = "shell"
 
 # bash from another add-on, in pi-tools' place: each command goes through rtk, which
@@ -1055,7 +1108,7 @@ kernel = "shell"
 [[add-ons]]
 name = "search"
 path = "search.wasm"
-grants = { fs-read = ["{workspace}", "{workspace}/*"] }
+grants = { fs-read = ["{workspace}/**"] }
 
 # web_fetch: a page on the web, as text. It may ask any host name, and the approval gate asks you
 # about each fetch, since an address is something sent out. To stop the asking, add
@@ -1072,8 +1125,8 @@ name = "skills"
 path = "skills.wasm"
 config = { dir = "{data}/skills" }
 [add-ons.grants]
-fs-read = ["{data}/skills", "{data}/skills/*"]
-fs-write = ["{data}/skills", "{data}/skills/*"]
+fs-read = ["{data}/skills/**"]
+fs-write = ["{data}/skills/**"]
 events = "skills/*"
 # What it hears, which only `[experimental] hearing = "granted"` holds it to.
 log-read = ["*:tool/result", "*:run/end"]
@@ -1123,7 +1176,7 @@ grants = { state = "*", session = "*" }
 name = "memory"
 path = "memory.wasm"
 config = { dir = "{data}/memory" }
-grants = { fs-read = ["{data}/memory", "{data}/memory/*"], fs-write = ["{data}/memory", "{data}/memory/*"] }
+grants = { fs-read = ["{data}/memory/**"], fs-write = ["{data}/memory/**"] }
 
 # Search earlier sessions in the log.
 [[add-ons]]
@@ -1137,7 +1190,7 @@ grants = { log-read = ["*:message", "*:session/start"] }
 name = "summarize"
 path = "summarize.wasm"
 config = { model = "main/{{model}}" }
-grants = { fs-read = ["{workspace}", "{workspace}/*"], llm = "main/{{model}}" }
+grants = { fs-read = ["{workspace}/**"], llm = "main/{{model}}" }
 
 # {{review_said}} the changes in the workspace (git diff and new files) and says
 # what is wrong, for the agent to fix before it reports the work done. To have another model
@@ -1146,7 +1199,7 @@ grants = { fs-read = ["{workspace}", "{workspace}/*"], llm = "main/{{model}}" }
 name = "review"
 path = "review.wasm"
 config = { model = "{{review_model}}", kernel = "shell", dir = "{workspace}" }
-grants = { fs-read = ["{workspace}", "{workspace}/*"], kernel = "shell", llm = "{{review_model}}" }
+grants = { fs-read = ["{workspace}/**"], kernel = "shell", llm = "{{review_model}}" }
 
 # Hands a task to a sub-agent with the same tools and its own conversation, and waits for
 # its answer. The sub-agent's own tool calls pass the same gates.
@@ -1174,8 +1227,8 @@ path = "viewer.wasm"
 config = { dir = "{data}/viewer" }
 [add-ons.grants]
 log-read = "*"
-fs-read = ["{data}/viewer", "{data}/viewer/*"]
-fs-write = ["{data}/viewer", "{data}/viewer/*"]
+fs-read = ["{data}/viewer/**"]
+fs-write = ["{data}/viewer/**"]
 log = "*"
 
 # Lets the model load more add-ons from the add-on directory, never granting more than this
@@ -1185,7 +1238,7 @@ name = "add-on-manager"
 path = "add_on_manager.wasm"
 enabled = false
 config = { dirs = ["{data}/add-ons"] }
-grants = { fs-read = ["{data}/add-ons", "{data}/add-ons/*"], add-ons = "*", state = "*", session = "*" }
+grants = { fs-read = ["{data}/add-ons/**"], add-ons = "*", state = "*", session = "*" }
 
 # Prototypes of answers that are still open, a key each: promised to nobody, and off unless
 # you take the # off. `corduroy experiments` lists them and says which are on.
@@ -1212,6 +1265,46 @@ impl Grant {
         }
     }
 
+    /// Every pattern of the grant, denied ones included, as written.
+    fn patterns(&self) -> Vec<&str> {
+        let mut patterns = self.allowed();
+        if let Self::Scoped { deny, .. } = self {
+            patterns.extend(deny.iter().map(String::as_str));
+        }
+        patterns
+    }
+
+    /// The patterns allowed that hold a `*` as one level of a resource that has more, and that
+    /// no other pattern of the grant covers; with each, whether the folder it is in is
+    /// allowed beside it, which is how a whole tree was once written.
+    fn narrow(&self, capability: &str) -> Vec<(String, bool)> {
+        if !DEEP.contains(&capability) {
+            return Vec::new();
+        }
+        let allowed = self.allowed();
+        let covered = |pattern: &str| {
+            allowed.iter().any(|other| {
+                *other != pattern
+                    && capability::covers(capability, &Pattern::new(*other), &Pattern::new(pattern))
+            })
+        };
+        allowed
+            .iter()
+            .filter(|pattern| {
+                pattern.contains('*')
+                    && **pattern != "*"
+                    && !pattern.contains("**")
+                    && !covered(pattern)
+            })
+            .map(|pattern| {
+                let folder = pattern
+                    .strip_suffix("/*")
+                    .is_some_and(|folder| allowed.contains(&folder));
+                ((*pattern).to_owned(), folder)
+            })
+            .collect()
+    }
+
     fn scope(&self, places: &Places) -> Scope {
         let (allow, deny): (Vec<&String>, Vec<&String>) = match self {
             Self::One(pattern) => (vec![pattern], Vec::new()),
@@ -1223,6 +1316,52 @@ impl Grant {
         });
         deny.into_iter()
             .fold(scope, |scope, pattern| scope.deny(places.expand(pattern)))
+    }
+}
+
+/// The capabilities whose resources go more than one level deep, so that a `*` in a grant of
+/// one may reach less than whoever wrote it thinks.
+const DEEP: [&str; 4] = ["fs-read", "fs-write", "http", "llm"];
+
+/// `pattern` with its `*` levels made `**`, where that is how to write the whole tree.
+fn deeper(capability: &str, pattern: &str) -> Option<String> {
+    if capability == "http" {
+        pattern
+            .strip_prefix("*.")
+            .map(|under| format!("**.{under}"))
+    } else {
+        pattern
+            .strip_suffix("/*")
+            .map(|folder| format!("{folder}/**"))
+    }
+}
+
+/// A grant whose `*` reaches one level, of a resource that has more.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Narrow {
+    /// The add-on it is granted to.
+    pub add_on: String,
+    /// The capability.
+    pub capability: String,
+    /// The pattern, as the agent file has it.
+    pub pattern: String,
+    /// What to write for everything below as well, where the pattern ends in a `*`.
+    pub wide: Option<String>,
+    /// Whether the folder the pattern is in is granted beside it: how a whole tree was
+    /// written while `*` crossed `/`.
+    pub folder: bool,
+}
+
+impl fmt::Display for Narrow {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{}: {} `{}` reaches one level",
+            self.add_on, self.capability, self.pattern
+        )?;
+        self.wide.as_ref().map_or(Ok(()), |wide| {
+            write!(f, "; write `{wide}` for everything below as well")
+        })
     }
 }
 
@@ -2103,6 +2242,7 @@ mod tests {
             16
         );
         assert!(file.add_ons[0].grants.contains_key("kernel"));
+        assert_eq!(file.narrow(), Vec::<Narrow>::new());
     }
 
     #[test]
@@ -2713,12 +2853,61 @@ mod tests {
         let places = Places::new(PathBuf::from("/work"), None);
         let grant = Grant::Scoped {
             allow: vec!["{workspace}/*".into()],
-            deny: vec!["{workspace}/.git/*".into()],
+            deny: vec!["{workspace}/.git/**".into()],
         };
         let scope = grant.scope(&places);
-        assert!(scope.permits("/work/src/main.rs"));
+        assert!(scope.permits("/work/main.rs"));
+        assert!(!scope.permits("/work/src/main.rs"));
         assert!(!scope.permits("/work/.git/config"));
         assert!(!scope.permits("/elsewhere"));
         assert_eq!(places.expand("{data}/skills"), "/work/.corduroy/skills");
+    }
+
+    #[test]
+    fn a_grant_that_reaches_one_level_is_pointed_at() {
+        let listed = |grants: &str| {
+            let entry = "[[add-ons]]\nname = \"a\"\npath = \"a.wasm\"\n";
+            AgentFile::parse(&format!("{BARE}{entry}[add-ons.grants]\n{grants}\n"))
+        };
+        let file = listed(
+            "fs-read = [\"{workspace}\", \"{workspace}/*\"]\n\
+             fs-write = [\"{workspace}/out/*\", \"{workspace}/**\"]\n\
+             http = \"*.example.org\"\nllm = \"*\"\nevents = \"skills/*\"\n",
+        )
+        .unwrap();
+
+        let said: Vec<(String, bool)> = file
+            .narrow()
+            .iter()
+            .map(|narrow| (narrow.to_string(), narrow.folder))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                (
+                    "a: fs-read `{workspace}/*` reaches one level; write `{workspace}/**` for \
+                     everything below as well"
+                        .to_owned(),
+                    true
+                ),
+                (
+                    "a: http `*.example.org` reaches one level; write `**.example.org` for \
+                     everything below as well"
+                        .to_owned(),
+                    false
+                ),
+            ]
+        );
+
+        for (grants, why) in [
+            ("http = \"*example.org\"", "`*example` is neither"),
+            (
+                "fs-read = { allow = [\"*\"], deny = [\"/a**\"] }",
+                "`**` is a whole segment",
+            ),
+        ] {
+            let refused = listed(grants).unwrap_err().to_string();
+            assert!(refused.contains(why), "{refused}");
+        }
     }
 }

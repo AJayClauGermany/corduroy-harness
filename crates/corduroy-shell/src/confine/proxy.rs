@@ -72,7 +72,10 @@ fn serve(mut client: TcpStream, hosts: &[Pattern], refused: &Mutex<Vec<String>>)
         drop(client.write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n"));
         return;
     };
-    if !hosts.iter().any(|allowed| allowed.matches(&asked.host)) {
+    if !hosts
+        .iter()
+        .any(|allowed| allowed.matches_host(&asked.host))
+    {
         let mut refused = refused.lock().unwrap_or_else(PoisonError::into_inner);
         if !refused.contains(&asked.host) {
             refused.push(asked.host.clone());

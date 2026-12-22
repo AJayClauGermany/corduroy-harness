@@ -103,8 +103,8 @@ Look at the first add-on, `pi-tools`, which gives the model its `read`, `write`,
 
 ```toml
 [add-ons.grants]
-fs-read = ["{workspace}", "{workspace}/*"]
-fs-write = { allow = ["{workspace}", "{workspace}/*"], deny = ["{workspace}/.git/*"] }
+fs-read = ["{workspace}/**"]
+fs-write = { allow = ["{workspace}/**"], deny = ["{workspace}/.git/**"] }
 kernel = "shell"
 ```
 

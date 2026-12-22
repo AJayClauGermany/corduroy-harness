@@ -133,7 +133,7 @@ impl Registry<dyn Secret> {
             .get(name)
             .ok_or_else(|| format!("no secret is registered as `{name}`"))?;
         match secret.hosts() {
-            Some(hosts) if !hosts.permits(&host.to_ascii_lowercase()) => Err(format!(
+            Some(hosts) if !hosts.permits_host(&host.to_ascii_lowercase()) => Err(format!(
                 "secret `{name}` does not name `{host}` among the hosts it may be sent to"
             )),
             Some(_) | None => Ok(()),

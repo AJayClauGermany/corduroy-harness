@@ -150,7 +150,7 @@ Add a `grants` line under the entry:
 [[add-ons]]
 name = "line-count"
 path = "{home}/line-count/target/wasm32-unknown-unknown/release/line_count.wasm"
-grants = { fs-read = ["{workspace}", "{workspace}/*"] }
+grants = { fs-read = ["{workspace}/**"] }
 ```
 
 ```bash
@@ -224,7 +224,7 @@ A new host call is a new import, so a new grant. The `log` capability is scoped 
 grant it `info`:
 
 ```toml
-grants = { fs-read = ["{workspace}", "{workspace}/*"], log = "info" }
+grants = { fs-read = ["{workspace}/**"], log = "info" }
 ```
 
 Run it again and the add-on's line shows up under its name:

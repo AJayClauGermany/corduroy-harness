@@ -773,8 +773,8 @@ add-on.toml:
   script = "main.js"         # JavaScript the script host runs
   [config]                   # handed to the script's activate(config)
   [wants]                    # what it asks the person for; leave out what it does not use
-  fs-read = ["{{workspace}}/*"]        # files it reads ({{workspace}}, {{data}} and {{home}} are filled in)
-  fs-write = {{ allow = ["{{workspace}}/out/*"], deny = ["{{workspace}}/.env"] }}
+  fs-read = ["{{workspace}}/**"]       # files it reads ({{workspace}}, {{data}} and {{home}} are filled in)
+  fs-write = {{ allow = ["{{workspace}}/out/**"], deny = ["{{workspace}}/.env"] }}
   log = "*"
   Capabilities: fs-read, fs-write, kernel, events, log, clock, random, tools, state, service, add-ons, llm, secret, http, log-read, session. A pattern's `*` matches anything, `/` included.
 

@@ -497,9 +497,9 @@ Every capability is scoped, even where there is one obvious resource, so that `S
 keeps meaning "linked but lets nothing through", which is how a script-host automation is
 denied a capability its interpreter imports.
 
-**What a pattern means (decided, not built).** Today `*` matches any run of characters, `/`
-and `.` included, and there is nothing else. The syntax being worked to is a
-`.gitignore`'s two stars, and no more of it:
+**What a pattern means (built).** `*` once matched any run of characters, `/` and `.`
+included, and there was nothing else. The syntax now is a `.gitignore`'s two stars, and no
+more of it:
 
 - *`*` matches within one segment, and `**` across segments.* `/work/*` is what lies
   directly in `/work`, and `/work/**` everything below it.
@@ -526,11 +526,18 @@ and `.` included, and there is nothing else. The syntax being worked to is a
   the agent file, never as new characters in a string, and never as regular expressions.
 - *`:` is refused in a service's name and in a method's,* so that `service:method` divides
   one way (built).
-- *What it changes.* Every `/work/*` already written narrows to what lies directly in
-  `/work`. That fails safe, granting less and never more, and `corduroy check` is to point
-  at each such line.
-
-It is final, as said above, and but for the `:` not yet built.
+- *A resource in two parts is matched part by part* (as built). `log-read` is scoped by
+  `<session>:<topic>` and `services` by `<service>:<method>`: each side of the `:` is a
+  pattern of its own, so `*:message` still means that topic in every session, a child
+  session's (`main/2`) included.
+- *A `deny` reads its `*` as before, across segments* (as built). Narrowing an allow fails
+  safe, and narrowing a deny would not: `deny = ["{workspace}/.git/*"]`, which every agent file
+  `init` wrote holds, would have come to let `.git/hooks/pre-commit` be written. So a deny
+  keeps out all it did, and what the two stars say besides.
+- *What it changes.* Every `/work/*` already allowed narrows to what lies directly in
+  `/work`. That fails safe, granting less and never more. `corduroy check` points at each
+  pattern over paths, host names and models that reaches one level, and every start at a tree
+  written the old way, as a folder and `/*` beside it.
 
 - **Declared by imports.** An add-on's requirements are its component's imports;
   `WasmAddOn::requires` reports them, and there is no separate manifest to fall out of step.
@@ -3834,11 +3841,11 @@ the step it waits on is done.
 20. The rest of this round. *Decided, not built:* in [what the record
     promises](#what-the-record-promises), one read from memory for one session in place of
     five, what a store hands over, and a store that may hand out ids; in
-    [capabilities](#capabilities), the two-star pattern syntax with host names read by
-    label, and `corduroy check` pointing at grants it narrows; a secret held to HTTPS and its port; the connected harness as a client of the
-    Agent Client Protocol ([What the freeze waits on](#what-the-freeze-waits-on)), and a
-    package that asks for a connection; the [demonstration](#what-it-is-for), and the
-    command that calls a loaded tool with no model.
+    [capabilities](#capabilities), a secret held to HTTPS and its port; the connected
+    harness as a client of the Agent Client Protocol ([What the freeze waits
+    on](#what-the-freeze-waits-on)), and a package that asks for a connection; the
+    [demonstration](#what-it-is-for), and the command that calls a loaded tool with no
+    model.
 21. The round of 2 December 2026. *Decided, not built:* a method on `Tool` with a default,
     by which a call is handed what it is served for; an add-on's call ended by the add-on
     host on a stop; what a guard remembers kept in `state`, so that an add-on may have a

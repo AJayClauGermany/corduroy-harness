@@ -127,7 +127,7 @@ can also declare new decision points. Adding a new capability to the
 
 - Grant the narrowest scope that works: a subtree, not `*`; one kernel; named host names.
 - Deny what must not change even inside an allowed tree, as the default agent does with
-  `{workspace}/.git/*`.
+  `{workspace}/.git/**`.
 - Keep `approval` at `smart` or stricter whenever an add-on holds a shell kernel, unless the
   workspace is disposable.
 - Give an agent that needs no shell an empty kernel grant (`kernel = []` on `pi-tools`): the

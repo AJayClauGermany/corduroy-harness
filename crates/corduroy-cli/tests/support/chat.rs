@@ -109,7 +109,7 @@ tree = "pi-tools__tree"
 name = "pi-tools"
 path = "{tools}"
 config = {{ kernel = "shell" }}
-grants = {{ fs-read = ["{{workspace}}", "{{workspace}}/*"], fs-write = ["{{workspace}}", "{{workspace}}/*"], kernel = "shell" }}
+grants = {{ fs-read = ["{{workspace}}/**"], fs-write = ["{{workspace}}/**"], kernel = "shell" }}
 
 [[add-ons]]
 name = "approval"

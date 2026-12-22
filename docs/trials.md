@@ -749,7 +749,7 @@ js_add_ons = true
 name = "notes"
 path = "{workspace}/notes.js"
 runtime = "x-js"
-grants = { fs-read = "{workspace}/*" }
+grants = { fs-read = "{workspace}/**" }
 ```
 
 with `notes.js` beside it:

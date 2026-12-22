@@ -209,7 +209,8 @@ impl AddOnInfo {
         self
     }
 
-    /// Receive events whose topic matches `pattern` (`*` matches any run of characters).
+    /// Receive events whose topic matches `pattern` (`*` matches within a
+    /// `/`-segment and alone everything, `**` any number of segments).
     #[must_use]
     pub fn subscribe(mut self, pattern: &str) -> Self {
         self.subscriptions.push(pattern.to_owned());

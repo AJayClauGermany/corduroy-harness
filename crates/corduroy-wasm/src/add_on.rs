@@ -316,6 +316,9 @@ impl WasmAddOn {
                 missing.join(", ")
             )));
         }
+        if let Some(why) = self.grants.flaw() {
+            return Err(PluginError::new(format!("add-on `{}`: {why}", self.name)));
+        }
 
         let lent = Lent {
             kernels: self.lends("kernel", || ctx.injected::<Kernels>(KERNELS))?,

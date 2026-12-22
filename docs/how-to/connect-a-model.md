@@ -280,11 +280,11 @@ kind = "anthropic"
 name = "summarize"
 path = "summarize.wasm"
 config = { model = "main/claude-haiku-5-5" }
-grants = { fs-read = ["{workspace}", "{workspace}/*"], llm = "main/claude-haiku-5-5" }
+grants = { fs-read = ["{workspace}/**"], llm = "main/claude-haiku-5-5" }
 ```
 
-A grant is a pattern, so `llm = "main/*"` is every model of that provider, and
-`llm = { allow = "main/*", deny = "main/claude-opus-*" }` all of them but some.
+A grant is a pattern, so `llm = "main/**"` is every model of that provider, and
+`llm = { allow = ["main/**"], deny = ["main/claude-opus-*"] }` all of them but some.
 
 Using a smaller model here than the main one saves the main model's context and cost.
 

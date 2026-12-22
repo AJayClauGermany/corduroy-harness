@@ -160,12 +160,12 @@ prose, since [the host](../../GLOSSARY.md#the-whole) is something else.
 
 ### pattern
 
-The glob that scopes and event subscriptions are written in (`Pattern`). `*` matches any
-run of characters, `/` and `.` included, and there is no other syntax. In a scope, a deny
-pattern beats an allow pattern.
+The glob that scopes and event subscriptions are written in (`Pattern`). `*` matches within
+one segment, `**` any number of segments, and a `*` by itself everything; there is no other
+syntax. In a scope, a deny pattern beats an allow pattern, and its `*` crosses segments.
 
-- **Decided, not built:** `*` within one segment and `**` across segments, with a host
-  name read label by label ([Capabilities](../design.md#capabilities)).
+- *Segment:* what lies between two `/` of a path, a topic, a model's name or a session's id,
+  and one label of a host name, between two `.`.
 - **Not** the glob of the `find` tool, which has a syntax of its own.
 
 ### empty scope

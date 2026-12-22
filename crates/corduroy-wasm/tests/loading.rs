@@ -57,7 +57,7 @@ fn built() -> PathBuf {
 fn loader(runtime: &WasmRuntime, work: &Path) -> Result<WasmAddOn, Box<dyn Error>> {
     let readable = Scope::subtree(&built().to_string_lossy())
         .allow(work.to_string_lossy().into_owned())
-        .allow(format!("{}/*", work.to_string_lossy()));
+        .allow(format!("{}/**", work.to_string_lossy()));
     let mut testbed = runtime
         .load(add_on("testbed"))?
         .named("loader")

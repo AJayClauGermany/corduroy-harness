@@ -245,7 +245,7 @@ EXTRA_ADD_ONS = """
 [[add-ons]]
 name = "search"
 path = "search.wasm"
-grants = { fs-read = ["{workspace}", "{workspace}/*"] }
+grants = { fs-read = ["{workspace}/**"] }
 
 [[add-ons]]
 name = "today"

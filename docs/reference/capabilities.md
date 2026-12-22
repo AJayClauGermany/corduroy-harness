@@ -44,16 +44,17 @@ it can do something about and treats the rest as `failed`:
 A tool written with an SDK that lets a host error through fails as `denied` where the host
 said `denied`, and as `failed` with the host's text otherwise.
 
-A scope is a set of allow patterns and deny patterns; deny wins. `*` matches any run of
-characters, `/` included. A scope with no allow patterns links the interface but lets nothing
+A scope is a set of allow patterns and deny patterns; deny wins. `*` matches
+within one segment and `**` across them (by `/`, or by `.` in a host name), and a `*` by itself
+everything. A scope with no allow patterns links the interface but lets nothing
 through. See [Grants](agent-file.md#grants) for how to write one in the agent file.
 
 ## The imports
 
 | Capability | Lets an add-on | Scope matches | Example grant |
 | --- | --- | --- | --- |
-| `fs-read` | read text files (`read`), list directories (`list`) | absolute path | `["{workspace}", "{workspace}/*"]` |
-| `fs-write` | create or replace (`write`, making parent directories) and delete (`remove`) files | absolute path | `{ allow = ["{workspace}/*"], deny = ["{workspace}/.git/*"] }` |
+| `fs-read` | read text files (`read`), list directories (`list`) | absolute path | `["{workspace}/**"]` |
+| `fs-write` | create or replace (`write`, making parent directories) and delete (`remove`) files | absolute path | `{ allow = ["{workspace}/**"], deny = ["{workspace}/.git/**"] }` |
 | `kernel` | run code in a long-lived kernel (`exec`, with a timeout); gets output, status and whether output was cut | kernel name | `"shell"` |
 | `events` | publish an event (`emit`); `state/*` topics and `message` are refused | topic | `"skills/*"` |
 | `log` | write a diagnostic line, recorded as `plugin/log` (16 KiB each) | level: `debug`, `info`, `warn`, `error` | `"*"` |

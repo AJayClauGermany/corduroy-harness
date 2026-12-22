@@ -30,7 +30,7 @@ use std::time::Duration;
 
 use corduroy_chatgpt::{ChatGpt, Store, Vault, chatgpt_secret};
 use corduroy_harness::core::{
-    KernelError, Plugin, SECRETS, Scope, Secret, Secrets, Spawn, plugin_fn,
+    KernelError, Pattern, Plugin, SECRETS, Scope, Secret, Secrets, Spawn, plugin_fn,
 };
 use corduroy_keyring::{Keyring, Os, keyring_secret};
 use corduroy_mcp::{Transport, mcp_server};
@@ -259,10 +259,11 @@ fn confinement_in(asked: &Asked<'_>, dir: &Path) -> Result<Confinement, String> 
     let confinement = read_only
         .into_iter()
         .fold(confinement, Confinement::read_only);
-    Ok(asked
-        .texts("hosts")?
-        .into_iter()
-        .fold(confinement, Confinement::reaching))
+    let hosts = asked.texts("hosts")?;
+    if let Some(why) = hosts.iter().find_map(|host| not_a_host(host)) {
+        return Err(format!("`hosts` names {why}"));
+    }
+    Ok(hosts.into_iter().fold(confinement, Confinement::reaching))
 }
 
 /// How an entry of the kind [`PAGE`] sets its page up: what a kind that builds the page
@@ -431,23 +432,28 @@ pub fn hosts_said(asked: &Asked<'_>) -> Result<Option<Scope>, String> {
         return Ok(None);
     }
     let hosts = asked.texts(HOSTS)?;
-    if let Some(bad) = hosts.iter().find(|host| !host_pattern(host)) {
-        return Err(format!(
-            "`{HOSTS}` names `{bad}`, which is no host name: a host name is one such as \
-             api.example.com, without a scheme, a port or a path"
-        ));
+    if let Some(why) = hosts.iter().find_map(|host| not_a_host(host)) {
+        return Err(format!("`{HOSTS}` names {why}"));
     }
     Ok(Some(hosts.into_iter().fold(Scope::none(), Scope::allow)))
 }
 
-/// Whether `host` can be a host name, or a pattern over host names: lowercase letters, digits, `.`,
-/// `-`, `:` (in an IPv6 address) and `*`.
+/// Why `host` is neither a host name nor a pattern over them, if it is neither.
+///
+/// It is neither where it holds something other than lowercase letters, digits, `.`, `-`, `:` (in an IPv6 address) and `*`,
+/// or a `*` beside other characters in a label.
 #[must_use]
-pub fn host_pattern(host: &str) -> bool {
+pub fn not_a_host(host: &str) -> Option<String> {
     let plain = |character: char| {
         character.is_ascii_lowercase() || character.is_ascii_digit() || ".-:*".contains(character)
     };
-    !host.is_empty() && host.chars().all(plain)
+    if host.is_empty() || !host.chars().all(plain) {
+        return Some(format!(
+            "`{host}`, which is no host name: a host name is one such as api.example.com, \
+             without a scheme, a port or a path"
+        ));
+    }
+    Pattern::new(host).host_flaw()
 }
 
 /// The entry's name, if it can name what a person keeps: a sign-in's file, an item of a
