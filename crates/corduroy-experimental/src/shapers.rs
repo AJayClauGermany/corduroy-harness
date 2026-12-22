@@ -1,9 +1,8 @@
-//! `x-trim-results` and `x-short-tools`: two steps that change what the model is sent, for
-//! a model that holds little.
+//! `x-trim-results` and `x-short-tools`: two layers that change what the model is sent,
+//! for a model that holds little.
 //!
-//! **Prototypes** on the registry that is itself one (G19 in `docs/open-questions.md`, and
-//! X2 in `docs/prototypes.md`, which had no shaper anybody could turn on). Each is a
-//! [`Shape`]: it changes the request and not the record, so the log holds every result
+//! **Prototypes** (G19 in `docs/open-questions.md`, and X16 in `docs/prototypes.md`).
+//! Each takes the point `Due::Shape`: it changes the request and not the record, so the log holds every result
 //! whole and every description as its tool gave it. Nothing is promised of either.
 //!
 //! - **Old results as stubs** ([`trim_results`]). The results of the last few steps are
@@ -17,7 +16,7 @@
 use std::sync::Arc;
 
 use corduroy_harness::core::{Content, Message, Part, Plugin, ToolOutput, plugin_fn};
-use corduroy_harness::{ModelRequest, SHAPERS, Session, Shape, Shapers};
+use corduroy_harness::{LAYERS, Layers, shape_fn};
 
 /// How many steps' results are sent whole at the least, unless the entry says.
 pub const KEEP: usize = 4;
@@ -30,40 +29,37 @@ const START: usize = 120;
 
 /// The extension that sends old tool results as stubs, as the plugin `name`.
 ///
-/// It is a shaper of that name, which leaves with it. The results of the last `keep` steps
+/// It is a layer of that name, which leaves with it. The results of the last `keep` steps
 /// are always sent whole, and up to twice as many, since the line moves `keep` steps at a
 /// time.
 #[must_use]
 pub fn trim_results(name: impl Into<String>, keep: usize) -> impl Plugin + 'static {
     let name = name.into();
-    plugin_fn(name.clone(), &[SHAPERS], move |ctx| {
-        let shape: Arc<dyn Shape> = Arc::new(
-            move |_: &Session, mut request: ModelRequest| -> ModelRequest {
-                trim(&mut request.messages, keep);
-                request
-            },
-        );
-        ctx.injected::<Shapers>(SHAPERS)?
-            .register(ctx, name.clone(), shape)?;
+    plugin_fn(name.clone(), &[LAYERS], move |ctx| {
+        let trimmed = shape_fn(move |_run, mut request| {
+            trim(&mut request.messages, keep);
+            request
+        });
+        ctx.injected::<Layers>(LAYERS)?
+            .register(ctx, name.clone(), Arc::new(trimmed))?;
         Ok(())
     })
 }
 
-/// The extension that describes each tool in a sentence, as the plugin `name`: a shaper of
+/// The extension that describes each tool in a sentence, as the plugin `name`: a layer of
 /// that name, which leaves with it.
 #[must_use]
 pub fn short_descriptions(name: impl Into<String>) -> impl Plugin + 'static {
     let name = name.into();
-    plugin_fn(name.clone(), &[SHAPERS], move |ctx| {
-        let shape: Arc<dyn Shape> =
-            Arc::new(|_: &Session, mut request: ModelRequest| -> ModelRequest {
-                for tool in &mut request.tools {
-                    tool.description = sentence(&tool.description).to_owned();
-                }
-                request
-            });
-        ctx.injected::<Shapers>(SHAPERS)?
-            .register(ctx, name.clone(), shape)?;
+    plugin_fn(name.clone(), &[LAYERS], move |ctx| {
+        let sentences = shape_fn(|_run, mut request| {
+            for tool in &mut request.tools {
+                tool.description = sentence(&tool.description).to_owned();
+            }
+            request
+        });
+        ctx.injected::<Layers>(LAYERS)?
+            .register(ctx, name.clone(), Arc::new(sentences))?;
         Ok(())
     })
 }

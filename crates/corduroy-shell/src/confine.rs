@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use corduroy_core::KernelError;
+use corduroy_backends::KernelError;
 
 #[cfg(target_os = "linux")]
 mod landlock;

@@ -22,6 +22,7 @@ fn harness(
     point: &'static str,
 ) -> Harness {
     let harness = Harness::resume(Arc::new(ScriptedProvider::new(replies)), events).unwrap();
+    harness.plugin(corduroy_backends::Backends::new());
     harness.plugin(
         WasmRuntime::new()
             .unwrap()

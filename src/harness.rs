@@ -18,50 +18,30 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use corduroy_core::call::Serve;
 use corduroy_core::sync::Lock;
 use corduroy_core::{
-    App, Asks, ContextError, EventId, EventStream, Failure, FiberId, GATES, Gates, HTTP,
-    HttpClients, LogError, MODELS, Message, ModelInfo, ModelReply, ModelRequest, Models, PROMPTS,
-    Plugin, Prompts, Registry, Role, SECRETS, SERVICES, Secrets, Services, SessionId, TOOLS,
-    ToolCall, ToolOutput, ToolResult, Tools,
+    App, Asks, ContextError, EventId, EventStream, Failure, FiberId, GATES, Gates, LogError,
+    MODELS, Message, ModelInfo, ModelReply, ModelRequest, Models, PROMPTS, Plugin, Prompts, Role,
+    SERVICES, Services, SessionId, TOOLS, ToolCall, ToolOutput, ToolResult, Tools,
 };
-#[cfg(feature = "std")]
-use corduroy_core::{KERNELS, Kernels};
 
 use crate::asks::{LogAsks, OpenAsk};
 use crate::bound::Bounds;
 use crate::children::{SESSION_START, SESSIONS, SessionsService};
-use crate::compact::CompactOperation;
 use crate::errand::{Done, Undone};
-use crate::gates::GateOperation;
+use crate::gates::{self, GATES_STEP};
 use crate::hearing::{Checkpoints, Heard, Unanswered};
+use crate::layer::{LAYERS, Layers};
 use crate::live::Watch;
 use crate::loops::{DEFAULT_LOOP, LOOPS, Loops, Run, StandardLoop, Step};
-use crate::operation::{Next, Operation};
 use crate::outside::{Arrivals, FRONTS, Fronts, OUTSIDE, Outside, Queueing, said_by_a_person};
-use crate::prompt_order::{Arrangement, PromptOrder, SystemPrompt};
 use crate::provider::{DEFAULT_PROVIDER, Provider};
 use crate::reach::{REACH, Reach};
 use crate::session::{
     Answer, Ask, Brought, Came, Effect, End, Journal, MAIN, Progress, Session, SessionInfo,
     Sessions, Wait, ended,
 };
-use crate::shape::{SHAPERS, Shaped, Shapers};
+use crate::shape::{PromptText, Shaped};
 use crate::stop::Stop;
 use crate::tools::{Called, NOT_RUN, NOT_RUN_ENDED, PluginTools};
-
-/// Name under which the harness provides the [`Operations`] registry.
-pub const OPERATIONS: &str = "operations";
-
-/// Steps of the loop that extensions contribute.
-///
-/// A step is an [`Operation`]: it looks at the session at the start of a step of the loop
-/// and either passes or returns [`Effect`]s for the journal to store. Registered steps are
-/// tried in name order, after those the host added with [`Harness::with_operation`] and
-/// ahead of the built-in ones, so one can act before tools run or the model is asked. A step
-/// registered through a plugin's context leaves with the plugin.
-///
-/// Operations are native code and run with the host's authority; an add-on shapes the loop
-/// through gates, tools and events instead.
-pub type Operations = Registry<dyn Operation>;
 
 /// Why the harness could not be set up or a run could not complete.
 #[derive(Debug)]
@@ -182,7 +162,7 @@ pub enum Status {
     /// A person stopped the run with [`Harness::stop`].
     Stopped,
     /// The loop stopped with nothing left to do but no answer, for example because an
-    /// operation stopped it.
+    /// layer stopped it.
     Yielded,
     /// The run waits, in the log, and survives a restart. Gates asked about tool calls,
     /// here or in a child session this run waits for, and a person's answer to each goes
@@ -255,13 +235,12 @@ pub enum Stepped {
 /// It starts with the session [`MAIN`], which [`run`](Self::run) uses.
 ///
 /// The harness itself does very little. It provides the registries plugins contribute to
-/// ([`Tools`], [`Prompts`], the kernels (with `std`), [`Gates`],
-/// [`Services`], [`Models`], [`Secrets`], [`HttpClients`], [`Operations`],
-/// [`Loops`]), journals the conversation to the event stream, and drives a run step by step
+/// ([`Tools`], [`Prompts`], [`Gates`], [`Services`], [`Models`], [`Loops`],
+/// [`Layers`]), journals the conversation to the event stream, and drives a run step by step
 /// until it ends or waits. What each step does is the [`Loop`](crate::Loop)'s, looked up in
 /// [`Loops`] on every step: the [`StandardLoop`] unless [`with_loop`](Self::with_loop) names
-/// another. It tries the operations, compaction, the gates, the tools, the turn limit and the
-/// model, in that order.
+/// another. It comes to the gates, the tools, the turn limit and the model, in that order,
+/// and asks the [`Layers`] at each.
 pub struct Harness {
     /// Shared with the step that applies changes plugins asked for while the loop runs.
     #[cfg(feature = "std")]
@@ -271,19 +250,15 @@ pub struct Harness {
     events: Arc<EventStream>,
     tools: Arc<Tools>,
     prompts: Arc<Prompts>,
-    #[cfg(feature = "std")]
-    kernels: Arc<Kernels>,
     gates: Arc<Gates>,
     services: Arc<Services>,
     models: Arc<Models>,
-    secrets: Arc<Secrets>,
-    http: Arc<HttpClients>,
     sessions: Arc<Sessions>,
     /// The name of the entry of `models` the loop asks, looked up on every request.
     provider: String,
     model: String,
-    /// The host's text, and the order the prompt parts follow it in.
-    system: SystemPrompt,
+    /// The host's text, which every system prompt starts with.
+    system: String,
     /// What a run is held to.
     budget: Budget,
     /// The host's timer, which wakes a model request at the run's time limit. A prototype:
@@ -297,12 +272,8 @@ pub struct Harness {
     looping: String,
     /// The loops a harness can run, by name.
     loops: Arc<Loops>,
-    /// Steps the host added, tried first and in the order given.
-    operations: Vec<Arc<dyn Operation>>,
-    /// Steps plugins registered, tried next and in name order.
-    contributed: Arc<Operations>,
-    /// What changes a request before it is sent, by name. A prototype: see [`crate::shape`].
-    shapers: Arc<Shapers>,
+    /// What takes part in a step, by name.
+    layers: Arc<Layers>,
     /// The asks put to a person anywhere but a tool call. A prototype: see [`crate::asks`].
     asks: Arc<LogAsks>,
     /// What a person reaches the agent through besides the host, by plugin.
@@ -327,7 +298,7 @@ impl fmt::Debug for Harness {
 /// What extensions use from outside a run, as `Harness::open` provides it.
 type FromOutside = (Arc<Fronts>, Arc<Outside>);
 
-type Steps = (Arc<Operations>, Arc<Loops>, Arc<Shapers>);
+type Steps = (Arc<Loops>, Arc<Layers>);
 
 /// While alive, the session it names is being run, and [`Harness::stop`] reaches it.
 struct Running<'harness> {
@@ -379,20 +350,26 @@ impl Budget {
 struct Idle {
     /// The bound, if there is one.
     limit: Option<u32>,
-    /// The session's model turns when the count last began again.
-    turns: usize,
+    /// The session's model turns when the count last began again, and the answers set aside
+    /// since the last of them.
+    asked: (usize, usize),
     /// Steps since then.
     steps: u32,
 }
 
 impl Idle {
     fn new(limit: Option<u32>, journal: &Journal) -> Self {
-        let turns = limit.map_or(0, |_| journal.session().model_turns());
         Self {
             limit,
-            turns,
+            asked: limit.map_or((0, 0), |_| Self::asked(journal)),
             steps: 0,
         }
+    }
+
+    /// What of `journal`'s session changes whenever the model has answered.
+    fn asked(journal: &Journal) -> (usize, usize) {
+        let session = journal.session();
+        (session.model_turns(), session.asides().len())
     }
 
     /// `step`, or the run's end as failed where it is one step past the bound.
@@ -400,9 +377,9 @@ impl Idle {
         let (Some(limit), Step::Applied(name)) = (self.limit, &step) else {
             return step;
         };
-        let turns = journal.session().model_turns();
-        if turns != self.turns || name == "queue" {
-            self.turns = turns;
+        let asked = Self::asked(journal);
+        if asked != self.asked || name == "queue" {
+            self.asked = asked;
             self.steps = 0;
             return step;
         }
@@ -509,24 +486,16 @@ impl Harness {
         let sessions = Arc::new(Sessions::load(Arc::clone(&events))?);
         let tools = Arc::new(Tools::new());
         let prompts = Arc::new(Prompts::new());
-        #[cfg(feature = "std")]
-        let kernels = Arc::new(Kernels::new());
         let gates = Arc::new(Gates::new());
         let services = Arc::new(Services::new());
         let models = Arc::new(Models::new());
-        let secrets = Arc::new(Secrets::new());
-        let http = Arc::new(HttpClients::new());
         let mut app = App::with_events(Arc::clone(&events));
         app.provide(TOOLS, Arc::clone(&tools))?;
         app.provide(PROMPTS, Arc::clone(&prompts))?;
-        #[cfg(feature = "std")]
-        app.provide(KERNELS, Arc::clone(&kernels))?;
         app.provide(GATES, Arc::clone(&gates))?;
         app.provide(SERVICES, Arc::clone(&services))?;
         app.provide(MODELS, Arc::clone(&models))?;
-        app.provide(SECRETS, Arc::clone(&secrets))?;
-        app.provide(HTTP, Arc::clone(&http))?;
-        let (contributed, loops, shapers) = Self::provide_steps(&mut app)?;
+        let (loops, layers) = Self::provide_steps(&mut app)?;
         let (fronts, outside) = Self::provide_outside(&mut app, &sessions)?;
         Self::register_own(&loops, &services, &sessions, &gates, &outside)?;
         app.provide(
@@ -543,26 +512,20 @@ impl Harness {
             events,
             tools,
             prompts,
-            #[cfg(feature = "std")]
-            kernels,
             gates,
             services,
             models,
-            secrets,
-            http,
             sessions,
             provider: DEFAULT_PROVIDER.to_owned(),
             model: "default".to_owned(),
-            system: SystemPrompt::default(),
+            system: String::new(),
             budget: Budget::new(),
             timer: None,
             reporting: Reporting::default(),
             looping: DEFAULT_LOOP.to_owned(),
             loops,
             restart_limit: 5,
-            operations: Vec::new(),
-            contributed,
-            shapers,
+            layers,
             fronts,
             outside,
         })
@@ -581,16 +544,14 @@ impl Harness {
         Ok((fronts, outside))
     }
 
-    /// Provide the registries of what a run's steps are made of: the operations plugins
-    /// contribute, the loops, and what shapes a request.
+    /// Provide the registries of what a run's steps are made of: the loops, and the
+    /// layers that take part in the standard one.
     fn provide_steps(app: &mut App) -> Result<Steps, HarnessError> {
-        let contributed = Arc::new(Operations::new());
         let loops = Arc::new(Loops::new());
-        let shapers = Arc::new(Shapers::new());
-        app.provide(OPERATIONS, Arc::clone(&contributed))?;
+        let layers = Arc::new(Layers::new());
         app.provide(LOOPS, Arc::clone(&loops))?;
-        app.provide(SHAPERS, Arc::clone(&shapers))?;
-        Ok((contributed, loops, shapers))
+        app.provide(LAYERS, Arc::clone(&layers))?;
+        Ok((loops, layers))
     }
 
     /// What the harness registers itself, as the host rather than as a plugin: the
@@ -607,7 +568,7 @@ impl Harness {
         loops
             .insert(DEFAULT_LOOP, Arc::new(StandardLoop))
             .map_err(duplicate)?;
-        // The loop's own decision point, beside the core's two.
+        // The loop's own decision point, beside the core's own.
         gates
             .declare_point(SESSION_START, "before a session is started")
             .map_err(duplicate)?;
@@ -637,15 +598,7 @@ impl Harness {
     /// Start every system prompt with `text`. Plugins' prompt parts follow it.
     #[must_use]
     pub fn with_system_prompt(mut self, text: impl Into<String>) -> Self {
-        self.system.text = text.into();
-        self
-    }
-
-    /// Send the prompt parts in `order`. A prototype (B10 in `docs/open-questions.md`; X30
-    /// in `docs/prototypes.md`): without it they are sent by name.
-    #[must_use]
-    pub fn with_prompt_order(mut self, order: PromptOrder) -> Self {
-        self.system.arrangement = Arrangement::new(order);
+        self.system = text.into();
         self
     }
 
@@ -758,7 +711,7 @@ impl Harness {
     }
 
     /// End a run as failed once this many steps in a row have asked the model nothing: an
-    /// operation, the gates, the tools or a loop that never asks did something, and did it
+    /// layer, the gates, the tools or a loop that never asks did something, and did it
     /// again, with no model turn between. The reason names what took the last step. 0 is
     /// no bound, as when it is not set.
     ///
@@ -812,18 +765,6 @@ impl Harness {
         self
     }
 
-    /// Add a step to the loop, ahead of the built-in ones. Steps are tried in order and the
-    /// first that does something wins, so an operation added here can act before tools run
-    /// or the model is called: approve calls, compact history, answer a command.
-    ///
-    /// This is for the host. An extension registers its steps in [`Operations`] instead
-    /// ([`operations`](Self::operations)), so that they leave with it.
-    #[must_use]
-    pub fn with_operation(mut self, operation: Arc<dyn Operation>) -> Self {
-        self.operations.push(operation);
-        self
-    }
-
     /// Load a plugin.
     pub fn plugin(&self, plugin: impl Plugin + 'static) -> FiberId {
         self.with_app(|app| app.plugin(plugin))
@@ -863,13 +804,6 @@ impl Harness {
         &self.tools
     }
 
-    /// The kernels plugins have registered. Kernels need the `std` feature.
-    #[cfg(feature = "std")]
-    #[must_use]
-    pub const fn kernels(&self) -> &Arc<Kernels> {
-        &self.kernels
-    }
-
     /// The gates plugins have registered.
     #[must_use]
     pub const fn gates(&self) -> &Arc<Gates> {
@@ -887,18 +821,6 @@ impl Harness {
     #[must_use]
     pub const fn models(&self) -> &Arc<Models> {
         &self.models
-    }
-
-    /// The secrets plugins may use without seeing.
-    #[must_use]
-    pub const fn secrets(&self) -> &Arc<Secrets> {
-        &self.secrets
-    }
-
-    /// The HTTP clients the `http` capability sends through, by URL scheme.
-    #[must_use]
-    pub const fn http(&self) -> &Arc<HttpClients> {
-        &self.http
     }
 
     /// Say whether this host takes on messages recorded from outside a run
@@ -990,12 +912,6 @@ impl Harness {
     #[must_use]
     pub const fn output_limit(&self) -> Option<u64> {
         self.budget.output
-    }
-
-    /// The steps of the loop plugins have registered.
-    #[must_use]
-    pub const fn operations(&self) -> &Arc<Operations> {
-        &self.contributed
     }
 
     /// Start a session called `id`, recording `parent` as the session it came from. The new
@@ -1597,7 +1513,7 @@ impl Harness {
 
     /// Record that the run of `journal`'s session ended as `end`. A call the model asked for
     /// and nothing answered is answered first, as not run (or as interrupted, if it had
-    /// begun): whatever ended the run, an operation, a loop or the restart limit, the
+    /// begun): whatever ended the run, a layer, a loop or the restart limit, the
     /// conversation the next run sends holds a result for every call.
     fn end(&self, journal: &Journal, end: &End) -> Result<(), HarnessError> {
         if let Some(results) = self.settled(journal, NOT_RUN_ENDED) {
@@ -1654,53 +1570,26 @@ impl Harness {
         Ok(about_to_ask && journal.begin_queued()?)
     }
 
-    /// The operations of the standard order: the host's, then those plugins registered, then
-    /// compaction and the gates.
-    pub(crate) fn standard_operations(&self) -> Vec<Arc<dyn Operation>> {
-        let builtin: [Arc<dyn Operation>; 2] = [
-            Arc::new(
-                CompactOperation::new(Arc::clone(&self.services), Arc::clone(&self.sessions))
-                    .for_model(self.model_info()),
-            ),
-            Arc::new(GateOperation::new(
-                Arc::clone(&self.gates),
-                Arc::clone(&self.tools),
-                Arc::clone(&self.sessions),
-            )),
-        ];
-        self.operations
-            .iter()
-            .cloned()
-            .chain(self.contributed.entries())
-            .chain(builtin)
-            .collect()
-    }
-
-    /// Try `operations` in order on `session`; the first that does something is the step,
-    /// and its effects are stored. `None` if every one passed.
-    pub(crate) async fn operate(
+    /// Ask the gates about the calls the model asked for in `session`, and store what they
+    /// said. `None` if there was nothing to do.
+    pub(crate) fn ask_gates(
+        &self,
         journal: &Journal,
         session: &Session,
-        operations: Vec<Arc<dyn Operation>>,
     ) -> Result<Option<Step>, HarnessError> {
-        for operation in operations {
-            match operation.run(session).await? {
-                Next::Pass => {}
-                Next::Continue(effects) => {
-                    journal.apply(effects)?;
-                    return Ok(Some(Step::Applied(operation.name().to_owned())));
-                }
-                Next::Stop(effects) => {
-                    journal.apply(effects)?;
-                    return Ok(Some(Self::halted(journal)));
-                }
-                Next::Wait(effects) => {
-                    journal.apply(effects)?;
-                    return Ok(Some(Self::waited(journal, operation.name())));
-                }
-            }
-        }
-        Ok(None)
+        let Some(asked) = gates::ask(&self.gates, &self.tools, journal, session)? else {
+            return Ok(None);
+        };
+        journal.apply(asked.effects)?;
+        // What a call waits for may have come while that was recorded: the step did
+        // something, and the run goes on.
+        let waits =
+            asked.waiting && !(journal.waiting().is_empty() && journal.awaiting().is_empty());
+        Ok(Some(if waits {
+            Step::Wait
+        } else {
+            Step::Applied(GATES_STEP.to_owned())
+        }))
     }
 
     /// Run `calls` from the [`Tools`] registry, each with its trail in the log, and store
@@ -1751,27 +1640,6 @@ impl Harness {
         }
     }
 
-    /// How a run stands once the step `name` has stopped it to wait: waiting, unless what
-    /// it waits for came while that was recorded, in which case the step did something and
-    /// the run goes on.
-    fn waited(journal: &Journal, name: &str) -> Step {
-        if journal.waiting().is_empty() && journal.awaiting().is_empty() {
-            Step::Applied(name.to_owned())
-        } else {
-            Step::Wait
-        }
-    }
-
-    /// How a run whose last step stopped it stands: waiting, if a call waits for a person
-    /// or a signal, and otherwise at its end.
-    fn halted(journal: &Journal) -> Step {
-        if journal.waiting().is_empty() && journal.awaiting().is_empty() {
-            Step::End(End::settled(&journal.session()))
-        } else {
-            Step::Wait
-        }
-    }
-
     /// End a run that was asked to stop: the calls of its turn that have no result are
     /// answered (from the log if they finished, as not run if they did not begin).
     fn stopped(&self, journal: &Journal) -> Result<Step, HarnessError> {
@@ -1781,22 +1649,37 @@ impl Harness {
         Ok(Step::End(End::Stopped))
     }
 
-    /// The registry of what changes a request before it is sent. A prototype: see
-    /// [`crate::shape`].
+    /// The registry of what takes part in the steps of the [standard loop](StandardLoop):
+    /// see [`crate::layer`]. An extension registers its own through its context, so that they
+    /// leave with it.
     #[must_use]
-    pub const fn shapers(&self) -> &Arc<Shapers> {
-        &self.shapers
+    pub const fn layers(&self) -> &Arc<Layers> {
+        &self.layers
     }
 
     /// The request the harness makes of the model for `session`: its model, the system
-    /// prompt, the conversation as the model sees it, and every tool.
+    /// prompt with every plugin's part, the conversation as the model sees it, and every
+    /// tool.
     pub(crate) fn request_for(&self, session: &Session) -> ModelRequest {
-        ModelRequest::new(
-            &self.model,
-            self.system_prompt(session.id()),
-            session.for_model(),
-        )
-        .with_tools(self.tools.specs())
+        self.draft_for(session).request
+    }
+
+    /// That request, with the parts its system prompt is made of: the host's text, then
+    /// each plugin's part, rendered for the session.
+    pub(crate) fn draft_for(&self, session: &Session) -> Shaped {
+        let ((parts, varying), _) = Serve::session(session.id().clone())
+            .run(|| (self.prompts.render(), self.prompts.varying()));
+        let prompt = parts
+            .into_iter()
+            .map(|(name, text)| PromptText {
+                varies: varying.contains(&name),
+                name,
+                text,
+            })
+            .collect();
+        let request = ModelRequest::new(&self.model, String::new(), session.for_model())
+            .with_tools(self.tools.specs());
+        Shaped::drafted(request, self.system.clone(), prompt)
     }
 
     /// Ask the model `request`, and record its answer and what it cost. A person stopping
@@ -1894,26 +1777,6 @@ impl Harness {
         Ok(Step::Applied("model".to_owned()))
     }
 
-    /// Record `reply` as an answer not kept, for `why`, with what it cost, as one commit:
-    /// outside the conversation, where the model is never shown it. A prototype (G28; X34).
-    pub(crate) fn set_aside(
-        journal: &Journal,
-        reply: ModelReply,
-        why: &str,
-    ) -> Result<(), HarnessError> {
-        let usage = Effect::Usage {
-            model: reply.model.unwrap_or_default(),
-            usage: reply.usage,
-            stop: reply.stop,
-        };
-        let aside = Effect::SetAside {
-            message: Box::new(reply.message),
-            why: why.to_owned(),
-        };
-        journal.apply(vec![aside, usage])?;
-        Ok(())
-    }
-
     /// The limit a run has used up, if it has: its time, as `stop` has counted it, or what
     /// the model may write.
     fn spent(&self, journal: &Journal, stop: &Stop) -> Option<End> {
@@ -1939,14 +1802,6 @@ impl Harness {
         self.models
             .get(&self.provider)
             .map_or_else(ModelInfo::unknown, |model| model.describe(&self.model))
-    }
-
-    /// The system prompt for a request of `session`: the host's text, then each plugin's
-    /// part, rendered for that session.
-    fn system_prompt(&self, session: &SessionId) -> String {
-        let ((parts, says), _) =
-            Serve::session(session.clone()).run(|| (self.prompts.render(), self.prompts.varying()));
-        self.system.compose(session, parts, &says)
     }
 
     /// Run each child session `awaiting` waits for, and bring the end of those that ended

@@ -1,9 +1,9 @@
-//! `x-together`: a loop that makes the read-only calls of a step side by side.
+//! `x-together`: a layer that makes the read-only calls of a step side by side.
 //!
-//! **A prototype** of one answer to G25 in `docs/open-questions.md` (may a loop run the
-//! calls of one step side by side?); X31 in `docs/prototypes.md` says what it found. It is
-//! the standard step but where it makes the calls the model asked for ([`Loop::take`] of
-//! [`Due::Calls`]): those are
+//! **A prototype** of one answer to G25 in `docs/open-questions.md` (may the calls of one
+//! step be made side by side?); X31 in `docs/prototypes.md` says what it found. It takes one
+//! point of the standard step, [`Due::Calls`]: the calls the model asked for, every one of
+//! them let through by the gates. They are
 //! taken in the model's order, and each run of calls next to one another whose tools say
 //! they are [read-only](corduroy_harness::core::ToolSpec::read_only) is made together. A
 //! call to any other tool is made alone, after the calls before it and before those after
@@ -11,9 +11,9 @@
 //! ([`Run::call_tool`]), and the step's results are recorded as one message in the model's
 //! order ([`Run::record_results`]).
 //!
-//! The calls go to the tools from the loop's own task. On a tokio runtime each call is on
+//! The calls go to the tools from the run's own task. On a tokio runtime each call is on
 //! tokio's blocking pool, so the calls made together do overlap; with no runtime they run
-//! one after another, where the loop runs (G26).
+//! one after another, where the run is driven (G26).
 
 use std::pin::Pin;
 use std::sync::Arc;
@@ -21,43 +21,35 @@ use std::task::Poll;
 
 use async_trait::async_trait;
 use corduroy_harness::core::{Plugin, ToolCall, plugin_fn};
-use corduroy_harness::{Called, Due, HarnessError, LOOPS, Loop, Loops, Run, Step, Taken};
+use corduroy_harness::{Called, Due, HarnessError, LAYERS, Layer, Layers, Run, Taken};
 
-/// The name the loop is registered under, unless the entry is named otherwise.
+/// The name the layer is registered under, unless the entry is named otherwise.
 pub const TOGETHER: &str = "together";
 
-/// The extension, as the plugin `name`: the loop, registered in
-/// [`Loops`] under `name`.
+/// The extension, as the plugin `name`: the layer, registered in
+/// [`Layers`] under `name`.
 #[must_use]
 pub fn together(name: impl Into<String>) -> impl Plugin + 'static {
     let name = name.into();
-    plugin_fn(name.clone(), &[LOOPS], move |ctx| {
-        ctx.injected::<Loops>(LOOPS)?
+    plugin_fn(name.clone(), &[LAYERS], move |ctx| {
+        ctx.injected::<Layers>(LAYERS)?
             .register(ctx, name.clone(), Arc::new(Together))?;
         Ok(())
     })
 }
 
-/// The loop.
+/// The layer.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Together;
 
 #[async_trait]
-impl Loop for Together {
-    async fn step(&self, run: &Run<'_>) -> Result<Step, HarnessError> {
-        run.take_with(&[self]).await
-    }
-
-    /// The calls the model asked for, made in groups; anything else is left to the
-    /// standard step. The operations, the gates among them, have been tried before this
-    /// ([`Run::due`]): the gates are asked about every call of the message before any of
-    /// them is made.
-    async fn take(&self, run: &Run<'_>, due: Due) -> Result<Taken, HarnessError> {
-        let Due::Calls(pending) = due else {
-            return Ok(Taken::Left(due));
+impl Layer for Together {
+    async fn take(&self, run: &Run<'_>, due: &Due) -> Result<Taken, HarnessError> {
+        let Due::Calls(calls) = due else {
+            return Ok(Taken::Left);
         };
-        let mut called = Vec::with_capacity(pending.len());
-        for group in groups(run, pending) {
+        let mut called = Vec::with_capacity(calls.len());
+        for group in groups(run, calls.clone()) {
             called.extend(made_together(run, group).await?);
         }
         run.record_results(called).map(Taken::Step)
@@ -86,7 +78,7 @@ fn groups(run: &Run<'_>, calls: Vec<ToolCall>) -> Vec<Vec<ToolCall>> {
     groups
 }
 
-/// A call under way, as the loop's task polls it.
+/// A call under way, as the run's task polls it.
 type Making<'a> = Pin<Box<dyn Future<Output = Result<Called, HarnessError>> + Send + 'a>>;
 
 /// Make `calls` side by side, and return what each came to in their order.

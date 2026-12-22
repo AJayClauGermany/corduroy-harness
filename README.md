@@ -159,8 +159,8 @@ fn main() -> std::process::ExitCode {
 
 An extension can register kernels, HTTP clients, models and secrets (the things
 capabilities reach), services that add-ons call through the `service`
-capability, decision points for gates, and steps of the loop
-(`corduroy_harness::Operations`). It cannot add a capability: the add-on boundary is the
+capability, decision points for gates, and layers that take part in
+the steps of a run (`corduroy_harness::Layers`). It cannot add a capability: the add-on boundary is the
 core's. [`docs/design.md`](docs/design.md#three-tiers-core-extensions-add-ons) has the
 reasoning, and [what is meant to stay stable](docs/design.md#what-is-stable).
 
@@ -169,7 +169,7 @@ reasoning, and [what is meant to stay stable](docs/design.md#what-is-stable).
 | From | Idea | Where it lives |
 | --- | --- | --- |
 | [Cordis](https://github.com/cordiverse/cordis) (behind DeepSeek Harness) | Spatio-temporal composability: a plugin's effects revert when it unloads, and plugins follow what they depend on | `corduroy-core::context` |
-| [Prime Agent](https://github.com/PrimeIntellect-ai/prime-agent) | Long-lived kernels that keep state between tool calls | `corduroy-core::kernel` |
+| [Prime Agent](https://github.com/PrimeIntellect-ai/prime-agent) | Long-lived kernels that keep state between tool calls | `corduroy-backends::kernel` |
 | [Hermes Agent](https://github.com/NousResearch/hermes-agent) | Skills the agent writes and repairs for itself | `add-ons/skills` |
 | [Pi](https://github.com/earendil-works/pi) (Pi Durable) | Durability in the loop and the log: each step one commit, a tool call's intent stored before it runs and repeated after a crash only if safe, waits and restarts in the log | `src/session.rs`, `src/harness.rs`, `corduroy-jsonl` |
 | [OpenHands](https://github.com/OpenHands/software-agent-sdk) | An append-only event stream as the source of truth, the conversation a view of it | `corduroy-core::event`, `src/session.rs` |
@@ -233,7 +233,9 @@ connects another such harness to this one, to be handed tasks
 
 | Path | Purpose |
 | --- | --- |
-| `crates/corduroy-core` | Dependency-free core, `no_std` with an allocator (microcontrollers included; the default `std` feature adds what needs an OS): plugin contexts, capabilities, event stream with sessions and a `Log` trait, the registries plugins contribute to (tools, prompts, kernels, gates, services, models, secrets, HTTP clients) |
+| `crates/corduroy-core` | Dependency-free core, `no_std` with an allocator (microcontrollers included; the default `std` feature adds what needs an OS): plugin contexts, capabilities, event stream with sessions and a `Log` trait, the registries plugins contribute to (tools, prompts, gates, services, models) |
+| `crates/corduroy-backends` | What a plugin reaches outside the harness through: kernels, secrets and HTTP clients, as traits, registries and the plugin that provides them |
+| `crates/corduroy-add-on` | The contract every add-on host keeps, whatever it loads add-ons with: the capabilities, how a grant is narrowed, naming, protected paths |
 | `crates/corduroy-cli` | The `corduroy` command: an agent file (providers, kernels, secrets, extensions, add-ons and their grants) run in a terminal; a library, so a binary can swap the standard extensions' parts or add extension kinds |
 | `crates/corduroy-std` | The standard extensions for macOS, Windows and Linux, as one `Standard` whose parts (kinds, kernels, the log store, the keyring, add-ons) can each be swapped |
 | `crates/corduroy-keyring` | The operating system's keyring (the macOS Keychain, the Windows Credential Manager, the Secret Service) as where a secret's value is kept |

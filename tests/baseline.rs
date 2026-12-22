@@ -25,6 +25,7 @@ struct Agent {
 fn agent(replies: impl IntoIterator<Item = Message>) -> Result<Agent, Box<dyn Error>> {
     let model = Arc::new(ScriptedProvider::new(replies));
     let harness = Harness::new(Arc::<ScriptedProvider>::clone(&model))?;
+    harness.plugin(corduroy_backends::Backends::new());
     Ok(Agent { harness, model })
 }
 

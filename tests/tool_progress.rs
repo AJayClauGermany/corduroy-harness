@@ -160,6 +160,7 @@ fn shell_agent(
     let harness = Harness::new(model)?
         .with_checkpoints(Checkpoints::Every(Duration::ZERO))
         .with_tool_progress(true);
+    harness.plugin(corduroy_backends::Backends::new());
     harness.plugin(shell_kernel("shell", work));
     let runtime = WasmRuntime::new()?.with_root(work);
     let workspace = Scope::subtree(&work.to_string_lossy());

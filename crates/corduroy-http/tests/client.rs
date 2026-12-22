@@ -5,7 +5,7 @@ use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::thread;
 use std::time::Duration;
 
-use corduroy_core::{HttpClient, HttpRequest};
+use corduroy_backends::{HttpClient, HttpRequest};
 use corduroy_http::UreqClient;
 
 /// The request line, headers and body of one request, as text.

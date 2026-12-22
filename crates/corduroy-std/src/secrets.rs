@@ -229,7 +229,8 @@ mod tests {
 
     #[test]
     fn a_secret_from_the_environment_names_its_hosts_in_the_agent_file() {
-        use corduroy_harness::core::{App, SECRETS, Secrets};
+        use corduroy_backends::{SECRETS, Secrets};
+        use corduroy_harness::core::App;
 
         use crate::extension::{ENV_SECRET, Extensions, hosts_said};
 

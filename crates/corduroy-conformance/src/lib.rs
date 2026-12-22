@@ -12,9 +12,9 @@
 //! | Trait | Check | Handed |
 //! | --- | --- | --- |
 //! | [`Log`](corduroy_core::Log) | [`log::check`] | how to open a store that holds nothing, as a stream |
-//! | [`HttpClient`](corduroy_core::HttpClient) | [`http::check`] | the client |
-//! | [`Kernel`](corduroy_core::Kernel) | [`kernel::check`] | the kernel, and cells in its language |
-//! | [`AddOnHost`](corduroy_core::add_on::AddOnHost) | [`add_on::check`] | the add-on host, a probe in its form, and a directory to write in |
+//! | [`HttpClient`](corduroy_backends::HttpClient) | [`http::check`] | the client |
+//! | [`Kernel`](corduroy_backends::Kernel) | [`kernel::check`] | the kernel, and cells in its language |
+//! | [`AddOnHost`](corduroy_add_on::AddOnHost) | [`add_on::check`] | the add-on host, a probe in its form, and a directory to write in |
 //!
 //! Each check is ordinary code with no test framework in it, so it runs in a test of the
 //! implementer's own:

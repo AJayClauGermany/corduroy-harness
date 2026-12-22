@@ -18,9 +18,8 @@ use std::io::Read as _;
 use std::sync::Arc;
 use std::time::Duration;
 
-use corduroy_core::{
-    Context, HTTP, HttpClient, HttpClients, HttpRequest, HttpResponse, Plugin, PluginError,
-};
+use corduroy_backends::{HTTP, HttpClient, HttpClients, HttpRequest, HttpResponse};
+use corduroy_core::{Context, Plugin, PluginError};
 use ureq::Agent;
 use ureq::http::{Method, Request};
 

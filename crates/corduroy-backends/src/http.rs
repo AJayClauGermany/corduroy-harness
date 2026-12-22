@@ -1,22 +1,20 @@
 //! HTTP clients: what the `http` capability sends requests through.
 //!
-//! Part of the add-on contract, not one of the kinds of contribution: only the `http`
-//! capability consumes a client, and it is in the core for one rule, that a client follows no
-//! redirect. A provider's own requests go through whatever client the provider was built
-//! with.
+//! It is here for one rule, that a client follows no redirect. A provider's own requests go
+//! through whatever client the provider was built with.
 //!
-//! The core checks an add-on's request (the host name it goes to, the secrets it carries) and
+//! The add-on host checks an add-on's request (the host name it goes to, the secrets it carries) and
 //! records it; sending it is a client's job. Clients are registered in the [`HttpClients`]
 //! registry, which the host provides under the name [`HTTP`], under the URL scheme they
 //! serve (`http`, `https`). A client is registered by a plugin, so a proxying, caching or
-//! recording client replaces the plain one without the core changing.
+//! recording client replaces the plain one without the add-on host changing.
 
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
 use core::time::Duration;
 
-use crate::registry::Registry;
+use corduroy_core::Registry;
 
 /// Name under which the host provides the [`HttpClients`] registry.
 pub const HTTP: &str = "http";

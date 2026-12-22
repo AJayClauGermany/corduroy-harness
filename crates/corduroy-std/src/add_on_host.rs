@@ -2,7 +2,7 @@
 //! names.
 //!
 //! An add-on host is an extension that loads add-ons and holds them to the contract
-//! `corduroy_core::add_on` writes down. The standard set ships one, [`WASM`]: `corduroy-wasm`
+//! `corduroy_add_on` writes down. The standard set ships one, [`WASM`]: `corduroy-wasm`
 //! on wasmtime, the reference add-on host. A command of one's own swaps it or adds another
 //! with [`Standard::with_add_on_host`](crate::Standard::with_add_on_host).
 
@@ -10,7 +10,7 @@ use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use corduroy_harness::core::add_on::AddOnHost;
+use corduroy_add_on::AddOnHost;
 use corduroy_harness::wasm::WasmRuntime;
 
 /// The kind of the reference add-on host, and the `runtime` of an entry that names none.

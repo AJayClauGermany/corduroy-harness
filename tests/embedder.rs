@@ -19,11 +19,12 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
+use corduroy_backends::{Backends, Cell, KERNELS, Kernel, KernelError, Kernels};
 use corduroy_harness::core::call;
 use corduroy_harness::core::{
-    Cell, Context, Event, EventStream, GATES, Gates, KERNELS, Kernel, KernelError, Kernels, Log,
-    LogError, Message, PROMPTS, Part, PluginError, Prompts, Query, Role, SERVICES, Services,
-    SessionId, TOOL_CALL, TOOLS, ToolCall, ToolError, ToolSpec, Tools, Verdict, plugin_fn, tool_fn,
+    Context, Event, EventStream, GATES, Gates, Log, LogError, Message, PROMPTS, Part, PluginError,
+    Prompts, Query, Role, SERVICES, Services, SessionId, TOOL_CALL, TOOLS, ToolCall, ToolError,
+    ToolSpec, Tools, Verdict, plugin_fn, tool_fn,
 };
 use corduroy_harness::{
     Answer, End, Harness, HarnessError, Loop, MAIN, ModelReply, ModelRequest, OUTSIDE, Outside,
@@ -276,6 +277,7 @@ fn help_desk(events: EventStream, model: Arc<Desk>) -> Result<Harness, HarnessEr
     let harness = Harness::resume(model, Arc::new(events))?
         .with_model("desk-1")
         .with_system_prompt("You answer customers of a shop.");
+    harness.plugin(Backends::new());
     harness.plugin(plugin_fn(
         "desk",
         &[PROMPTS, KERNELS, TOOLS, SERVICES, GATES],
@@ -606,6 +608,8 @@ async fn an_extension_taken_out_takes_what_it_gave() {
     let model = Desk::answering([say("Hello."), say("Hello again.")]);
     let provider: Arc<dyn Provider> = Arc::<Desk>::clone(&model);
     let harness = Harness::resume(provider, Arc::new(EventStream::new())).unwrap();
+    let backends = Backends::new();
+    harness.plugin(backends.clone());
     let id = harness.plugin(plugin_fn(
         "desk",
         &[PROMPTS, KERNELS, TOOLS, SERVICES, GATES],
@@ -620,7 +624,7 @@ async fn an_extension_taken_out_takes_what_it_gave() {
     let tools: Vec<usize> = asked.iter().map(|request| request.tools.len()).collect();
     assert_eq!(tools, [3, 0]);
     assert_eq!(harness.gates().names(), Vec::<String>::new());
-    assert_eq!(harness.kernels().names(), Vec::<String>::new());
+    assert_eq!(backends.kernels().names(), Vec::<String>::new());
 }
 
 /// A loop of the desk's own: the standard one, but an answer that names no order is sent

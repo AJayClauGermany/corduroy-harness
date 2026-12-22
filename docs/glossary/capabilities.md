@@ -18,8 +18,8 @@ add-on host checks it when it loads an add-on.
 
 ### add-on host
 
-An extension that loads add-ons, holds them to the contract `corduroy-core` writes down for
-every one (`corduroy_core::add_on`), and sandboxes them however it can
+An extension that loads add-ons, holds them to the contract the crate `corduroy-add-on`
+writes down for every one, and sandboxes them however it can
 ([Three tiers](../design.md#three-tiers-core-extensions-add-ons)). In code one is an
 `AddOnHost`, and a kind of the `Standard` (`Standard::with_add_on_host`). It is not in the
 core tier, and is in the [trusted base](project.md#trusted-base). *The add-on host*, said of

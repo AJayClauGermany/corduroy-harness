@@ -135,8 +135,9 @@ log       /home/you/corduroy-tutorial/.corduroy/log.jsonl
 models    main
 kernels   shell
 gates     approval, inspect
-points    add-on/load, session/start, tool/call
+points    add-on/load, session/start, tool/call, tool/name
 fronts    none (the terminal alone)
+layers    compaction-layer
 tool      bash (= pi-tools__bash)
 tool      edit (= pi-tools__edit)
 tool      find (read-only) (= search__find)

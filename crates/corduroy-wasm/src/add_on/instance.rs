@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use corduroy_core::add_on::{MISSED, RESTARTED, STOPPED, TRAPPED};
+use corduroy_add_on::{MISSED, RESTARTED, STOPPED, TRAPPED};
 use corduroy_core::call::Serve;
 use corduroy_core::{Draft, EventId, EventStream, Grants, SessionId, Source, json};
 use wasmtime::component::{Component, Linker};

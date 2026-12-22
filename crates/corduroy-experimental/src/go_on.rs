@@ -3,15 +3,17 @@
 //! **A prototype** of one answer to G10 in `docs/open-questions.md` (what the loop does
 //! with why the model stopped). A run whose answer was cut off at the most its model may
 //! write ends as `cut-off`, and what to do then is policy, "for a step of the loop an
-//! extension adds". This is that step: an [`Operation`] that, a few times at most, answers
-//! a cut-off reply with a request to go on. Nothing is promised of it; `docs/prototypes.md`
+//! extension adds". This is that step: a [`Layer`] that, a few times at most, answers a run
+//! about to end as cut off with a request to go on. Nothing is promised of it; `docs/prototypes.md`
 //! says what it found.
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use corduroy_harness::core::{Message, Plugin, Role, StopReason, plugin_fn};
-use corduroy_harness::{Effect, Next, OPERATIONS, Operation, Operations, Session};
+use corduroy_harness::core::{Message, Plugin, Role, plugin_fn};
+use corduroy_harness::{
+    Due, Effect, End, HarnessError, LAYERS, Layer, Layers, Run, Session, Taken,
+};
 
 /// What a model is told when its answer was cut off.
 pub const GO_ON: &str = "Your last reply was cut off at the most you may write in one reply. \
@@ -21,42 +23,32 @@ pub const GO_ON: &str = "Your last reply was cut off at the most you may write i
 /// How many times in a row a model is asked to go on, unless the entry says.
 pub const TIMES: usize = 2;
 
-/// The extension, as the plugin `name`. Its step is `<name>/cut-off`, and leaves the loop
-/// with it. A model is asked to go on `times` times in a row at most; the run then ends as
+/// The extension, as the plugin `name`. Its layer is registered under `name`,
+/// and leaves with it. A model is asked to go on `times` times in a row at most; the run then ends as
 /// cut off, as it would have.
 #[must_use]
 pub fn go_on(name: impl Into<String>, times: usize) -> impl Plugin + 'static {
     let name = name.into();
-    plugin_fn(name.clone(), &[OPERATIONS], move |ctx| {
-        let step = format!("{name}/cut-off");
-        let asks = GoOn {
-            name: step.clone(),
-            times,
-        };
-        ctx.injected::<Operations>(OPERATIONS)?
-            .register(ctx, step, Arc::new(asks))?;
+    plugin_fn(name.clone(), &[LAYERS], move |ctx| {
+        ctx.injected::<Layers>(LAYERS)?
+            .register(ctx, name.clone(), Arc::new(GoOn { times }))?;
         Ok(())
     })
 }
 
 /// Asks for the rest of an answer that was cut off.
 struct GoOn {
-    name: String,
     times: usize,
 }
 
 #[async_trait]
-impl Operation for GoOn {
-    fn name(&self) -> &str {
-        &self.name
-    }
-
-    async fn run(&self, session: &Session) -> anyhow::Result<Next> {
-        let cut_off = session.answer().is_some() && session.stopped() == Some(StopReason::Limit);
-        Ok(if cut_off && asked(session) < self.times {
-            Next::Continue(vec![Effect::from(Message::user().text(GO_ON))])
-        } else {
-            Next::Pass
+impl Layer for GoOn {
+    async fn take(&self, run: &Run<'_>, due: &Due) -> Result<Taken, HarnessError> {
+        Ok(match due {
+            Due::End(End::CutOff) if asked(&run.session()) < self.times => {
+                Taken::Record(vec![Effect::from(Message::user().text(GO_ON))])
+            }
+            _ => Taken::Left,
         })
     }
 }

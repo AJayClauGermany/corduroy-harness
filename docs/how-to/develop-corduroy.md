@@ -102,7 +102,7 @@ scripts/package.sh target/release/corduroy add-ons/target/wasm32-unknown-unknown
   `corduroy-std`.
 - A new **capability** is a new interface in `wit/corduroy.wit`, an implementation in
   `crates/corduroy-wasm/src/add_on/host.rs` and an entry in `CAPABILITIES` (in
-  `crates/corduroy-core/src/add_on.rs`); and an addition
+  `crates/corduroy-add-on/src/lib.rs`); and an addition
   to [the capabilities reference](../reference/capabilities.md).
 - The four stable contracts (the WIT world, the core's traits, the log, the agent file) change
   only by adding. See [What is stable](../design.md#what-is-stable).

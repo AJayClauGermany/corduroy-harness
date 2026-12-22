@@ -15,6 +15,7 @@ categories.workspace = true
 workspace = true
 
 [dependencies]
+corduroy-backends = { workspace = true, features = ["std"] }
 corduroy-harness = { workspace = true }
 oi-kit-providers = { workspace = true }
 oi-kit-provider-types = { workspace = true }

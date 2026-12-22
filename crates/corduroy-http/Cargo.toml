@@ -15,5 +15,6 @@ categories.workspace = true
 workspace = true
 
 [dependencies]
+corduroy-backends = { workspace = true, features = ["std"] }
 corduroy-core = { workspace = true, features = ["std"] }
 ureq = { workspace = true }

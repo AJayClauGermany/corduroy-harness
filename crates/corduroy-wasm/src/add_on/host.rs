@@ -10,16 +10,17 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
-use corduroy_core::add_on::{
+use corduroy_add_on::ADD_ON_LOAD;
+use corduroy_add_on::{
     self as contract, AddOnHost, CAPABILITY_DENIED, Load, REQUESTED, STATE_REMOVE, STATE_SET,
     bounded, narrowed,
 };
+use corduroy_backends::{HttpClients, HttpRequest, KernelError, Kernels, Secrets};
 use corduroy_core::{
-    ADD_ON_LOAD, Asked, CallError as CoreCallError, Content, Draft, Event, EventId, EventStream,
-    Failure, FiberId, Gates, Grants, HttpClients, HttpRequest, KernelError, Kernels, Message,
-    ModelError, ModelRequest, Models, Query, Requests, Returned, SERVICE_CALL, Scope, Secrets,
-    Services, SessionId, Source, TOOL_CALL, ToolError as CoreToolError, ToolOutput, Tools, Verdict,
-    json,
+    Asked, CallError as CoreCallError, Content, Draft, Event, EventId, EventStream, Failure,
+    FiberId, Gates, Grants, Message, ModelError, ModelRequest, Models, Query, Requests, Returned,
+    SERVICE_CALL, Scope, Services, SessionId, Source, TOOL_CALL, ToolError as CoreToolError,
+    ToolOutput, Tools, Verdict, json,
 };
 use serde_json::{Value, json};
 use wasmtime::StoreLimits;
@@ -1078,7 +1079,7 @@ impl HostState {
     }
 
     /// Refuse `credential` for a request to `url`, whose host name is `host`, if its secret may
-    /// not go there ([`Secrets::may_go`](corduroy_core::Secrets::may_go)). The refusal is
+    /// not go there ([`Secrets::may_go`](corduroy_backends::Secrets::may_go)). The refusal is
     /// recorded, with why and the tool call it was for.
     fn bound_for(
         &mut self,

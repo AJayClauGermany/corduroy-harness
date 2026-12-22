@@ -6,10 +6,11 @@
 use std::error::Error;
 use std::sync::Arc;
 
+use corduroy_add_on::TOOL_NAME;
+use corduroy_backends::{HTTP, HttpClients, KERNELS, Kernels, SECRETS, Secrets};
 use corduroy_core::{
-    App, Draft, EventStream, FiberState, GATES, Gates, HTTP, HttpClients, KERNELS, Kernels,
-    LogError, MODELS, Models, PROMPTS, Prompts, Query, SECRETS, SERVICES, Scope, Secrets, Services,
-    Source, TOOL_NAME, TOOLS, Tools, Verdict,
+    App, Draft, EventStream, FiberState, GATES, Gates, LogError, MODELS, Models, PROMPTS, Prompts,
+    Query, SERVICES, Scope, Services, Source, TOOLS, Tools, Verdict,
 };
 use corduroy_test_support::add_on;
 use corduroy_wasm::{WasmAddOn, WasmRuntime};

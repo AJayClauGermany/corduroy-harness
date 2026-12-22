@@ -1,0 +1,26 @@
+[package]
+name = "corduroy-add-on"
+description = "The contract every corduroy add-on host keeps, whatever it loads add-ons with."
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["std"]
+# The standard library: protected paths, bounded waits and the `AddOnHost` trait.
+std = ["corduroy-core/std", "corduroy-backends/std"]
+# The lock of a build without `std`, from whatever implementation the device provides.
+critical-section = ["corduroy-core/critical-section", "corduroy-backends/critical-section"]
+
+[dependencies]
+corduroy-core = { workspace = true }
+corduroy-backends = { workspace = true }

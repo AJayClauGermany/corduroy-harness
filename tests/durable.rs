@@ -12,7 +12,7 @@ use corduroy_harness::core::{
     Query, SessionId, TOOLS, ToolCall, ToolSpec, Tools, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
-use corduroy_harness::{Harness, HarnessError, MAIN, Next, Operation, Session, Status};
+use corduroy_harness::{Due, Harness, HarnessError, Layer, MAIN, Run, Session, Status, Taken};
 use corduroy_jsonl as jsonl;
 use corduroy_test_support::scratch;
 use serde_json::{Value, json};
@@ -521,7 +521,7 @@ async fn a_run_that_keeps_being_restarted_is_given_up() {
     // Two processes in a row pick the run up and die before finishing a step of it.
     for _ in 0..2 {
         let (harness, _launches, _peeks) = restarted(events, []);
-        let harness = harness.with_operation(Arc::new(Broken));
+        harness.layers().insert("broken", Arc::new(Broken)).unwrap();
         harness.continue_run(&main).await.unwrap_err();
         events = harness.events().read(&Query::all()).unwrap();
     }
@@ -556,12 +556,8 @@ async fn a_run_that_keeps_being_restarted_is_given_up() {
 struct Broken;
 
 #[async_trait]
-impl Operation for Broken {
-    fn name(&self) -> &'static str {
-        "broken"
-    }
-
-    async fn run(&self, _session: &Session) -> anyhow::Result<Next> {
-        anyhow::bail!("the process died")
+impl Layer for Broken {
+    async fn take(&self, _run: &Run<'_>, _due: &Due) -> Result<Taken, HarnessError> {
+        Err(HarnessError::Run("the process died".into()))
     }
 }

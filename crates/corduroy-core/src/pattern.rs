@@ -161,7 +161,8 @@ impl Pattern {
 
 /// A host name and the port after it, if there is one. An IPv6 address with a port is in
 /// brackets (`[::1]:8080`), and one without may be bare.
-pub(crate) fn split_port(address: &str) -> (&str, Option<&str>) {
+#[must_use]
+pub fn split_port(address: &str) -> (&str, Option<&str>) {
     if let Some((host, rest)) = address
         .strip_prefix('[')
         .and_then(|bracketed| bracketed.split_once(']'))
@@ -178,7 +179,8 @@ pub(crate) fn split_port(address: &str) -> (&str, Option<&str>) {
 }
 
 /// The port `digits` say, if they say one.
-pub(crate) fn port_of(digits: &str) -> Option<u16> {
+#[must_use]
+pub fn port_of(digits: &str) -> Option<u16> {
     let plain = digits.bytes().all(|byte| byte.is_ascii_digit());
     digits.parse().ok().filter(|port| plain && *port != 0)
 }

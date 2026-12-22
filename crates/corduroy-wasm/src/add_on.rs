@@ -5,12 +5,13 @@ use std::fmt;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use corduroy_core::add_on::{self as contract, CASCADE, LENT, STATE_REMOVE, STATE_SET};
+use corduroy_add_on::{self as contract, CASCADE, LENT, STATE_REMOVE, STATE_SET};
+use corduroy_backends::{HTTP, HttpClients, KERNELS, Kernels, SECRETS, Secrets};
 use corduroy_core::{
-    CallError, Context, ContextError, Draft, Event, EventStream, GATES, Gate, Gates, Grants, HTTP,
-    HttpClients, KERNELS, Keep, Kernels, LogError, MODELS, Models, PROMPTS, Plugin, PluginError,
-    PromptPart, Prompts, Query, SECRETS, SERVICES, Scope, Secrets, Service, Services, Source,
-    TOOLS, Tool, ToolError, ToolOutput, ToolSpec, Tools, Verdict, is_service_name,
+    CallError, Context, ContextError, Draft, Event, EventStream, GATES, Gate, Gates, Grants, Keep,
+    LogError, MODELS, Models, PROMPTS, Plugin, PluginError, PromptPart, Prompts, Query, SERVICES,
+    Scope, Service, Services, Source, TOOLS, Tool, ToolError, ToolOutput, ToolSpec, Tools, Verdict,
+    is_service_name,
 };
 use serde_json::Value;
 use wasmtime::component::{Component, HasSelf, Linker};
@@ -43,7 +44,7 @@ pub const WORLD: &str = "corduroy:add-on@0.1.0";
 
 /// The capabilities, by the name they are granted under: the core's, which the WIT world
 /// imports one host interface for each of.
-pub use corduroy_core::add_on::CAPABILITIES;
+pub use corduroy_add_on::CAPABILITIES;
 
 /// The host interface of the WIT world that is no capability and not in the core's list,
 /// since it holds only the types the others share.
@@ -393,6 +394,8 @@ impl Plugin for WasmAddOn {
     }
 
     fn apply(&mut self, ctx: &mut Context<'_>) -> Result<(), PluginError> {
+        let gates = ctx.injected::<Gates>(GATES)?;
+        contract::share_points(ctx, &gates)?;
         let instance = Arc::new(self.prepare(ctx)?);
         let info = instance
             .call(|add_on, store| add_on.call_activate(store, &self.config))

@@ -6,12 +6,10 @@ use std::net::TcpStream;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+use corduroy_add_on::{AddOnHost, Load, Loaded};
+use corduroy_backends::{Cell, HttpClient, HttpRequest, HttpResponse, Kernel, KernelError};
 use corduroy_conformance::{Broken, add_on, http, kernel, log};
-use corduroy_core::add_on::{AddOnHost, Load, Loaded};
-use corduroy_core::{
-    Cell, EventStream, Grants, HttpClient, HttpRequest, HttpResponse, Kernel, KernelError,
-    LogError, Scope,
-};
+use corduroy_core::{EventStream, Grants, LogError, Scope};
 use corduroy_folder::FolderLog;
 use corduroy_http::UreqClient;
 use corduroy_test_support::scratch;

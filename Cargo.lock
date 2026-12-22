@@ -458,9 +458,25 @@ name = "corduroy-acp"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
+ "corduroy-backends",
  "corduroy-harness",
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "corduroy-add-on"
+version = "0.1.0"
+dependencies = [
+ "corduroy-backends",
+ "corduroy-core",
+]
+
+[[package]]
+name = "corduroy-backends"
+version = "0.1.0"
+dependencies = [
+ "corduroy-core",
 ]
 
 [[package]]
@@ -469,6 +485,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "cc",
+ "corduroy-backends",
  "corduroy-core",
  "corduroy-harness",
  "libloading",
@@ -481,6 +498,7 @@ name = "corduroy-chatgpt"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
+ "corduroy-backends",
  "corduroy-core",
  "corduroy-http",
  "corduroy-test-support",
@@ -493,6 +511,8 @@ dependencies = [
 name = "corduroy-cli"
 version = "0.1.0"
 dependencies = [
+ "corduroy-add-on",
+ "corduroy-backends",
  "corduroy-experimental",
  "corduroy-folder",
  "corduroy-harness",
@@ -511,6 +531,8 @@ dependencies = [
 name = "corduroy-conformance"
 version = "0.1.0"
 dependencies = [
+ "corduroy-add-on",
+ "corduroy-backends",
  "corduroy-core",
  "corduroy-folder",
  "corduroy-http",
@@ -534,6 +556,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "corduroy-acp",
+ "corduroy-backends",
  "corduroy-harness",
  "corduroy-page",
  "corduroy-std",
@@ -564,6 +587,8 @@ dependencies = [
  "anyhow",
  "async-trait",
  "base64 0.23.1",
+ "corduroy-add-on",
+ "corduroy-backends",
  "corduroy-core",
  "corduroy-jsonl",
  "corduroy-shell",
@@ -577,6 +602,7 @@ dependencies = [
 name = "corduroy-http"
 version = "0.1.0"
 dependencies = [
+ "corduroy-backends",
  "corduroy-core",
  "ureq",
 ]
@@ -585,6 +611,8 @@ dependencies = [
 name = "corduroy-js"
 version = "0.1.0"
 dependencies = [
+ "corduroy-add-on",
+ "corduroy-backends",
  "corduroy-conformance",
  "corduroy-core",
  "corduroy-test-support",
@@ -607,6 +635,7 @@ name = "corduroy-keyring"
 version = "0.1.0"
 dependencies = [
  "apple-native-keyring-store",
+ "corduroy-backends",
  "corduroy-core",
  "corduroy-test-support",
  "keyring-core",
@@ -619,6 +648,7 @@ name = "corduroy-mcp"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
+ "corduroy-backends",
  "corduroy-core",
  "corduroy-shell",
  "rmcp",
@@ -630,6 +660,7 @@ dependencies = [
 name = "corduroy-page"
 version = "0.1.0"
 dependencies = [
+ "corduroy-backends",
  "corduroy-harness",
  "getrandom 0.3.4",
  "serde_json",
@@ -643,6 +674,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "base64 0.23.1",
+ "corduroy-backends",
  "corduroy-harness",
  "futures-core",
  "oi-kit-provider-types",
@@ -660,6 +692,7 @@ name = "corduroy-shell"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
+ "corduroy-backends",
  "corduroy-core",
  "landlock",
 ]
@@ -670,6 +703,8 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "corduroy-add-on",
+ "corduroy-backends",
  "corduroy-chatgpt",
  "corduroy-harness",
  "corduroy-http",
@@ -693,6 +728,8 @@ version = "0.1.0"
 name = "corduroy-wasm"
 version = "0.1.0"
 dependencies = [
+ "corduroy-add-on",
+ "corduroy-backends",
  "corduroy-core",
  "corduroy-shell",
  "corduroy-test-support",
@@ -710,6 +747,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
+ "corduroy-backends",
  "corduroy-core",
  "corduroy-harness",
  "critical-section",

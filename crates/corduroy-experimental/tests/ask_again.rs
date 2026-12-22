@@ -1,4 +1,4 @@
-//! A prototype (G28 in `docs/open-questions.md`; X34 in `docs/prototypes.md`): the loop
+//! A prototype (G28 in `docs/open-questions.md`; X34 in `docs/prototypes.md`): the layer
 //! `x-ask-again`, which looks at the model's answer before it is recorded and asks again
 //! where the answer calls a tool it was not offered, built from its extension kind as the
 //! `[experimental]` table builds it, with a scripted model. No network and no LLM.
@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use async_trait::async_trait;
 
 use corduroy_experimental::ASK_AGAIN;
-use corduroy_experimental::ask_again::ASK_AGAIN as LOOP;
+use corduroy_experimental::ask_again::ASK_AGAIN as LAYER;
 use corduroy_harness::core::{
     LogError, Message, ModelReply, ModelRequest, Query, Role, TOOLS, ToolCall, ToolSpec, Tools,
     Usage, plugin_fn, tool_fn,
@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 type Failure = Box<dyn std::error::Error>;
 
 /// A harness whose model says `replies`, with one tool, `look`, asking again `times`
-/// times at most in a step.
+/// times at most in a row.
 fn agent(
     replies: impl IntoIterator<Item = Message>,
     times: usize,
@@ -39,7 +39,7 @@ fn agent(
     let places = Places::new(std::env::temp_dir(), None);
     let config = json!({"times": times});
     let asked = Asked {
-        name: LOOP,
+        name: LAYER,
         config: &config,
         places: &places,
     };
@@ -47,7 +47,7 @@ fn agent(
         .build(ASK_AGAIN, &asked)
         .ok_or("no kind")??;
     harness.plugin(plugin);
-    Ok((harness.with_loop(LOOP), model))
+    Ok((harness, model))
 }
 
 /// The payload of each event of `topic`.
@@ -96,6 +96,7 @@ async fn an_answer_calling_a_tool_not_offered_is_set_aside_and_asked_for_again()
     // The answer set aside is in the log, outside the conversation, with why.
     let aside = recorded(&harness, "model/aside").unwrap();
     assert_eq!(aside.len(), 1);
+    assert_eq!(aside[0]["by"], json!("ask-again"));
     assert!(aside[0].to_string().contains("peek"), "{aside:?}");
     assert!(
         aside[0]["why"].as_str().unwrap().contains("`peek`"),
@@ -104,7 +105,7 @@ async fn an_answer_calling_a_tool_not_offered_is_set_aside_and_asked_for_again()
     // Every request is recorded, and what each answer cost: three requests, three costs.
     assert_eq!(recorded(&harness, "model/request").unwrap().len(), 3);
     assert_eq!(recorded(&harness, "usage").unwrap().len(), 3);
-    // The request made again carried the note after the conversation, shaped by the loop.
+    // The request made again carried the note after the conversation, shaped by the layer.
     let requests = model.requests();
     let again = &requests[1];
     assert_eq!(again.messages, requests[0].messages + 1);
@@ -188,7 +189,7 @@ async fn what_an_answer_set_aside_wrote_counts_toward_what_the_model_may_write()
     let places = Places::new(std::env::temp_dir(), None);
     let config = json!({"times": 5});
     let asked = Asked {
-        name: LOOP,
+        name: LAYER,
         config: &config,
         places: &places,
     };
@@ -198,7 +199,6 @@ async fn what_an_answer_set_aside_wrote_counts_toward_what_the_model_may_write()
             .unwrap()
             .unwrap(),
     );
-    let harness = harness.with_loop(LOOP);
 
     let outcome = harness.run("look around").await.unwrap();
 

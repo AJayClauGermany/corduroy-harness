@@ -1,0 +1,25 @@
+[package]
+name = "corduroy-backends"
+description = "What a corduroy plugin reaches outside the harness through: kernels, secrets and HTTP clients, as traits and registries."
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["std"]
+# The standard library, and with it kernels and the processes they start.
+std = ["corduroy-core/std"]
+# The lock of a build without `std`, from whatever implementation the device provides.
+critical-section = ["corduroy-core/critical-section"]
+
+[dependencies]
+corduroy-core = { workspace = true }

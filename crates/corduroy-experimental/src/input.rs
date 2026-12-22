@@ -4,8 +4,8 @@
 //! **A prototype** of one answer to B25 in `docs/open-questions.md` (whose job a tool's
 //! input is). Today it is each tool's: the schema is sent to the model and to nobody else,
 //! so text where a whole number was declared reaches the tool, and a person may be asked
-//! about a call that could never have run. This is the other answer, as a step of the
-//! loop: an [`Operation`] registered ahead of the gates, which answers a call that does not
+//! about a call that could never have run. This is the other answer, as a
+//! [`Layer`] asked before the gates are, which answers a call that does not
 //! fit with why, in words that name the parameter. Nothing is promised of it;
 //! `docs/prototypes.md` says what it found.
 //!
@@ -18,57 +18,52 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use corduroy_harness::core::{Message, Plugin, TOOLS, ToolResult, Tools, plugin_fn};
-use corduroy_harness::{Effect, Next, OPERATIONS, Operation, Operations, Session};
+use corduroy_harness::{Due, Effect, HarnessError, LAYERS, Layer, Layers, Run, Taken};
 use serde_json::Value;
 
 /// How the result of a call that was refused for its input begins.
 pub const INVALID: &str = "invalid input:";
 
-/// The extension, as the plugin `name`. Its step is `<name>/check`, and leaves the loop
+/// The extension, as the plugin `name`. Its layer is `<name>/check`, and leaves the loop
 /// with it.
 #[must_use]
 pub fn tool_input(name: impl Into<String>) -> impl Plugin + 'static {
     let name = name.into();
-    plugin_fn(name.clone(), &[OPERATIONS, TOOLS], move |ctx| {
+    plugin_fn(name.clone(), &[LAYERS, TOOLS], move |ctx| {
         let tools = ctx.injected::<Tools>(TOOLS)?;
-        let step = format!("{name}/check");
-        let check = Check {
-            name: step.clone(),
-            tools,
-        };
-        ctx.injected::<Operations>(OPERATIONS)?
-            .register(ctx, step, Arc::new(check))?;
+        ctx.injected::<Layers>(LAYERS)?.register(
+            ctx,
+            format!("{name}/check"),
+            Arc::new(Check { tools }),
+        )?;
         Ok(())
     })
 }
 
 /// Answers the calls whose input does not fit their tool's schema.
 struct Check {
-    name: String,
     tools: Arc<Tools>,
 }
 
 #[async_trait]
-impl Operation for Check {
-    fn name(&self) -> &str {
-        &self.name
-    }
-
-    async fn run(&self, session: &Session) -> anyhow::Result<Next> {
-        let refused = session
-            .pending_calls()
-            .into_iter()
+impl Layer for Check {
+    async fn take(&self, _run: &Run<'_>, due: &Due) -> Result<Taken, HarnessError> {
+        let Due::Gate(calls) = due else {
+            return Ok(Taken::Left);
+        };
+        let refused = calls
+            .iter()
             .filter_map(|call| {
                 // A tool nobody registered is the tools step's to say.
                 let spec = self.tools.get(&call.name)?.spec();
                 let wrong = misfit(&spec.input_schema, &call.input)?;
-                Some(ToolResult::failed(call.id, refusal(&call.name, &wrong)))
+                Some(ToolResult::failed(&call.id, refusal(&call.name, &wrong)))
             })
             .fold(Message::user(), Message::result);
         Ok(if refused.is_empty() {
-            Next::Pass
+            Taken::Left
         } else {
-            Next::Continue(vec![Effect::from(refused)])
+            Taken::Record(vec![Effect::from(refused)])
         })
     }
 }

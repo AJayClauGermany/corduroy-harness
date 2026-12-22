@@ -28,10 +28,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use corduroy_backends::{KernelError, SECRETS, Secret, Secrets, Spawn};
 use corduroy_chatgpt::{ChatGpt, Store, Vault, chatgpt_secret};
-use corduroy_harness::core::{
-    KernelError, Pattern, Plugin, SECRETS, Scope, Secret, Secrets, Spawn, plugin_fn,
-};
+use corduroy_harness::core::{Pattern, Plugin, Scope, plugin_fn};
 use corduroy_keyring::{Keyring, Os, keyring_secret};
 use corduroy_mcp::{Transport, mcp_server};
 use corduroy_shell::{Confinement, ShellKernel, shell_kernel_of};
@@ -64,6 +63,10 @@ pub const PAGE: &str = "page";
 /// The extension kind that speaks to a model that has lost its way: one that answers with
 /// nothing, or makes the same call over and over ([`crate::nudges`]).
 pub const NUDGES: &str = "nudges";
+
+/// The kind of the extension that puts a summary in place of the start of a long
+/// conversation ([`compaction`](crate::compaction)), which every agent gets.
+pub const COMPACTION_LAYER: &str = "compaction-layer";
 
 /// The extension kind a `[secrets.<name>]` entry of `kind` is built from: `<kind>-secret`.
 #[must_use]
@@ -392,7 +395,7 @@ fn env_secret_in(asked: &Asked<'_>) -> Built {
                 std::env::var(&variable).map_err(|_| format!("${variable} is not set"))
             });
             let secret = match hosts.clone() {
-                Some(hosts) => corduroy_harness::core::secret::to_hosts(secret, hosts),
+                Some(hosts) => corduroy_backends::secret::to_hosts(secret, hosts),
                 None => secret,
             };
             ctx.injected::<Secrets>(SECRETS)?
@@ -620,6 +623,12 @@ impl Extensions {
             .kind("http-client", |asked| {
                 asked.only(&[])?;
                 Ok(Box::new(corduroy_http::http_client()))
+            })
+            .kind(COMPACTION_LAYER, |asked| {
+                asked.only(&[])?;
+                Ok(Box::new(crate::compaction::compaction(
+                    asked.name.to_owned(),
+                )))
             })
             .kind(PAGE, page_in)
             .kind(NUDGES, nudges_in)

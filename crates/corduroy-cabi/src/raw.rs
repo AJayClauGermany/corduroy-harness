@@ -11,10 +11,11 @@ use core::slice;
 use std::error::Error;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use corduroy_backends::{SECRETS, Secret, Secrets};
 use corduroy_core::{
     CallError, Context, Draft, EventStream, GATES, Gate, Gates, PROMPTS, Plugin, PluginError,
-    PromptPart, Prompts, SECRETS, SERVICES, Secret, Secrets, Service, Services, Source, TOOLS,
-    ToolError, ToolSpec, Tools, Verdict, call, is_service_name, tool_fn,
+    PromptPart, Prompts, SERVICES, Service, Services, Source, TOOLS, ToolError, ToolSpec, Tools,
+    Verdict, call, is_service_name, tool_fn,
 };
 
 use crate::abi::{self, Str};

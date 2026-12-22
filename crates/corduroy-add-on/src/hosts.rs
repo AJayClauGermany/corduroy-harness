@@ -11,11 +11,10 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 use std::thread;
 
-use crate::capability::Grants;
-use crate::context::Plugin;
+use corduroy_core::{Grants, Plugin};
 
 /// An extension that loads add-ons: code the person did not compile in, held to the
-/// contract of [`crate::add_on`] and sandboxed however the add-on host can.
+/// contract of [this crate](crate) and sandboxed however the add-on host can.
 ///
 /// What it returns is a [`Plugin`] the host plugs in, or an add-on's loader asks the plugin
 /// tree for. It holds the add-on to its grants from then on: every call it makes is checked

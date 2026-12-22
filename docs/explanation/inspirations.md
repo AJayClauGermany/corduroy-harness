@@ -13,7 +13,7 @@ version, with the research dates.
 | Project | The idea taken | Where it lives here |
 | --- | --- | --- |
 | [Cordis](#cordis-plugins-that-clean-up-after-themselves) | every registration is an effect that unloading reverts; plugins follow what they depend on | `corduroy-core::context` |
-| [Prime Intellect](#prime-intellect-a-kernel-that-remembers) | a long-lived kernel the model computes in, keeping state between calls | `corduroy-core::kernel`, `corduroy-shell` |
+| [Prime Intellect](#prime-intellect-a-kernel-that-remembers) | a long-lived kernel the model computes in, keeping state between calls | `corduroy-backends::kernel`, `corduroy-shell` |
 | [Hermes](#hermes-skills-the-agent-writes-for-itself) | skills the agent writes, loads and repairs for itself | `add-ons/skills` |
 | [Pi](#pi-a-run-that-survives-a-crash) | from Pi Durable: durability as a property of the loop and the log, each step one commit and each tool call's intent stored before it runs | `src/session.rs`, `src/harness.rs`, `corduroy-core::event`, `corduroy-jsonl` |
 | [OpenHands](#openhands-the-log-is-the-truth) | an append-only event stream as the source of truth; the conversation as a view of it | `corduroy-core::event`, `src/session.rs` |
@@ -123,9 +123,9 @@ and restore of the namespace, and a bridge that lets code in the kernel make req
 to the harness that runs it. The model builds up a computation over many steps instead of
 starting over each time, and keeps large data in the kernel rather than in its context.
 
-**How it works here.** A kernel is a core trait, `corduroy_core::Kernel`: run a cell with a
+**How it works here.** A kernel is a trait, `corduroy_backends::Kernel`: run a cell with a
 timeout, get back its output, its status and whether the output was cut short (past 1 MiB).
-Kernels are registered by name in the `Kernels` registry. The core ships none; `corduroy-shell`
+Kernels are registered by name in the `Kernels` registry. That crate ships none; `corduroy-shell`
 provides `ShellKernel`, a persistent POSIX shell (or PowerShell), and the agent file names
 them under `[kernels.*]`. The `bash` tool in `pi-tools` is a thin layer over the `kernel`
 capability, so state carries over between the model's calls. From the event stream
@@ -346,11 +346,10 @@ what lets one step be one commit, which is what [Pi Durable's lesson](#pi-a-run-
 needs of the loop.
 
 **How it works here.** The harness's own loop (`StandardLoop` in `src/loops.rs`, about 300
-lines) has the same shape: at each step it tries the host's operations, those extensions
-registered (the `Operations` registry), compaction, the gates, the tools, waiting for a
+lines) has the same shape: at each step it comes to the gates, the tools, waiting for a
 signal, the turn limit and the model, and the first that does something is the step,
-committed as one batch. An `Operation` is a small trait of the harness's own (pass,
-continue, stop), and the loop itself is swappable by name in the `Loops` registry. See
+committed as one batch. What a host or an extension adds is a `Layer`, asked at each of these
+points what becomes of it, and the loop itself is swappable by name in the `Loops` registry. See
 [The loop](../design.md#the-loop). *Changed from the plan:* an earlier version ran
 oi-kit-agent's state machine and messages directly; that tied the log format to an alpha
 crate, and was undone.

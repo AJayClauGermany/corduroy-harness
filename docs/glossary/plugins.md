@@ -178,8 +178,7 @@ A named collection plugins contribute entries to (`Registry`). A name has one en
 and an entry is removed when the plugin that registered it is unloaded. The core has
 seven, one for each [kind of contribution](#kinds-of-contribution): `Tools`, `Prompts`,
 `Gates`, `Services`, `Models`, `Kernels`, `Secrets`; and `HttpClients`, under the add-on
-contract. The loop has its own: `Operations`, `Loops` and `Fronts`, and `Shapers`, which is
-a prototype. The loop's model is in `Models`.
+contract. The loop has its own: `Layers`, `Loops` and `Fronts`. The loop's model is in `Models`.
 
 - **Not** a package registry. There is none.
 
@@ -205,18 +204,26 @@ of the gates with the extension as the caller and leaves `tool/call`, `gate/deci
 
 ### kinds of contribution
 
-The seven kinds of thing a plugin contributes as far as the core is concerned, each with a
-registry, in two groups. The *harness kinds* (tools, prompt parts, gates, services) are
-what the loop consumes and an add-on can contribute. The *capability backends* (models,
-kernels, secrets) are what the add-on host's capabilities consume, and only extensions
-contribute them. The set is closed: after the freeze there is no eighth, and a new kind is
-a registry some extension provides, which an add-on reaches as a service. An extension also
-contributes to the loop's own registries (operations, loops), which may gain more.
-
-- **Not** an [HTTP client](#http-client), which is part of the add-on contract.
+The five kinds of thing a plugin contributes as far as the core is concerned, each with a
+registry. The *harness kinds* (tools, prompt parts, gates, services) are what the loop
+consumes and an add-on can contribute; *models* are the fifth, and only extensions
+contribute them. The set is closed: after the freeze there is no sixth, and a new kind is
+a registry some extension provides, as the [backends](#capability-backend) are, which an add-on reaches as a service. An extension also
+contributes to the loop's own registries (layers, loops), which may gain more.
 
 - **Not** an [extension kind](#extension-kind), a provider kind or a secret kind: see
   [kind](command.md#kind).
+
+### capability backend
+
+What a plugin uses to reach outside the harness: a kernel, a secret or an HTTP client. The
+crate `corduroy-backends` has their traits, their registries (`Kernels`, `Secrets`,
+`HttpClients`) and `Backends`, the plugin that provides the three. The harness provides
+none of them, so a host that wants them plugs `Backends` in, as the command does. A plugin
+that injects one stays pending where nobody has. The capabilities `kernel`, `secret` and
+`http` are how an add-on is lent one.
+
+- **Not** `Reach`, which is how an extension [reaches](#reach) other plugins.
 
 ### prompt part
 
@@ -234,10 +241,9 @@ that vary after the rest. An add-on's part cannot say so. A prototype
 ### HTTP client
 
 What the `http` capability sends a request through (`HttpClient`), registered in
-`HttpClients` by URL scheme. The core checks and records the request; the client sends it. A
-client must not follow redirects, since the add-on host checked one host name against the
-grant. Part of the add-on contract (`corduroy_core::add_on::http`), not a
-[kind of contribution](#kinds-of-contribution): only `http` consumes one.
+`HttpClients` by URL scheme. The add-on host checks and records the request; the client
+sends it. A client must not follow redirects, since the add-on host checked one host name
+against the grant. A [capability backend](#capability-backend).
 
 ## How an extension gets in
 
@@ -250,7 +256,7 @@ that registers one (`shell_kernel`, `http_client`, `provider`).
 ### host configuration
 
 What the host hands the core while putting an agent together, as against plugging in: the
-log's store, steps added with `Harness::with_operation`, protected paths. None of it is an
+log's store, layers it puts in `Harness::layers` itself, protected paths. None of it is an
 effect and none of it is unloaded.
 
 ### extension kind
@@ -260,7 +266,7 @@ under `[extensions.<name>]` names one, and the sections with names of their own 
 too: `[kernels.<name>]` with `kind = "shell"` builds `shell-kernel`.
 
 The shipped kinds are `shell-kernel`, `powershell-kernel`, `mcp`, `env-secret`,
-`keyring-secret`, `chatgpt-secret`, `http-client`, `nudges` and `page`. Kinds are compiled
+`keyring-secret`, `chatgpt-secret`, `http-client`, `compaction-layer`, `nudges` and `page`. Kinds are compiled
 in, so a new one means a [command of one's own](#command-of-ones-own).
 
 - **Not** one of the [seven kinds of contribution](#kinds-of-contribution).

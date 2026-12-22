@@ -4,8 +4,8 @@
 //! keeps what every run must keep, whichever loop takes it: before each step it applies the
 //! changes plugins asked for, a run asked to stop ends as stopped, a run that waits for a
 //! person or a signal waits in the log, child sessions run when their parent waits for them,
-//! and how the run ended is recorded. A [`Loop`] decides *what* each step does: which
-//! operations to try, when to run tools, when to ask the model and with what, and when the run
+//! and how the run ended is recorded. A [`Loop`] decides *what* each step does: when
+//! to ask the gates, when to run tools, when to ask the model and with what, and when the run
 //! is over.
 //!
 //! Loops are registered by name in the [`Loops`] registry, which the harness provides under the
@@ -15,7 +15,7 @@
 //! loop, and unloading the plugin takes it away. The harness registers [`StandardLoop`] as
 //! [`DEFAULT_LOOP`].
 //!
-//! A loop is built from what [`Run`] offers: the session, the standard operations, running
+//! A loop is built from what [`Run`] offers: the session, asking the gates, running
 //! tool calls with their trail in the log, and asking the model. Each of those records what it
 //! did in the log, so a run any loop took can be read back, picked up after a crash and
 //! stopped the same way.
@@ -50,21 +50,25 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
+use alloc::borrow::ToOwned;
 use alloc::boxed::Box;
-use alloc::string::String;
+use alloc::format;
+use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
+use core::ops::ControlFlow::{self, Break, Continue};
+
 use async_trait::async_trait;
-use corduroy_core::{ModelReply, Registry, Role, ToolCall};
+use corduroy_core::{CallError, ModelRequest, Registry, Role, ToolCall};
+use serde_json::Value;
 
 use crate::harness::{Harness, HarnessError};
-use crate::operation::Operation;
-use crate::session::{End, Journal, Session};
-use crate::shape::{self, Shaped};
+use crate::layer::{Due, Taken};
+use crate::session::{Cut, End, Journal, Session};
+use crate::shape::Shaped;
 use crate::stop::Stop;
-use crate::tools::Called;
-use corduroy_core::ModelRequest;
+use crate::tools::{Called, blocking};
 
 /// Name under which the harness provides the [`Loops`] registry.
 pub const LOOPS: &str = "loops";
@@ -80,8 +84,8 @@ pub type Loops = Registry<dyn Loop>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Step {
-    /// The part of this name did something (an operation, `tools`, `model`), and the run
-    /// goes on.
+    /// The part of this name did something (a layer, `gates`, `tools`, `model`), and the
+    /// run goes on.
     Applied(String),
     /// The run waits, in the log, for a person or a signal. Nothing a step records makes a
     /// run wait but a call that waits, so a loop says this only where one of the run's calls
@@ -104,53 +108,10 @@ pub trait Loop: Send + Sync {
     ///
     /// # Errors
     ///
-    /// An error is a broken pipeline, as an [`Operation`]'s is: the run stops and its
-    /// caller gets it. A failure the model or a person should hear of ends the run with
+    /// An error is a broken pipeline: the run stops and its caller gets it. A failure the model
+    /// or a person should hear of ends the run with
     /// [`End::Failed`], or goes to the model as a message.
     async fn step(&self, run: &Run<'_>) -> Result<Step, HarnessError>;
-
-    /// Do `due`, what the standard step would do now ([`Run::due`]), this loop's own way,
-    /// or leave it to whatever comes after. A loop that changes one part of the standard
-    /// step takes only that part and leaves the rest, so that loops made this way can be
-    /// layered ([`Run::take_with`]). Leaves everything unless a loop says otherwise.
-    ///
-    /// The first layer to return [`Taken::Step`] finishes the step. Completed
-    /// operations have already committed their effects and bypass all layers.
-    ///
-    /// # Errors
-    ///
-    /// As [`step`](Self::step).
-    async fn take(&self, _run: &Run<'_>, due: Due) -> Result<Taken, HarnessError> {
-        Ok(Taken::Left(due))
-    }
-}
-
-/// What the standard step would do now, worked out and not yet done
-/// ([`Run::due`]). An operation that did something has done it already: its step is
-/// [`Done`](Self::Done), and nothing is left to take.
-#[derive(Debug)]
-#[non_exhaustive]
-pub enum Due {
-    /// An operation did something, recorded already, and this is the step.
-    Done(Step),
-    /// Make the calls the model asked for.
-    Calls(Vec<ToolCall>),
-    /// Wait, in the log, for a person or a signal.
-    Wait,
-    /// End the run, as this.
-    End(End),
-    /// Ask the model, with the request as the shapers left it.
-    Ask(Shaped),
-}
-
-/// What a loop did with what was [due](Due) ([`Loop::take`]).
-#[derive(Debug)]
-#[non_exhaustive]
-pub enum Taken {
-    /// It did it, and this is the step.
-    Step(Step),
-    /// It left it, as it was or changed, to whatever comes after.
-    Left(Due),
 }
 
 /// One step of a run, as a [`Loop`] sees it: the session, and the parts of the harness a loop
@@ -200,104 +161,117 @@ impl<'run> Run<'run> {
         self.stop.asked()
     }
 
-    /// The operations in the standard order: those the host added
-    /// ([`Harness::with_operation`]), those plugins registered in
-    /// [`Operations`](crate::Operations), then compaction and the gates.
-    #[must_use]
-    pub fn operations(&self) -> Vec<Arc<dyn Operation>> {
-        self.harness.standard_operations()
-    }
-
-    /// What the standard step would do now: the [operations](Self::operations) are tried,
-    /// and if one did something that is the step, [done](Due::Done) already; otherwise the
-    /// calls the model asked for, waiting, ending the run (an answer, or the turn limit),
-    /// or asking the model with the [shaped](Self::shape) request. Nothing but an
-    /// operation's step is done: [`perform`](Self::perform) does the rest, or a loop does
-    /// it its own way.
-    ///
-    /// # Errors
-    ///
-    /// As [`operate`](Self::operate).
-    pub async fn due(&self) -> Result<Due, HarnessError> {
-        let session = self.session();
-        if let Some(step) = self.operate(&session, self.operations()).await? {
-            return Ok(Due::Done(step));
-        }
+    /// The first point of the standard step for `session`. It only reads.
+    fn due(&self, session: &Session) -> Due {
         let pending = session.pending_calls();
         if !pending.is_empty() {
-            return Ok(Due::Calls(pending));
+            return Due::Gate(pending);
         }
         if !self.journal.awaiting().is_empty() {
-            return Ok(Due::Wait);
+            return Due::Wait;
         }
         let answered = session
             .conversation()
             .last()
             .is_none_or(|last| last.role == Role::Assistant);
         if answered {
-            return Ok(Due::End(End::settled(&session)));
+            return Due::End(End::settled(session));
         }
         let limit = usize::try_from(self.harness.max_turns()).unwrap_or(usize::MAX);
         if session.model_turns() >= limit {
-            return Ok(Due::End(End::TurnLimit));
+            return Due::End(End::TurnLimit);
         }
-        Ok(Due::Ask(self.shape(&session, self.request(&session))))
+        Due::Shape(self.harness.draft_for(session))
     }
 
-    /// Do `due` as the standard step does: make the calls one after another
-    /// ([`call_tools`](Self::call_tools)), wait, end, or ask the model
-    /// ([`ask_shaped`](Self::ask_shaped)).
-    ///
-    /// # Errors
-    ///
-    /// As the part it does.
-    pub async fn perform(&self, due: Due) -> Result<Step, HarnessError> {
+    /// Ask each [`Layer`](crate::Layer) about `due`, in name order: the step the first to
+    /// take it made, or what is due once they all left it.
+    async fn offer(&self, mut due: Due) -> Result<ControlFlow<Step, Due>, HarnessError> {
+        let layers = self.harness.layers();
+        for name in layers.names() {
+            let Some(layer) = layers.get(&name) else {
+                continue;
+            };
+            let step = match layer.take(self, &due).await? {
+                Taken::Left => continue,
+                Taken::Changed(request) => match due.change(&name, request) {
+                    Ok(()) => continue,
+                    Err(refused) => Step::End(End::Failed(refused)),
+                },
+                Taken::Record(effects) => {
+                    self.journal.apply(effects)?;
+                    Step::Applied(name)
+                }
+                Taken::Step(step) => step,
+            };
+            return Ok(Break(step));
+        }
+        Ok(Continue(due))
+    }
+
+    /// Make `calls`, which the gates let through, unless a layer makes them.
+    async fn make(&self, calls: Vec<ToolCall>) -> Result<Step, HarnessError> {
+        match self.offer(Due::Calls(calls)).await? {
+            Break(step) => Ok(step),
+            Continue(Due::Calls(calls)) => self.call_tools(calls).await,
+            Continue(other) => Ok(misplaced(&other)),
+        }
+    }
+
+    /// Ask the model `shaped` and keep its answer, unless a layer does either its own way.
+    async fn ask(&self, shaped: Shaped) -> Result<Step, HarnessError> {
+        let asked = match self.offer(Due::Ask(shaped)).await? {
+            Break(step) => return Ok(step),
+            Continue(Due::Ask(asked)) => asked,
+            Continue(other) => return Ok(misplaced(&other)),
+        };
+        let heard = self
+            .harness
+            .hear_model(self.journal, &asked, self.stop)
+            .await?;
+        let reply = match heard {
+            Ok(reply) => reply,
+            Err(ended) => return Ok(ended),
+        };
+        match self.offer(Due::Keep { asked, reply }).await? {
+            Break(step) => Ok(step),
+            Continue(Due::Keep { reply, .. }) => Harness::keep_reply(self.journal, reply),
+            Continue(other) => Ok(misplaced(&other)),
+        }
+    }
+
+    /// The standard step: each [point](crate::layer) in turn with the layers asked first, the
+    /// gates between the calls the model asked for and making them.
+    async fn standard(&self) -> Result<Step, HarnessError> {
+        let session = self.session();
+        let due = match self.offer(self.due(&session)).await? {
+            Break(step) => return Ok(step),
+            Continue(due) => due,
+        };
+        // Whatever is due: the gates also have a refusal's reason to pass on, once every
+        // call has its result.
+        if let Some(step) = self.ask_gates(&session)? {
+            return Ok(step);
+        }
         match due {
-            Due::Done(step) => Ok(step),
-            Due::Calls(calls) => self.call_tools(calls).await,
+            Due::Gate(calls) => self.make(calls).await,
             Due::Wait => Ok(Step::Wait),
             Due::End(end) => Ok(Step::End(end)),
-            Due::Ask(shaped) => self.ask_shaped(&shaped).await,
+            Due::Shape(shaped) => self.ask(shaped).await,
+            other => Ok(misplaced(&other)),
         }
     }
 
-    /// Return a completed operation's step directly. Otherwise offer the pending
-    /// action to each layer in order ([`Loop::take`]). The first to take it makes the
-    /// step. If all pass, [perform](Self::perform) what the last layer left.
+    /// Ask the gates about the calls the model asked for in `session`, once each, and store
+    /// what they said: a call refused is answered, and one a gate asks a person about waits.
+    /// `None` if there was nothing to do, and every call that is pending may be made. A loop
+    /// of one's own comes here before it makes any call.
     ///
     /// # Errors
     ///
-    /// As [`due`](Self::due), a layer's [`take`](Loop::take), or [`perform`](Self::perform).
-    pub async fn take_with(&self, layers: &[&dyn Loop]) -> Result<Step, HarnessError> {
-        let mut due = self.due().await?;
-        for layer in layers {
-            // The operation already committed its effects, including any gate decision.
-            if let Due::Done(step) = due {
-                return Ok(step);
-            }
-            match layer.take(self, due).await? {
-                Taken::Step(step) => return Ok(step),
-                Taken::Left(left) => due = left,
-            }
-        }
-        self.perform(due).await
-    }
-
-    /// Try `operations` in order on `session`. The first that does something is the step:
-    /// its effects are stored as one commit, and the step is
-    /// [`Applied`](Step::Applied) under its name, or the run waits or ends if it said
-    /// [`Stop`](crate::Next::Stop). `None` if every operation passed.
-    ///
-    /// # Errors
-    ///
-    /// Whatever an operation returns, or [`HarnessError::Log`] if its effects could not be
-    /// stored.
-    pub async fn operate(
-        &self,
-        session: &Session,
-        operations: Vec<Arc<dyn Operation>>,
-    ) -> Result<Option<Step>, HarnessError> {
-        Harness::operate(self.journal, session, operations).await
+    /// [`HarnessError::Log`] if the log refused a commit.
+    pub fn ask_gates(&self, session: &Session) -> Result<Option<Step>, HarnessError> {
+        self.harness.ask_gates(self.journal, session)
     }
 
     /// Run `calls` from the [`Tools`](corduroy_core::Tools) registry, one after another, and
@@ -357,16 +331,9 @@ impl<'run> Run<'run> {
         self.harness.request_for(session)
     }
 
-    /// `request` after every shaper in the [`Shapers`](crate::Shapers) registry has had
-    /// it, in name order: what to send, and which of them changed it. A prototype: see
-    /// [`crate::shape`].
-    #[must_use]
-    pub fn shape(&self, session: &Session, request: ModelRequest) -> Shaped {
-        shape::shape(self.harness.shapers(), session, request)
-    }
-
-    /// As [`ask_model`](Self::ask_model), for a request the shapers have had
-    /// ([`shape`](Self::shape)): the record of the request names those that changed it.
+    /// Ask the model `shaped` and store its answer, with no layer asked about it: how a
+    /// layer that takes [`Due::Ask`] asks. The record of the request names what changed it.
+    /// The limits of [`ask_model`](Self::ask_model) hold here as well.
     ///
     /// # Errors
     ///
@@ -377,56 +344,49 @@ impl<'run> Run<'run> {
             .await
     }
 
-    /// Ask the model as [`ask_shaped`](Self::ask_shaped) does, held to the run's time, what
-    /// the model may write and its stop, and with the request recorded as any is, but
-    /// return the answer without recording it. `Err` is the step that ends the run instead
-    /// (a stop, a limit, a model that failed), already recorded. The reply names the model
-    /// that answered.
-    ///
-    /// An answer asked for this way joins the conversation only when the loop
-    /// [keeps](Self::keep) it; one it does not keep is [set aside](Self::set_aside), so
-    /// that what it cost is counted and the log shows it. **A prototype** of one answer to
-    /// G28 in `docs/open-questions.md`; `docs/prototypes.md` (X34) says what it found.
+    /// Where the start of the conversation could give way to a summary now, if anywhere: a
+    /// [cut](Cut) that parts no tool call from its result.
+    #[must_use]
+    pub fn cut(&self) -> Option<Cut> {
+        self.journal.cut()
+    }
+
+    /// What `cut` would hide from the model, as text for a summariser: who said what, and
+    /// which tools were called.
+    #[must_use]
+    pub fn transcript(&self, cut: &Cut) -> String {
+        self.journal.transcript_before(cut.keep_from)
+    }
+
+    /// Call `method` of the service `name` with `payload`, as `caller`, off the loop's own
+    /// thread where the host's runtime has one for work that blocks, since a service may
+    /// ask a model. This is how a layer lets other plugins do part of its work.
     ///
     /// # Errors
     ///
-    /// As [`ask_model`](Self::ask_model).
-    pub async fn ask_aside(
+    /// As [`Services`](corduroy_core::Services)' `call`; a service that panics, or answers
+    /// what is not JSON, has [failed](CallError::Failed).
+    pub async fn call_service(
         &self,
-        shaped: &Shaped,
-    ) -> Result<Result<ModelReply, Step>, HarnessError> {
-        self.harness
-            .hear_model(self.journal, shaped, self.stop)
+        caller: &str,
+        name: &str,
+        method: &str,
+        payload: &Value,
+    ) -> Result<Value, CallError> {
+        let services = Arc::clone(self.harness.services());
+        let (caller, name, method) = (caller.to_owned(), name.to_owned(), method.to_owned());
+        let payload = payload.to_string();
+        let answer = blocking(move || services.call(&caller, &name, &method, &payload))
             .await
-    }
-
-    /// Record `reply`, an answer [asked for aside](Self::ask_aside), as the model's answer,
-    /// with what it cost, as [`ask_model`](Self::ask_model) records one. A prototype (G28;
-    /// X34).
-    ///
-    /// # Errors
-    ///
-    /// Fails if the commit cannot be stored.
-    pub fn keep(&self, reply: ModelReply) -> Result<Step, HarnessError> {
-        Harness::keep_reply(self.journal, reply)
-    }
-
-    /// Record `reply`, an answer [asked for aside](Self::ask_aside), as one not kept, for
-    /// `why`, with what it cost: a `model/aside` event, outside the conversation. The model
-    /// is never shown it and a tool call in it is never run, but what it wrote counts
-    /// toward what the model [may write](Harness::with_output_limit). A prototype (G28;
-    /// X34).
-    ///
-    /// # Errors
-    ///
-    /// Fails if the commit cannot be stored.
-    pub fn set_aside(&self, reply: ModelReply, why: &str) -> Result<(), HarnessError> {
-        Harness::set_aside(self.journal, reply, why)
+            .map_err(CallError::Failed)??;
+        serde_json::from_str(&answer).map_err(|error| CallError::Failed(error.to_string()))
     }
 
     /// Ask the model `request`, of the provider the harness asks, and store its answer and
-    /// what it cost as one commit. A model that fails ends the run as
-    /// [failed](End::Failed); a person stopping the run does not wait for the answer.
+    /// what it cost as one commit, the layers asked first at [`Due::Shape`], [`Due::Ask`]
+    /// and [`Due::Keep`]: what shapes a request does so whichever loop asks. A model that fails
+    /// ends the run as [failed](End::Failed); a person stopping the run does not wait for the
+    /// answer.
     ///
     /// This is where a run is held to its time and to what the model may write
     /// ([`Harness::with_time_limit`], [`Harness::with_output_limit`]), whichever loop asks:
@@ -437,28 +397,42 @@ impl<'run> Run<'run> {
     ///
     /// [`HarnessError::Log`] if the answer could not be stored.
     pub async fn ask_model(&self, request: &ModelRequest) -> Result<Step, HarnessError> {
-        self.ask_shaped(&Shaped::plain(request.clone())).await
+        match self
+            .offer(Due::Shape(Shaped::plain(request.clone())))
+            .await?
+        {
+            Break(step) => Ok(step),
+            Continue(Due::Shape(shaped)) => self.ask(shaped).await,
+            Continue(other) => Ok(misplaced(&other)),
+        }
     }
+}
+
+/// The end of a run whose step came to a point it cannot be at.
+fn misplaced(due: &Due) -> Step {
+    Step::End(End::Failed(format!(
+        "the step came to `{}` out of its order",
+        due.name()
+    )))
 }
 
 /// The loop a harness takes its steps with unless told otherwise.
 ///
-/// At every step it tries, in order, and the first that does something is the step: the
-/// [operations](Run::operations) (the host's, the plugins', compaction, the gates); the tool
-/// calls the model asked for; waiting, if a call waits for a signal; ending the run, if the
-/// model has answered; ending it at the [turn limit](Harness::max_turns); and asking the
-/// model, with the request as the [shapers](Run::shape) left it.
+/// At every step it tries, in order, and the first that does something is the step: asking
+/// the gates about the tool calls the model asked for; making those calls; waiting, if a
+/// call waits for a signal; ending the run, if the model has answered; ending it at the
+/// [turn limit](Harness::max_turns); and asking the model. At each of these points the
+/// [layers](crate::layer) are asked first.
 ///
-/// A loop of one's own can wrap this one, to watch or adjust its steps, or take its parts
-/// from [`Run`] and order them differently. It is [`Run::due`] then [`Run::perform`], so a
-/// loop that changes one part takes only that part ([`Loop::take`]).
+/// To take part in a step, register a [`Layer`](crate::Layer). A loop of one's own is for
+/// another order altogether, or wraps this one to watch its steps.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct StandardLoop;
 
 #[async_trait]
 impl Loop for StandardLoop {
     async fn step(&self, run: &Run<'_>) -> Result<Step, HarnessError> {
-        run.take_with(&[]).await
+        run.standard().await
     }
 }
 
