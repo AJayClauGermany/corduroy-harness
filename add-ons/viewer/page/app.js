@@ -990,6 +990,7 @@
       ['Gates', now.gates, 'what decides at the points below'],
       ['Loop steps', now.steps, 'what extensions added to every step'],
       ['Loops', now.loops, 'what a step can be'],
+      ['Layers', now.layers, 'what takes part in a step (a prototype)'],
       ['Shapers', now.shapers, 'what changes a request before it is sent (a prototype)'],
       ['Front ends', now.fronts, 'what a person reaches it through besides the terminal'],
     ];

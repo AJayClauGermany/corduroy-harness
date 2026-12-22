@@ -48,7 +48,7 @@ remain opt-in even where the underlying mechanism now belongs to the harness.
 | Prototypes | Decided | Built | Planned or still open |
 | --- | --- | --- | --- |
 | [X13](#x13-a-bound-on-a-tool-call), X32, X44 | The harness owns deadlines and requests cancellation. | A host can set a tool limit on Tokio. The log records a timeout. | Decide how limits combine and how hosts report whether work stopped. The notification and timer interfaces remain experimental. |
-| [X35](#x35-loops-that-take-one-part-of-the-step), X31, X34 | The first layer to take a pending action handles it. | The standard step returns completed operations directly. Independent layers can handle calls and model requests. | Try two checks on one reply before adding wrapping. Named layer configuration, parallel reads and retries remain experimental. |
+| [X45](#x45-one-layer-in-place-of-three), X31, X34, X35 | One way to take part in a step. It passed the test it was given; whether it takes the place of the other two is the person's to decide. | Compaction, the prompt order, `calls`, `ask_again`, `go_on`, `trim_results` and `tool_descriptions` run on it. | On a yes: move what is left (`nudges`, `tool_input`, `shaping`, the gates' step), then delete `Operation` and `Shape`. |
 | [X5](#x5-the-decision-point-before-a-session-starts), X10, X19, X43 | The same harness can run with no model. | Rust hosts can open the harness without a provider. | Represent an explicit choice of no model at session start and in the agent file. Test the step limit on a useful deterministic workflow. |
 | [X37](#x37-what-an-add-on-hears-held-to-its-grant), X39 | Contributions affecting other plugins or sessions need explicit authority. | Opt-in checks cover event delivery and declared gate points. | Specify shared prompt and service grants and narrow subscriptions per session. |
 | [X26](#x26-packages-the-agent-writes), [X39](#x39-a-guard-declared-before-it-starts), X9 | The operator approves each mandatory rule before activation. | Package approval and guard declarations exist separately. | Connect them so the operator sees the proposed rule and scope. Automatic delegation remains a future option. |
@@ -85,12 +85,12 @@ remain opt-in even where the underlying mechanism now belongs to the harness.
 | [X27](#x27-a-tool-call-that-waits-for-a-time) | [I6](open-questions.md#i6-what-does-the-agent-extends-itself-need-at-10), [E6](open-questions.md#e6-can-an-add-ons-tool-call-wait-for-a-signal), [G29](open-questions.md#g29-how-does-a-tool-do-work-that-outlasts-its-call) | A tool call, the model's or an add-on's through a service, that waits for a time, armed again by a later process from the log | `corduroy-experimental` (`scheduler`) |
 | [X28](#x28-an-add-on-that-shapes-what-the-model-is-sent) | [G19](open-questions.md#g19-who-decides-what-the-model-sees) | A shaper that asks the plugin providing the service `shaping`, so that an add-on, one the agent wrote among them, shapes each request | `corduroy-experimental` (`shaping`) |
 | [X29](#x29-the-confined-shell) | The proof [the freeze waits on](design.md#what-the-freeze-waits-on), [H10](open-questions.md#h10-which-platforms-does-10-promise) | The confined shell: Landlock on Linux, Seatbelt on macOS, host names through a proxy of its own, and what it does not hold said at every start | `corduroy-shell` (`confine`), `corduroy-core` (`Kernel::unheld`), `corduroy-std` (`confined-kernel`), `corduroy-cli` (`agent`, `command`) |
-| [X30](#x30-prompt-parts-that-vary-sent-last) | [B10](open-questions.md#b10-in-what-order-are-prompt-parts-rendered), [G35](open-questions.md#g35-which-of-the-loops-parts-leave-it-for-a-plugin) | Keep stable prompt parts first | `src/prompt_order.rs` |
+| [X30](#x30-prompt-parts-that-vary-sent-last) | [B10](open-questions.md#b10-in-what-order-are-prompt-parts-rendered), [G35](open-questions.md#g35-which-of-the-loops-parts-leave-it-for-a-plugin) | Keep stable prompt parts first | `corduroy-experimental` (`prompt_order`) |
 | [X31](#x31-read-only-calls-side-by-side) | [G25](open-questions.md#g25-may-a-loop-run-the-calls-of-one-step-side-by-side) | Schedule adjacent read-only calls together | `corduroy-experimental` (`together`) |
 | [X32](#x32-told-of-a-stop-not-only-asking) | [B19](open-questions.md#b19-is-polling-the-only-way-to-learn-of-a-stop) | Notify work of a stop | `corduroy-core` (`call`) |
 | [X33](#x33-a-tool-call-that-reports-how-far-it-has-got) | [E14](open-questions.md#e14-can-a-running-tool-report-progress) | Report progress through the live channel and checkpoints | `src/tool_progress.rs` |
 | [X34](#x34-an-answer-looked-at-before-it-is-recorded) | [G28](open-questions.md#g28-can-a-loop-ask-the-model-and-look-before-the-answer-is-recorded) | Inspect a reply before keeping it | `corduroy-experimental` (`ask_again`) |
-| [X35](#x35-loops-that-take-one-part-of-the-step) | [G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set) | Combine named loops over the standard step | `corduroy-experimental` (`layers`) |
+| [X35](#x35-loops-that-take-one-part-of-the-step) | [G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set) | Loops that each take one part of the standard step; taken over by X45 | gone |
 | [X36](#x36-an-add-on-host-that-is-not-webassembly) | [F7](open-questions.md#f7-is-the-contract-of-every-add-on-host-written-in-the-core) | A second add-on host, JavaScript on QuickJS, built from the core's contract alone and held to the same checks as the reference one | `crates/corduroy-js`, `corduroy-conformance` (`add_on`), `corduroy-cli` (`experimental`) |
 | [X37](#x37-what-an-add-on-hears-held-to-its-grant) | [D13](open-questions.md#d13-how-do-session-grants-narrow-event-delivery) | What a WebAssembly add-on hears held to its `log-read` grant: refused at start, filtered at delivery | `corduroy-wasm` (`add_on/hearing`, `WasmRuntime::with_granted_hearing`), `corduroy-cli` (`experimental`, the default agent) |
 | [X38](#x38-an-add-on-replaced-while-the-agent-runs) | [F8](open-questions.md#f8-can-an-add-on-be-replaced-while-the-agent-runs) | `App::replace`, a plugin put in another's place in the tree, and the command replacing an add-on whose code changed before the next run | `corduroy-core` (`context`), `corduroy-cli` (`agent`, `command`, `experimental`) |
@@ -99,6 +99,7 @@ remain opt-in even where the underlying mechanism now belongs to the harness.
 | [X41](#x41-errands-a-tools-work-done-by-the-host) | [G29](open-questions.md#g29-how-does-a-tool-do-work-that-outlasts-its-call), [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives) | A tool whose work the host does: it only waits, the host lists such calls from the log and `carry_out` brings what each came to | `src/errand.rs`, `tests/errands.rs` |
 | [X43](#x43-a-bound-on-steps-that-ask-the-model-nothing) | [G33](open-questions.md#g33-what-bounds-a-runs-steps) | The driver ends a run after it exceeds a limit on consecutive applied steps without a model turn | `src/harness.rs` (`Harness::with_step_limit`, `Idle`), `corduroy-cli` (`experimental`), `tests/composition.rs` |
 | [X44](#x44-a-timer-the-host-hands-in) | [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives) | The host's timer, handed to the harness, wakes a model request at the run's time limit, on any build | `src/timer.rs`, `src/stop.rs` (`within_timed`), `src/harness.rs` (`Harness::with_timer`), `tests/limits.rs` |
+| [X45](#x45-one-layer-in-place-of-three) | [G35](open-questions.md#g35-which-of-the-loops-parts-leave-it-for-a-plugin), [G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set), [G19](open-questions.md#g19-who-decides-what-the-model-sees) | One way to take part in a step, in place of an operation, a shaper and a loop's `take` | `src/layer.rs`, `src/loops.rs`, `src/compact.rs`, `corduroy-experimental` |
 
 [What is missing](#what-is-missing) gathers, in one list to work from, what X10 to X12,
 X20, X21 and X25 to X27 found the core and the loop do not give yet.
@@ -1290,7 +1291,8 @@ keyword read later refuses calls that pass today.
 [X2](#x2-shaping-a-request) built, which nothing a person could turn on had used. Both are
 for a model that holds little.
 
-**The form tried.**
+**The form tried.** Two shapers, and since [X45](#x45-one-layer-in-place-of-three) two layers
+that take the request where it is settled.
 
 - *Old results as stubs* (`x-trim-results`, the switch `trim_results = N`). The results of
   the last N steps at least are sent whole. An older result longer than 240 bytes is sent
@@ -1363,7 +1365,8 @@ before (1), and handed the tool that made each result (2).
 answer was cut off ends as `cut-off`; what to do then "is policy, for a step of the loop
 an extension adds". This is that step.
 
-**The form tried.** An extension (`x-go-on`, the switch `go_on = N`) with one `Operation`:
+**The form tried.** An extension (`x-go-on`, the switch `go_on = N`) with one
+[layer](#x45-one-layer-in-place-of-three) (an `Operation` until then):
 when the model's last reply was cut off at the most it may write and asks for no tool, it
 is answered with a request to go on from where it stopped, N times in a row at most. After
 that the run ends as cut off, as it would have.
@@ -2410,16 +2413,16 @@ first among the ways to keep a context within budget, and a provider's cache is 
 measure of it.
 
 **The form tried.** A method of the core's `PromptPart`, `varies` (a default of no): its
-text may differ from one request to the next. The loop's `PromptOrder` (`src/prompt_order.rs`),
-`Names` by default, or `SteadyFirst`, set by `Harness::with_prompt_order` and the switch
-`prompt_order = "steady-first"`: after the host's text, the parts that stay the same by
-name, then those that vary by name. A part varies if it says so, or once the harness has
+text may differ from one request to the next. The layer `x-prompt-order`
+([X45](#x45-one-layer-in-place-of-three); part of the loop itself until then), loaded by the
+switch `prompt_order = "steady-first"`: after the host's text, the parts that stay the same
+by name, then those that vary by name. A part varies if it says so, or once the harness has
 seen it change between two requests of one session, its text or whether it says anything;
 once seen it is sent last from then on, in every session. What was seen is kept in memory,
 not on the stream.
 
 **Try it.** [T25](trials.md#t25-prompt-parts-that-vary-sent-last). The tests are in
-`tests/prompt_order.rs`: one agent, with a clock that says it varies early in the
+`crates/corduroy-experimental/tests/prompt_order.rs`: one agent, with a clock that says it varies early in the
 alphabet, a long guide, notes that appear when the model saves one, and skills, run both
 ways. The measure is how many characters of each request's system prompt are what the
 request before began with.
@@ -2671,37 +2674,34 @@ Open: the part of `Run` that asks and returns the reply, the topic an answer not
 recorded under, how a loop records the one it keeps, and whether asking again is a retry.
 Tried by building the part and one loop that needs it.
 
-**The form tried.** `Run::ask_model` split in two, with a third part beside them:
+**The form tried.** The answer is one of the points a [layer](#x45-one-layer-in-place-of-three)
+is asked at, `Due::Keep`: what the model was asked and what it answered, before the answer is
+recorded. The request is recorded, and the run's time, output limit and stop hold, as for any.
+A layer leaves the answer, and it is kept, or sets it aside (`Effect::aside`): a `model/aside`
+event (the message as a `message` event holds it, `by`, the layer's name, and `why`) with its
+`usage`, as one commit. It is outside the conversation; what it wrote counts toward the run's
+output limit and its totals. The next step asks again, and `Session::asides` says what was set
+aside since the last message.
 
-- `Run::ask_aside(shaped)`: asks as `ask_model` does (the request recorded, the run's time,
-  output limit and stop holding, what the model writes shown and checkpointed) and returns
-  the reply unrecorded, or the step that ends the run (a stop, a limit, a model that failed),
-  recorded already. The reply names the model that answered.
-- `Run::keep(reply)`: records it as `ask_model` would, the `message` and its `usage` as one
-  commit. `ask_model` is now these two.
-- `Run::set_aside(reply, why)`: records it as `model/aside` (the message as a `message`
-  event holds it, and `why`), with its `usage`, as one commit (a new `Effect::SetAside`).
-  Outside the conversation; what it wrote counts toward the run's output limit and its
-  totals.
+One layer uses it, `x-ask-again` (the switch `ask_again = <times>`): an answer that calls a
+tool the request did not offer, or with an input that is not a JSON object, is set aside, and
+the next request has a note after the conversation that says what was wrong (recorded as shaped
+by `ask-again`). The last answer it may ask for is kept whatever it holds.
 
-One loop uses them, `x-ask-again` (the switch `ask_again = <times>`): the standard loop,
-but where a step asks the model, an answer that calls a tool the request did not offer, or
-with an input that is not a JSON object, is set aside, and the same request is made again
-with a note after the conversation that says what was wrong (recorded as shaped by
-`ask-again`). The last answer it may ask for is kept whatever it holds.
+*It was first tried* as three parts of `Run` (`ask_aside`, `keep`, `set_aside`) that a loop of
+its own called. They are gone: a loop held the answers it had set aside in memory, so a run cut
+short in between forgot them, and two loops could not both look at one answer.
 
 **Try it.** `crates/corduroy-experimental/tests/ask_again.rs`: a call to a tool not offered is set
 aside and the conversation holds only the kept answer, with three requests and three costs
 in the log; the last answer is kept when the times are used up; an input that is not an
 object is asked for again; two answers set aside use up an output limit and the model is
-not asked a third time. Every other test of the loop runs through the split `ask_model`.
+not asked a third time. `tests/layers.rs`: two checks that do not know each other both look at
+every answer, and a run cut short after an answer was set aside goes on knowing why.
 [T28](trials.md#t28-an-answer-looked-at-before-it-is-recorded).
 
 **What building it answered.**
 
-- *The part is an addition.* `ask_model` became `ask_aside` then `keep` without a change
-  any test saw, and the limits, the stop, the live channel and the checkpoints hold for an
-  answer asked for aside because they were already the request's, not the record's.
 - *The topic:* `model/aside`, source `agent` (the words are the model's), whole, beside
   `model/partial` (what a request that never answered had written). Its cost goes in the
   ordinary `usage` event of the same commit, so totals and the output limit needed nothing.
@@ -2712,15 +2712,9 @@ not asked a third time. Every other test of the loop runs through the split `ask
 
 **What it found.**
 
-1. *A loop cannot replace only the ask.* To ask its own way, the loop had to say again
-   when the standard loop asks (no call pending, nothing waited for, no answer yet, the
-   turn limit not reached), because `StandardLoop::step` decides and asks in one. A part
-   that says what the standard step would do (`Run::next`: call these, wait, end, or ask
-   this request) would let a loop take one of them and leave the rest. The same is why
-   `ask_again` and `calls = "together"` cannot both be on: loops do not compose, and each
-   prototype of a loop has been a copy of the standard one with one part changed.
-   *Since:* [X35](#x35-loops-that-take-one-part-of-the-step) built that part (`Run::due`),
-   and the two are now layered.
+1. *A loop cannot replace only the ask.* As a loop, it had to say again when the standard
+   loop asks, and could not be on beside `calls = "together"`. X35 split the step so that a
+   loop could take one part, and [X45](#x45-one-layer-in-place-of-three) made that the way in.
 2. *Why the model stopped is the last answer's, kept or not.* The projection takes it from
    the last `usage`, so a run that ends at a limit just after an answer was set aside says
    that answer's reason. A decided form would keep a set-aside answer's cost out of it.
@@ -2732,10 +2726,7 @@ not asked a third time. Every other test of the loop runs through the split `ask
 5. *Nothing yet measures what it is for:* whether a small model's runs end better when a
    bad call never reaches the conversation. The evals can say, with the switch on and off.
 
-**Still to decide.** Whether the three parts are in 1.0 as they are (`ask_aside` returning
-the ending as an `Err` is the shape most open to change); whether a set-aside answer is an
-`Effect` or a part of `Run` alone; and whether a loop should be able to take one part of
-the standard step instead of all of it (1).
+**Still to decide.** With X45: whether an answer set aside is in 1.0 in this form.
 
 ## X35. Loops that take one part of the step
 
@@ -2745,75 +2736,22 @@ parts", and for the finding of [X34](#x34-an-answer-looked-at-before-it-is-recor
 a loop cannot replace only one part of the standard step, so that the prototypes of loops
 ([X31](#x31-read-only-calls-side-by-side), X34) could not be on together.
 
-**Decided and built.** The standard step splits in two, with a defaulted method on `Loop`.
+**The form tried, and gone.** `Run::due` said what the standard step would do, `Loop::take` did
+one part of it a loop's own way, `Run::take_with` offered the part to a list of loops in turn,
+and `x-layers` was a loop made of others by name. [X45](#x45-one-layer-in-place-of-three) took
+its idea, that a part of the step is offered to each in turn, and replaced the rest.
 
-- `Run::due()` works out what the standard step would do now and does nothing else but
-  the operations: `Due::Done(step)` (an operation did something, recorded already),
-  `Due::Calls(calls)`, `Due::Wait`, `Due::End(end)`, or `Due::Ask(shaped)`.
-- `Run::perform(due)` does it as the standard step does. `StandardLoop` is now these two.
-- `Loop::take(run, due)` does what is due this loop's own way (`Taken::Step`), or leaves
-  it, as it was or changed (`Taken::Left`). Its default leaves everything, so every loop
-  that exists is unchanged.
-- `Run::take_with(layers)` returns `Due::Done`'s step directly. For pending actions the
-  first layer to take the action finishes the step. The standard loop handles what remains.
+**What it found,** and what became of it:
 
-**The form still on trial.** `x-together` takes `Due::Calls` and `x-ask-again` takes
-`Due::Ask`, each leaving the rest. The experimental `x-layers` loop takes each step with the
-loops it names, looked up by name at every step. The command layers `calls = "together"`
-and `ask_again` with it when both are on, where it refused them before; there is no
-switch of its own.
-
-**Try it.** `crates/corduroy-experimental/tests/layers.rs`: both on, an answer set aside and two
-calls made side by side in one run; no layers is the standard step; a layer not
-registered fails the run and says which; a layer that changes the request and leaves it,
-which the standard step then asks (recorded as shaped by it), and another that takes the
-end. The tests of `x-together`, `x-ask-again` and every loop test run through the split
-step. [T28](trials.md#t28-an-answer-looked-at-before-it-is-recorded) with `calls =
-"together"` added.
-
-**What building it answered.**
-
-- *The actions a loop answers with are five,* and `Due` names them: G5's list. A loop that
-  does something none of them is (asks two models, runs a step of its own) still writes
-  `step`; one that changes how one of them is done writes `take`.
-- *It is an addition.* One defaulted method, two types and three parts of `Run`; the
-  standard step's behaviour, and every test of it, unchanged.
-- *The two loop prototypes needed no change but their entry point:* each had copied the
-  standard step and changed one branch, and each became that branch. `x-ask-again` lost
-  its copy of "when the standard loop asks", the 15 lines X34 found it had to repeat.
-
-**What it found.**
-
-1. *Operations are done before anything is offered.* `due` runs them, since one that does
-   something is the step, so a layer cannot change or skip an operation (the gates among
-   them). That keeps the gates out of a loop's reach, which is what they are for; it also
-   means compaction, a nudge or a step of an extension cannot be layered this way, only
-   ordered in `Operations`.
-2. *The first layer to take a part has it alone.* Two layers that both take `Due::Ask`
-   (one that sets answers aside, one that asks a smaller model first) cannot both act:
-   the second sees nothing. A layer can change what is due and leave it, which composes;
-   one that *takes* closes the part. Wrapping (a layer that asks the next to do the part
-   and looks at what came of it) would need `take` to be handed the rest of the layers.
-3. *Order matters only where two take the same part,* and nothing says which parts a layer
-   takes: `x-layers` cannot warn that a second layer will never be reached.
-4. *A layer is a loop.* Each layer is registered in `Loops` and can be chosen alone by
-   `loop`, so `x-together` and `x-ask-again` keep working as they were. A layer meant only
-   to be layered would still be offered as a whole loop.
-
-*Regression check.* The [composition tests](../tests/composition.rs) run a deterministic
-operation without a provider, then offer the next action to two layers. The completed
-operation bypasses both. Only the first layer takes the pending request and the run
-ends without a model call.
-
-*What that covers.* In [the composition tests](../tests/composition.rs),
-`an_operation_a_shaper_and_a_layered_loop_each_see_the_step_in_turn` traces three
-plugins in order. A shaper can change a request and a layer can see the change.
-The harder case is two plugins that both need the reply before it is kept. Try X34
-alongside a second check on the same reply. Both should see it, with one decision to
-retry and one record of what the request cost. That would test the need for wrapping.
-
-**Still to decide.** Should the host configure a list of layers directly or register
-a loop such as `x-layers`? Does the same-reply case require wrapping before the freeze?
+1. *A step has a few parts, and most prototypes of a loop change one of them.* Each had been a
+   copy of the standard step with one branch changed, and became that branch.
+2. *Operations were done before anything was offered,* so compaction or a nudge could only be
+   ordered among operations, not layered. X45 asks a layer at each point instead.
+3. *The first to take a part had it alone.* A loop that asked the model its own way closed the
+   answer to every other. X45 makes the answer a point of its own, which every layer sees before
+   it is kept, so none has to wrap another.
+4. *A layer was a loop,* offered by `loop` as a whole one, and a list of them needed a loop of
+   its own to name it. Layers now have a registry of their own, and no list.
 
 ## X36. An add-on host that is not WebAssembly
 
@@ -3364,6 +3302,103 @@ unless a host hands one in; not a switch, since the command has its thread.
 **Still to decide.** G26's: whether the trait is one with three parts or three of one each
 (this is the second alone, and stood by itself), whether the `tokio` feature becomes a
 default implementation of it, and whether a provider is told that its request was dropped.
+
+## X45. One layer in place of three
+
+*For:* [G35](open-questions.md#g35-which-of-the-loops-parts-leave-it-for-a-plugin), and with it
+[G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set) and
+[G19](open-questions.md#g19-who-decides-what-the-model-sees). There were three ways to take part
+in a step: an `Operation` says what to record, a `Shape` changes the request, and `Loop::take`
+did one part of the step. Each saw something the others did not, and three parts of the loop
+used what none of them gave. The person asked for one concept to learn (22 December 2026).
+
+**The test it was given,** before it was built. *It passes* if compaction and two prototypes
+move onto it with nothing private to the loop; if together they come out no longer than they
+were; if two prototypes that could not be on together can be, with nothing that joins them; and
+if another plugin can take part in what a layer does without the layer knowing it. *It fails* if
+a port needs a way around it or is harder to read than what it replaces. Then the three stay, and
+what the loop kept to itself is opened up for each.
+
+**The form tried.** `Layer` (`src/layer.rs`), one method: `take(run, due) -> Taken`, registered by
+name in `Layers` (the provision `layers`) and asked in name order. A step goes from point to
+point, and `Due` says which and holds what is about to be done:
+
+| Point | About to | Who uses it |
+| --- | --- | --- |
+| `Gate(calls)` | put the calls to the gates | nobody yet; what `tool_input` would |
+| `Calls(calls)` | make them, let through | `calls` (X31) |
+| `Wait` | wait for a person or a signal | nobody yet |
+| `End(end)` | end the run | `go_on` (X17) |
+| `Shape(shaped)` | settle what the model is sent | compaction, `prompt_order` (X30), `trim_results` and `tool_descriptions` (X16), `ask_again` |
+| `Ask(shaped)` | send it | nobody yet |
+| `Keep { asked, reply }` | keep the answer | `ask_again` (X34) |
+
+A layer leaves the point (`Left`), changes the request (`Changed`, at `Shape` alone), says what
+to record (`Record`, one commit, and the step), or does the step itself (`Step`). It is lent what
+is due and cannot alter it otherwise, so no layer changes the calls that were gated or the answer
+that is kept. What none takes, the standard step does.
+
+What the loop kept to itself and now hands out: where a conversation may be cut and what that
+would hide (`Run::cut`, `Run::transcript`), a call to a service off the loop's thread
+(`Run::call_service`), the system prompt as its named parts (`Shaped::prompt`,
+`Shaped::arranged`), and what was set aside (`Session::asides`).
+
+**Being hooked into.** A layer has no hooks of a kind of its own. It declares a decision point
+where another plugin may refuse, calls a service where another does part of the work, and raises
+an event where others only need to know, as any plugin can. Compaction does the second.
+
+**Try it.** `tests/layers.rs`: every layer at every point, in order, with the gates between; a
+call answered before a gate is asked; two independent checks of one answer; a run cut short and
+taken on; a layer that is hooked into all three ways by plugins it does not name; and a loop that
+wraps the standard one. The tests of each port are its own from before. `corduroy check` and the
+page list an agent's layers. There is no switch: the switches of the ports load it.
+
+**What building it answered.** It passed.
+
+- *Nothing private is left in the ports.* `Compact` and `x-prompt-order` use what any extension
+  can, and the second left the loop for `corduroy-experimental`.
+- *They are shorter,* in lines of code without comments or tests:
+
+  | Port | Before | After |
+  | --- | --- | --- |
+  | compaction | 104 | 75 |
+  | `prompt_order` | 81 | 62 |
+  | `ask_again` | 88 | 86 |
+  | `calls` | 83 | 80 |
+  | `go_on` | 49 | 42 |
+  | `trim_results`, `tool_descriptions` | 108 | 124 |
+  | all | 513 | 469 |
+
+  The loop that joined loops (37) is gone, and so are the two errors that kept a switch from
+  being on with another: every switch can now be on at once.
+- *The order question mostly goes away.* What is due says when a layer acts, so nothing needed a
+  priority; name order settles what is left.
+- *Checks compose.* Two layers both look at one answer, and neither wraps the other: G5's open
+  case.
+
+**What it found.**
+
+1. *The loop is larger until the other two go.* The layer and the points took some two hundred
+   lines, beside `Operation`, `Operations`, `Shape` and `Shapers`, which still work. There are
+   four ways in until the person decides, which is worse than three if it stays so.
+2. *A small shaper costs more.* One that was a closure is now a type with a method. A
+   function that makes a layer of a closure would give that back.
+3. *A changed request is a copy.* Each layer that changes the request clones it, so an agent with
+   five of them copies a long conversation five times a request. It is not measured.
+4. *Compaction is asked about less often.* It was asked at every step, ends and pending calls
+   included, and is now asked only when the model is about to be. A conversation that has grown
+   too long at the end of a run is cut at the start of the next.
+5. *Two layers may both change the request and the second undo the first.* The record names both.
+   Nothing says that they disagree.
+6. *A layer is trusted.* It is handed `Run`, which can make a call, and nothing but its own care
+   keeps it from making one at a point where no gate has been asked.
+7. *A loop of another order has no layers.* They take part where the standard loop takes the step,
+   or a loop that wraps it. That every request is shaped whichever loop asks (decided for X2)
+   still holds for the shapers alone.
+
+**Still to decide.** Whether it takes the place of `Operation` and `Shape`. If so, `nudges`,
+`tool_input`, `shaping` and the gates' step move, and the two traits, their registries and their
+provisions are deleted. An add-on takes part as now, through a service a layer asks.
 
 ## What is missing
 

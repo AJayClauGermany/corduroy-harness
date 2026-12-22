@@ -2,7 +2,7 @@
 //!
 //! The harness decides *where* a conversation may be cut and records the cut; a plugin
 //! decides *when* and writes the summary. A plugin that provides the service named
-//! [`COMPACTION`] is asked, before each step of the loop, whether the conversation is due:
+//! [`COMPACTION`] is asked, before the model is, whether the conversation is due:
 //!
 //! | Method | Payload | Answer |
 //! | --- | --- | --- |
@@ -30,48 +30,16 @@
 
 use alloc::borrow::ToOwned;
 use alloc::boxed::Box;
-use alloc::string::{String, ToString};
-use alloc::sync::Arc;
+use alloc::string::String;
 use alloc::vec;
 
-use anyhow::Result;
 use async_trait::async_trait;
-use corduroy_core::{ModelInfo, Services};
 use serde_json::{Value, json};
 
-use crate::operation::{Next, Operation};
-use crate::session::{COMPACTION, Effect, Session, Sessions};
-use crate::tools::blocking;
-
-/// The step that asks the [`COMPACTION`] service whether to summarise the start of the
-/// conversation, and records the summary if so.
-#[derive(Debug)]
-pub struct CompactOperation {
-    services: Arc<Services>,
-    sessions: Arc<Sessions>,
-    /// What is known about the model the sessions run on.
-    model: ModelInfo,
-}
-
-impl CompactOperation {
-    /// Ask the service in `services` about the sessions in `sessions`.
-    #[must_use]
-    pub const fn new(services: Arc<Services>, sessions: Arc<Sessions>) -> Self {
-        Self {
-            services,
-            sessions,
-            model: ModelInfo::unknown(),
-        }
-    }
-
-    /// Tell the service what is known about the model the sessions run on: how much it
-    /// holds, if `model` says.
-    #[must_use]
-    pub fn for_model(mut self, model: ModelInfo) -> Self {
-        self.model = model;
-        self
-    }
-}
+use crate::harness::HarnessError;
+use crate::layer::{Due, Layer, Taken};
+use crate::loops::Run;
+use crate::session::{COMPACTION, Effect};
 
 /// What comes between a summary and the request of the turn it was made in.
 const REQUEST_NOTE: &str = "\n\nWhat the person asked for, which is still being worked on, in \
@@ -79,74 +47,74 @@ their words:\n";
 /// Most characters of the person's request kept with a summary.
 const REQUEST: usize = 4000;
 
-/// Call `method` of the compaction service as blocking work, since it may ask a model.
-async fn ask(services: &Arc<Services>, method: &'static str, payload: Value) -> Option<Value> {
-    let services = Arc::clone(services);
-    let answer =
-        blocking(move || services.call("harness", COMPACTION, method, &payload.to_string()))
-            .await
-            .ok()?
-            .ok()?;
-    serde_json::from_str(&answer).ok()
+/// The layer that has the start of a long conversation summarised.
+///
+/// Before the model is asked, it asks the [`COMPACTION`] service whether that is due, and
+/// records the summary if so. The harness registers it as [`Compact::NAME`]; it uses nothing
+/// another layer could not.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Compact;
+
+impl Compact {
+    /// The name the harness registers it under.
+    pub const NAME: &str = "compact";
 }
 
 #[async_trait]
-impl Operation for CompactOperation {
-    fn name(&self) -> &'static str {
-        "compact"
-    }
-
-    async fn run(&self, session: &Session) -> Result<Next> {
-        if self.services.get(COMPACTION).is_none() {
-            return Ok(Next::Pass);
+impl Layer for Compact {
+    async fn take(&self, run: &Run<'_>, due: &Due) -> Result<Taken, HarnessError> {
+        let harness = run.harness();
+        if !matches!(due, Due::Shape(_)) || harness.services().get(COMPACTION).is_none() {
+            return Ok(Taken::Left);
         }
-        let journal = self.sessions.journal(session.id())?;
-        let Some(compactable) = journal.compactable() else {
-            return Ok(Next::Pass);
+        let Some(cut) = run.cut() else {
+            return Ok(Taken::Left);
         };
-        let mut due = json!({
+        let session = run.session();
+        let context = harness.model_info().context_tokens;
+        // What the model holds is said only where it is known.
+        let asked = |mut payload: Value| {
+            if let (Some(context), Some(fields)) = (context, payload.as_object_mut()) {
+                fields.insert("context_tokens".to_owned(), json!(context));
+            }
+            payload
+        };
+        let mut question = asked(json!({
             "session": session.id().as_str(),
-            "input_tokens": compactable.input_tokens,
-            "messages": compactable.messages,
-        });
-        if let Some(asked) = due.as_object_mut() {
-            if let Some(context) = self.model.context_tokens {
-                asked.insert("context_tokens".to_owned(), json!(context));
-            }
-            if compactable.overflowed {
-                asked.insert("overflowed".to_owned(), json!(true));
-            }
+            "input_tokens": cut.input_tokens,
+            "messages": cut.messages,
+        }));
+        if let (true, Some(fields)) = (cut.overflowed, question.as_object_mut()) {
+            fields.insert("overflowed".to_owned(), json!(true));
         }
         // A service that fails, or answers what it should not, leaves the conversation be.
-        let is_due = ask(&self.services, "due", due).await;
-        if is_due.and_then(|answer| answer.get("due").and_then(Value::as_bool)) != Some(true) {
-            return Ok(Next::Pass);
+        let answer = run
+            .call_service("harness", COMPACTION, "due", &question)
+            .await;
+        if !answer.is_ok_and(|answer| answer.get("due").and_then(Value::as_bool) == Some(true)) {
+            return Ok(Taken::Left);
         }
-        let transcript = journal.transcript_before(compactable.keep_from);
-        let mut request = json!({"session": session.id().as_str(), "transcript": transcript});
-        if let (Some(context), Some(asked)) = (self.model.context_tokens, request.as_object_mut()) {
-            asked.insert("context_tokens".to_owned(), json!(context));
-        }
-        let summary = ask(&self.services, "summarize", request)
+        let question = asked(json!({
+            "session": session.id().as_str(),
+            "transcript": run.transcript(&cut),
+        }));
+        let answer = run
+            .call_service("harness", COMPACTION, "summarize", &question)
             .await
-            .and_then(|answer| {
-                answer
-                    .get("summary")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned)
-            })
-            .filter(|summary| !summary.trim().is_empty());
-        let Some(mut summary) = summary else {
-            return Ok(Next::Pass);
+            .unwrap_or_default();
+        let summary = answer.get("summary").and_then(Value::as_str);
+        let Some(summary) = summary.filter(|summary| !summary.trim().is_empty()) else {
+            return Ok(Taken::Left);
         };
-        if let Some(asked) = compactable.request.filter(|asked| !asked.trim().is_empty()) {
+        let mut summary = summary.to_owned();
+        if let Some(asked) = cut.request.filter(|asked| !asked.trim().is_empty()) {
             let asked: String = asked.chars().take(REQUEST).collect();
             summary.push_str(REQUEST_NOTE);
             summary.push_str(&asked);
         }
-        Ok(Next::Continue(vec![Effect::Compacted {
+        Ok(Taken::Record(vec![Effect::Compacted {
             summary,
-            keep_from: compactable.keep_from,
+            keep_from: cut.keep_from,
             by: COMPACTION.to_owned(),
         }]))
     }

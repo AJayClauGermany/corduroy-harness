@@ -108,7 +108,8 @@ which records the stop and exits 130. The error says so.
 model, log, providers, kernels, gates, decision points, front ends, extra loop steps and
 tools, without calling a model. An agent that has prototypes switched on says so, a line
 beginning `trying` for each ([`[experimental]`](agent-file.md#experimental)), with a
-`shapers` line for what changes a request before it is sent, a `narrow` line for each
+`layers` line for what takes part in a step, a `shapers` line for what changes a request before
+it is sent, a `narrow` line for each
 pattern of a grant whose `*` reaches one level ([Grants](agent-file.md#grants)), and an
 `unheld` line for each thing a kernel does not hold. Lists plugins that did not start, and
 exits non-zero if any did not.

@@ -63,7 +63,7 @@ use std::sync::{Arc, Mutex};
 use corduroy_harness::core::{
     Event, EventId, EventStream, LogError, Message, Part, Pattern, Query, SessionId,
 };
-use corduroy_harness::{Arrivals, Front, Harness, HarnessError, MAIN, Status};
+use corduroy_harness::{Arrivals, Compact, Front, Harness, HarnessError, MAIN, Status};
 use tokio::sync::Notify;
 
 use corduroy_std::{SignIn, Standard};
@@ -1133,6 +1133,13 @@ fn described(agent: &Agent) -> Vec<String> {
     let steps = harness.operations().names();
     if !steps.is_empty() {
         lines.push(format!("steps     {}", steps.join(", ")));
+    }
+    // What takes part in a step beside the harness's own layer, if anything does (a
+    // prototype).
+    let mut layers = harness.layers().names();
+    layers.retain(|name| name != Compact::NAME);
+    if !layers.is_empty() {
+        lines.push(format!("layers    {}", layers.join(", ")));
     }
     // What changes a request before it is sent, if anything does (a prototype).
     let shapers = harness.shapers().names();

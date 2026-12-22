@@ -110,7 +110,7 @@ CAPABILITY_TOPICS: dict[str, list[str]] = {
     "add-ons": ["add-on/requested"],
 }
 
-# The standard loop's step, in the order `Harness::step_once` and `Run::due` try things:
+# The standard loop's step, in the order `Harness::step_once` and `Run::standard` try things:
 # (node id, label, topics it records). Checked: every topic is in the events reference.
 STEP_ORDER: list[tuple[str, str, list[str]]] = [
     ("requests", "apply plugin requests<br/>(App::apply_requests)",
@@ -118,13 +118,13 @@ STEP_ORDER: list[tuple[str, str, list[str]]] = [
     ("stop", "a stop asked?", ["run/end"]),
     ("queue", "a message waiting<br/>(Queueing::NextRequest)?", ["message"]),
     ("ops", "operations: the host's, then<br/>plugins' (Operations registry)", []),
-    ("compact", "compaction<br/>(CompactOperation)", ["compaction"]),
     ("gates", "gates on pending calls<br/>(GateOperation)", ["gate/decision"]),
     ("calls", "pending tool calls?", ["tool/start", "tool/result", "tool/wait", "message"]),
     ("wait", "a call waits for a person or a signal?", []),
     ("answered", "last message is the model's?", ["run/end"]),
     ("limit", "max_turns reached?", ["run/end"]),
-    ("ask", "ask the model<br/>(shapers, then the provider)",
+    ("compact", "compaction<br/>(Compact, a layer)", ["compaction"]),
+    ("ask", "ask the model<br/>(layers, shapers, the provider)",
      ["model/shown", "model/request", "model/progress", "model/retry", "message",
       "tool/call", "usage"]),
 ]

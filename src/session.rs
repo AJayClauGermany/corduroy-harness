@@ -76,7 +76,7 @@
 //! conversation, and in the log, but are hidden from the model: it sees the summary, a short
 //! acknowledgement, and the messages from `keep_from` on. Which messages to summarise, and
 //! how, is the business of the plugin that provides the [`COMPACTION`] service; see
-//! [`CompactOperation`](crate::compact::CompactOperation).
+//! [`Compact`](crate::Compact).
 //!
 //! [`Harness::continue_run`]: crate::Harness::continue_run
 //! [`Harness::answer`]: crate::Harness::answer
@@ -94,7 +94,6 @@ use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use anyhow::{Context as _, Result};
-use corduroy_core::ModelRequest;
 use corduroy_core::sync::Lock;
 use corduroy_core::{
     BYTES_PER_TOKEN, Decision, Draft, Event, EventId, EventStream, Keep, LogError, Message, Part,
@@ -102,6 +101,7 @@ use corduroy_core::{
     ToolResult, Usage, Verdict,
 };
 use corduroy_core::{Content, Failure, Returned};
+use corduroy_core::{ModelReply, ModelRequest};
 use serde_json::{Value, json};
 
 use crate::bound::{fit, text_bytes};
@@ -165,7 +165,7 @@ pub const TOOL_PROGRESS: &str = "tool/progress";
 pub const MODEL_PARTIAL: &str = "model/partial";
 
 /// Topic of the event that keeps an answer a loop looked at and did not keep. A prototype
-/// (G28; X34): see [`Run::set_aside`](crate::Run::set_aside).
+/// (G28; X34): see [`Effect::aside`].
 pub const MODEL_ASIDE: &str = "model/aside";
 
 /// Topic of the event that records an unfinished run being picked up again.
@@ -945,6 +945,8 @@ pub struct Session {
     /// The index of the message the current turn began with, where the projection knows
     /// it: the last person's message that began a run.
     turn_from: Option<usize>,
+    /// The answers set aside since the last message.
+    asides: Vec<Aside>,
 }
 
 impl Session {
@@ -1044,6 +1046,14 @@ impl Session {
         self.stopped
     }
 
+    /// The answers the model gave since the last message that were
+    /// [set aside](Effect::aside), oldest first. A prototype (G28; X34, X45): how a layer
+    /// that asks again knows at the next step what was wrong, and how often it has asked.
+    #[must_use]
+    pub fn asides(&self) -> &[Aside] {
+        &self.asides
+    }
+
     /// How many tokens the model has written in the current turn, thinking included, as
     /// its provider counted them: what a run's
     /// [output limit](crate::Harness::with_output_limit) is held against.
@@ -1062,11 +1072,12 @@ impl Session {
 }
 
 /// The payload of a `model/aside` event: `message` as a `message` event holds it, and
-/// `why`. A prototype (G28; X34).
-fn aside_payload(message: &Message, why: String) -> Value {
+/// who set it aside and why. A prototype (G28; X34).
+fn aside_payload(message: &Message, aside: &Aside) -> Value {
     let mut payload = encode(message);
     if let Some(fields) = payload.as_object_mut() {
-        fields.insert("why".to_owned(), Value::String(why));
+        fields.insert("by".to_owned(), json!(aside.by));
+        fields.insert("why".to_owned(), json!(aside.why));
     }
     payload
 }
@@ -1157,13 +1168,13 @@ pub enum Effect {
         /// The strictest verdict and the gate that gave it.
         decision: Decision,
     },
-    /// Keep `message`, an answer the model gave, outside the conversation: a loop looked at
-    /// it and did not keep it, for `why`. A prototype (G28; X34).
+    /// Keep `message`, an answer the model gave, outside the conversation: a layer looked at
+    /// it and did not keep it. A prototype (G28; X34): see [`Effect::aside`].
     SetAside {
         /// The answer.
         message: Box<Message>,
-        /// Why it was not kept.
-        why: String,
+        /// Who set it aside, and why.
+        aside: Aside,
     },
     /// Stand `summary` in for the messages before the `message` event `keep_from`.
     Compacted {
@@ -1174,6 +1185,54 @@ pub enum Effect {
         /// Who wrote the summary.
         by: String,
     },
+}
+
+/// Who set an answer of the model aside, and why. A prototype (G28; X34).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Aside {
+    /// The name of the layer that did. Empty in a log from before it was recorded.
+    pub by: String,
+    /// What was wrong with the answer.
+    pub why: String,
+}
+
+impl Aside {
+    /// Who set an answer aside and why, from the payload of its `model/aside` event.
+    fn read(payload: &str) -> Self {
+        let payload: Value = serde_json::from_str(payload).unwrap_or(Value::Null);
+        let text = |name: &str| {
+            let text = payload.get(name).and_then(Value::as_str);
+            text.unwrap_or_default().to_owned()
+        };
+        Self {
+            by: text("by"),
+            why: text("why"),
+        }
+    }
+}
+
+impl Effect {
+    /// What to record so that `reply` is not kept: the answer as a `model/aside` event,
+    /// which says that the layer `by` set it aside and `why`, and what it cost. The model is
+    /// never shown it and a tool call in it is never run, but what it wrote counts toward
+    /// what the model [may write](crate::Harness::with_output_limit). A prototype (G28; X34).
+    #[must_use]
+    pub fn aside(reply: ModelReply, by: &str, why: &str) -> Vec<Self> {
+        let aside = Self::SetAside {
+            message: Box::new(reply.message),
+            aside: Aside {
+                by: by.to_owned(),
+                why: why.to_owned(),
+            },
+        };
+        let usage = Self::Usage {
+            model: reply.model.unwrap_or_default(),
+            usage: reply.usage,
+            stop: reply.stop,
+        };
+        alloc::vec![aside, usage]
+    }
 }
 
 impl From<Message> for Effect {
@@ -1418,6 +1477,8 @@ struct State {
     /// The index of the message the current turn began with: the last person's message
     /// that began a run. See [`Session::turn`].
     turn_from: Option<usize>,
+    /// The answers set aside since the last message.
+    asides: Vec<Aside>,
     /// Tool calls that waited for a signal, by tool-call id, with the payload once it came.
     waits: BTreeMap<String, Waited>,
     /// The tool calls waiting for a response, by tool-call id.
@@ -1537,6 +1598,8 @@ struct Batch {
     gated: Vec<(String, Gated)>,
     /// A model request recorded in this batch.
     asked: Option<Asked>,
+    /// Answers set aside in this batch.
+    asides: Vec<Aside>,
 }
 
 /// What a model request came to.
@@ -1612,6 +1675,7 @@ impl State {
             written: 0,
             used: Used::NONE,
             turn_from: None,
+            asides: Vec::new(),
             waits: BTreeMap::new(),
             calls: BTreeMap::new(),
             unfinished: false,
@@ -1697,6 +1761,7 @@ impl State {
         self.added = self.added.saturating_add(size(&message));
         self.messages.push(message);
         self.message_ids.push(id);
+        self.asides.clear();
         self.unfinished = true;
     }
 
@@ -1745,6 +1810,7 @@ impl State {
             stopped: self.stopped,
             written: self.written,
             turn_from: self.turn_from,
+            asides: self.asides.clone(),
         }
     }
 
@@ -1790,6 +1856,7 @@ impl State {
         match event.topic.as_str() {
             MESSAGE | MESSAGE_WAITING => self.project_message(event)?,
             USAGE => self.used(&event.payload),
+            MODEL_ASIDE => self.asides.push(Aside::read(&event.payload)),
             COMPACTION => {
                 let payload: Value = serde_json::from_str(&event.payload)
                     .with_context(|| format!("event {} is not a compaction", event.id))?;
@@ -2235,8 +2302,9 @@ impl Journal {
                     self.draft_message(&mut batch, &message);
                 }
                 Effect::Usage { model, usage, stop } => batch.usage(&model, usage, stop),
-                Effect::SetAside { message, why } => {
-                    let payload = aside_payload(&message, why);
+                Effect::SetAside { message, aside } => {
+                    let payload = aside_payload(&message, &aside);
+                    batch.asides.push(aside);
                     batch
                         .drafts
                         .push(Draft::new(Source::Agent, MODEL_ASIDE).payload(payload.to_string()));
@@ -2318,7 +2386,7 @@ impl Journal {
     /// last step: the model keeps the calls it just made and their results, and everything
     /// before them, the start of the turn included, gives way to the summary. Otherwise it
     /// is where the turn began, and the turn is kept whole.
-    pub(crate) fn compactable(&self) -> Option<Compactable> {
+    pub(crate) fn cut(&self) -> Option<Cut> {
         let (view, expected, overflowed, open) = self.state(|state| {
             let view = state.model_view();
             let open =
@@ -2348,7 +2416,7 @@ impl Journal {
         let request = step
             .and_then(|_| view.get(kickoff))
             .map(|(_, message)| message.text_content());
-        Some(Compactable {
+        Some(Cut {
             keep_from: view.get(cut)?.0?,
             input_tokens: expected,
             messages,
@@ -2841,6 +2909,7 @@ impl State {
         (self.written, self.used, self.overflowed) = (0, Used::NONE, false);
         // What waited to be said to the other session was not said to this one.
         self.queued.clear();
+        self.asides.clear();
     }
 
     /// Why a branch cannot begin from the session as it stands, if it cannot: a call is
@@ -2864,6 +2933,7 @@ impl State {
                 self.push(id, message);
             }
         }
+        self.asides.extend(batch.asides);
         for (position, summary, keep_from) in batch.compactions {
             if ids.get(position).is_some() {
                 self.compaction = Some((summary, keep_from));
@@ -2924,20 +2994,24 @@ fn given(payload: &str) -> (Option<String>, Option<String>) {
     (text("via"), text("message_id"))
 }
 
-/// What a compaction could summarise. See [`Journal::compactable`].
-#[derive(Debug, Clone)]
-pub(crate) struct Compactable {
+/// Where the start of a conversation could give way to a summary, and what that would hide.
+///
+/// It is what [`Run::cut`](crate::Run::cut) finds. The harness chooses the place, so that no
+/// tool call is parted from its result. A prototype (G35; X45).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Cut {
     /// The first message to keep: where the current turn began, or its last step.
-    pub(crate) keep_from: EventId,
+    pub keep_from: EventId,
     /// What the next model request is expected to take, in tokens: the last request's
     /// count and answer, and an estimate of what was added since.
-    pub(crate) input_tokens: u64,
+    pub input_tokens: u64,
     /// How many messages would be summarised, an earlier summary not counted.
-    pub(crate) messages: usize,
+    pub messages: usize,
     /// Whether the last run ended because its request was more than the model holds.
-    pub(crate) overflowed: bool,
+    pub overflowed: bool,
     /// What the person asked for in the turn under way, if the cut would hide it.
-    pub(crate) request: Option<String>,
+    pub request: Option<String>,
 }
 
 /// The bytes of `message` that a model reads: its text, its tool calls and their results.
@@ -3277,6 +3351,7 @@ mod tests {
             stopped: None,
             written: 0,
             turn_from: None,
+            asides: Vec::new(),
         };
 
         let view = session.for_model();

@@ -10,49 +10,59 @@ for how a conversation is kept within what the model holds. *Loop* and *step* ar
 
 `StandardLoop`, registered in `Loops` as `default`: the loop a harness takes its steps with
 unless told otherwise. At each step it tries, in order, and the first that does something
-is the step: the host's operations, the operations plugins registered, compaction, the
-gates, the tool calls the model asked for, waiting for a signal, ending the run if the
+is the step: the host's operations, the operations plugins registered, the
+[layers](#layer) (compaction is one) at each point it comes to, the gates, the tool calls the model asked for, waiting for a signal, ending the run if the
 model has answered, the turn limit, and asking the model.
 
 ### operation
 
 One step added to the standard loop (`Operation`): it looks at the session and says what to
 record, and never acts itself. The host adds one with `Harness::with_operation`, and an
-extension registers one in `Operations`. Operations are native. A step that calls a tool or
-asks the model is a `Loop`, not an operation.
+extension registers one in `Operations`. Operations are native. What calls a tool or asks the
+model is a [layer](#layer) or a `Loop`, not an operation.
 
 ### parts of a run
 
 What `Run` offers a loop to build a step from: the session, the standard operations and
 `operate`, `call_tools`, the standard `request`, and `ask_model`. Everything those parts do
 is recorded, so a run any loop took reads back, resumes and stops the same way.
-`due`, `perform` and `take_with` let layers share the [standard step](#due). Prototypes
-add finer parts: one call with its trail and a step's results apart (`call_tool`,
-`record_results`; X31), and an answer asked for without being recorded, then kept or
-[set aside](#answer-set-aside) (`ask_aside`, `keep`, `set_aside`; X34).
+Prototypes add finer parts: one call with its trail and a step's results apart (`call_tool`,
+`record_results`; X31), and what a [layer](#layer) needs (`cut`, `transcript`, `call_service`;
+X45).
 
 - `Run` is one step of a run as a loop sees it, not the run as a whole.
 
 ### answer set aside
 
-An answer of the model a loop asked for (`Run::ask_aside`), looked at and did not keep: a
-`model/aside` event, with why, outside the conversation. The model is never shown it and
-a tool call in it is never run, but its request and its cost are recorded as any request's
-are, and what it wrote counts toward what the run's model may write. The answer the loop
-keeps (`Run::keep`) is recorded as `ask_model` records one. A prototype (G28; X34).
+An answer of the model a [layer](#layer) looked at and did not keep (`Effect::aside`): a
+`model/aside` event, with which layer and why, outside the conversation. The model is never
+shown it and a tool call in it is never run, but its request and its cost are recorded as any
+request's are, and what it wrote counts toward what the run's model may write. The next step
+asks again. `Session::asides` holds those since the last message. A prototype (G28; X34).
 
 - **Not** `model/partial`, what a request that ended without an answer had written.
 
+### layer
+
+**Prototype ([X45](../prototypes.md#x45-one-layer-in-place-of-three)).** Something that takes
+part in the steps of the [standard loop](#standard-loop) (`Layer`, registered by name in
+`Layers`). At each [point](#due) it is asked, in name order, about what the step is about to do,
+and leaves it, changes the request, says what to record, or does it. It is tried as one concept
+in the place of the [operation](#operation), the [shaper](#shaping) and a loop that took one
+part of a step. What lets other plugins take part in what a layer does is what any plugin has: a
+decision point of its own, a service it calls, an event it raises.
+
+- **Not** a `Loop`, which decides the order of a step. A layer is asked where the order says.
+
 ### due
 
-`Run::due` returns `Due::Done` when an operation already completed the step. Otherwise
-it returns the pending calls, wait, end or model request. `Run::take_with` offers only
-pending actions to layers in order. A layer can leave the action unchanged, change it
-and pass it on, or take it and finish the step. If all pass, `Run::perform` handles it.
-The [X35](../prototypes.md#x35-loops-that-take-one-part-of-the-step) experiment
-configures layers by name.
+What the standard step is about to do (`Due`), as a [layer](#layer) is asked about it. Each is a
+*point* of the step: calls about to be put to the gates, calls about to be made, a wait, the
+run's end, the request about to be settled, the request about to be sent, and the answer about
+to be kept.
 
 - **Not** an operation's `Next`, which says what the operation did.
+- **Not** a [decision point](gates.md), where gates are asked for a verdict.
 
 ### step result
 
@@ -95,7 +105,7 @@ where a conversation may be cut and records the cut: where a
 tool call is parted from its result. A plugin decides when and writes the summary.
 
 The word names four things: the event topic `compaction`, the service `compaction` (its
-methods are `due` and `summarize`), the step that asks it (`CompactOperation`), and the
+methods are `due` and `summarize`), the [layer](#layer) that asks it (`Compact`), and the
 shipped add-on `compact` that provides it.
 
 - A session has *overflowed* when its last run ended because the request was more than the
@@ -106,7 +116,8 @@ shipped add-on `compact` that provides it.
 
 **Prototype (X2).** Changing what the model is sent without changing the record: dropping
 old tool results, trimming images, adding a reminder. Each is a *shaper* (`Shape`),
-registered by name and run before a request. That shaping is a step of its own is decided.
+registered by name and run before a request, or a [layer](#layer) that takes the request where
+it is settled. That shaping is a step of its own is decided.
 Its form is not. An add-on shapes through the service `shaping`, also a prototype (X28):
 the same word, for the service the harness asks a plugin for.
 

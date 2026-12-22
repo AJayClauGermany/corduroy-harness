@@ -2604,7 +2604,7 @@ mod tests {
             "extension `box`: this command has no extension kind `docker-kernel` (it has: \
              chatgpt-secret, confined-kernel, env-secret, http-client, keyring-secret, mcp, nudges, \
              page, powershell-kernel, shell-kernel, x-acp-agent, x-acp-client, \
-             x-add-on-shaping, x-ask-again, x-fallback, x-go-on, x-layers, x-packages, \
+             x-add-on-shaping, x-ask-again, x-fallback, x-go-on, x-packages, x-prompt-order, \
              x-scheduler, x-short-tools, x-together, x-tool-input, x-trim-results)"
         );
 

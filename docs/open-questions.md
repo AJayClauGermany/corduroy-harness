@@ -1515,13 +1515,12 @@ built, and it lists the types that took: `Step`, `End`, `StandardLoop`, `Reports
 not do, or could do only by a side route, are held down by tests, a tool call nothing
 bounds ([G15](#g15-how-does-the-harness-bound-a-tool-call)) first among them.
 
-*Built.* [The loop](design.md#the-loop) offers pending actions in order through
-`Run::take_with` and `Loop::take`. A completed operation bypasses the layers.
-
-*Still open.* [X35](prototypes.md#x35-loops-that-take-one-part-of-the-step) tries a
-named loop that combines other loops. Should a host also be able to select a list
-directly? Try two checks that need the same reply before it is kept. If one needs
-to wrap the other, can that be added after the freeze without breaking existing loops?
+*Prototype.* [X45](prototypes.md#x45-one-layer-in-place-of-three) offers what a step is about to
+do to every layer in turn, in place of the loops that took one part of it
+([X35](prototypes.md#x35-loops-that-take-one-part-of-the-step)). Two checks that need the same
+reply before it is kept both see it, and neither wraps the other. Whether `Layer`, `Due` and
+`Taken` are in the stable set, in place of `Operation`, `Next` and `Shape`, is decided with
+[G35](#g35-which-of-the-loops-parts-leave-it-for-a-plugin).
 
 ### G6. What can a person answer to an ask?
 
@@ -1716,7 +1715,7 @@ to keep what was sent whole, and where that is kept.
 a `Shape` handed the session and the core's `ModelRequest`, run in name order by the
 standard loop, free to change the messages, the system prompt and the tools and not the
 model, with `shaped` and `messages_hash` on the `model/request` of a request something
-changed. An add-on cannot be one. It found that the record says a request was shaped and
+changed. [X45](prototypes.md#x45-one-layer-in-place-of-three) tries a layer in the shaper's place. An add-on cannot be one. It found that the record says a request was shaped and
 not how, and that a loop which does not ask for shaping gets none.
 [X16](prototypes.md#x16-two-shapers-to-turn-on) is the registry's first real use: old
 tool results sent as stubs (`trim_results`) and tools described in a sentence
@@ -2065,11 +2064,11 @@ it keeps without writing on the journal, and whether asking twice for one step i
 to be told as one ([G21](#g21-who-retries-and-who-falls-back)). Add the part before the
 write side is closed, not after.
 
-*Prototype.* [X34](prototypes.md#x34-an-answer-looked-at-before-it-is-recorded):
-`Run::ask_aside`, which asks under the run's limits and stop and returns the reply
-unrecorded, `Run::keep`, and `Run::set_aside`, which records the answer as `model/aside`
-with its cost; and a loop (`x-ask-again`, the switch `ask_again`) that sets aside an answer
-calling a tool the model was not offered and asks again.
+*Prototype.* [X34](prototypes.md#x34-an-answer-looked-at-before-it-is-recorded): the answer is a
+point a layer is asked at before it is recorded (`Due::Keep`), and `Effect::aside` records one
+that is not kept as `model/aside`, with its cost. A layer (`x-ask-again`, the switch
+`ask_again`) sets aside an answer calling a tool the model was not offered, and the model is
+asked again.
 
 ### G29. How does a tool do work that outlasts its call?
 
@@ -2259,11 +2258,8 @@ what must hold for every run is the harness's ([The loop](design.md#the-loop)). 
 the journal, the projection of the log and the trail of each call, it carries parts that one
 host wants and another does not:
 
-- *compaction* (`CompactOperation`, `src/compact.rs`), which asks the `compaction` service
-  and is the first of the standard operations, though an `Operation` registered by a
-  plugin is the same thing;
-- *the order prompt parts are sent in* (`PromptOrder`, `src/prompt_order.rs`,
-  [X30](prototypes.md#x30-prompt-parts-that-vary-sent-last));
+- *compaction* (`Compact`, `src/compact.rs`), which asks the `compaction` service, and which
+  the harness registers though it now uses nothing a plugin could not;
 - *checkpoints* of what a model is writing and of what a running tool reports
   (`src/hearing.rs`, `src/tool_progress.rs`), which a host that keeps none does not want,
   while the live channel itself is what a front end watches;
@@ -2280,18 +2276,11 @@ Moving one out is cheap before 1.0 and a change of the stable set after it
 standard distribution too. Ship replaceable defaults through the same interfaces
 other plugins use. Which of the parts above still needs privileged access, and why?
 
-*Found by reading.* Two proposed moves need more than registering a plugin.
-`CompactOperation` uses the journal's private `compactable` and `transcript_before`
-methods. The harness knows where a cut keeps a tool call with its result. Can it hand
-the operation just those safe choices? X30 orders named parts before `SystemPrompt::compose`
-joins them. By the time a shaper sees `request.system` the names are gone. Try ordering
-the parts before joining them, preserving the order by name when no plugin intervenes.
-
 *Direction.* Keep in the loop what every run must keep whichever loop takes it: the driver,
 the journal and the projection, the trail of each call, waits, signals and errands, a stop,
 the limits of a run and the record of how it ended, and the gates asked at `tool/call`.
-Offer the rest as plugins of the standard set over the seams there are (`Operations`,
-`Shapers`, the live channel), each in a crate of its own that `corduroy-std` bundles, as
+Offer the rest as plugins of the standard set over the seams there are (one way to take part in
+a step, the live channel), each in a crate of its own that `corduroy-std` bundles, as
 the shell kernel and the file log already are. A part that would need a new kind of thing
 plugins contribute stays. Decide part by part, and whether a host that wants none of them
 gets none by default.
@@ -2299,9 +2288,14 @@ gets none by default.
 *Found by reading* the loop module by module (12 December 2026), when its prototypes were
 taken out of the standard set into a crate of their own (`corduroy-experimental`).
 
-*Proposed* (20 December 2026): [What the core constrains](core-constraints.md#what-the-loop-should-merge)
-merges `Operation`, `Shaper` and `Loop::take` into one step layer first, so that each
-part above leaves over it without privileged access.
+*Prototype.* [X45](prototypes.md#x45-one-layer-in-place-of-three): one `Layer` in the place of
+an `Operation`, a `Shape` and a loop that took one part of the step, asked at each point of the
+standard step about what is due. Compaction needs nothing private over it, and the order of the
+prompt parts has left the loop. It passed the test it was given.
+
+*To decide.* Does a layer take the place of the other two? Until then there are four ways to take
+part in a step. If it does, `nudges`, `tool_input`, `shaping` and the gates' step move onto it,
+`Operation`, `Shape` and their registries go, and compaction moves to the standard set.
 
 ## H. The standard set, the command and the agent file
 

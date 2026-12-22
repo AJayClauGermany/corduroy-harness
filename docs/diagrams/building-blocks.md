@@ -223,6 +223,7 @@ flowchart LR
       r_operations["<b>operations</b><br/>Operations<br/>holds Operation"]
       r_loops["<b>loops</b><br/>Loops<br/>holds Loop"]
       r_shapers["<b>shapers</b><br/>Shapers<br/>holds Shape"]
+      r_layers["<b>layers</b><br/>Layers<br/>holds Layer"]
     end
   end
   Hdefault["StandardLoop"] -->|"harness registers default"| r_loops
@@ -242,6 +243,7 @@ flowchart LR
 | `operations` | `Operations` | `Operation` | loop | Steps of the loop that extensions contribute |
 | `loops` | `Loops` | `Loop` | loop | The registry of every loop, by name |
 | `shapers` | `Shapers` | `Shape` | loop | The registry of every shaper, by name |
+| `layers` | `Layers` | `Layer` | loop | The registry of every layer, by name |
 | `kernels` | `Kernels` | `Kernel` | backends | The registry of every running kernel |
 | `secrets` | `Secrets` | `Secret` | backends | The registry of every secret, by name |
 | `http` | `HttpClients` | `HttpClient` | backends | The registry of HTTP clients, by the URL scheme each serves |
@@ -327,7 +329,7 @@ mindmap
       x-acp-agent
       x-together
       x-ask-again
-      x-layers
+      x-prompt-order
       x-acp-client
       x-packages
       x-add-on-shaping

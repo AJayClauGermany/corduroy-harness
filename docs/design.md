@@ -613,7 +613,7 @@ tracks the parts of the loop still to sort out.
 | Services | built | A fifth registry, `Services`: calls between plugins in JSON text, with the caller's name, across the WebAssembly boundary in both directions. See [Plugins extending plugins](#plugins-extending-plugins). |
 | Capabilities | sixteen | The mechanism is settled; the set grows (below). |
 | Kernels | built | In `corduroy-backends`: the trait and registry, and `Kernel::spawn` for long-lived processes with pipes (MCP servers). `ShellKernel` is an implementation, not a primitive, and lives in `corduroy-shell`. |
-| Conversation projection | built | Messages, and the `compaction` event: the messages before `keep_from` stay in the log and the conversation but are hidden from the model, which sees the summary in their place. The harness cuts where a step begins, inside the current turn too ([Keeping within what the model holds](#keeping-within-what-the-model-holds)); when, and the summary, come from the plugin providing the `compaction` service, asked by a loop step (`CompactOperation`). |
+| Conversation projection | built | Messages, and the `compaction` event: the messages before `keep_from` stay in the log and the conversation but are hidden from the model, which sees the summary in their place. The harness cuts where a step begins, inside the current turn too ([Keeping within what the model holds](#keeping-within-what-the-model-holds)); when, and the summary, come from the plugin providing the `compaction` service, asked by a loop step (`Compact`). |
 | Model access | built | One registry, the core's `Models`. The loop asks the entry registered under a name, on every request, so a plugin supplies the model and unloading it takes the model away; `Harness::new` registers its argument there for convenience. Plugins ask the same registry: one completion, synchronously, of a model named `<provider>/<model>`. An entry a `provider` plugin made is asynchronous, and the loop asks it as the provider it is, streaming (`Model::native`); any other it asks on a thread of its own. The loop and plugins fill in one request and read one reply, the core's (`ModelRequest`, `ModelReply`, with `Usage` and `StopReason`), and a model describes itself (`ModelInfo`). *Planned:* the general typed part, a cost on the usage, and listing models through `llm` ([What the core is made of](#what-the-core-is-made-of)). |
 | Secrets and outbound requests | built | The `Secrets` and `HttpClients` registries, in `corduroy-backends`. The add-on host checks and records; extensions hold the values and send the requests, so an HTTP client is registered by a plugin, as a kernel is. |
 | Versioning | WIT package version, log schema version | Built: a schema version in each log's header (4, which writes the source `harness` and the topic `run/end` where older logs have `host` and `turn/end`; 3 holds a payload as JSON; 2 added the time; 1 to 3 are still read, with the names they have), and the rule for the world in [What is stable](#what-is-stable). and the check of the world's version when an add-on is loaded ([How the add-on world grows](#how-the-add-on-world-grows)). Still to do: a version on each plugin's stored state. |
@@ -999,8 +999,8 @@ from the capabilities alone belongs in an add-on instead.
 | `corduroy-std` | `env-secret` | the process environment | No: an add-on has no environment, and must never see the value. |
 
 The loop's own built-ins are core tier, not extensions: `GateOperation` (every tool call
-passes it), `CompactOperation` (the bridge that lets an add-on provide the `compaction`
-service, since add-ons cannot contribute loop steps) and the `sessions` service (child runs
+passes it), `Compact` (the layer that lets an add-on provide the `compaction` service, since
+add-ons cannot contribute loop steps) and the `sessions` service (child runs
 are the harness's to run).
 
 **Where something goes.** The core if every effect passes through it, if plugins contribute
@@ -1129,13 +1129,13 @@ for the current changes before a commit tool runs. A failure the steps cannot ha
 back to the model for diagnosis. The same loop can then do more of the work with a
 smaller model.
 
-**Layers share the standard step** (built). `Run::take_with` returns a completed
-operation's step directly, including any gate decision. For a pending action it asks
-each layer in order through `Loop::take`. The first layer to take the action finishes
-the step. If all pass, the standard loop performs what they left. One layer can check
-a model answer while another handles parallel tool calls. [X35](prototypes.md#x35-loops-that-take-one-part-of-the-step)
-tries configuring them by name. Whether two layers need to wrap the same action remains
-open in [G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set).
+**The standard step is offered to each in turn** (built; its form is a prototype). What the
+step is about to do can be taken by a plugin that does that one part another way: one checks a
+model's answer while another makes the read-only calls side by side, and neither is a loop.
+Completed operations and the gates come first, whatever takes the calls.
+[X45](prototypes.md#x45-one-layer-in-place-of-three) is the form tried, a `Layer`, and whether
+it takes the place of `Operation` and `Shape` is open in
+[G35](open-questions.md#g35-which-of-the-loops-parts-leave-it-for-a-plugin).
 
 ### Keeping within what the model holds
 
@@ -3736,7 +3736,7 @@ the step it waits on is done.
      HTTP, registering its tools as `<server>__<tool>`; `[mcp.<name>]` in the agent file.
    - *Done:* compaction. The projection understands a `compaction` event and hides what it
      summarises from the model (`Session::for_model`), keeping it in the log and the
-     conversation. `CompactOperation`, before the prompt step, asks the plugin providing the
+     conversation. `Compact`, before the prompt step, asks the plugin providing the
      `compaction` service whether a session is due and for a summary of what came before the
      cut (the current turn, or its last step); the `compact` add-on answers with a model of
      its own through `llm`.

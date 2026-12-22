@@ -283,12 +283,12 @@ two names for one thing.
 
 | Merge | Today | One concept |
 | --- | --- | --- |
-| **Step layers** | `Operation` (returns effects), `Shaper` (returns a changed request), `Loop::take` (takes part of what is `Due`) | One read-only layer that looks at the session and what is `Due`, and returns what to record, a changed `Due`, or nothing. `CompactOperation`, `PromptOrder` and `GateOperation` are then layers of the standard set, and G35's privileged access becomes what `Due` hands a layer (a safe cut point, the named prompt parts). Listed in core-axes.md as not built. |
+| **Step layers** | `Operation` (returns effects), `Shape` (returns a changed request), and until X45 `Loop::take` (took part of what is `Due`) | One layer that looks at the session and what is `Due`, and returns what to record, a changed request, or nothing. Built as a prototype, [X45](prototypes.md#x45-one-layer-in-place-of-three): compaction and the prompt order are layers and use nothing private. |
 | **Waits** | gate asks (`LogAsks`, `Harness::answer`), signals (`Harness::signal`), errands (`carry_out`, `signal_done`), a child's end | One wait in the log for a named signal, with `Brought` as its outcome. `answer` is `signal` with an allow or a refusal (move 4). |
 | **Driving from outside** | `Outside` (extensions) and the `sessions` service (add-ons) | Already merged: one interface with two bindings. It stays the model for the other two. |
 
-Once the step-layer merge is built, these leave the loop for plugins of the standard set
-(G35's direction): compaction, the prompt order, the checkpoints of what a model writes and
+The prompt order has left the loop over the step layer. If the layer is kept, these follow for
+plugins of the standard set (G35's direction): compaction, the checkpoints of what a model writes and
 what a tool reports (`hearing`, `tool_progress`), and `ScriptedProvider`, which goes to a
 test-support crate.
 

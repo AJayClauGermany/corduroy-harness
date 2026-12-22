@@ -97,12 +97,12 @@ pub mod errand;
 pub mod gates;
 pub mod harness;
 pub mod hearing;
+pub mod layer;
 pub mod live;
 pub mod loops;
 pub mod message;
 pub mod operation;
 pub mod outside;
-pub mod prompt_order;
 pub mod provider;
 pub mod reach;
 pub mod scripted;
@@ -115,7 +115,7 @@ pub mod tools;
 
 pub use asks::OpenAsk;
 pub use children::{SESSION_START, SESSIONS};
-pub use compact::CompactOperation;
+pub use compact::Compact;
 pub use corduroy_core as core;
 pub use corduroy_core::{ModelInfo, ModelReply, ModelRequest, StopReason, Usage};
 #[cfg(feature = "wasm")]
@@ -124,22 +124,22 @@ pub use errand::{Done, Errand, Undone};
 pub use gates::GateOperation;
 pub use harness::{Harness, HarnessError, OPERATIONS, Once, Operations, Outcome, Status, Stepped};
 pub use hearing::{CHECKPOINT_TOKENS, Checkpoints};
+pub use layer::{Due, LAYERS, Layer, Layers, Taken};
 pub use live::{Live, Seen, Shown, Watch};
-pub use loops::{DEFAULT_LOOP, Due, LOOPS, Loop, Loops, Run, StandardLoop, Step, Taken};
+pub use loops::{DEFAULT_LOOP, LOOPS, Loop, Loops, Run, StandardLoop, Step};
 pub use operation::{Next, Operation};
 pub use outside::{Arrivals, Delivery, FRONTS, Front, Fronts, OUTSIDE, Outside, Queueing};
-pub use prompt_order::PromptOrder;
 pub use provider::{
     Asking, BY_PROVIDER, CallPiece, DEFAULT_PROVIDER, Piece, Provider, ProviderError,
     ProviderErrorKind, ProviderPlugin, Reports, Retry, as_model, asked, pieces_of, provider,
 };
 pub use reach::{REACH, Reach, Reached};
 pub use session::{
-    Answer, Ask, Brought, COMPACTION, DECLINED, Effect, End, Journal, MAIN, MESSAGE_REPEATED,
-    MESSAGE_WAITING, MODEL_ASIDE, MODEL_PARTIAL, MODEL_PROGRESS, MODEL_REQUEST, MODEL_RETRY,
-    MODEL_SHOWN, PROCESS_START, ProcessInfo, RUN_END, Removal, SESSION_REMOVED, SIGNAL, Session,
-    SessionInfo, Sessions, TOOL_PROGRESS, TURN_END, Wait, ends_run, removal,
+    Answer, Aside, Ask, Brought, COMPACTION, Cut, DECLINED, Effect, End, Journal, MAIN,
+    MESSAGE_REPEATED, MESSAGE_WAITING, MODEL_ASIDE, MODEL_PARTIAL, MODEL_PROGRESS, MODEL_REQUEST,
+    MODEL_RETRY, MODEL_SHOWN, PROCESS_START, ProcessInfo, RUN_END, Removal, SESSION_REMOVED,
+    SIGNAL, Session, SessionInfo, Sessions, TOOL_PROGRESS, TURN_END, Wait, ends_run, removal,
 };
-pub use shape::{SHAPERS, Shape, Shaped, Shapers};
+pub use shape::{PromptText, SHAPERS, Shape, Shaped, Shapers};
 pub use timer::Timer;
 pub use tools::Called;

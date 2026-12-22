@@ -117,8 +117,8 @@ feature is a composition of two to four of them.
 | The trusted path and the sandboxed one | One record | Built for tool, model and service calls (`Reach`); the add-on host records `service/call` too. Not yet: HTTP and kernel cells through `Reach` |
 | The gate axis | Rule | Written: [Events, gates and hooks](design.md#events-gates-and-hooks) |
 | `Outside` and the sessions service | Merge | Built: one interface with two bindings, `Outside` for extensions and the `sessions` service for add-ons (`wait`, `signal`, `waits`, `say` beside `start`), done by the same code; answering a gate and stopping a run stay `Outside`'s ([Design](design.md#what-an-extension-can-reach)) |
-| Operation, shaper and `Loop::take` | Merge | Not built: one read-only step-layer contract with two outputs, effects or a request |
-| `CompactOperation` | Plugin | Not moved: as an extension it needs the loop's model description from a step, which the step-layer merge gives it |
+| Operation, shaper and `Loop::take` | Merge | A prototype, [X45](prototypes.md#x45-one-layer-in-place-of-three): one layer, asked at each point of the step. `Loop::take` is gone; the other two stay until it is decided |
+| `Compact`, compaction's step | Plugin | Nothing private left: a layer the harness registers, which can move to the standard set once the layer is decided |
 | `Asks` in `gate.rs` | Leaves the frozen core | Not moved: the WebAssembly add-on host, which depends on the core alone, is one of its callers, so it leaves when the decided form (C15, a request that waits) is built |
 
 ## What the matrix found that was not written down

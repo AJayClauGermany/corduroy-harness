@@ -22,9 +22,9 @@ use corduroy_harness::core::{
 };
 use corduroy_harness::scripted::{ScriptedProvider, call as ask_call, say};
 use corduroy_harness::{
-    Answer, DEFAULT_PROVIDER, Due, Effect, End, Harness, HarnessError, LOOPS, Loop, Loops, MAIN,
-    Next, OPERATIONS, OUTSIDE, Operation, Operations, Outside, Provider, Queueing, REACH, Reach,
-    Reached, Run, SHAPERS, Session, Shapers, Status, Step, Taken, as_model,
+    Answer, DEFAULT_PROVIDER, Due, Effect, End, Harness, HarnessError, LAYERS, LOOPS, Layer,
+    Layers, Loops, MAIN, Next, OPERATIONS, OUTSIDE, Operation, Operations, Outside, Provider,
+    Queueing, REACH, Reach, Reached, Run, SHAPERS, Session, Shapers, Status, Step, Taken, as_model,
 };
 use serde_json::{Value, json};
 
@@ -608,7 +608,7 @@ async fn a_message_kept_while_a_run_waits_for_a_person_begins_the_next_run() {
 }
 
 // ---------------------------------------------------------------------------------------
-// Operations, shapers and a layered loop, each in its place in a step.
+// Operations, layers and shapers, each in its place in a step.
 // ---------------------------------------------------------------------------------------
 
 type Trace = Arc<Mutex<Vec<String>>>;
@@ -634,41 +634,36 @@ impl Operation for Noting {
     }
 }
 
-/// A loop that takes the request the shapers left and adds a word to the system prompt,
-/// leaving the rest to the standard step.
+/// A layer that adds a word to the system prompt, and looks at the request as it is sent.
 struct Stamping(Trace);
 
 #[async_trait::async_trait]
-impl Loop for Stamping {
-    async fn step(&self, run: &Run<'_>) -> Result<Step, HarnessError> {
-        run.take_with(&[self]).await
-    }
-
-    async fn take(&self, _run: &Run<'_>, due: Due) -> Result<Taken, HarnessError> {
-        Ok(Taken::Left(match due {
-            Due::Ask(mut shaped) => {
-                note(&self.0, format!("loop saw shaped by {:?}", shaped.by));
-                shaped.request.system.push_str(" [stamped]");
-                Due::Ask(shaped)
+impl Layer for Stamping {
+    async fn take(&self, _run: &Run<'_>, due: &Due) -> Result<Taken, HarnessError> {
+        Ok(match due {
+            Due::Shape(shaped) => {
+                note(&self.0, "layer");
+                let mut request = shaped.request.clone();
+                request.system.push_str(" [stamped]");
+                Taken::Changed(request)
             }
-            other => other,
-        }))
+            Due::Ask(shaped) => {
+                note(&self.0, format!("sent as shaped by {:?}", shaped.by));
+                Taken::Left
+            }
+            _ => Taken::Left,
+        })
     }
 }
 
-/// Finish once the deterministic operations have no more work. Both layers would
-/// take the request, but only the first should ever see it.
+/// Ends the run once there is nothing left to do but ask the model. Of two of them, only the
+/// first should ever be asked.
 struct Finish(Trace, &'static str);
 
 #[async_trait::async_trait]
-impl Loop for Finish {
-    async fn step(&self, run: &Run<'_>) -> Result<Step, HarnessError> {
-        let second = Self(Arc::clone(&self.0), "second");
-        run.take_with(&[self, &second]).await
-    }
-
-    async fn take(&self, _run: &Run<'_>, due: Due) -> Result<Taken, HarnessError> {
-        assert!(matches!(due, Due::Ask(_)), "already completed: {due:?}");
+impl Layer for Finish {
+    async fn take(&self, _run: &Run<'_>, due: &Due) -> Result<Taken, HarnessError> {
+        assert!(matches!(due, Due::Shape(_)), "already completed: {due:?}");
         note(&self.0, self.1);
         Ok(Taken::Step(Step::End(End::Yielded)))
     }
@@ -680,12 +675,13 @@ async fn completed_operations_bypass_layers_and_the_first_taker_can_finish_witho
     let harness = Harness::open(Arc::default())
         .unwrap()
         .with_operation(Arc::new(Noting(Arc::clone(&trace))))
-        .with_operation(repeating("check", 1, || Next::Continue(Vec::new())))
-        .with_loop("finish");
-    harness
-        .loops()
-        .insert("finish", Arc::new(Finish(Arc::clone(&trace), "first")))
-        .unwrap();
+        .with_operation(repeating("check", 1, || Next::Continue(Vec::new())));
+    for name in ["first", "second"] {
+        harness
+            .layers()
+            .insert(name, Arc::new(Finish(Arc::clone(&trace), name)))
+            .unwrap();
+    }
 
     let outcome = harness.run("check").await.unwrap();
 
@@ -698,14 +694,14 @@ async fn completed_operations_bypass_layers_and_the_first_taker_can_finish_witho
     assert_eq!(payloads(&harness, &main_session(), "run/end").len(), 1);
 }
 
-/// An operation, a shaper and a layered loop, each from a plugin of its own, see one step
-/// in order: the operation first, then the shaper, then the loop with what the shaper
-/// left; and what the model is sent carries both changes.
+/// An operation, a layer and a shaper, each from a plugin of its own, see one step in order;
+/// and what the model is sent carries both changes, as the layer sees when it is asked again
+/// just before.
 #[tokio::test]
-async fn an_operation_a_shaper_and_a_layered_loop_each_see_the_step_in_turn() {
+async fn an_operation_a_layer_and_a_shaper_each_see_the_step_in_turn() {
     let model = scripted([say("Hello.")]);
     let provider: Arc<dyn Provider> = Arc::<ScriptedProvider>::clone(&model);
-    let harness = Harness::new(provider).unwrap().with_loop("stamping");
+    let harness = Harness::new(provider).unwrap();
     let trace: Trace = Arc::default();
     let (operation, shaper, layer) = (Arc::clone(&trace), Arc::clone(&trace), Arc::clone(&trace));
     harness.plugin(plugin_fn("ops", &[OPERATIONS], move |ctx| {
@@ -727,8 +723,8 @@ async fn an_operation_a_shaper_and_a_layered_loop_each_see_the_step_in_turn() {
             .register(ctx, "shaper/mark", Arc::new(shape))?;
         Ok(())
     }));
-    harness.plugin(plugin_fn("layer", &[LOOPS], move |ctx| {
-        ctx.injected::<Loops>(LOOPS)?.register(
+    harness.plugin(plugin_fn("layer", &[LAYERS], move |ctx| {
+        ctx.injected::<Layers>(LAYERS)?.register(
             ctx,
             "stamping",
             Arc::new(Stamping(Arc::clone(&layer))),
@@ -749,14 +745,15 @@ async fn an_operation_a_shaper_and_a_layered_loop_each_see_the_step_in_turn() {
         recorded(&trace),
         [
             "operation",
+            "layer",
             "shaper",
-            r#"loop saw shaped by ["shaper/mark"]"#,
+            r#"sent as shaped by ["stamping", "shaper/mark"]"#,
             "operation",
         ]
     );
     let sent = model.requests();
     assert!(
-        sent[0].system.ends_with(" [shaped] [stamped]"),
+        sent[0].system.ends_with(" [stamped] [shaped]"),
         "{:?}",
         sent[0].system
     );

@@ -49,6 +49,7 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
+use alloc::borrow::ToOwned;
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -82,15 +83,37 @@ where
     }
 }
 
-/// A request as the shapers left it: what to send, and which of them changed it.
+/// One plugin's part of the system prompt, as rendered for a request. A prototype (B10 and
+/// G35; X30 and X45).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct PromptText {
+    /// The name the part is registered under.
+    pub name: String,
+    /// What it said.
+    pub text: String,
+    /// Whether it says its text may differ at the next request
+    /// ([`PromptPart::varies`](corduroy_core::PromptPart::varies)).
+    pub varies: bool,
+}
+
+/// A request as the layers and the shapers left it: what to send, and which of them
+/// changed it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Shaped {
     /// The request to send.
     pub request: ModelRequest,
-    /// The names of the shapers that changed the request, in the order they ran. Empty for
-    /// a request that is the session's projection as the harness made it.
+    /// The names of what changed the request, in the order they ran. Empty for a request
+    /// that is the session's projection as the harness made it.
     pub by: Vec<String>,
+    /// The host's text, which the system prompt starts with
+    /// ([`Harness::with_system_prompt`](crate::Harness::with_system_prompt)).
+    pub host: String,
+    /// The parts the request's system prompt is made of after the host's text, in the order
+    /// they are in. Empty once the system prompt has been changed, when they no longer say
+    /// what it holds.
+    pub prompt: Vec<PromptText>,
 }
 
 impl Shaped {
@@ -100,26 +123,62 @@ impl Shaped {
         Self {
             request,
             by: Vec::new(),
+            prompt: Vec::new(),
+            host: String::new(),
         }
+    }
+
+    /// `request`, whose system prompt is still to be written, with one made of the text
+    /// `host` and then `prompt`.
+    pub(crate) fn drafted(request: ModelRequest, host: String, prompt: Vec<PromptText>) -> Self {
+        let mut shaped = Self {
+            request,
+            by: Vec::new(),
+            prompt: Vec::new(),
+            host,
+        };
+        shaped.request = shaped.arranged(&prompt);
+        shaped.prompt = prompt;
+        shaped
+    }
+
+    /// The request with its system prompt made of the host's text and then `parts`, in the
+    /// order given: how a layer sends the [parts](Self::prompt) in another order.
+    #[must_use]
+    pub fn arranged(&self, parts: &[PromptText]) -> ModelRequest {
+        let host = (!self.host.is_empty()).then_some(self.host.as_str());
+        let mut request = self.request.clone();
+        request.system = host
+            .into_iter()
+            .chain(parts.iter().map(|part| part.text.as_str()))
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        request
+    }
+
+    /// Go on with `request`, as what is named `name` left it. The model is the session's,
+    /// and not for what shapes a request to choose.
+    pub(crate) fn change(&mut self, name: &str, mut request: ModelRequest) {
+        request.model.clone_from(&self.request.model);
+        if request == self.request {
+            return;
+        }
+        if request.system != self.request.system {
+            self.prompt.clear();
+        }
+        self.by.push(name.to_owned());
+        self.request = request;
     }
 }
 
-/// `request` after each shaper of `shapers` has had it, in name order.
-pub(crate) fn shape(shapers: &Shapers, session: &Session, request: ModelRequest) -> Shaped {
-    let model = request.model.clone();
-    let mut shaped = Shaped::plain(request);
+/// `shaped` after each shaper of `shapers` has had it, in name order.
+pub(crate) fn shape(shapers: &Shapers, session: &Session, mut shaped: Shaped) -> Shaped {
     for name in shapers.names() {
         let Some(step) = shapers.get(&name) else {
             continue;
         };
-        let before = shaped.request.clone();
-        let mut after = step.shape(session, before.clone());
-        // The model is the session's, and not a shaper's to choose.
-        after.model.clone_from(&model);
-        if after != before {
-            shaped.by.push(name);
-        }
-        shaped.request = after;
+        let after = step.shape(session, shaped.request.clone());
+        shaped.change(&name, after);
     }
     shaped
 }
