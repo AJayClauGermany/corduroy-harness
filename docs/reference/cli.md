@@ -39,7 +39,7 @@ already ends in `--`). Source:
 | --- | --- | --- |
 | `--workspace <dir>` | the current directory | Where the agent works. `{workspace}` in the agent file, and where `.corduroy/` is kept. |
 | `--agent <file>` | `<workspace>/corduroy.toml`, else the default agent | The [agent file](agent-file.md) to read. With none, the default agent asks a local Ollama and reads no key: see [`init`](#commands). |
-| `--session <name>` | `main` | The session to run in. It is started if the log does not have it. |
+| `--session <name>` | `main` | The session to run in. It is started if the log does not have it. A new name is lowercase letters, digits and `-`, in parts joined by `/`. |
 | `--model <name>` | the file's `model` | Ask this model instead. |
 | `--provider <name>` | the file's `provider` | Ask this provider instead; it must be one of the file's `[providers.*]`, and a name that is not is refused with those it has. Give `--model` with it: each provider has its own names for its models. |
 | `--progress stdout\|stderr` | `stdout` at a terminal, `stderr` when standard output is piped or a file | Where [progress](#what-is-shown-while-a-run-goes) is written while runs are driven (`run`, `continue`, the conversation). The agent's answers always go to standard output. |
@@ -71,7 +71,7 @@ then reads prompts until end of input or `/exit`. Typed commands:
 | `/help` | list these |
 | `/tools` | list the tools, with the first line of each description |
 | `/sessions` | list the sessions, the current one starred |
-| `/session <name>` | switch to a session, starting it (as a child of the current one) if it is new |
+| `/session <name>` | switch to a session, starting it (as a child of the current one) if it is new, under a name as `--session` takes |
 | `/exit`, `/quit`, Ctrl-D | leave |
 
 Before each run it reads the agent file again (so does `acp`): a changed add-on entry or

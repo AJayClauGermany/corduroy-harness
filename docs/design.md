@@ -525,12 +525,12 @@ and `.` included, and there is nothing else. The syntax being worked to is a
   written today means the same for good. Anything richer arrives as a new form of entry in
   the agent file, never as new characters in a string, and never as regular expressions.
 - *`:` is refused in a service's name and in a method's,* so that `service:method` divides
-  one way.
+  one way (built).
 - *What it changes.* Every `/work/*` already written narrows to what lies directly in
   `/work`. That fails safe, granting less and never more, and `corduroy check` is to point
   at each such line.
 
-It is final, as said above, and not yet built.
+It is final, as said above, and but for the `:` not yet built.
 
 - **Declared by imports.** An add-on's requirements are its component's imports;
   `WasmAddOn::requires` reports them, and there is no separate manifest to fall out of step.
@@ -1675,8 +1675,9 @@ The grant is about what the add-on that calls may ask for, and says nothing of t
 sessions it starts, whose own grants are what they are started with. A pattern that
 matches the service's name speaks for each of its methods, when it denies as when it allows
 (`Scope::permits_part` in the core), and a refusal is recorded with the method asked for.
-A `:` inside a service's or a method's own name is to be refused, so that the two divide one
-way ([Capabilities](#capabilities)); nothing refuses one yet.
+A `:` inside a service's or a method's own name is refused, so that the two divide one way
+([Capabilities](#capabilities)): an add-on that provides such a service does not start, and a
+call that names one is answered as unknown.
 
 ## Who asks, who answers and who speaks
 
@@ -1825,7 +1826,7 @@ a loop telling the model what its check found, another agent, and a connected ha
 speaking unasked.
 
 - *Only the harness writes a `message`.* The topic is refused to `events.emit`, as
-  `state/*` is, so a message's source is something the harness vouches for.
+  `state/*` is, so a message's source is something the harness vouches for (built).
 - *Each speaker has a source.* The person's words are `user`, with `via` where a front end
   passed them on, as now. A message a plugin sends through the `sessions` service is the
   plugin's (`plugin:<name>`). What a loop tells the model is recorded under the plugin that
@@ -2705,7 +2706,7 @@ to what cannot mislead.
 - *What the stream lets go.* A session with no run under way may be let go. When is
   policy, as it is for an add-on's instance.
 
-**One process writes a workspace's log (decided).** A second `corduroy` in the same
+**One process writes a workspace's log (built).** A second `corduroy` in the same
 workspace is refused, and told who holds the log. Reading alongside is allowed
 (`corduroy log`, `corduroy report`).
 
@@ -2718,11 +2719,14 @@ workspace is refused, and told who holds the log. Reading alongside is allowed
 - *The way is left open.* `Log` gains a method with a default by which a store may hand
   out the ids, marked before the freeze, so that a later store can serve two processes.
 
-**A session's id has a grammar (decided, not built).** Lowercase letters, digits and `-`,
+**A session's id has a grammar (built).** Lowercase letters, digits and `-`,
 in segments joined by `/`, a child under its starter: `main`, `main/2`. Lowercase only, so
 that no two ids differ by case alone on a file system that does not tell. `:` and `%` never
-occur, so a `log-read` scope needs nothing escaped. The ids the harness makes already fit;
-a name a person gives a session (`/session <name>`) is held to the grammar from then on.
+occur, so a `log-read` scope needs nothing escaped. The ids the harness makes fit, and a
+name a person or a front end gives a session (`/session <name>`) is held to the grammar as
+the session is started. It is held to there and never where a log is read: a session from
+before the grammar keeps its id and goes on, and what is started under it is held to the
+grammar for the new part of its name.
 
 **Bytes stay in the events that carry them at 1.0.** An image is in the log, as text. A
 kind of part that names bytes kept elsewhere can be added later, since the kinds of part
@@ -2988,9 +2992,9 @@ Which of these a person gets without setting anything up is decided in the next 
 ## What is safe by default
 
 Three things are decided here: what 1.0 promises about safety, what a kernel is given of the
-machine it runs on, and what a workspace may configure. Two parts are built and say so:
-every kernel starts from an empty environment, and a shipped add-on's name resolves to the
-shipped one. The rest is *planned*: the code is as [Sandboxing](#sandboxing) above and the
+machine it runs on, and what a workspace may configure. Three parts are built and say so:
+every kernel starts from an empty environment, the default agent's shell is confined on
+Linux and macOS, and a shipped add-on's name resolves to the shipped one. The rest is *planned*: the code is as [Sandboxing](#sandboxing) above and the
 [security model](explanation/security-model.md) describe it, and
 [Order of work](#order-of-work) lists what changes.
 
@@ -3235,7 +3239,7 @@ model](explanation/security-model.md) becomes the list of them, with the test fo
 | | Guarantee | Today |
 | --- | --- | --- |
 | 1 | An add-on does only what its grants allow. | Built. |
-| 2 | The shell reaches only the files, host names and variables listed for it. A shell that cannot be confined does not start unless the person chose the plain one. | Built for variables: every kernel starts from an empty environment. Not built: files and host names, which wait on the confined kernel. |
+| 2 | The shell reaches only the files, host names and variables listed for it. A shell that cannot be confined does not start unless the person chose the plain one. | Built on Linux and macOS: the confined shell, which is the default agent's, holds all three, and one that cannot be confined does not start. What it does not hold is said at every start, and on Linux that is paths kept read-only inside a folder it writes, any address on the proxy's port, and UDP ([X29](prototypes.md#x29-the-confined-shell)). Not built: a confined shell on Windows. |
 | 3 | What enforces is out of the agent's reach: the grants, the log, the command and its add-ons, the person's answers. | For add-ons, protected paths cover the agent file, the log, the command and the cache. Not built: the shipped add-ons, the answers, and anything for a shell. |
 | 4 | Whatever the agent builds or loads holds at most what its loader holds, and a person approved the load. | No amplification and the gate are built. A person cannot answer yet: an ask at `add-on/load` is a denial (C15). Not built: a session with grants of its own, which this guarantee is read as covering ([What an extension can reach](#what-an-extension-can-reach)); and a package given more by the person's own answer, which is the one way past a loader's grants ([How people meet it](#how-people-meet-it)). |
 | 5 | A workspace changes nothing about what the agent may do until the person accepts its file. | Not built. |
@@ -3732,14 +3736,14 @@ the step it waits on is done.
     an empty environment. *Decided, not built:* a secret that lists the host names it may go
     to, in the core before the freeze (one form of it is a
     [prototype](prototypes.md#x1-a-secret-lists-the-host-names-it-may-go-to)); every
-    credential through `Secrets`; the confined kernel for Linux and macOS, given its files,
-    host names and variables as an add-on is granted them, with its filter for host names
-    and masked credentials in the shell; the default agent on that kernel, and a shell that
-    cannot be confined not starting; the account-level place, holding the person's own agent
+    credential through `Secrets`; masked credentials in the shell; the account-level place, holding the person's own agent
     file, their answers, the log and the compiled-code cache, and a name for it in the agent
     file's strings; a workspace's agent file accepted by its hash, and the fallback order of
     agent files; a test named for each of the six guarantees. *Done:* a shipped add-on's
-    name resolved before anything a workspace holds.
+    name resolved before anything a workspace holds; the confined kernel for Linux and
+    macOS, given its files, host names and variables as an add-on is granted them, with its
+    filter for host names; the default agent on that kernel, and a shell that cannot be
+    confined not starting.
 15. How [the add-on world grows](#how-the-add-on-world-grows). *Done:* a check of the
     world's version when an add-on is loaded, with a message naming the version it was
     built for, the add-on host's and what is missing; a
@@ -3809,7 +3813,7 @@ the step it waits on is done.
     of answers, each for one workspace or for every one, and the commands that list them,
     take one back and promote one; operator approval to add, change or remove a guard,
     and a command that takes one out;
-    `message` refused to `events.emit`; a plugin's and a loop's message recorded under their
+    a plugin's and a loop's message recorded under their
     own source, an operation's included; `Role`, `Source` and `Verdict` closed on purpose; a
     loop's own tool call with its trail; every request shaped whichever loop asks, a shaper
     handed each message's source, and one that marks who spoke, on in the default agent.
@@ -3829,10 +3833,9 @@ the step it waits on is done.
     through the kernel.
 20. The rest of this round. *Decided, not built:* in [what the record
     promises](#what-the-record-promises), one read from memory for one session in place of
-    five, what a store hands over, a second process refused, a store that may hand out ids,
-    and the grammar of a session's id; in [capabilities](#capabilities), the two-star
-    pattern syntax with host names read by label, and `corduroy check` pointing at grants it
-    narrows; a secret held to HTTPS and its port; the connected harness as a client of the
+    five, what a store hands over, and a store that may hand out ids; in
+    [capabilities](#capabilities), the two-star pattern syntax with host names read by
+    label, and `corduroy check` pointing at grants it narrows; a secret held to HTTPS and its port; the connected harness as a client of the
     Agent Client Protocol ([What the freeze waits on](#what-the-freeze-waits-on)), and a
     package that asks for a connection; the [demonstration](#what-it-is-for), and the
     command that calls a loaded tool with no model.

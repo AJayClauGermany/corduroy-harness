@@ -127,8 +127,9 @@ built to be used and argued with.
 One of the four things built before the freeze to show that the surface is enough, each
 without changing the core: a confined kernel, another harness connected as a plugin, a
 second store for the log, and the test-driven pair end to end. What one of them cannot do
-becomes a change to the core, made before 1.0, or an open question. None has passed yet: the
-second store exists as a prototype (X11), and the other three are not built.
+becomes a change to the core, made before 1.0, or an open question. The confined kernel is
+built (X29); the second store (X11) and the connected harness (X21) exist as prototypes; the
+test-driven pair is not built.
 
 ### demonstration
 

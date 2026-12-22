@@ -949,14 +949,16 @@ cargo nextest run -p corduroy-cli --test folder_store
    one in a commit. One too long for a file name refuses the commit, which closes the
    stream for every session. The encoding costs three bytes for one outside the plain
    set, so 60 letters with accents are already too long.
+   *Built since (22 December 2026):* the harness holds an id to the grammar as a session is
+   started, so a store sees no other but from an old log. A length is still not bounded.
 5. *The store had to learn two of the loop's topics,* `session/start` and
    `session/removed`, and the marker's payload, to know what the workspace file holds and
    to finish a removal. The single-file store knows neither. They are then part of what a
    store is written against. Since decided: the contract is the event and the topics
    marked for it, of which `session/start` is one
    ([What the record promises](design.md#what-the-record-promises)).
-6. *Who wrote an event had to be checked.* An add-on may emit an event on any topic that
-   is not `state/*`. Had the store taken every `session/removed` for a marker, an add-on
+6. *Who wrote an event had to be checked.* An add-on may emit an event on any topic but
+   `state/*` and `message`. Had the store taken every `session/removed` for a marker, an add-on
    granted `events` could have deleted a session's file. It takes the person's alone, and
    a `session/start` whose source is `harness` alone
    ([C8](open-questions.md#c8-who-may-emit-which-topics)).
@@ -3375,7 +3377,7 @@ what an embedder meets early, then what is only untidy.
 | 6 | **A loop cannot say something to the model as itself.** What it adds is recorded as the person's. Nor can it run a tool call of its own. | `a_loop_of_ones_own_sends_an_answer_back_before_the_run_ends` | Decided, not built: [Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks); [What waits on a decision](#what-waits-on-a-decision) |
 | 7 | **A tool's input is not held to its schema.** | `as_it_stands_a_tools_input_is_not_held_to_its_schema` | Decided: it is the tool's, and stays so in the loop ([B25](open-questions.md#b25-whose-job-is-a-tools-input)). An extension that holds it for a model that needs it can be turned on ([X15](#x15-a-tools-input-held-to-its-schema)), so the test stands and is no longer a gap to close |
 | 9 | **A person's message is text.** A picture reaches the model only through the journal and `take_on`. | `as_it_stands_a_picture_reaches_the_model_only_by_the_journal` | [G13](open-questions.md#g13-can-a-person-send-more-than-text). *Tried:* `Harness::run_message_in` and `corduroy run --attach` ([X19](#x19-prototypes-switched-on-from-the-agent-file)); the journal's route still works, so the test stands |
-| 11 | **A store has nowhere to refuse a session id** but in a commit, which closes the stream. | `a_sessions_file_is_named_so_that_any_id_is_a_safe_name` (`crates/corduroy-folder/tests/folder.rs`) | Decided, not built: an id has a grammar, held to where a session is named ([What the record promises](design.md#what-the-record-promises)); its length is left ([C13](open-questions.md#c13-what-may-a-session-id-contain)) |
+| 11 | **A store has nowhere to refuse a session id** but in a commit, which closes the stream. | `a_sessions_file_is_named_so_that_any_id_is_a_safe_name` (`crates/corduroy-folder/tests/folder.rs`) | Decided, built: an id has a grammar, held to where a session is named ([What the record promises](design.md#what-the-record-promises)). Its length is left, so one too long for a file name still closes the stream ([C13](open-questions.md#c13-what-may-a-session-id-contain)) |
 | 12 | **A store has to know two of the loop's topics, and check who wrote an event,** to keep the list of sessions and finish a removal. | `removing_a_session_deletes_its_file_and_keeps_one_started_again` | [C8](open-questions.md#c8-who-may-emit-which-topics); decided: the topics a store may be written against are those marked as contract ([What the record promises](design.md#what-the-record-promises)) |
 | 13 | **An event has no duration,** so a span of a trace is from one commit to another. | `a_trace_is_built_from_the_events_alone` | [G22](open-questions.md#g22-is-the-event-stream-the-only-way-to-observe-a-run) |
 | 14 | **"A batch whole or not at all" cannot be checked from outside a store,** and a provider and what a kernel starts have no check at all. | nothing: it is what the kit lacks | [A12](open-questions.md#a12-is-there-a-conformance-kit) |
@@ -3425,7 +3427,7 @@ prototype of one answer can be [switched on](#switching-them-on); the gap is sti
 for an agent that does not, and the test that holds it down still passes. Not tried by any
 of them, and so not on the list: a budget
 of cost, settings for one request ([G11](open-questions.md#g11-what-can-be-set-per-request)),
-and two of the proofs the freeze waits on: a confined kernel, and the test-driven pair.
+and one of the proofs the freeze waits on: the test-driven pair.
 
 ## Built from decisions, and what that left open
 
@@ -3444,9 +3446,10 @@ several checks on one reply remain open.
 (`Scope::permits_part`, `Grants::check_part`) and the add-on host. A pattern that
 matches a service's name speaks for every method of it, for `deny` as for `allow`.
 
-- `:` is to be refused in a service's name and in a method's
-  ([Capabilities](design.md#capabilities)). Nothing refuses one yet, so a service named `a:b` and the
-  method `b` of a service `a` are one resource. `sessions`, `sessions:*` and `*` are the
+- `:` is refused in a service's name and in a method's
+  ([Capabilities](design.md#capabilities)), so a service named `a:b` and the method `b` of a
+  service `a` cannot be one resource. An add-on that provides one does not start; an
+  extension can still register one, and no call reaches it. `sessions`, `sessions:*` and `*` are the
   same grant, and a test says so.
 
 **An add-on does not miss an event because it was busy** (decided in

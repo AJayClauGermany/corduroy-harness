@@ -666,6 +666,38 @@ fn declarations(request: &ModelRequest) -> Value {
         .collect()
 }
 
+/// Whether `id` is lowercase letters, digits and `-`, in segments joined by `/`.
+fn is_grammatical(id: &str) -> bool {
+    id.split('/').all(|segment| {
+        !segment.is_empty()
+            && segment
+                .bytes()
+                .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'-'))
+    })
+}
+
+/// Hold the id of a session about to be started to the grammar.
+///
+/// It is held to here, where a session is named, and not where a log is read: a session from
+/// before the grammar keeps its id and goes on. What is started under one (`<its id>/1`) is
+/// held to the grammar for the part that is new, so that it can still start children.
+fn named(id: &SessionId, known: &BTreeMap<SessionId, Known>) -> Result<(), HarnessError> {
+    let text = id.as_str();
+    let under_a_known_one = || {
+        text.match_indices('/').any(|(at, _)| {
+            text.split_at_checked(at).is_some_and(|(starter, rest)| {
+                known.contains_key(&SessionId::new(starter))
+                    && rest.strip_prefix('/').is_some_and(is_grammatical)
+            })
+        })
+    };
+    if is_grammatical(text) || under_a_known_one() {
+        Ok(())
+    } else {
+        Err(HarnessError::SessionName(id.clone()))
+    }
+}
+
 impl Sessions {
     /// What models have been shown, as this log records it.
     pub(crate) const fn shown(&self) -> &Shown {
@@ -708,6 +740,7 @@ impl Sessions {
     /// # Errors
     ///
     /// Returns [`HarnessError::DuplicateSession`] if `id` is taken,
+    /// [`HarnessError::SessionName`] if it is not one a session may have,
     /// [`HarnessError::UnknownSession`] if `parent` does not exist, or [`HarnessError::Log`]
     /// if the start could not be stored.
     pub fn start(
@@ -738,6 +771,7 @@ impl Sessions {
             if known.contains_key(&info.id) {
                 return Err(HarnessError::DuplicateSession(info.id));
             }
+            named(&info.id, known)?;
             if let Some(parent) = parent.filter(|parent| !known.contains_key(parent)) {
                 return Err(HarnessError::UnknownSession(parent.clone()));
             }
@@ -762,8 +796,9 @@ impl Sessions {
     ///
     /// # Errors
     ///
-    /// Returns [`HarnessError::DuplicateSession`] if `id` is taken, or [`HarnessError::Log`]
-    /// if the start could not be stored.
+    /// Returns [`HarnessError::DuplicateSession`] if `id` is taken,
+    /// [`HarnessError::SessionName`] if it is not one a session may have, or
+    /// [`HarnessError::Log`] if the start could not be stored.
     pub(crate) fn start_outside(
         &self,
         id: SessionId,
@@ -778,6 +813,7 @@ impl Sessions {
             if known.contains_key(&info.id) {
                 return Err(HarnessError::DuplicateSession(info.id));
             }
+            named(&info.id, known)?;
             let start = Draft::new(Source::Harness, SESSION_START)
                 .session(info.id.clone())
                 .payload(json!({"via": via}).to_string());
@@ -805,6 +841,7 @@ impl Sessions {
     /// # Errors
     ///
     /// Returns [`HarnessError::DuplicateSession`] if `id` is taken,
+    /// [`HarnessError::SessionName`] if it is not one a session may have,
     /// [`HarnessError::UnknownSession`] if `from` does not exist, [`HarnessError::Run`] if
     /// `at` is no event of `from` or the conversation is not whole there, or
     /// [`HarnessError::Log`] if the start could not be stored.
@@ -845,6 +882,7 @@ impl Sessions {
             if known.contains_key(&info.id) {
                 return Err(HarnessError::DuplicateSession(info.id));
             }
+            named(&info.id, known)?;
             if !known.contains_key(from) {
                 return Err(HarnessError::UnknownSession(from.clone()));
             }

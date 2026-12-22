@@ -76,7 +76,8 @@ impl fmt::Display for EventId {
 
 /// Names one session: one conversation among the many a stream can hold.
 ///
-/// The core gives the name no meaning. Whoever starts sessions chooses their ids and records
+/// The core gives the name no meaning, and takes any: the harness is what holds the name of a
+/// session it starts to a grammar. Whoever starts sessions chooses their ids and records
 /// how they relate (a parent, say) in events of its own.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SessionId(String);

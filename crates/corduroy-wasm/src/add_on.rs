@@ -10,7 +10,7 @@ use corduroy_core::{
     CallError, Context, ContextError, Draft, Event, EventStream, GATES, Gate, Gates, Grants, HTTP,
     HttpClients, KERNELS, Keep, Kernels, LogError, MODELS, Models, PROMPTS, Plugin, PluginError,
     PromptPart, Prompts, Query, SECRETS, SERVICES, Scope, Secrets, Service, Services, Source,
-    TOOLS, Tool, ToolError, ToolOutput, ToolSpec, Tools, Verdict,
+    TOOLS, Tool, ToolError, ToolOutput, ToolSpec, Tools, Verdict, is_service_name,
 };
 use serde_json::Value;
 use wasmtime::component::{Component, HasSelf, Linker};
@@ -422,6 +422,13 @@ impl Plugin for WasmAddOn {
 
         let services = ctx.injected::<Services>(SERVICES)?;
         for name in info.provides {
+            if !is_service_name(&name) {
+                return Err(PluginError::new(format!(
+                    "add-on `{}`: it provides the service `{name}`, and a service's name holds \
+                     no `:`",
+                    self.name
+                )));
+            }
             let provider: Arc<dyn Service> = Arc::new(WasmService {
                 instance: Arc::clone(&instance),
                 name: name.clone(),

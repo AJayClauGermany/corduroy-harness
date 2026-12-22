@@ -317,7 +317,8 @@ as design guidance, not noise.
   themselves (`host::bounded`), whether or not the implementation honours it.
 - **An add-on's state lives on the stream.** `state` writes are `state/set` / `state/remove`
   events from the add-on, kept only if the call returns; the store is rebuilt from them, so
-  `events.emit` refuses `state/*` topics.
+  `events.emit` refuses `state/*` topics. It refuses `message` too, which only the harness
+  writes (`corduroy_core::add_on::kept_topic`).
 - **What a model is writing is a preview.** A provider tells pieces through `Reports::piece`;
   the harness shows them on the live channel (`Harness::watch`, `Outside::watch`) and
   checkpoints them (`model/progress`, `model/partial`). Telling a piece never waits, a

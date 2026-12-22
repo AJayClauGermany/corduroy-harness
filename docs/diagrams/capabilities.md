@@ -239,13 +239,13 @@ From the WIT world and [`docs/reference/capabilities.md`](../reference/capabilit
 | `fs-read` | Filesystem | `read` | read text files (`read`), list directories (`list`) | absolute path |
 | `fs-write` | Filesystem | `write`, `remove` | create or replace (`write`, making parent directories) and delete (`remove`) files | absolute path |
 | `kernel` | Processes | `exec` | run code in a long-lived kernel (`exec`, with a timeout); gets output, status and whether output was cut | kernel name |
-| `events` | Event stream | `emit` | publish an event (`emit`); `state/*` topics are refused | topic |
+| `events` | Event stream | `emit` | publish an event (`emit`); `state/*` topics and `message` are refused | topic |
 | `log` | Event stream | `write` | write a diagnostic line, recorded as `plugin/log` (16 KiB each) | level: `debug`, `info`, `warn`, `error` |
 | `clock` | The instance | `now`, `monotonic` | wall-clock time (`now`), and a monotonic clock starting with the instance | `wall`, `monotonic` |
 | `random` | The instance | `get-bytes` | bytes from the add-on host's secure generator (64 KiB per call) | `secure` |
 | `tools` | Other plugins | `call` | list and call other plugins' tools, through the gates | tool name |
 | `state` | Event stream | `get`, `set`, `remove`, `keys` | a durable key-value store of its own (`get`, `set`, `remove`, `keys`), kept on the log | key |
-| `service` | Other plugins | `call` | call a service another plugin provides | `<service>:<method>`; a service's name alone is every method of it |
+| `service` | Other plugins | `call` | call a service another plugin provides | `<service>:<method>`; a service's name alone is every method of it, and neither name may hold a `:` |
 | `add-ons` | Plugin tree | `load`, `unload`, `loaded` | load and unload add-ons as its children, granting no more than it holds | the loaded add-on's name |
 | `llm` | Models | `complete` | one completion from a model of a [provider](agent-file.md#providersname), recorded as `llm/request` and `llm/response` with what it cost | model, as `<provider>/<model>` |
 | `secret` | Secrets | `get` | an opaque handle to a named credential, never its value | secret name |

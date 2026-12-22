@@ -76,6 +76,9 @@ pub enum HarnessError {
     UnknownSession(SessionId),
     /// A session with this id already exists.
     DuplicateSession(SessionId),
+    /// No session may be started under this id: one is lowercase letters, digits and `-`, in
+    /// segments joined by `/`.
+    SessionName(SessionId),
     /// The session has a run that never reached its end, so it cannot take a new prompt.
     /// [`Harness::continue_run`] finishes it, and [`Harness::stop`] ends it.
     Unfinished(SessionId),
@@ -99,6 +102,11 @@ impl fmt::Display for HarnessError {
             Self::Log(error) => write!(f, "{error}"),
             Self::UnknownSession(id) => write!(f, "there is no session `{id}`"),
             Self::DuplicateSession(id) => write!(f, "session `{id}` already exists"),
+            Self::SessionName(id) => write!(
+                f,
+                "`{id}` cannot name a session: a name is lowercase letters, digits and `-`, \
+                 in parts joined by `/`"
+            ),
             Self::Unfinished(id) => {
                 write!(
                     f,
@@ -996,6 +1004,7 @@ impl Harness {
     /// # Errors
     ///
     /// Returns [`HarnessError::DuplicateSession`] if `id` is taken,
+    /// [`HarnessError::SessionName`] if it is not one a session may have,
     /// [`HarnessError::UnknownSession`] if `parent` does not exist, or [`HarnessError::Log`]
     /// if the start could not be stored.
     pub fn start_session(

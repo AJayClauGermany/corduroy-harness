@@ -16,7 +16,8 @@
 //! * where guards are held, an add-on answers only for the points it was declared to guard
 //!   ([`undeclared`]; a prototype);
 //! * an add-on's `state` is events it raises ([`STATE_SET`], [`STATE_REMOVE`]), which no
-//!   other call may raise ([`is_state_topic`]);
+//!   other call may raise ([`is_state_topic`]), and a `message` is the harness's to write:
+//!   what `events` refuses whatever its grant is one list ([`kept_topic`]);
 //! * the events every add-on host raises ([`TRAPPED`], [`RESTARTED`], [`STOPPED`],
 //!   [`MISSED`], [`CASCADE`], [`REQUESTED`], [`CAPABILITY_DENIED`]);
 //! * the clients the `http` capability sends through, which follow no redirect ([`http`]);
@@ -108,6 +109,24 @@ pub const STATE_REMOVE: &str = "state/remove";
 #[must_use]
 pub fn is_state_topic(topic: &str) -> bool {
     topic.starts_with("state/")
+}
+
+/// The topic of what is said in a session, which only the harness writes.
+pub const MESSAGE: &str = "message";
+
+/// Why the `events` capability refuses `topic` whatever its grant says, if it does.
+///
+/// `state/*` is refused because an add-on's `state` is rebuilt from it, and [`MESSAGE`]
+/// because a message's source is something the harness vouches for.
+#[must_use]
+pub fn kept_topic(topic: &str) -> Option<&'static str> {
+    if is_state_topic(topic) {
+        Some("`state/*` topics are raised by the `state` capability only")
+    } else if topic == MESSAGE {
+        Some("only the harness writes a `message`")
+    } else {
+        None
+    }
 }
 
 /// What stands between an add-on's name and a tool's in the name the tool goes by.

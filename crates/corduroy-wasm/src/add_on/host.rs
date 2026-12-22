@@ -399,11 +399,8 @@ impl kernel::Host for HostState {
 impl events::Host for HostState {
     fn emit(&mut self, topic: String, payload: String) -> Result<(), HostError> {
         self.check("events", &topic)?;
-        if contract::is_state_topic(&topic) {
-            // The `state` store is rebuilt from these topics, so only `state` may raise them.
-            return Err(HostError::Denied(
-                "`state/*` topics are raised by the `state` capability only".to_owned(),
-            ));
+        if let Some(why) = contract::kept_topic(&topic) {
+            return Err(HostError::Denied(why.to_owned()));
         }
         let source = Source::Plugin(self.add_on.clone());
         self.outbox.push(Draft::new(source, topic).payload(payload));

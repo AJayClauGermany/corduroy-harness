@@ -219,7 +219,8 @@ interface events {
     use types.{host-error};
 
     /// Queue an event. It is delivered once the current call into the add-on returns.
-    /// `state/*` topics are refused: the `state` store is rebuilt from them.
+    /// `state/*` topics are refused: the `state` store is rebuilt from them. So is `message`,
+    /// which only the harness writes.
     emit: func(topic: string, payload: string) -> result<_, host-error>;
 }
 
