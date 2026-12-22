@@ -445,7 +445,8 @@ impl Outside {
     ///
     /// # Errors
     ///
-    /// Returns [`HarnessError::DuplicateSession`] if `id` is taken, or
+    /// Returns [`HarnessError::DuplicateSession`] if `id` is taken,
+    /// [`HarnessError::SessionName`] if it is not one a session may have, or
     /// [`HarnessError::Log`] if the start could not be stored.
     pub fn start(&self, via: &str, id: impl Into<SessionId>) -> Result<SessionId, HarnessError> {
         self.recording

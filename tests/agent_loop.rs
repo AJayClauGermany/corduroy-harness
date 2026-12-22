@@ -5,8 +5,8 @@ use std::sync::Arc;
 use anyhow::Result;
 use async_trait::async_trait;
 use corduroy_harness::core::{
-    Context, EventStream, Message, PluginError, Query, SessionId, TOOLS, ToolError, ToolResult,
-    ToolSpec, Tools, plugin_fn, tool_fn,
+    Context, Draft, EventStream, Message, PluginError, Query, SessionId, Source, TOOLS, ToolError,
+    ToolResult, ToolSpec, Tools, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{
@@ -389,6 +389,60 @@ async fn sessions_come_back_from_the_log_with_their_parents() {
         .read(&Query::all().topics("session/start"))
         .unwrap();
     assert_eq!(starts.len(), 2);
+}
+
+#[test]
+fn a_session_is_named_in_the_grammar() {
+    let (harness, _model) = harness([]).unwrap();
+    let main = SessionId::new(MAIN);
+
+    for name in ["side", "main/2", "a-1/b/3"] {
+        harness.start_session(name, Some(&main)).unwrap();
+    }
+    for name in [
+        "", "Side", "my chat", "a:b", "a%b", "a_b", "é", "/a", "a/", "a//b", "main/B",
+    ] {
+        let refused = harness.start_session(name, Some(&main)).unwrap_err();
+        assert!(
+            matches!(&refused, HarnessError::SessionName(id) if id.as_str() == name),
+            "{name:?}: {refused}"
+        );
+    }
+    // Nothing was recorded of a name refused, and the log is still open.
+    assert_eq!(harness.session_list().len(), 4);
+    harness.start_session("after", None).unwrap();
+}
+
+#[tokio::test]
+async fn a_session_from_before_the_grammar_goes_on() {
+    let old = SessionId::new("My Chat");
+    let stream = Arc::new(EventStream::new());
+    stream
+        .emit(
+            Draft::new(Source::Harness, "session/start")
+                .session(old.clone())
+                .payload("{}"),
+        )
+        .unwrap();
+    let model = Arc::new(ScriptedProvider::new([say("still here")]));
+    let harness = Harness::resume(model, stream).unwrap();
+
+    let outcome = harness.run_in(&old, "hello?").await.unwrap();
+
+    assert_eq!(
+        outcome.status,
+        Status::Finished {
+            answer: "still here".into()
+        }
+    );
+    // What it starts is under its name, and new in the grammar.
+    harness.start_session("My Chat/1", Some(&old)).unwrap();
+    for name in ["My Chat/B", "My Chat 2", "Other/1"] {
+        assert!(matches!(
+            harness.start_session(name, Some(&old)),
+            Err(HarnessError::SessionName(_))
+        ));
+    }
 }
 
 #[tokio::test]

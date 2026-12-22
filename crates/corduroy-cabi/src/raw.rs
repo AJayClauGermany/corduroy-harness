@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use corduroy_core::{
     CallError, Context, Draft, EventStream, GATES, Gate, Gates, PROMPTS, Plugin, PluginError,
     PromptPart, Prompts, SECRETS, SERVICES, Secret, Secrets, Service, Services, Source, TOOLS,
-    ToolError, ToolSpec, Tools, Verdict, call, tool_fn,
+    ToolError, ToolSpec, Tools, Verdict, call, is_service_name, tool_fn,
 };
 
 use crate::abi::{self, Str};
@@ -258,6 +258,11 @@ extern "C" fn service(
                 (_, why) => Err(CallError::Failed(why)),
             }
         };
+        if !is_service_name(&name) {
+            return Err(format!(
+                "the service `{name}` holds a `:`, which no service's name may"
+            ));
+        }
         let entry: Arc<dyn Service> = Arc::new(entry);
         let services = applying.ctx.injected::<Services>(SERVICES).map_err(said)?;
         services.register(applying.ctx, name, entry).map_err(said)

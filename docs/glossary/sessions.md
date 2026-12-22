@@ -9,10 +9,9 @@ file](../../GLOSSARY.md#sessions-and-runs).
 ### session id
 
 A session's name in the log (`SessionId`). The session a harness starts with is `main`. A
-child is named under its starter: `main/2`.
-
-- **Decided, not built:** a grammar of lowercase letters, digits and `-`, in segments
-  joined by `/`.
+child is named under its starter: `main/2`. A session is started only under an id of
+lowercase letters, digits and `-`, in segments joined by `/`; one from a log written before
+that rule keeps the id it has.
 
 ### parent
 

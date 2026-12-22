@@ -79,13 +79,23 @@ where
     }
 }
 
+/// Whether `name` can name a service or a method of one.
+///
+/// A name holds no `:`, which divides the two where a grant names one method
+/// (`service:method`): with it, a service `a:b` and the method `b` of a service `a` would be
+/// one resource.
+#[must_use]
+pub fn is_service_name(name: &str) -> bool {
+    !name.contains(':')
+}
+
 impl Registry<dyn Service> {
     /// Call `method` of the service `name` with `payload`, as `caller`.
     ///
     /// # Errors
     ///
-    /// Returns [`CallError::Unknown`] if nothing provides `name`, or whatever the service
-    /// returns.
+    /// Returns [`CallError::Unknown`] if nothing provides `name` or either name holds a `:`
+    /// ([`is_service_name`]), or whatever the service returns.
     pub fn call(
         &self,
         caller: &str,
@@ -93,6 +103,11 @@ impl Registry<dyn Service> {
         method: &str,
         payload: &str,
     ) -> Result<String, CallError> {
+        if let Some(refused) = [name, method].into_iter().find(|it| !is_service_name(it)) {
+            return Err(CallError::Unknown(format!(
+                "`{refused}` holds a `:`, which no service's or method's name may"
+            )));
+        }
         // The registry lock is released before the service runs.
         self.get(name)
             .ok_or_else(|| CallError::Unknown(format!("no plugin provides the service `{name}`")))?
@@ -139,5 +154,22 @@ mod tests {
             CallError::Denied("no".into()).to_string(),
             "permission denied: no"
         );
+    }
+
+    #[test]
+    fn a_colon_divides_a_service_from_its_method_and_is_in_neither_name() {
+        let services = Services::new();
+        let any: Arc<dyn Service> =
+            Arc::new(|_: &str, method: &str, _: &str| Ok::<_, CallError>(method.to_owned()));
+        services.insert("a", Arc::clone(&any)).unwrap();
+        services.insert("a:b", any).unwrap();
+
+        assert_eq!(services.call("p", "a", "b", ""), Ok("b".to_owned()));
+        for (name, method) in [("a:b", "c"), ("a", "b:c")] {
+            assert!(matches!(
+                services.call("p", name, method, ""),
+                Err(CallError::Unknown(why)) if why.contains("holds a `:`")
+            ));
+        }
     }
 }

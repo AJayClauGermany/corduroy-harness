@@ -55,13 +55,13 @@ through. See [Grants](agent-file.md#grants) for how to write one in the agent fi
 | `fs-read` | read text files (`read`), list directories (`list`) | absolute path | `["{workspace}", "{workspace}/*"]` |
 | `fs-write` | create or replace (`write`, making parent directories) and delete (`remove`) files | absolute path | `{ allow = ["{workspace}/*"], deny = ["{workspace}/.git/*"] }` |
 | `kernel` | run code in a long-lived kernel (`exec`, with a timeout); gets output, status and whether output was cut | kernel name | `"shell"` |
-| `events` | publish an event (`emit`); `state/*` topics are refused | topic | `"skills/*"` |
+| `events` | publish an event (`emit`); `state/*` topics and `message` are refused | topic | `"skills/*"` |
 | `log` | write a diagnostic line, recorded as `plugin/log` (16 KiB each) | level: `debug`, `info`, `warn`, `error` | `"*"` |
 | `clock` | wall-clock time (`now`), and a monotonic clock starting with the instance | `wall`, `monotonic` | `"*"` |
 | `random` | bytes from the add-on host's secure generator (64 KiB per call) | `secure` | `"secure"` |
 | `tools` | list and call other plugins' tools, through the gates | tool name | `["read", "tree"]` |
 | `state` | a durable key-value store of its own (`get`, `set`, `remove`, `keys`), kept on the log | key | `"*"` |
-| `service` | call a service another plugin provides | `<service>:<method>`; a service's name alone is every method of it | `"sessions"`, `"sessions:start"` |
+| `service` | call a service another plugin provides | `<service>:<method>`; a service's name alone is every method of it, and neither name may hold a `:` | `"sessions"`, `"sessions:start"` |
 | `add-ons` | load and unload add-ons as its children, granting no more than it holds | the loaded add-on's name | `"*"` |
 | `llm` | one completion from a model of a [provider](agent-file.md#providersname), recorded as `llm/request` and `llm/response` with what it cost | model, as `<provider>/<model>` | `"main/claude-haiku-5-5"`, `"main/*"` |
 | `secret` | an opaque handle to a named credential, never its value | secret name | `"github"` |

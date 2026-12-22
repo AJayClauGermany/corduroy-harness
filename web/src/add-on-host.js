@@ -260,6 +260,9 @@ class Running {
           if (topic.startsWith("state/")) {
             throw hostError("denied", "`state/*` is written through the `state` capability");
           }
+          if (topic === "message") {
+            throw hostError("denied", "only the harness writes a `message`");
+          }
           this.check("events", topic);
           this.mine.push(this.draft(topic, payload));
         },

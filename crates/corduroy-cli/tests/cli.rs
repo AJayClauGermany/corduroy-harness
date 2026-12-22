@@ -685,6 +685,31 @@ fn each_process_records_what_it_runs_as_before_anything_else() {
 }
 
 #[test]
+fn a_name_no_session_may_have_is_said_and_the_conversation_goes_on() {
+    let workspace = scratch("cli-session-name");
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
+    let (address, _seen) = model(Vec::new()).unwrap();
+    fs::write(
+        workspace.join("corduroy.toml"),
+        agent_file(address, &add_ons),
+    )
+    .unwrap();
+
+    let typed = "/session My Chat\n/session kid\n/exit\n";
+    let chat = corduroy(&workspace, &[], typed).unwrap();
+    let named = corduroy(&workspace, &["--session", "Side"], "/exit\n").unwrap();
+
+    assert!(chat.status.success(), "{}", text(&chat.stderr));
+    let shown = text(&chat.stdout);
+    assert!(shown.contains("`My Chat` cannot name a session"), "{shown}");
+    assert!(!named.status.success());
+    let why = text(&named.stderr);
+    assert!(why.contains("`Side` cannot name a session"), "{why}");
+    let sessions = text(&corduroy(&workspace, &["sessions"], "").unwrap().stdout);
+    assert_eq!(sessions.lines().count(), 2, "{sessions}");
+}
+
+#[test]
 fn a_session_is_removed_with_those_it_started_and_leaves_a_marker() {
     let workspace = scratch("cli-remove");
     let add_ons = add_on("pi-tools").parent().unwrap().to_owned();

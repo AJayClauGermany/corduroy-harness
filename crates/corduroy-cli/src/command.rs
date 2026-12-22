@@ -1285,8 +1285,8 @@ async fn chat(
             Typed::Exit => break,
             Typed::Switch(name) => {
                 let next = SessionId::new(name);
-                if !harness.session_list().iter().any(|info| info.id == next) {
-                    harness.start_session(next.clone(), Some(&session))?;
+                if !entered(harness, &next, &session, out)? {
+                    continue;
                 }
                 harness.events().unsubscribe(shown);
                 session = next;
@@ -1303,6 +1303,27 @@ async fn chat(
     }
     said.close(harness);
     Ok(ExitCode::SUCCESS)
+}
+
+/// Start `next` as a child of `from` if it is new. `false` if no session may have that name,
+/// which is said: a name mistyped does not end the conversation.
+fn entered(
+    harness: &Harness,
+    next: &SessionId,
+    from: &SessionId,
+    out: &Out,
+) -> Result<bool, HarnessError> {
+    if harness.session_list().iter().any(|info| info.id == *next) {
+        return Ok(true);
+    }
+    match harness.start_session(next.clone(), Some(from)) {
+        Ok(_) => Ok(true),
+        Err(refused @ HarnessError::SessionName(_)) => {
+            say(out, &refused.to_string());
+            Ok(false)
+        }
+        Err(error) => Err(error),
+    }
 }
 
 /// Take on the run of `message`, typed at a front end and not here, once the agent file is

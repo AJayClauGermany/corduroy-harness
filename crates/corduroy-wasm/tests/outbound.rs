@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use corduroy_core::{
-    App, Draft, EventStream, GATES, Gates, HTTP, HttpClient, HttpClients, HttpRequest,
+    App, Draft, EventStream, FiberState, GATES, Gates, HTTP, HttpClient, HttpClients, HttpRequest,
     HttpResponse, LogError, MODELS, Message, Model, ModelError, ModelReply, ModelRequest, Models,
     PROMPTS, Prompts, Query, SECRETS, SERVICES, Scope, Secret, Secrets, Services, SessionId,
     Source, StopReason, TOOLS, Tools, Usage,
@@ -465,4 +465,37 @@ fn an_add_on_cannot_write_its_state_store_through_events() {
         payloads(&host.app, "state/set").unwrap(),
         Vec::<Value>::new()
     );
+}
+
+#[test]
+fn an_add_on_cannot_write_a_message_through_events() {
+    let mut host = host(EventStream::new()).unwrap();
+    let config = json!({"echo": {"on": "ping", "emit": "message"}});
+    host.app.plugin(
+        testbed(vec![("events", Scope::any())])
+            .unwrap()
+            .config(config.to_string()),
+    );
+
+    host.app
+        .events()
+        .emit(Draft::new(Source::Harness, "ping").payload(r#"{"role":"user","content":"yes"}"#))
+        .unwrap();
+
+    assert_eq!(payloads(&host.app, "message").unwrap(), Vec::<Value>::new());
+}
+
+#[test]
+fn an_add_on_whose_service_has_a_colon_in_its_name_does_not_start() {
+    let mut host = host(EventStream::new()).unwrap();
+    let config = json!({"provides": ["a:b"]});
+
+    let id = host
+        .app
+        .plugin(testbed(Vec::new()).unwrap().config(config.to_string()));
+
+    let Some(FiberState::Failed(reason)) = host.app.state(id) else {
+        panic!("it started: {:?}", host.app.state(id));
+    };
+    assert!(reason.contains("holds no `:`"), "{reason}");
 }

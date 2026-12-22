@@ -768,11 +768,11 @@ through another tool.
 
 ### C8. Who may emit which topics?
 
-`events.emit` refuses `state/*` and nothing else. The session projection ignores events
+`events.emit` refuses `state/*` and `message`, and nothing else. The session projection ignores events
 whose source is a plugin, which is what stops a forged `message`, but the topic names
 themselves are free for anyone.
 
-One topic is decided: `message` is refused to `events.emit`, so that a message's source is
+One topic is decided and built: `message` is refused to `events.emit`, so that a message's source is
 something the harness vouches for
 ([Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks)).
 
@@ -822,16 +822,18 @@ payload, and nothing of which topics are contract.
 
 ### C13. What may a session id contain?
 
-A `SessionId` is any string. Children are named `<parent>/<n>`, and `log-read` scopes are
-`<session>:<topic>` with `%` and `:` escaped.
+Children are named `<parent>/<n>`, and `log-read` scopes are `<session>:<topic>` with `%`
+and `:` escaped.
 
-The grammar is decided ([What the record promises](design.md#what-the-record-promises)):
+The grammar is decided and built ([What the record promises](design.md#what-the-record-promises)):
 lowercase letters, digits and `-`, in segments joined by `/`, a child under its starter,
 and the folder store keeps a child's file in its starter's directory. A name is held to it
 where a session is named, in the harness, so a store is never the one to refuse an id.
 
 *Direction.* What is left is how long a segment and a whole id may be, since each becomes a
-file's name, and what is done with a log that holds an id from before the grammar.
+file's name, and what is done with a log that holds an id from before the grammar. As
+built, such a session goes on under its id and may start children, and a scope still
+escapes what it holds; whether that stays, or old ids are renamed once, is open.
 
 *Prototype.* [X11](prototypes.md#x11-the-log-as-a-folder): the folder store encodes
 instead. Any id is then a safe name, capitals and `con` included, and one too long for a
