@@ -50,7 +50,7 @@ return {
 };
 """ }
 [add-ons.grants]
-fs-write = ["{workspace}/*"]
+fs-write = ["{workspace}/**"]
 clock = "wall"
 fs-read = []
 kernel = []

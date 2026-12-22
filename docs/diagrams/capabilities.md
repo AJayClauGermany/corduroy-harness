@@ -212,23 +212,23 @@ flowchart LR
 
 | Add-on | Grants | Guards | Hears | Prompt | Provides |
 | --- | --- | --- | --- | --- | --- |
-| `pi-tools` | `fs-read`: `{workspace}`, `{workspace}/*`<br/>`fs-write`: `{workspace}`, `{workspace}/*`; deny `{workspace}/.git/*`<br/>`kernel`: `shell` |  |  |  |  |
-| `search` | `fs-read`: `{workspace}`, `{workspace}/*` |  |  |  |  |
+| `pi-tools` | `fs-read`: `{workspace}/**`<br/>`fs-write`: `{workspace}/**`; deny `{workspace}/.git/**`<br/>`kernel`: `shell` |  |  |  |  |
+| `search` | `fs-read`: `{workspace}/**` |  |  |  |  |
 | `fetch` | `http`: `*` |  |  |  |  |
-| `skills` | `fs-read`: `{data}/skills`, `{data}/skills/*`<br/>`fs-write`: `{data}/skills`, `{data}/skills/*`<br/>`events`: `skills/*`<br/>`log-read`: `*:tool/result`, `*:run/end` |  | `tool/result`, `run/end` | yes |  |
+| `skills` | `fs-read`: `{data}/skills/**`<br/>`fs-write`: `{data}/skills/**`<br/>`events`: `skills/*`<br/>`log-read`: `*:tool/result`, `*:run/end` |  | `tool/result`, `run/end` | yes |  |
 | `approval` | none | `tool/call` |  |  |  |
 | `inspect` | `log-read`: `*:tool/result`, `*:run/end` | `tool/call` | `tool/result`, `run/end` | yes |  |
 | `hints` | `fs-read`: `{workspace}/AGENTS.md`, `{workspace}/.goosehints`, `{workspace}/CLAUDE.md` |  |  | yes |  |
 | `today` | `clock`: `wall` |  |  | yes |  |
 | `todo` | `state`: `*`<br/>`session`: `*` |  |  | yes |  |
-| `memory` | `fs-read`: `{data}/memory`, `{data}/memory/*`<br/>`fs-write`: `{data}/memory`, `{data}/memory/*` |  |  | yes |  |
+| `memory` | `fs-read`: `{data}/memory/**`<br/>`fs-write`: `{data}/memory/**` |  |  | yes |  |
 | `recall` | `log-read`: `*:message`, `*:session/start` |  |  |  |  |
-| `summarize` | `fs-read`: `{workspace}`, `{workspace}/*`<br/>`llm`: `main/model` |  |  |  |  |
-| `review` | `fs-read`: `{workspace}`, `{workspace}/*`<br/>`kernel`: `shell`<br/>`llm`: `review_model` |  |  |  |  |
+| `summarize` | `fs-read`: `{workspace}/**`<br/>`llm`: `main/model` |  |  |  |  |
+| `review` | `fs-read`: `{workspace}/**`<br/>`kernel`: `shell`<br/>`llm`: `review_model` |  |  |  |  |
 | `subagents` | `service`: `sessions` |  |  |  |  |
 | `compact` | `llm`: `main/model` |  |  |  | `compaction` |
-| `viewer` | `log-read`: `*`<br/>`fs-read`: `{data}/viewer`, `{data}/viewer/*`<br/>`fs-write`: `{data}/viewer`, `{data}/viewer/*`<br/>`log`: `*` |  | `session/start`, `message`, `tool/call`, `gate/decision`, `gate/answer`, `tool/result`, `tool/wait`, `run/stop`, `run/end`, `plugin/failed`, `add-on/stopped` |  |  |
-| `add-on-manager` (off) | `fs-read`: `{data}/add-ons`, `{data}/add-ons/*`<br/>`add-ons`: `*`<br/>`state`: `*`<br/>`session`: `*` |  |  |  |  |
+| `viewer` | `log-read`: `*`<br/>`fs-read`: `{data}/viewer/**`<br/>`fs-write`: `{data}/viewer/**`<br/>`log`: `*` |  | `session/start`, `message`, `tool/call`, `gate/decision`, `gate/answer`, `tool/result`, `tool/wait`, `run/stop`, `run/end`, `plugin/failed`, `add-on/stopped` |  |  |
+| `add-on-manager` (off) | `fs-read`: `{data}/add-ons/**`<br/>`add-ons`: `*`<br/>`state`: `*`<br/>`session`: `*` |  |  |  |  |
 
 ## The capabilities
 

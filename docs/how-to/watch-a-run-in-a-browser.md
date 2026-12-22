@@ -156,8 +156,8 @@ path = "viewer.wasm"
 config = { dir = "{data}/viewer" }
 [add-ons.grants]
 log-read = "*"
-fs-read = ["{data}/viewer", "{data}/viewer/*"]
-fs-write = ["{data}/viewer", "{data}/viewer/*"]
+fs-read = ["{data}/viewer/**"]
+fs-write = ["{data}/viewer/**"]
 log = "*"
 ```
 

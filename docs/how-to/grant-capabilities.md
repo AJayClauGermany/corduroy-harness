@@ -32,8 +32,8 @@ Each capability is scoped by its own kind of resource (see the
 
 ```toml
 [add-ons.grants]
-fs-read = ["{workspace}/docs", "{workspace}/docs/*"]   # a directory and everything below it
-fs-write = ["{workspace}/docs/*"]                      # files below it, not the directory itself
+fs-read = ["{workspace}/docs/**"]   # a directory and everything below it
+fs-write = ["{workspace}/docs/*"]   # what lies directly in it, and nothing deeper
 kernel = "shell"                                       # one kernel, by name
 http = ["api.github.com", "uploads.github.com"]        # host names
 llm = "main/claude-haiku-5-5"                          # a model, as <provider>/<model>
@@ -41,19 +41,22 @@ state = "*"                                            # all of its own keys
 log = ["warn", "error"]                                # only some levels
 ```
 
-- `*` matches any run of characters, `/` included, so `{workspace}/*` is the whole tree below
-  the workspace.
-- To reach a directory and what is in it, list both `dir` and `dir/*` (listing the directory
-  itself needs the first).
+- `*` stays within one segment, so `{workspace}/*` is what lies directly in the workspace;
+  `**` is any number of segments, so `{workspace}/**` is the workspace and everything below it.
+  In a host name the segments are its labels: `*.example.org` is one label, and
+  `**.example.org` is `example.org` and every name under it.
+- `corduroy check` points at each pattern that reaches one level only (`narrow`), in case the
+  whole tree was meant.
 - A grant of `"*"` reaches everything the capability covers. Prefer something narrower for
   `fs-*`, `kernel`, `http` and `add-ons`.
 
 ## Carve out exceptions
 
-Use `allow` and `deny`; a deny always wins:
+Use `allow` and `deny`; a deny always wins, and its `*` crosses
+segments, so that it never keeps out less than it looks to:
 
 ```toml
-fs-write = { allow = ["{workspace}", "{workspace}/*"], deny = ["{workspace}/.git/*", "{workspace}/.env"] }
+fs-write = { allow = ["{workspace}/**"], deny = ["{workspace}/.git/**", "{workspace}/.env"] }
 ```
 
 ## Link a capability without giving it

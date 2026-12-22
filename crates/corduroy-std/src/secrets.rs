@@ -15,7 +15,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use corduroy_keyring::{Keyring, hosts_item};
 
-use crate::extension::{Asked, chatgpt_in, env_variable, host_pattern, keyring_item};
+use crate::extension::{Asked, chatgpt_in, env_variable, keyring_item, not_a_host};
 
 /// How a person puts in, and takes out, the value of one kind of secret.
 pub trait Keep: Send + Sync {
@@ -91,11 +91,8 @@ impl Keep for InKeyring {
     }
 
     fn bind(&self, asked: &Asked<'_>, hosts: &[String]) -> Result<(), String> {
-        if let Some(bad) = hosts.iter().find(|host| !host_pattern(host)) {
-            return Err(format!(
-                "`{bad}` is no host name: a host name is one such as api.example.com, without a \
-                 scheme, a port or a path"
-            ));
+        if let Some(why) = hosts.iter().find_map(|host| not_a_host(host)) {
+            return Err(format!("`--hosts` names {why}"));
         }
         self.keyring
             .set(&hosts_item(keyring_item(asked)?), &hosts.join("\n"))
@@ -241,8 +238,8 @@ mod tests {
         let entry = asked("key", &named, &places);
 
         let hosts = hosts_said(&entry).unwrap().unwrap();
-        assert!(hosts.permits("api.example.com") && hosts.permits("x.eu"));
-        assert!(!hosts.permits("example.com"));
+        assert!(hosts.permits_host("api.example.com") && hosts.permits_host("x.eu"));
+        assert!(!hosts.permits_host("example.com"));
         // Saying nothing is not naming none, and what is no host name is refused.
         let unsaid = json!({"env": "X"});
         assert_eq!(hosts_said(&asked("key", &unsaid, &places)), Ok(None));

@@ -29,7 +29,7 @@ kind = "openai"
 name = "review"
 path = "review.wasm"
 config = { model = "reviewer/gpt-5", kernel = "shell", dir = "{workspace}" }   # <provider>/<model>
-grants = { fs-read = ["{workspace}", "{workspace}/*"], kernel = "shell", llm = "reviewer/gpt-5" }
+grants = { fs-read = ["{workspace}/**"], kernel = "shell", llm = "reviewer/gpt-5" }
 ```
 
 `corduroy check` lists `models    main, reviewer` and `tool review (read-only)`. Use any
@@ -76,7 +76,7 @@ kind = "anthropic"
 name = "review"
 path = "review.wasm"
 config = { model = "reviewer/claude-sonnet-5-5", kernel = "shell", dir = "{workspace}" }
-grants = { fs-read = ["{workspace}", "{workspace}/*"], kernel = "shell", llm = "reviewer/claude-sonnet-5-5" }
+grants = { fs-read = ["{workspace}/**"], kernel = "shell", llm = "reviewer/claude-sonnet-5-5" }
 ```
 
 ## A reviewer with tools: two sessions

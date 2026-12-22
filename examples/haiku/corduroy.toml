@@ -50,14 +50,14 @@ name = "pi-tools"
 path = "pi_tools.wasm"
 config = { kernel = "shell" }
 [add-ons.grants]
-fs-read = ["{workspace}", "{workspace}/*"]
-fs-write = { allow = ["{workspace}", "{workspace}/*"], deny = ["{workspace}/.git/*"] }
+fs-read = ["{workspace}/**"]
+fs-write = { allow = ["{workspace}/**"], deny = ["{workspace}/.git/**"] }
 kernel = "shell"
 
 [[add-ons]]
 name = "search"
 path = "search.wasm"
-grants = { fs-read = ["{workspace}", "{workspace}/*"] }
+grants = { fs-read = ["{workspace}/**"] }
 
 # Asks you before any tool that changes something. `auto` lets every tool through.
 [[add-ons]]

@@ -398,6 +398,11 @@ fn load(
     for line in unmatched(&agent).0 {
         say(out, &line);
     }
+    // A tree granted as it was written while `*` crossed `/`, of which the add-on now
+    // reaches the first level alone.
+    for narrow in agent.file.narrow().iter().filter(|narrow| narrow.folder) {
+        say(out, &format!("! add-on {narrow}"));
+    }
     // What a kernel was asked to hold and does not, said every time: the person is not to
     // take an unconfined network, or a file left writable, for one that is held.
     for (kernel, note) in unheld(&agent) {
@@ -1138,6 +1143,9 @@ fn described(agent: &Agent) -> Vec<String> {
     // one its other lines describe.
     for (key, value) in file.experimental.on() {
         lines.push(format!("trying    {key} = {value}"));
+    }
+    for narrow in file.narrow() {
+        lines.push(format!("narrow    {narrow}"));
     }
     for (kernel, note) in unheld(agent) {
         lines.push(format!("unheld    {kernel}: {note}"));

@@ -752,6 +752,37 @@ fn a_session_is_removed_with_those_it_started_and_leaves_a_marker() {
 }
 
 #[test]
+fn a_tree_granted_the_old_way_is_pointed_at() {
+    let workspace = scratch("cli-narrow");
+    let add_ons = add_on("pi-tools").parent().unwrap().to_owned();
+    fs::create_dir_all(workspace.join("deep")).unwrap();
+    fs::write(workspace.join("deep/a.txt"), "deep down").unwrap();
+    let (address, _seen) = model(vec![
+        tool_call("read", &json!({"path": "deep/a.txt"})),
+        answer("Done."),
+    ])
+    .unwrap();
+    let agent = agent_file(address, &add_ons);
+    let at = format!("{{{}}}", "workspace");
+    let old = agent.replace(
+        &format!("fs-read = [\"{at}/**\"]"),
+        &format!("fs-read = [\"{at}\", \"{at}/*\"]"),
+    );
+    assert_ne!(old, agent);
+    fs::write(workspace.join("corduroy.toml"), old).unwrap();
+
+    let said = format!("pi-tools: fs-read `{at}/*` reaches one level; write `{at}/**`");
+    let report = text(&corduroy(&workspace, &["check"], "").unwrap().stdout);
+    assert!(report.contains(&format!("narrow    {said}")), "{report}");
+    let stdout = text(&corduroy(&workspace, &["run", "read"], "").unwrap().stdout);
+    assert!(stdout.contains(&format!("! add-on {said}")), "{stdout}");
+    assert!(
+        stdout.contains("! pi-tools was refused `fs-read`"),
+        "{stdout}"
+    );
+}
+
+#[test]
 fn check_says_what_the_agent_has_and_an_add_on_cannot_read_the_agent_file() {
     let workspace = scratch("cli-check");
     let add_ons = add_on("pi-tools").parent().unwrap().to_owned();

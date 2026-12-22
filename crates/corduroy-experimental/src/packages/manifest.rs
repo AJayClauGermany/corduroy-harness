@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use corduroy_harness::core::Pattern;
+use corduroy_harness::core::{Pattern, capability};
 use corduroy_harness::wasm::CAPABILITIES;
 use serde::Deserialize;
 use serde_json::Value;
@@ -206,7 +206,16 @@ fn wants_of(written: BTreeMap<String, Written>) -> Result<Wants, String> {
                 CAPABILITIES.join(", ")
             ));
         }
-        wants.insert(capability, want.into());
+        let want: Want = want.into();
+        let odd = want
+            .allow
+            .iter()
+            .chain(&want.deny)
+            .find_map(|pattern| capability::flaw(&capability, &Pattern::new(pattern.as_str())));
+        if let Some(why) = odd {
+            return Err(format!("`[wants] {capability}` cannot be read: {why}"));
+        }
+        wants.insert(capability, want);
     }
     Ok(wants)
 }
@@ -291,9 +300,8 @@ pub(super) fn all(dir: &Path) -> Vec<Found> {
 /// given, a pattern no given pattern covers, an exception given that is no longer kept.
 /// Empty when everything wanted was given.
 ///
-/// One pattern covers another when it matches the other's text, its `*` included: with `*`
-/// matching any run of characters, every resource the second reaches the first reaches
-/// too. An exception the person allowed with (`deny`) has to be kept, or what was given
+/// One pattern covers another where every resource the second reaches the first is certain to
+/// reach too ([`capability::covers`]). An exception the person allowed with (`deny`) has to be kept, or what was given
 /// would grow.
 #[must_use]
 pub(super) fn beyond(wants: &Wants, given: &Wants, places: &Places) -> Vec<String> {
@@ -314,8 +322,11 @@ pub(super) fn beyond(wants: &Wants, given: &Wants, places: &Places) -> Vec<Strin
             .map(|pattern| Pattern::new(places.expand(pattern)))
             .collect();
         for pattern in &want.allow {
-            let wanted = places.expand(pattern);
-            if !covers.iter().any(|cover| cover.matches(&wanted)) {
+            let wanted = Pattern::new(places.expand(pattern));
+            if !covers
+                .iter()
+                .any(|cover| capability::covers(capability, cover, &wanted))
+            {
                 more.push(format!("{capability}: {pattern}"));
             }
         }
@@ -416,7 +427,7 @@ mod tests {
         let given: Wants = [
             (
                 "fs-read".to_owned(),
-                want(&["{workspace}/*"], &["{workspace}/.env"]),
+                want(&["{workspace}/**"], &["{workspace}/.env"]),
             ),
             ("log".to_owned(), want(&["*"], &[])),
         ]
@@ -425,7 +436,7 @@ mod tests {
         // Narrower, with the exception kept: nothing beyond.
         let narrower: Wants = [(
             "fs-read".to_owned(),
-            want(&["/work/src/*"], &["{workspace}/.env"]),
+            want(&["/work/src/**"], &["{workspace}/.env"]),
         )]
         .into();
         assert_eq!(beyond(&narrower, &given, &places), Vec::<String>::new());

@@ -7,6 +7,7 @@
 //!
 //! The model follows Deno's permissions and Tauri's capabilities: nothing is ambient, a grant
 //! names both the ability and its reach, and a `deny` entry always beats an `allow` entry.
+//! A `deny` is also read more widely: its `*` crosses segments, where an `allow`'s does not.
 
 use alloc::borrow::ToOwned;
 use alloc::collections::BTreeMap;
@@ -17,6 +18,9 @@ use core::error::Error;
 use core::fmt;
 
 use crate::pattern::Pattern;
+
+/// The capability whose resources are host names.
+const HOSTS: &str = "http";
 
 /// Which resources a granted capability reaches.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -43,8 +47,7 @@ impl Scope {
     /// A scope that reaches `root` and everything below it, for `/`-separated resources.
     #[must_use]
     pub fn subtree(root: &str) -> Self {
-        let root = root.trim_end_matches('/');
-        Self::none().allow(root).allow(format!("{root}/*"))
+        Self::none().allow(format!("{}/**", root.trim_end_matches('/')))
     }
 
     /// Also reach resources matching `pattern`.
@@ -54,7 +57,9 @@ impl Scope {
         self
     }
 
-    /// Never reach resources matching `pattern`, whatever is allowed.
+    /// Never reach resources matching `pattern`, whatever is allowed. Here a `*` matches
+    /// across segments too, so `*.env` keeps out `/work/.env`: a `deny` errs on the side of
+    /// refusing.
     #[must_use]
     pub fn deny(mut self, pattern: impl Into<Pattern>) -> Self {
         self.deny.push(pattern.into());
@@ -90,8 +95,17 @@ impl Scope {
     #[must_use]
     pub fn permits(&self, resource: &str) -> bool {
         self.allow.iter().any(|pattern| pattern.matches(resource))
-            && !self.deny.iter().any(|pattern| pattern.matches(resource))
+            && !self.deny.iter().any(|pattern| pattern.denies(resource))
             && self.within.iter().all(|outer| outer.permits(resource))
+    }
+
+    /// Whether the host name `host` is inside this scope: as [`permits`](Self::permits), with
+    /// the patterns read label by label ([`Pattern::matches_host`]).
+    #[must_use]
+    pub fn permits_host(&self, host: &str) -> bool {
+        self.allow.iter().any(|pattern| pattern.matches_host(host))
+            && !self.deny.iter().any(|pattern| pattern.denies(host))
+            && self.within.iter().all(|outer| outer.permits_host(host))
     }
 
     /// Whether `part` of `whole` is inside this scope, for a resource written
@@ -104,8 +118,9 @@ impl Scope {
     pub fn permits_part(&self, whole: &str, part: &str) -> bool {
         let resource = format!("{whole}:{part}");
         let covers = |pattern: &Pattern| pattern.matches(whole) || pattern.matches(&resource);
+        let denies = |pattern: &Pattern| pattern.denies(whole) || pattern.denies(&resource);
         self.allow.iter().any(covers)
-            && !self.deny.iter().any(covers)
+            && !self.deny.iter().any(denies)
             && self
                 .within
                 .iter()
@@ -150,16 +165,35 @@ impl Grants {
         self.scopes.keys().map(String::as_str)
     }
 
-    /// Check that `capability` was granted and that its scope reaches `resource`.
+    /// Why a grant cannot be read, if one cannot: a pattern in it is none, as its capability
+    /// reads patterns ([`Pattern::flaw`], [`Pattern::host_flaw`]). An add-on host refuses an
+    /// add-on given such a grant.
+    #[must_use]
+    pub fn flaw(&self) -> Option<String> {
+        self.scopes.iter().find_map(|(capability, scope)| {
+            scope
+                .allow
+                .iter()
+                .chain(&scope.deny)
+                .find_map(|pattern| flaw(capability, pattern))
+                .map(|why| format!("its grant of `{capability}` cannot be read: {why}"))
+        })
+    }
+
+    /// Check that `capability` was granted and that its scope reaches `resource`: a host name
+    /// for `http`, read label by label.
     ///
     /// # Errors
     ///
     /// Returns [`Denied`] naming the capability and resource if either check fails.
     pub fn check(&self, capability: &str, resource: &str) -> Result<(), Denied> {
-        let permitted = self
-            .scopes
-            .get(capability)
-            .is_some_and(|scope| scope.permits(resource));
+        let permitted = self.scopes.get(capability).is_some_and(|scope| {
+            if capability == HOSTS {
+                scope.permits_host(resource)
+            } else {
+                scope.permits(resource)
+            }
+        });
         if permitted {
             Ok(())
         } else {
@@ -191,6 +225,26 @@ impl Grants {
                 resource: format!("{whole}:{part}"),
             })
         }
+    }
+}
+
+/// Why `pattern` cannot be one of a grant of `capability`, if it cannot.
+#[must_use]
+pub fn flaw(capability: &str, pattern: &Pattern) -> Option<String> {
+    if capability == HOSTS {
+        pattern.host_flaw()
+    } else {
+        pattern.flaw()
+    }
+}
+
+/// Whether a grant of `capability` to `given` reaches all that one to `wanted` does.
+#[must_use]
+pub fn covers(capability: &str, given: &Pattern, wanted: &Pattern) -> bool {
+    if capability == HOSTS {
+        given.covers_host(wanted)
+    } else {
+        given.covers(wanted)
     }
 }
 
@@ -253,7 +307,42 @@ mod tests {
         assert_eq!(outer.denied().collect::<Vec<_>>(), ["*.env"]);
         assert_eq!(
             Scope::subtree("/w").allowed().collect::<Vec<_>>(),
-            ["/w", "/w/*"]
+            ["/w/**"]
+        );
+        assert!(Scope::subtree("/").permits("/") && Scope::subtree("/").permits("/a/b"));
+    }
+
+    #[test]
+    fn a_host_name_is_read_by_label_and_a_path_by_segment() {
+        let grants = Grants::none()
+            .grant(
+                "http",
+                Scope::none()
+                    .allow("*.example.org")
+                    .deny("*.eu.example.org"),
+            )
+            .grant("fs-read", Scope::none().allow("/w/*"));
+
+        assert!(grants.check("http", "api.example.org").is_ok());
+        assert!(grants.check("http", "a.b.example.org").is_err());
+        assert!(grants.check("fs-read", "/w/a.b.c").is_ok());
+        assert!(grants.check("fs-read", "/w/a/b").is_err());
+        assert_eq!(grants.flaw(), None);
+        let odd = grants.grant("http", Scope::any().deny("*example.org"));
+        assert!(odd.flaw().is_some_and(|why| why.contains("`http`")));
+    }
+
+    #[test]
+    fn a_deny_written_with_one_star_keeps_out_the_whole_tree() {
+        let scope = Scope::subtree("/w").deny("/w/.git/*");
+
+        assert!(scope.permits("/w/src/main.rs"));
+        assert!(!scope.permits("/w/.git/hooks/pre-commit"));
+        // Passed on, it is kept to by what was loaded.
+        assert!(
+            !Scope::any()
+                .within(&scope)
+                .permits("/w/.git/hooks/pre-commit")
         );
     }
 

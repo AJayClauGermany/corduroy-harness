@@ -241,9 +241,9 @@ run: the request is refused before the key is sent, saying which secret and whic
    scheme, not the port. A secret named for `api.example.com` also goes to
    `http://api.example.com:81`.
 6. *`*` crosses dots.* The pattern is the grant's, so `*.example.org` does not reach
-   `example.org`, and `*example.org` reaches `evilexample.org`. That is what the pattern
-   syntax, since decided ([Capabilities](design.md#capabilities)), puts right, met again
-   with a credential behind it.
+   `example.org`, and `*example.org` reaches `evilexample.org`, met again with a credential
+   behind it. *Built since* ([Capabilities](design.md#capabilities)): host names are read label
+   by label, `**.example.org` reaches both, and `*example.org` is refused.
 7. *The three refusals are recorded three ways.* An add-on's is an event of its own
    (`secret/refused`); a provider's ends the run as failed, with the reason; an MCP
    server's stops the server from starting. None is offered to the person, which the
@@ -2137,9 +2137,9 @@ package and is refused one nobody allowed. The manifest's checks are unit tests 
    worded it, has to travel with the answer.
 3. *Whether one grant is within another can be said only because `*` matches anything.*
    One pattern covers another when it matches the other's text with its `*` as a
-   character, and an exception (`deny`) given has to be kept to the letter. With the
-   two-star syntax that is decided, where `*` stops at `/`, this has to be worked out
-   again, and "only the difference is asked" depends on it.
+   character, and an exception (`deny`) given has to be kept to the letter. *Built since:*
+   with `*` stopping at `/`, segment is compared with segment (`capability::covers`), and yes
+   is said only where it is certain, so a doubtful case is asked about.
 4. *Two decided rules part on a package that asks for nothing.* "The yes is for the
    grants" would load it unasked; the fourth guarantee says a person approved the load.
    It is asked about once, as new.

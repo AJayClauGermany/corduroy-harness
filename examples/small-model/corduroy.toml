@@ -52,14 +52,14 @@ name = "pi-tools"
 path = "pi_tools.wasm"
 config = { kernel = "shell" }
 [add-ons.grants]
-fs-read = ["{workspace}", "{workspace}/*"]
-fs-write = { allow = ["{workspace}", "{workspace}/*"], deny = ["{workspace}/.git/*"] }
+fs-read = ["{workspace}/**"]
+fs-write = { allow = ["{workspace}/**"], deny = ["{workspace}/.git/**"] }
 kernel = "shell"
 
 [[add-ons]]
 name = "search"
 path = "search.wasm"
-grants = { fs-read = ["{workspace}", "{workspace}/*"] }
+grants = { fs-read = ["{workspace}/**"] }
 
 # `auto` lets every tool through, so a run needs nobody at the terminal; the workspace grants
 # above still bound what the tools can touch. Use `smart` to be asked before changes.

@@ -163,7 +163,8 @@ interface types {
         name: string,
         version: string,
         tools: list<tool-spec>,
-        /// Topic globs (`*` matches any run of characters) the add-on wants `on-event` for.
+        /// Topic globs (`*` matches within a `/`-segment, and alone everything; `**` any number
+        /// of segments) the add-on wants `on-event` for.
         subscriptions: list<string>,
         /// Whether the add-on host should call `prompt-part` for each model request.
         prompt: bool,

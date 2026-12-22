@@ -188,6 +188,9 @@ impl Plugin for JsAddOn {
                 missing.join(", ")
             )));
         }
+        if let Some(why) = self.grants.flaw() {
+            return Err(PluginError::new(format!("add-on `{}`: {why}", self.name)));
+        }
         let setup = engine::Setup {
             name: self.name.clone(),
             script: Arc::clone(&self.script),

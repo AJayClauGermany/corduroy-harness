@@ -849,6 +849,9 @@ impl HostState {
                 narrowed(&grant.capability, scope, &self.grants).map_err(HostError::Denied)?;
             grants = grants.grant(grant.capability, scope);
         }
+        if let Some(why) = grants.flaw() {
+            return Err(HostError::Invalid(why));
+        }
         Ok((grants, Value::Object(asked)))
     }
 }

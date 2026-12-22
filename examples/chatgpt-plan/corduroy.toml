@@ -55,8 +55,8 @@ name = "pi-tools"
 path = "pi_tools.wasm"
 config = { kernel = "shell" }
 [add-ons.grants]
-fs-read = ["{workspace}", "{workspace}/*"]
-fs-write = { allow = ["{workspace}", "{workspace}/*"], deny = ["{workspace}/.git/*"] }
+fs-read = ["{workspace}/**"]
+fs-write = { allow = ["{workspace}/**"], deny = ["{workspace}/.git/**"] }
 kernel = "shell"
 
 [[add-ons]]
@@ -64,8 +64,8 @@ name = "skills"
 path = "skills.wasm"
 config = { dir = "{data}/skills" }
 [add-ons.grants]
-fs-read = ["{data}/skills", "{data}/skills/*"]
-fs-write = ["{data}/skills", "{data}/skills/*"]
+fs-read = ["{data}/skills/**"]
+fs-write = ["{data}/skills/**"]
 events = "skills/*"
 
 # `auto` lets every tool through, so a run needs nobody at the terminal; the workspace grants
@@ -94,7 +94,7 @@ grants = { state = "*", session = "*" }
 name = "memory"
 path = "memory.wasm"
 config = { dir = "{data}/memory" }
-grants = { fs-read = ["{data}/memory", "{data}/memory/*"], fs-write = ["{data}/memory", "{data}/memory/*"] }
+grants = { fs-read = ["{data}/memory/**"], fs-write = ["{data}/memory/**"] }
 
 [[add-ons]]
 name = "recall"
@@ -105,7 +105,7 @@ grants = { log-read = ["*:message", "*:session/start"] }
 name = "summarize"
 path = "summarize.wasm"
 config = { model = "chatgpt/gpt-6-luna" }   # an add-on names a model as <provider>/<model>
-grants = { fs-read = ["{workspace}", "{workspace}/*"], llm = "chatgpt/gpt-6-luna" }
+grants = { fs-read = ["{workspace}/**"], llm = "chatgpt/gpt-6-luna" }
 
 [[add-ons]]
 name = "subagents"

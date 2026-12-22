@@ -270,11 +270,28 @@ from `{workspace}`.
 ```toml
 [add-ons.grants]
 kernel = "shell"                                   # one pattern
-fs-read = ["{workspace}", "{workspace}/*"]         # any of these patterns
-fs-write = { allow = ["{workspace}/*"], deny = ["{workspace}/.git/*"] }   # deny wins
+fs-read = ["{workspace}/**"]         # any of these patterns
+fs-write = { allow = ["{workspace}/**"], deny = ["{workspace}/.git/**"] }   # deny wins
 ```
 
-In a pattern, `*` matches any run of characters, `/` included. A grant of `"*"` reaches
+In a pattern, `*` matches any run of characters within one segment and `**`, a segment by
+itself, any number of segments, none included: `{workspace}/*` is what lies directly in the
+workspace, and `{workspace}/**` is the workspace and everything below it. Segments are divided
+by `/`, and in a host name by `.`: `*.example.org` is one label before `example.org`, and
+`**.example.org` is `example.org` and every name under it. Every other character is itself.
+
+- A resource in two parts, `<session>:<topic>` or `<service>:<method>`, is matched part by
+  part: `*:message` is that topic in every session.
+- In a `deny`, `*` also matches across segments, so `deny = ["{workspace}/.git/*"]` keeps out
+  all of `.git`.
+- `**` beside other characters (`a**b`) is refused when the file is read, and so is a `*`
+  beside other characters in a host name's label (`*example.org`).
+- `corduroy check` has a `narrow` line for each `fs-read`, `fs-write`, `http` or `llm` pattern
+  whose `*` reaches one level, with what to write for everything below as well. Where the
+  folder is listed beside it (`["{workspace}", "{workspace}/*"]`, how a whole tree was written
+  while `*` crossed `/`), every start says so.
+
+A grant of `"*"` reaches
 everything the capability covers; an empty list (`kernel = []`) links the capability, so the
 add-on starts, but lets nothing through. What a pattern is matched against depends on the
 capability: an absolute path, a kernel name, a topic and so on (see
@@ -433,8 +450,8 @@ name = "pi-tools"
 path = "pi_tools.wasm"
 config = { kernel = "shell", tools = ["read", "write", "edit", "bash"] }
 [add-ons.grants]
-fs-read = ["{workspace}", "{workspace}/*"]
-fs-write = { allow = ["{workspace}", "{workspace}/*"], deny = ["{workspace}/.git/*"] }
+fs-read = ["{workspace}/**"]
+fs-write = { allow = ["{workspace}/**"], deny = ["{workspace}/.git/**"] }
 kernel = "shell"
 
 [[add-ons]]
