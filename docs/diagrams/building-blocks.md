@@ -220,9 +220,7 @@ flowchart LR
     subgraph loop_regs["loop registries and handles (corduroy-harness)"]
       r_fronts["<b>fronts</b><br/>Fronts<br/>holds Front"]
       r_outside["<b>outside</b><br/>Outside"]
-      r_operations["<b>operations</b><br/>Operations<br/>holds Operation"]
       r_loops["<b>loops</b><br/>Loops<br/>holds Loop"]
-      r_shapers["<b>shapers</b><br/>Shapers<br/>holds Shape"]
       r_layers["<b>layers</b><br/>Layers<br/>holds Layer"]
     end
   end
@@ -240,9 +238,7 @@ flowchart LR
 | `models` | `Models` | `Model` | core | The registry of what plugins may ask a model of |
 | `fronts` | `Fronts` | `Front` | loop | The front ends of an agent, by the name of the plugin that registered each |
 | `outside` | `Outside` |  | loop | What an extension may do to runs from outside them |
-| `operations` | `Operations` | `Operation` | loop | Steps of the loop that extensions contribute |
 | `loops` | `Loops` | `Loop` | loop | The registry of every loop, by name |
-| `shapers` | `Shapers` | `Shape` | loop | The registry of every shaper, by name |
 | `layers` | `Layers` | `Layer` | loop | The registry of every layer, by name |
 | `kernels` | `Kernels` | `Kernel` | backends | The registry of every running kernel |
 | `secrets` | `Secrets` | `Secret` | backends | The registry of every secret, by name |
@@ -315,6 +311,7 @@ mindmap
       powershell-kernel
       confined-kernel
       http-client
+      compaction-layer
       page
       nudges
       mcp

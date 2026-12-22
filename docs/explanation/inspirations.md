@@ -345,11 +345,10 @@ what lets one step be one commit, which is what [Pi Durable's lesson](#pi-a-run-
 needs of the loop.
 
 **How it works here.** The harness's own loop (`StandardLoop` in `src/loops.rs`, about 300
-lines) has the same shape: at each step it tries the host's operations, those extensions
-registered (the `Operations` registry), compaction, the gates, the tools, waiting for a
+lines) has the same shape: at each step it comes to the gates, the tools, waiting for a
 signal, the turn limit and the model, and the first that does something is the step,
-committed as one batch. An `Operation` is a small trait of the harness's own (pass,
-continue, stop), and the loop itself is swappable by name in the `Loops` registry. See
+committed as one batch. What a host or an extension adds is a `Layer`, asked at each of these
+points what becomes of it, and the loop itself is swappable by name in the `Loops` registry. See
 [The loop](../design.md#the-loop). *Changed from the plan:* an earlier version ran
 oi-kit-agent's state machine and messages directly; that tied the log format to an alpha
 crate, and was undone.

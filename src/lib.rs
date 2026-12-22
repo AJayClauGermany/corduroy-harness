@@ -92,7 +92,6 @@ extern crate std;
 pub mod asks;
 pub mod bound;
 pub mod children;
-pub mod compact;
 pub mod errand;
 pub mod gates;
 pub mod harness;
@@ -101,7 +100,6 @@ pub mod layer;
 pub mod live;
 pub mod loops;
 pub mod message;
-pub mod operation;
 pub mod outside;
 pub mod provider;
 pub mod reach;
@@ -115,19 +113,16 @@ pub mod tools;
 
 pub use asks::OpenAsk;
 pub use children::{SESSION_START, SESSIONS};
-pub use compact::Compact;
 pub use corduroy_core as core;
 pub use corduroy_core::{ModelInfo, ModelReply, ModelRequest, StopReason, Usage};
 #[cfg(feature = "wasm")]
 pub use corduroy_wasm as wasm;
 pub use errand::{Done, Errand, Undone};
-pub use gates::GateOperation;
-pub use harness::{Harness, HarnessError, OPERATIONS, Once, Operations, Outcome, Status, Stepped};
+pub use harness::{Harness, HarnessError, Once, Outcome, Status, Stepped};
 pub use hearing::{CHECKPOINT_TOKENS, Checkpoints};
 pub use layer::{Due, LAYERS, Layer, Layers, Taken};
 pub use live::{Live, Seen, Shown, Watch};
 pub use loops::{DEFAULT_LOOP, LOOPS, Loop, Loops, Run, StandardLoop, Step};
-pub use operation::{Next, Operation};
 pub use outside::{Arrivals, Delivery, FRONTS, Front, Fronts, OUTSIDE, Outside, Queueing};
 pub use provider::{
     Asking, BY_PROVIDER, CallPiece, DEFAULT_PROVIDER, Piece, Provider, ProviderError,
@@ -140,6 +135,6 @@ pub use session::{
     MODEL_RETRY, MODEL_SHOWN, PROCESS_START, ProcessInfo, RUN_END, Removal, SESSION_REMOVED,
     SIGNAL, Session, SessionInfo, Sessions, TOOL_PROGRESS, TURN_END, Wait, ends_run, removal,
 };
-pub use shape::{PromptText, SHAPERS, Shape, Shaped, Shapers};
+pub use shape::{PromptText, Shaped, shape_fn};
 pub use timer::Timer;
 pub use tools::Called;

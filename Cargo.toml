@@ -148,10 +148,6 @@ name = "baseline"
 required-features = ["wasm"]
 
 [[test]]
-name = "compaction"
-required-features = ["wasm"]
-
-[[test]]
 name = "plugin_depth"
 required-features = ["wasm"]
 

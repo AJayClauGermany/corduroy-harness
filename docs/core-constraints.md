@@ -23,7 +23,7 @@ was built.
 | 4. Asking a person leaves `Gates` | proposed; C15 is decided, not built |
 | 5. One way to read the stream | built: `read` and `read_where` only, and `depth` |
 | The eight constraints | decided, in Design |
-| The step-layer merge | a prototype: [X45](prototypes.md#x45-one-layer-in-place-of-three) |
+| The step-layer merge | built: [a layer](design.md#one-way-to-take-part-in-a-step) |
 | Kinds only, background calls | proposed, not started |
 
 ## The core is a constitution, not a toolbox
@@ -283,12 +283,12 @@ two names for one thing.
 
 | Merge | Today | One concept |
 | --- | --- | --- |
-| **Step layers** | `Operation` (returns effects), `Shape` (returns a changed request), and until X45 `Loop::take` (took part of what is `Due`) | One layer that looks at the session and what is `Due`, and returns what to record, a changed request, or nothing. Built as a prototype, [X45](prototypes.md#x45-one-layer-in-place-of-three): compaction and the prompt order are layers and use nothing private. |
+| **Step layers** | `Layer`. It was `Operation` (returned effects), `Shape` (returned a changed request) and `Loop::take` (took part of what is due) | One layer that looks at the session and what is `Due`, and returns what to record, a changed request, or nothing. Built: [one way to take part in a step](design.md#one-way-to-take-part-in-a-step). |
 | **Waits** | gate asks (`LogAsks`, `Harness::answer`), signals (`Harness::signal`), errands (`carry_out`, `signal_done`), a child's end | One wait in the log for a named signal, with `Brought` as its outcome. `answer` is `signal` with an allow or a refusal (move 4). |
 | **Driving from outside** | `Outside` (extensions) and the `sessions` service (add-ons) | Already merged: one interface with two bindings. It stays the model for the other two. |
 
-The prompt order has left the loop over the step layer. If the layer is kept, these follow for
-plugins of the standard set (G35's direction): compaction, the checkpoints of what a model writes and
+Compaction and the prompt order have left the loop over the step layer. These can follow, for
+plugins of the standard set (G35's direction): the checkpoints of what a model writes and
 what a tool reports (`hearing`, `tool_progress`), and `ScriptedProvider`, which goes to a
 test-support crate.
 
@@ -322,9 +322,8 @@ harness from scratch (bring your own everything) is
 
 1. **Move 4**: build C15 as a wait for a signal, and delete `Asks` from `Gates`.
 2. **Move 5**: memory by whole session, which is what is left of the decision it builds.
-3. **The step-layer merge**: whether the prototype
-   ([X45](prototypes.md#x45-one-layer-in-place-of-three)) passes, then G35's moves out of
-   the loop.
+3. **The rest of the loop's moves**: which of the parts G35 lists leave it, now that the
+   step layer is built.
 4. **The standard set as kinds only**, providers and the log store first.
 5. **Background tool calls** as a plugin over errands and `say`, and `Run::call_tool` /
    `record_results` as decided.

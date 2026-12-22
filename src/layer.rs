@@ -1,10 +1,9 @@
 //! One way to take part in a step: a layer, asked about what the step is about to do.
 //!
-//! **A prototype, promised to nobody** (G35, G5 and G19 in `docs/open-questions.md`; X45 in
-//! `docs/prototypes.md`, which says what would make it pass and what would make it fail).
-//! It is one concept in the place of three: an [`Operation`](crate::Operation), which says
-//! what to record, a [`Shape`](crate::Shape), which changes a request, and a loop that took
-//! one part of the standard step.
+//! Saying what to record, changing what the model is sent, making the calls or asking the
+//! model in another way: whatever a plugin or the host adds to a run's steps, it adds as a
+//! [`Layer`]. A plugin registers one in [`Layers`] through its context, and it leaves with
+//! the plugin; the host puts one in with [`Harness::layers`](crate::Harness::layers).
 //!
 //! A step of the [standard loop](crate::StandardLoop) goes from one *point* to the next, and
 //! at each it asks every [`Layer`] in the [`Layers`] registry, in name order. [`Due`] says
@@ -40,8 +39,12 @@
 //! ([`Gates::declare`](corduroy_core::Gates::declare)) where another plugin may refuse, a
 //! [service](corduroy_core::Service) it calls by name where another plugin does part of the
 //! work ([`Run::call_service`]), and an event of its own where others only need to know.
-//! [`Compact`](crate::Compact) is one: it decides where to cut, and the plugin that provides
-//! `compaction` decides when and writes the summary.
+//! Compaction is one, in the standard extensions: the layer decides where to cut, and the
+//! plugin that provides the service [`COMPACTION`](crate::COMPACTION) decides when and writes
+//! the summary.
+//!
+//! Layers are native code and run with the host's authority; an add-on takes part in a step
+//! through gates, tools, events and the services layers call.
 //!
 //! ```
 //! use std::sync::Arc;

@@ -158,8 +158,8 @@ fn main() -> std::process::ExitCode {
 
 An extension can register kernels, HTTP clients, models and secrets (the things
 capabilities reach), services that add-ons call through the `service`
-capability, decision points for gates, and steps of the loop
-(`corduroy_harness::Operations`). It cannot add a capability: the add-on boundary is the
+capability, decision points for gates, and layers that take part in
+the steps of a run (`corduroy_harness::Layers`). It cannot add a capability: the add-on boundary is the
 core's. [`docs/design.md`](docs/design.md#three-tiers-core-extensions-add-ons) has the
 reasoning, and [what is meant to stay stable](docs/design.md#what-is-stable).
 

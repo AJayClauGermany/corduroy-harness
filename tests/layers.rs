@@ -1,5 +1,4 @@
-//! A prototype (G35, G5 and G19 in `docs/open-questions.md`; X45 in `docs/prototypes.md`):
-//! layers, one way to take part in a step. What each point holds, what a layer can and
+//! Layers, the one way to take part in a step. What each point holds, what a layer can and
 //! cannot do there, and how a layer lets other plugins take part in what it does without
 //! knowing them.
 

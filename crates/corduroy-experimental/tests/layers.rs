@@ -1,5 +1,4 @@
-//! Two prototypes that each take one point of the standard step (G5 in
-//! `docs/open-questions.md`; X35 and X45 in `docs/prototypes.md`), on together with nothing
+//! Two prototypes that each take one point of the standard step, on together with nothing
 //! that puts them together, built from their extension kinds as the `[experimental]` table
 //! builds them, with a scripted model. No network and no LLM.
 

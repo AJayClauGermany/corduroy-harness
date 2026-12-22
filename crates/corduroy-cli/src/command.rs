@@ -63,7 +63,7 @@ use std::sync::{Arc, Mutex};
 use corduroy_harness::core::{
     Event, EventId, EventStream, LogError, Message, Part, Pattern, Query, SessionId,
 };
-use corduroy_harness::{Arrivals, Compact, Front, Harness, HarnessError, MAIN, Status};
+use corduroy_harness::{Arrivals, Front, Harness, HarnessError, MAIN, Status};
 use tokio::sync::Notify;
 
 use corduroy_std::{SignIn, Standard};
@@ -1129,22 +1129,10 @@ fn described(agent: &Agent) -> Vec<String> {
         format!("points    {}", harness.gates().points().join(", ")),
         format!("fronts    {fronts}"),
     ];
-    // What extensions added to the loop, if any did.
-    let steps = harness.operations().names();
-    if !steps.is_empty() {
-        lines.push(format!("steps     {}", steps.join(", ")));
-    }
-    // What takes part in a step beside the harness's own layer, if anything does (a
-    // prototype).
-    let mut layers = harness.layers().names();
-    layers.retain(|name| name != Compact::NAME);
+    // What extensions added to the loop's steps, if any did.
+    let layers = harness.layers().names();
     if !layers.is_empty() {
         lines.push(format!("layers    {}", layers.join(", ")));
-    }
-    // What changes a request before it is sent, if anything does (a prototype).
-    let shapers = harness.shapers().names();
-    if !shapers.is_empty() {
-        lines.push(format!("shapers   {}", shapers.join(", ")));
     }
     // The prototypes this agent has switched on, which make it another agent than the
     // one its other lines describe.

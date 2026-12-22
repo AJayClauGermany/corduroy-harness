@@ -136,6 +136,10 @@ entry for the kind of wait still open, with a paragraph marked *Decided since*. 
 same day the standard set's prototypes were taken out of it into a crate of their own,
 `corduroy-experimental`, which the command adds as it reads an agent file's
 `[experimental]` table; that and reading the loop module by module wrote G35.
+On 22 December 2026 it was decided that a [layer](design.md#one-way-to-take-part-in-a-step) is the one way to take part in a
+step. It is built, and what it replaced is deleted (`Operation`, `Shape` and their registries),
+with the prototypes X2, X35 and X45; compaction moved to the standard set, the first of G35's
+parts to leave the loop.
 
 The [prototype status table](prototypes.md#decisions-and-remaining-work) separates
 working code from plans. These decisions narrow the questions below.
@@ -144,7 +148,7 @@ working code from plans. These decisions narrow the questions below.
 | --- | --- |
 | [Replaceable standard behaviours](design.md#the-core-boundary) | Which parts need access to private harness state (G35)? |
 | [Harness-managed tool deadlines](design.md#what-an-extension-can-reach) | How do limits combine across tools, runs and runtimes (G15, G26)? |
-| [The first layer to take an action handles it](design.md#the-loop) | How are layers configured, and can two checks share one reply (G5)? |
+| [A layer is the one way to take part in a step](design.md#one-way-to-take-part-in-a-step) | What is a layer handed in place of the whole harness (G5)? Can one make a run wait (G32)? |
 | [One harness with or without models](design.md#what-it-is-for) | How do the agent file and session record express an explicit choice of no model (H3, D2)? How are deterministic steps bounded (G33)? |
 | [Shared contributions need authority](design.md#capabilities) | How do grants describe hearing, shared prompts and service names (D13, D14)? |
 | [Operators approve mandatory rules](design.md#who-asks-who-answers-and-who-speaks) | How does a loader present a proposed guard and its scope for approval (E19, H7)? |
@@ -1484,13 +1488,13 @@ request, so a policy tighter than the limit is a gate's.
 
 ### G5. Which harness types are in the stable set?
 
-[What is stable](design.md#what-is-stable) names `Operation`, `Operations`, `Loop`, `Loops`,
-`Provider`. An embedder also depends on `Harness`, `Run`, `Journal`, `Session`,
+[What is stable](design.md#what-is-stable) names `Layer`, `Layers`, `Due`, `Taken`, `Loop`,
+`Loops`, `Provider`. An embedder also depends on `Harness`, `Run`, `Journal`, `Session`,
 `Status` and `Outcome`.
 
 [What an extension can reach](design.md#what-an-extension-can-reach) changes who uses
-which. The journal is the host's: a loop or an operation reads a session's snapshot and
-does not write on a journal. `Operation::run` takes a context; `Run` gains a single tool
+which. The journal is the host's: a loop or a layer reads a session's snapshot and
+does not write on a journal. `Run` gains a single tool
 call and no longer hands out the `Harness`; and extensions get a handle on sessions (start,
 signal, message, list, read) and the host a driver.
 
@@ -1514,13 +1518,6 @@ built, and it lists the types that took: `Step`, `End`, `StandardLoop`, `Reports
 `Piece`, `ProviderError`, `Seen` and `Outside` beside those named here. Nine things it could
 not do, or could do only by a side route, are held down by tests, a tool call nothing
 bounds ([G15](#g15-how-does-the-harness-bound-a-tool-call)) first among them.
-
-*Prototype.* [X45](prototypes.md#x45-one-layer-in-place-of-three) offers what a step is about to
-do to every layer in turn, in place of the loops that took one part of it
-([X35](prototypes.md#x35-loops-that-take-one-part-of-the-step)). Two checks that need the same
-reply before it is kept both see it, and neither wraps the other. Whether `Layer`, `Due` and
-`Taken` are in the stable set, in place of `Operation`, `Next` and `Shape`, is decided with
-[G35](#g35-which-of-the-loops-parts-leave-it-for-a-plugin).
 
 ### G6. What can a person answer to an ask?
 
@@ -1558,7 +1555,7 @@ an `Answer` has no way to say that it lasts.
 
 ### G7. Is `anyhow` part of the contract?
 
-`Operation::run` and `Journal`'s methods return `anyhow::Result`.
+`Journal`'s methods return `anyhow::Result`.
 
 *Direction.* Accept it and say so, or use the harness's own error.
 
@@ -1686,7 +1683,7 @@ to manage a context, and an extension can do none of them without writing to the
 
 That shaping the request is a step of its own is decided
 ([Keeping within what the model holds](design.md#keeping-within-what-the-model-holds)):
-extensions register one as they register an `Operation`, it changes what is sent and not
+it is a [layer](design.md#one-way-to-take-part-in-a-step), it changes what is sent and not
 the record, and it is not a ninth kind of contribution.
 
 What the model was shown can be read back only in part: a request names its system prompt
@@ -1705,19 +1702,20 @@ messages, the system prompt and the tools, and never the model; a shaped request
 names the steps that changed it and a hash of what was sent, and is kept whole only where
 that is asked for; and an add-on may come to be such a step, after 1.0.
 
-*Direction.* What is left is the form, before extensions write such steps: the registry
-and the trait, and what a step is handed (the core's `ModelRequest`, and what of the
-session); the order several run in, name order as for prompt parts and gates or an order
-they state ([B10](#b10-in-what-order-are-prompt-parts-rendered)); and how an agent is set
-to keep what was sent whole, and where that is kept.
+The form is decided and built (22 December 2026): a
+[layer](design.md#one-way-to-take-part-in-a-step) at `Shape`, handed the run and the core's `ModelRequest`, in name order, for
+every request whichever loop asks.
 
-*Prototype.* [X2](prototypes.md#x2-shaping-a-request): a `Shapers` registry in the loop,
-a `Shape` handed the session and the core's `ModelRequest`, run in name order by the
-standard loop, free to change the messages, the system prompt and the tools and not the
-model, with `shaped` and `messages_hash` on the `model/request` of a request something
-changed. [X45](prototypes.md#x45-one-layer-in-place-of-three) tries a layer in the shaper's place. An add-on cannot be one. It found that the record says a request was shaped and
-not how, and that a loop which does not ask for shaping gets none.
-[X16](prototypes.md#x16-two-shapers-to-turn-on) is the registry's first real use: old
+*Direction.* What is left is what the record says of it, and what the core's request can say:
+
+- how an agent is set to keep what was sent whole, and where that is kept. The record says
+  that a request was shaped and by which layers, and not how: `messages_hash` can be compared
+  with nothing in the log, since the projection's own hash is not recorded;
+- the message's source, which a layer is to be handed and is not;
+- where a provider may cache, which a layer cannot mark: `ModelRequest` has no place for it
+  ([G11](#g11-what-can-be-set-per-request)).
+
+[X16](prototypes.md#x16-two-shapers-to-turn-on) is the first real use: old
 tool results sent as stubs (`trim_results`) and tools described in a sentence
 (`tool_descriptions`). It found that a shaper which changes its mind at every request
 undoes a provider's cache, and that a shaper is handed a result without the tool that
@@ -1792,7 +1790,7 @@ implements `Plugin` and hands the foreign code a handle to its `Context`, so tha
 registration is still an effect and unloading reverts it. The core gains no dependency and
 stays `no_std`. Most of what an extension contributes already crosses as text: `Tool::call`
 takes JSON, `Service::call` a caller, a method and a payload, and gates, prompt parts,
-secrets and listeners have the same shape. Three things do not: `Provider`, `Operation` and
+secrets and listeners have the same shape. Three things do not: `Provider`, `Layer` and
 `Loop` return futures, which over C become calls that block; `Kernel` and `Process` hold
 pipes and state that lasts; and the traits are `Send + Sync`, which a C author can only
 promise. The workspace forbids `unsafe`, so the crate would be its one documented
@@ -1894,8 +1892,8 @@ session is marked stopped in the log, and whatever starts a run for it is refuse
 
 *Prototype.* [X14](prototypes.md#x14-a-message-for-a-session-that-is-working): both ways,
 switched on with `queue` (`after` or `steer`). The decided form needed one topic,
-`message/waiting`, and nothing else. It found that steering cannot be built from what an
-`Operation` is handed, that a steered message begins the turn's counts again, and that a
+`message/waiting`, and nothing else. It found that steering cannot be built from what a
+step is handed (the session), that a steered message begins the turn's counts again, and that a
 stop and a queue pull opposite ways.
 
 *Found by use.* The command meets the same question: `corduroy run <prompt>` for a session
@@ -1910,9 +1908,9 @@ in after a step's tool results and before the next request, without cutting a to
 Four things follow for the direction. `run` for a busy session keeps the prompt to follow
 the run, rather than exiting 7. The steer most wanted needs no interrupt: the interrupt is
 the rarer part, and can come after. The point a steered message is taken at is after the
-results and before the request, beside where shapers run
-([X2](prototypes.md#x2-shaping-a-request)), which is the place to try the step that takes
-what waits, since X14 found an `Operation` cannot. And, against what X14 does, a steered
+results and before the request, beside where
+the request is [shaped](design.md#one-way-to-take-part-in-a-step), which is the place to try the step that takes
+what waits, since X14 found a step handed only the session cannot. And, against what X14 does, a steered
 message is the same run going on, so the turn's counts carry on.
 
 *Decided since (6 December 2026).* It is built in that form. `corduroy run` for a session
@@ -2196,10 +2194,10 @@ now carries `loaders`, is to be decided with the trail.
 
 ### G32. Can a step make a run wait?
 
-An operation answers `Next::Wait`, and a loop `Step::Wait`, but no `Effect` records a wait:
+A layer and a loop answer `Step::Wait`, but no `Effect` records a wait:
 a run waits only where a call already waits for a person or a signal. A step that says it
 waits with nothing to wait for is taken as a step that did something, and the run goes on
-(`Harness::waited`, `src/harness.rs:1537`). So nothing between steps can hold a run:
+(the driver, `drive_once` in `src/harness.rs`). So nothing between steps can hold a run:
 
 - a person's look at a plan before the calls that carry it out;
 - a pause until a time or a rate limit has passed
@@ -2207,21 +2205,21 @@ waits with nothing to wait for is taken as a step that did something, and the ru
   wait on);
 - a person's yes before a model request (no decision point is declared before one).
 
-`Next` is `#[non_exhaustive]` and `Effect` can gain a variant, so the shape can grow after
-1.0. What cannot is the meaning of `Next::Wait` once it is frozen as "go on".
+`Taken` is `#[non_exhaustive]` and `Effect` can gain a variant, so the shape can grow after
+1.0. What cannot is the meaning of `Step::Wait` once it is frozen as "go on".
 
 *Direction.* Decide whether a run can wait on something that is not a call. If it can, an
 `Effect` that records a wait of the session for a signal, answered by `Harness::signal` as
 a call's is, and listed in `Status::Waiting` beside the calls (a `Wait` with no call). If it
-cannot, say so on `Next::Wait` and `Step::Wait`, and leave the pause to a tool call.
+cannot, say so on `Step::Wait`, and leave the pause to a tool call.
 
 *Found by* `tests/composition.rs` (6 December 2026), which holds it down:
-`as_it_stands_an_operation_cannot_make_a_run_wait`.
+`as_it_stands_a_layer_cannot_make_a_run_wait`.
 
 ### G33. What bounds a run's steps?
 
 `max_turns` counts the model's answers, and `max_output_tokens` what it wrote, so a step that
-never asks the model is bounded by neither: an operation that does something on every step,
+never asks the model is bounded by neither: a layer that does something on every step,
 or a loop that never asks, keeps a run going for as long as it chooses. `max_seconds` is
 looked at before every step, in the harness, so it ends such a run where it is set; it is
 not set by default.
@@ -2231,7 +2229,7 @@ What must hold for every run is the harness's and not a loop's
 there.
 
 *Direction.* A bound on steps taken without a model turn, kept by the harness outside any
-loop, which ends the run as failed with a reason that names what stepped (the operation or
+loop, which ends the run as failed with a reason that names what stepped (the layer or
 the loop), with a default large enough that no ordinary step meets it. Decide whether it is
 an agent-file key or only the host's.
 
@@ -2258,8 +2256,6 @@ what must hold for every run is the harness's ([The loop](design.md#the-loop)). 
 the journal, the projection of the log and the trail of each call, it carries parts that one
 host wants and another does not:
 
-- *compaction* (`Compact`, `src/compact.rs`), which asks the `compaction` service, and which
-  the harness registers though it now uses nothing a plugin could not;
 - *checkpoints* of what a model is writing and of what a running tool reports
   (`src/hearing.rs`, `src/tool_progress.rs`), which a host that keeps none does not want,
   while the live channel itself is what a front end watches;
@@ -2279,8 +2275,8 @@ other plugins use. Which of the parts above still needs privileged access, and w
 *Direction.* Keep in the loop what every run must keep whichever loop takes it: the driver,
 the journal and the projection, the trail of each call, waits, signals and errands, a stop,
 the limits of a run and the record of how it ended, and the gates asked at `tool/call`.
-Offer the rest as plugins of the standard set over the seams there are (one way to take part in
-a step, the live channel), each in a crate of its own that `corduroy-std` bundles, as
+Offer the rest as plugins of the standard set over the seams there are (a
+[layer](design.md#one-way-to-take-part-in-a-step), the live channel), each in a crate of its own that `corduroy-std` bundles, as
 the shell kernel and the file log already are. A part that would need a new kind of thing
 plugins contribute stays. Decide part by part, and whether a host that wants none of them
 gets none by default.
@@ -2288,14 +2284,8 @@ gets none by default.
 *Found by reading* the loop module by module (12 December 2026), when its prototypes were
 taken out of the standard set into a crate of their own (`corduroy-experimental`).
 
-*Prototype.* [X45](prototypes.md#x45-one-layer-in-place-of-three): one `Layer` in the place of
-an `Operation`, a `Shape` and a loop that took one part of the step, asked at each point of the
-standard step about what is due. Compaction needs nothing private over it, and the order of the
-prompt parts has left the loop. It passed the test it was given.
-
-*To decide.* Does a layer take the place of the other two? Until then there are four ways to take
-part in a step. If it does, `nudges`, `tool_input`, `shaping` and the gates' step move onto it,
-`Operation`, `Shape` and their registries go, and compaction moves to the standard set.
+*Built so far.* Compaction left the loop for the standard set (`corduroy_std::compaction`), and
+the order of the prompt parts for `corduroy-experimental`, both as layers.
 
 ## H. The standard set, the command and the agent file
 

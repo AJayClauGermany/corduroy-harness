@@ -1,7 +1,7 @@
-//! Compaction: a summary in place of the start of a long conversation.
+//! `compaction-layer`: a summary in place of the start of a long conversation.
 //!
-//! The harness decides *where* a conversation may be cut and records the cut; a plugin
-//! decides *when* and writes the summary. A plugin that provides the service named
+//! This extension, which every agent gets, decides *where* a conversation is cut and records
+//! the cut; a plugin decides *when* and writes the summary. A plugin that provides the service named
 //! [`COMPACTION`] is asked, before the model is, whether the conversation is due:
 //!
 //! | Method | Payload | Answer |
@@ -26,20 +26,14 @@
 //! longer sees their message. Otherwise the cut is where the turn began. The summary is
 //! stored as a `compaction` event in the step's commit, and
 //! the projection hides the summarised messages from the model and puts the summary in their
-//! place (see [`session`](crate::session)). With no such service, nothing happens.
+//! place (see [`session`](corduroy_harness::session)). With no such service, nothing happens.
 
-use alloc::borrow::ToOwned;
-use alloc::boxed::Box;
-use alloc::string::String;
-use alloc::vec;
+use std::sync::Arc;
 
 use async_trait::async_trait;
+use corduroy_harness::core::{Plugin, plugin_fn};
+use corduroy_harness::{COMPACTION, Due, Effect, HarnessError, LAYERS, Layer, Layers, Run, Taken};
 use serde_json::{Value, json};
-
-use crate::harness::HarnessError;
-use crate::layer::{Due, Layer, Taken};
-use crate::loops::Run;
-use crate::session::{COMPACTION, Effect};
 
 /// What comes between a summary and the request of the turn it was made in.
 const REQUEST_NOTE: &str = "\n\nWhat the person asked for, which is still being worked on, in \
@@ -47,17 +41,26 @@ their words:\n";
 /// Most characters of the person's request kept with a summary.
 const REQUEST: usize = 4000;
 
-/// The layer that has the start of a long conversation summarised.
+/// The extension, as the plugin `name`: a layer of that name, which has the start of a long
+/// conversation summarised.
 ///
 /// Before the model is asked, it asks the [`COMPACTION`] service whether that is due, and
-/// records the summary if so. The harness registers it as [`Compact::NAME`]; it uses nothing
-/// another layer could not.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Compact;
+/// records the summary if so. It uses nothing another layer could not.
+#[must_use]
+pub fn compaction(name: impl Into<String>) -> impl Plugin + 'static {
+    let name = name.into();
+    plugin_fn(name.clone(), &[LAYERS], move |ctx| {
+        let compact = Compact { name: name.clone() };
+        ctx.injected::<Layers>(LAYERS)?
+            .register(ctx, name.clone(), Arc::new(compact))?;
+        Ok(())
+    })
+}
 
-impl Compact {
-    /// The name the harness registers it under.
-    pub const NAME: &str = "compact";
+/// The layer.
+struct Compact {
+    /// The plugin's name, which it calls the service as.
+    name: String,
 }
 
 #[async_trait]
@@ -89,7 +92,7 @@ impl Layer for Compact {
         }
         // A service that fails, or answers what it should not, leaves the conversation be.
         let answer = run
-            .call_service("harness", COMPACTION, "due", &question)
+            .call_service(&self.name, COMPACTION, "due", &question)
             .await;
         if !answer.is_ok_and(|answer| answer.get("due").and_then(Value::as_bool) == Some(true)) {
             return Ok(Taken::Left);
@@ -99,7 +102,7 @@ impl Layer for Compact {
             "transcript": run.transcript(&cut),
         }));
         let answer = run
-            .call_service("harness", COMPACTION, "summarize", &question)
+            .call_service(&self.name, COMPACTION, "summarize", &question)
             .await
             .unwrap_or_default();
         let summary = answer.get("summary").and_then(Value::as_str);

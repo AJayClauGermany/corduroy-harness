@@ -1,8 +1,8 @@
 //! `x-trim-results` and `x-short-tools`: two layers that change what the model is sent,
 //! for a model that holds little.
 //!
-//! **Prototypes** (G19 in `docs/open-questions.md`, and X2 in `docs/prototypes.md`, which
-//! had no shaper anybody could turn on). Each takes [`Due::Shape`]: it changes the request and not the record, so the log holds every result
+//! **Prototypes** (G19 in `docs/open-questions.md`, and X16 in `docs/prototypes.md`).
+//! Each takes the point `Due::Shape`: it changes the request and not the record, so the log holds every result
 //! whole and every description as its tool gave it. Nothing is promised of either.
 //!
 //! - **Old results as stubs** ([`trim_results`]). The results of the last few steps are
@@ -15,9 +15,8 @@
 
 use std::sync::Arc;
 
-use async_trait::async_trait;
 use corduroy_harness::core::{Content, Message, Part, Plugin, ToolOutput, plugin_fn};
-use corduroy_harness::{Due, HarnessError, LAYERS, Layer, Layers, Run, Taken};
+use corduroy_harness::{LAYERS, Layers, shape_fn};
 
 /// How many steps' results are sent whole at the least, unless the entry says.
 pub const KEEP: usize = 4;
@@ -37,27 +36,14 @@ const START: usize = 120;
 pub fn trim_results(name: impl Into<String>, keep: usize) -> impl Plugin + 'static {
     let name = name.into();
     plugin_fn(name.clone(), &[LAYERS], move |ctx| {
+        let trimmed = shape_fn(move |_run, mut request| {
+            trim(&mut request.messages, keep);
+            request
+        });
         ctx.injected::<Layers>(LAYERS)?
-            .register(ctx, name.clone(), Arc::new(Trimmed { keep }))?;
+            .register(ctx, name.clone(), Arc::new(trimmed))?;
         Ok(())
     })
-}
-
-/// Sends old tool results as stubs.
-struct Trimmed {
-    keep: usize,
-}
-
-#[async_trait]
-impl Layer for Trimmed {
-    async fn take(&self, _run: &Run<'_>, due: &Due) -> Result<Taken, HarnessError> {
-        let Due::Shape(shaped) = due else {
-            return Ok(Taken::Left);
-        };
-        let mut request = shaped.request.clone();
-        trim(&mut request.messages, self.keep);
-        Ok(Taken::Changed(request))
-    }
 }
 
 /// The extension that describes each tool in a sentence, as the plugin `name`: a layer of
@@ -66,27 +52,16 @@ impl Layer for Trimmed {
 pub fn short_descriptions(name: impl Into<String>) -> impl Plugin + 'static {
     let name = name.into();
     plugin_fn(name.clone(), &[LAYERS], move |ctx| {
+        let sentences = shape_fn(|_run, mut request| {
+            for tool in &mut request.tools {
+                tool.description = sentence(&tool.description).to_owned();
+            }
+            request
+        });
         ctx.injected::<Layers>(LAYERS)?
-            .register(ctx, name.clone(), Arc::new(Sentences))?;
+            .register(ctx, name.clone(), Arc::new(sentences))?;
         Ok(())
     })
-}
-
-/// Describes each tool in a sentence.
-struct Sentences;
-
-#[async_trait]
-impl Layer for Sentences {
-    async fn take(&self, _run: &Run<'_>, due: &Due) -> Result<Taken, HarnessError> {
-        let Due::Shape(shaped) = due else {
-            return Ok(Taken::Left);
-        };
-        let mut request = shaped.request.clone();
-        for tool in &mut request.tools {
-            tool.description = sentence(&tool.description).to_owned();
-        }
-        Ok(Taken::Changed(request))
-    }
 }
 
 /// The first sentence of `text`: up to the first full stop that a capital letter follows,

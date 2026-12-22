@@ -48,7 +48,7 @@ remain opt-in even where the underlying mechanism now belongs to the harness.
 | Prototypes | Decided | Built | Planned or still open |
 | --- | --- | --- | --- |
 | [X13](#x13-a-bound-on-a-tool-call), X32, X44 | The harness owns deadlines and requests cancellation. | A host can set a tool limit on Tokio. The log records a timeout. | Decide how limits combine and how hosts report whether work stopped. The notification and timer interfaces remain experimental. |
-| [X45](#x45-one-layer-in-place-of-three), X31, X34, X35 | One way to take part in a step. It passed the test it was given; whether it takes the place of the other two is the person's to decide. | Compaction, the prompt order, `calls`, `ask_again`, `go_on`, `trim_results` and `tool_descriptions` run on it. | On a yes: move what is left (`nudges`, `tool_input`, `shaping`, the gates' step), then delete `Operation` and `Shape`. |
+| [X31](#x31-read-only-calls-side-by-side), [X34](#x34-an-answer-looked-at-before-it-is-recorded) | A [layer](design.md#one-way-to-take-part-in-a-step) is the one way to take part in a step. | Compaction, `nudges` and every prototype that adds to a step run on it; the ways it replaced are deleted. | Whether calls made side by side, and an answer set aside, are in 1.0 in their present form. |
 | [X5](#x5-the-decision-point-before-a-session-starts), X10, X19, X43 | The same harness can run with no model. | Rust hosts can open the harness without a provider. | Represent an explicit choice of no model at session start and in the agent file. Test the step limit on a useful deterministic workflow. |
 | [X37](#x37-what-an-add-on-hears-held-to-its-grant), X39 | Contributions affecting other plugins or sessions need explicit authority. | Opt-in checks cover event delivery and declared gate points. | Specify shared prompt and service grants and narrow subscriptions per session. |
 | [X26](#x26-packages-the-agent-writes), [X39](#x39-a-guard-declared-before-it-starts), X9 | The operator approves each mandatory rule before activation. | Package approval and guard declarations exist separately. | Connect them so the operator sees the proposed rule and scope. Automatic delegation remains a future option. |
@@ -58,7 +58,6 @@ remain opt-in even where the underlying mechanism now belongs to the harness.
 | | Question | What is built | Where |
 | --- | --- | --- | --- |
 | [X1](#x1-a-secret-lists-the-host-names-it-may-go-to) | [B9](open-questions.md#b9-how-does-a-secret-say-where-it-may-be-sent), with [T4](trials.md#t4-is-a-secrets-name-the-right-name-for-its-item) | A secret lists its host names, and a provider, an MCP server and an add-on's request are refused it for any other | `corduroy-backends` (`secret`), `corduroy-wasm`, `corduroy-std`, `corduroy-keyring`, `corduroy-providers`, `corduroy-mcp`, the command |
-| [X2](#x2-shaping-a-request) | [G19](open-questions.md#g19-who-decides-what-the-model-sees) | Steps that change what the model is sent, registered by name, with what they did recorded | `src/shape.rs`, `src/loops.rs` |
 | [X3](#x3-one-list-of-topics-checked) | [C11](open-questions.md#c11-which-topics-and-payload-fields-are-frozen-and-where-is-the-one-list) | A test that holds the events reference to the topics the code raises | `crates/corduroy-cli/tests/topics.rs` |
 | [X4](#x4-the-trusted-base-measured) | [A4](open-questions.md#a4-what-enforces-the-freeze) | A script that measures the trusted base and compares it with a budget | `scripts/trusted-base.sh` |
 | [X5](#x5-the-decision-point-before-a-session-starts) | [D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract) | `session/start` declared by the harness, and the gates asked before a child session starts | `src/children.rs` |
@@ -90,7 +89,6 @@ remain opt-in even where the underlying mechanism now belongs to the harness.
 | [X32](#x32-told-of-a-stop-not-only-asking) | [B19](open-questions.md#b19-is-polling-the-only-way-to-learn-of-a-stop) | Notify work of a stop | `corduroy-core` (`call`) |
 | [X33](#x33-a-tool-call-that-reports-how-far-it-has-got) | [E14](open-questions.md#e14-can-a-running-tool-report-progress) | Report progress through the live channel and checkpoints | `src/tool_progress.rs` |
 | [X34](#x34-an-answer-looked-at-before-it-is-recorded) | [G28](open-questions.md#g28-can-a-loop-ask-the-model-and-look-before-the-answer-is-recorded) | Inspect a reply before keeping it | `corduroy-experimental` (`ask_again`) |
-| [X35](#x35-loops-that-take-one-part-of-the-step) | [G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set) | Loops that each take one part of the standard step; taken over by X45 | gone |
 | [X36](#x36-an-add-on-host-that-is-not-webassembly) | [F7](open-questions.md#f7-is-the-contract-of-every-add-on-host-written-in-the-core) | A second add-on host, JavaScript on QuickJS, built from the core's contract alone and held to the same checks as the reference one | `crates/corduroy-js`, `corduroy-conformance` (`add_on`), `corduroy-cli` (`experimental`) |
 | [X37](#x37-what-an-add-on-hears-held-to-its-grant) | [D13](open-questions.md#d13-how-do-session-grants-narrow-event-delivery) | What a WebAssembly add-on hears held to its `log-read` grant: refused at start, filtered at delivery | `corduroy-wasm` (`add_on/hearing`, `WasmRuntime::with_granted_hearing`), `corduroy-cli` (`experimental`, the default agent) |
 | [X38](#x38-an-add-on-replaced-while-the-agent-runs) | [F8](open-questions.md#f8-can-an-add-on-be-replaced-while-the-agent-runs) | `App::replace`, a plugin put in another's place in the tree, and the command replacing an add-on whose code changed before the next run | `corduroy-core` (`context`), `corduroy-cli` (`agent`, `command`, `experimental`) |
@@ -99,7 +97,6 @@ remain opt-in even where the underlying mechanism now belongs to the harness.
 | [X41](#x41-errands-a-tools-work-done-by-the-host) | [G29](open-questions.md#g29-how-does-a-tool-do-work-that-outlasts-its-call), [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives) | A tool whose work the host does: it only waits, the host lists such calls from the log and `carry_out` brings what each came to | `src/errand.rs`, `tests/errands.rs` |
 | [X43](#x43-a-bound-on-steps-that-ask-the-model-nothing) | [G33](open-questions.md#g33-what-bounds-a-runs-steps) | The driver ends a run after it exceeds a limit on consecutive applied steps without a model turn | `src/harness.rs` (`Harness::with_step_limit`, `Idle`), `corduroy-cli` (`experimental`), `tests/composition.rs` |
 | [X44](#x44-a-timer-the-host-hands-in) | [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives) | The host's timer, handed to the harness, wakes a model request at the run's time limit, on any build | `src/timer.rs`, `src/stop.rs` (`within_timed`), `src/harness.rs` (`Harness::with_timer`), `tests/limits.rs` |
-| [X45](#x45-one-layer-in-place-of-three) | [G35](open-questions.md#g35-which-of-the-loops-parts-leave-it-for-a-plugin), [G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set), [G19](open-questions.md#g19-who-decides-what-the-model-sees) | One way to take part in a step, in place of an operation, a shaper and a loop's `take` | `src/layer.rs`, `src/loops.rs`, `src/compact.rs`, `corduroy-experimental` |
 
 [What is missing](#what-is-missing) gathers, in one list to work from, what X10 to X12,
 X20, X21 and X25 to X27 found the core and the loop do not give yet.
@@ -276,95 +273,6 @@ sent. Whether a provider's refusal should be an event as an add-on's is.
 **Not built.** The shell's side (a kernel's filter and masked credentials wait on the
 confined kernel), host names for a `chatgpt` secret, `init` writing host names, and offering
 a refused host name to the person.
-
-## X2. Shaping a request
-
-*For:* [G19](open-questions.md#g19-who-decides-what-the-model-sees). Decided
-([Keeping within what the model holds](design.md#keeping-within-what-the-model-holds)):
-shaping a request is a step, registered as an `Operation` is; it changes what is sent and
-not the record; it is not a ninth kind of thing a plugin contributes. Open: the registry
-and the trait, the order, what a step may change, what is recorded, and whether an add-on
-can be one.
-
-*Decided since (28 November 2026).* Every request is shaped, whichever loop asks, and a
-shaper is handed each message's source
-([Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks)).
-That answers finding 3 below and gives shaping a use that ships: marking for the model who
-spoke. The code is not yet made to match.
-
-*Decided since (2 December 2026).* What a step may change is what this form lets it: the
-messages, the system prompt and the tools, and never the model. A shaped request always
-names the steps that changed it and a hash of what was sent, which `shaped` and
-`messages_hash` nearly are (the hash here is of the messages alone), and is kept whole
-only where an agent is set to keep it, which nothing here does. An add-on may come to be
-a step, after 1.0
-([Keeping within what the model holds](design.md#keeping-within-what-the-model-holds)).
-
-**The form tried.**
-
-- *A trait and a registry in the loop:* `Shape::shape(&self, session, request) ->
-  request`, called and waited for, never failing; `Shapers`, provided under the name
-  `shapers`, so a plugin registers one through its `Context` and unloading takes it away.
-- *Name order,* each shaper handed what the one before gave back.
-- *A shaper may change* the messages, the system prompt and the tools offered. It may not
-  change the model: the harness puts the session's back.
-- *The standard loop runs them* before every request (`Run::shape`, then
-  `Run::ask_shaped`). `Run::ask_model` is as it was, so a loop of one's own shapes a
-  request only if it says so.
-- *Recorded on `model/request`,* and only for a request something changed: `shaped`, the
-  names of the shapers that changed it in the order they ran, and `messages_hash`, a hash
-  of the messages sent. The system prompt and the tools were already named by hash.
-
-**Try it.** `tests/shaping.rs` has three shapers of a few lines each: one that sends the
-last message only, one that adds to the system prompt, and one a plugin contributes.
-
-**What building it answered.**
-
-- The decision holds as written. The session's projection, the log and resuming needed no
-  change: a request a shaper cut is whole again as soon as the shaper is gone.
-- It is not a new kind in the core: the registry is the loop's, as `Operations` and
-  `Loops` are.
-- The existing hashes cover two of the three parts. `system_hash` and `tools_hash` are
-  taken from what is sent, so they were already right for a shaped request; only the
-  messages needed something new.
-
-**What it found.**
-
-1. *The record says that a request was shaped, and not how.* `messages_hash` can be
-   compared with nothing in the log, since the projection's own hash is not recorded. A
-   reviewer learns that the model saw something other than the conversation and has to
-   rebuild the projection to learn what. Recording which messages were left out (their
-   event ids) would say it; the session's snapshot with ids, which is decided and not
-   built, is what a shaper would need to give them.
-2. *Knowing which shaper changed the request costs a copy.* The harness compares the
-   request before and after each shaper, which copies the whole conversation once for each
-   shaper on every request. A shaper that says whether it changed anything would cost
-   nothing, and could lie.
-3. *A loop that does not ask for shaping gets none.* That follows the decision ("a loop an
-   extension wrote may"). It also means a person who loads a trimming plugin and a custom
-   loop gets no trimming and no word about it.
-4. *A shaper cannot mark where a provider may cache,* which the decision names as one use.
-   The core's `ModelRequest` has no place for such a mark: that is
-   [G11](open-questions.md#g11-what-can-be-set-per-request).
-5. *It was not handed what it is to be handed.* A shaper gets the whole `Session`. An
-   operation is to get a context in its place
-   ([What an extension can reach](design.md#what-an-extension-can-reach)), and a shaper
-   should get the same one when that is built.
-6. *Called and waited for is enough for the uses named.* Dropping, trimming and adding a
-   reminder need no model and no waiting. Something that asks a model to shorten the
-   context is compaction, which is in the record on purpose.
-
-**Still to decide.** Name order, or an order a shaper states (with B10). Whether the system
-prompt and the tools are a shaper's to change. Whether every request is shaped, whichever
-loop asks. What the record holds of a shaped request. The names `shapers`, `Shape`,
-`shaped` and `messages_hash`.
-
-**Not built.** An add-on as a shaper, through `handle-call` under a name the harness
-defines ([E18](open-questions.md#e18-which-service-names-are-the-harnesss)): the request
-would cross as JSON on every model call, which is the cost to measure first.
-
-*Tried since.* Two shapers a person can turn on, and what using the registry for something
-real found, are [X16](#x16-two-shapers-to-turn-on).
 
 ## X3. One list of topics, checked
 
@@ -1176,7 +1084,7 @@ waited, in a run of its own; with `steer` it answered both in one reply.
 **What it found.**
 
 1. *Steering could not be built as an extension's step,* which is where the design leaves
-   it. An `Operation` is handed the session, which does not show what waits, and its effects
+   it. What a step was handed then (the session) does not show what waits, and its effects
    can add a message but cannot mark one as said. It is in the loop's crate here. For an
    extension to build it, a step has to be able to read the queue and take from it.
 2. *A steered message begins "the current turn" again.* The turn is counted from the last
@@ -1235,7 +1143,7 @@ So the loop is as decided, and what is left is this extension's own standing: a 
 the standard set under a name of its own, or taken out.
 
 **The form tried.** An extension (`x-tool-input`, the switch `tool_input`) that registers
-one `Operation`, tried ahead of the gates. A pending call whose input does not fit its
+one [layer](design.md#one-way-to-take-part-in-a-step), asked before the gates are. A pending call whose input does not fit its
 tool's `input_schema` is answered as failed, with a result that begins `invalid input:`
 and names the parameter and what it was: ``` `amount` must be integer, and is the text
 "a lot" ```. The tool is not run, the gates are not asked, and the model reads the result
@@ -1250,8 +1158,8 @@ A keyword it does not know is not held against an input.
 
 **What building it answered.**
 
-- It is an extension, and needed nothing of the core or the loop: an operation runs
-  before the gates already, and reads each tool's schema from `Tools`.
+- It is an extension, and needed nothing of the core or the loop: a layer is asked
+  before the gates are, and reads each tool's schema from `Tools`.
 - A person is no longer asked about a call that could never have run.
 - A call nobody registered a tool for is left to the tools step, which says so.
 
@@ -1287,12 +1195,11 @@ keyword read later refuses calls that pass today.
 
 ## X16. Two shapers to turn on
 
-*For:* [G19](open-questions.md#g19-who-decides-what-the-model-sees), on the registry
-[X2](#x2-shaping-a-request) built, which nothing a person could turn on had used. Both are
-for a model that holds little.
+*For:* [G19](open-questions.md#g19-who-decides-what-the-model-sees), on a request shaped by
+something a person can turn on. Both are for a model that holds little.
 
-**The form tried.** Two shapers, and since [X45](#x45-one-layer-in-place-of-three) two layers
-that take the request where it is settled.
+**The form tried.** Two [layers](design.md#one-way-to-take-part-in-a-step)
+that change the request where it is settled.
 
 - *Old results as stubs* (`x-trim-results`, the switch `trim_results = N`). The results of
   the last N steps at least are sent whole. An older result longer than 240 bytes is sent
@@ -1313,7 +1220,8 @@ tool gave it, and the `model/request` of a request one of them changed names it 
 
 **What building it answered.**
 
-- A shaper worth having is a dozen lines, and X2's trait was enough for both.
+- A shaper worth having is a dozen lines, and a function of the request (`shape_fn`) was
+  enough for both.
 - The record already says what it should: `tools_hash` names the declarations as they were
   sent, so the short ones are in a `model/shown` of their own, and a review can read what
   the model was told about each tool.
@@ -1336,7 +1244,8 @@ tool gave it, and the `model/request` of a request one of them changed names it 
    ends), and the shaper is not handed the tool that made a result, only the result.
 3. *It is handed the conversation as the model sees it, without ids.* It cannot tell which
    event a message came from, so the record cannot say which results were stubbed, only
-   that some were. That is X2's first finding, met again by the first real use.
+   that some were. `messages_hash` can be compared
+   with nothing, since the projection's own hash is not recorded.
 4. *Tool calls are as large as results.* A `write` of a whole file is in the model's own
    message, and stays there in full. Trimming what the model said is a different thing
    from trimming what a tool said, and was left alone.
@@ -1356,7 +1265,7 @@ tool gave it, and the `model/request` of a request one of them changed names it 
    that asks for ten files at once puts ten results in one step, so `trim_results = 2`
    kept twenty whole. The count wants to be of results, or of bytes.
 
-**Still to decide.** What X2 lists, and with it: whether a shaper is told what it sent
+**Still to decide.** Whether a shaper is told what it sent
 before (1), and handed the tool that made each result (2).
 
 ## X17. Going on after an answer that was cut off
@@ -1366,7 +1275,7 @@ answer was cut off ends as `cut-off`; what to do then "is policy, for a step of 
 an extension adds". This is that step.
 
 **The form tried.** An extension (`x-go-on`, the switch `go_on = N`) with one
-[layer](#x45-one-layer-in-place-of-three) (an `Operation` until then):
+[layer](design.md#one-way-to-take-part-in-a-step):
 when the model's last reply was cut off at the most it may write and asks for no tool, it
 is answered with a request to go on from where it stopped, N times in a row at most. After
 that the run ends as cut off, as it would have.
@@ -1609,8 +1518,7 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol
    (`tests/outside.rs` answers at once, forty times). An answer that came quicker still
    met a second fault: the gates step had stopped the run, the loop then found nothing
    waiting, and took the run for one with nothing left to do, ending it as `yielded`
-   with the call never run. A step that stops to wait now says so (`Next::Wait`, beside
-   `Next::Stop`), and where the answer has come the run goes on.
+   with the call never run. A step that stops to wait now says so (`Step::Wait`), and where the answer has come the run goes on.
 2. *A workspace is the process's, and a session's directory is the protocol's.* Every
    `session/new` names a `cwd`. An agent here is one workspace, with its log and its
    grants, so a session for another directory is refused, with where this agent works and
@@ -1981,7 +1889,7 @@ already loaded and the three posts it already made ([The page's address](referen
 
 - `agent.json`: the registries as they stand, read by name (tools with their specs,
   decision points with their descriptions, gates, providers, models, kernels, services,
-  loop steps, loops, shapers, front ends). The extension injects the registries; it
+  loops, layers, front ends). The extension injects the registries; it
   renders no prompt part and asks no model.
 - `events.json?after=&limit=`: the log in pages, by id.
 - `asks.json`: `Outside::asks`, the questions that wait.
@@ -2267,7 +2175,7 @@ an agent that writes its own add-ons ([X26](#x26-packages-the-agent-writes)) is 
 useful where what it writes can keep its own context in order.
 
 **The form tried.** An extension of the standard set, `x-add-on-shaping`, switched on with
-`shaping = true`: a shaper ([X2](#x2-shaping-a-request)) that asks, before every request,
+`shaping = true`: a [layer](design.md#one-way-to-take-part-in-a-step) that asks, before every request,
 whichever plugin provides the service `shaping` (method `shape`), as the loop asks
 whichever provides `compaction`. The add-on is handed `{"session", "system", "messages",
 "tools"}` (messages as a `message` event holds them, tools by name) and answers with any
@@ -2414,7 +2322,7 @@ measure of it.
 
 **The form tried.** A method of the core's `PromptPart`, `varies` (a default of no): its
 text may differ from one request to the next. The layer `x-prompt-order`
-([X45](#x45-one-layer-in-place-of-three); part of the loop itself until then), loaded by the
+(a [layer](design.md#one-way-to-take-part-in-a-step); part of the loop itself until then), loaded by the
 switch `prompt_order = "steady-first"`: after the host's text, the parts that stay the same
 by name, then those that vary by name. A part varies if it says so, or once the harness has
 seen it change between two requests of one session, its text or whether it says anything;
@@ -2674,7 +2582,7 @@ Open: the part of `Run` that asks and returns the reply, the topic an answer not
 recorded under, how a loop records the one it keeps, and whether asking again is a retry.
 Tried by building the part and one loop that needs it.
 
-**The form tried.** The answer is one of the points a [layer](#x45-one-layer-in-place-of-three)
+**The form tried.** The answer is one of the points a [layer](design.md#one-way-to-take-part-in-a-step)
 is asked at, `Due::Keep`: what the model was asked and what it answered, before the answer is
 recorded. The request is recorded, and the run's time, output limit and stop hold, as for any.
 A layer leaves the answer, and it is kept, or sets it aside (`Effect::aside`): a `model/aside`
@@ -2713,8 +2621,8 @@ every answer, and a run cut short after an answer was set aside goes on knowing 
 **What it found.**
 
 1. *A loop cannot replace only the ask.* As a loop, it had to say again when the standard
-   loop asks, and could not be on beside `calls = "together"`. X35 split the step so that a
-   loop could take one part, and [X45](#x45-one-layer-in-place-of-three) made that the way in.
+   loop asks, and could not be on beside `calls = "together"`. A [layer](design.md#one-way-to-take-part-in-a-step)
+   takes one part of the step, which is what made it one.
 2. *Why the model stopped is the last answer's, kept or not.* The projection takes it from
    the last `usage`, so a run that ends at a limit just after an answer was set aside says
    that answer's reason. A decided form would keep a set-aside answer's cost out of it.
@@ -2726,32 +2634,7 @@ every answer, and a run cut short after an answer was set aside goes on knowing 
 5. *Nothing yet measures what it is for:* whether a small model's runs end better when a
    bad call never reaches the conversation. The evals can say, with the switch on and off.
 
-**Still to decide.** With X45: whether an answer set aside is in 1.0 in this form.
-
-## X35. Loops that take one part of the step
-
-*For:* [G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set), whose
-direction asks for "the actions an add-on's loop may answer with, which are `Run`'s
-parts", and for the finding of [X34](#x34-an-answer-looked-at-before-it-is-recorded) that
-a loop cannot replace only one part of the standard step, so that the prototypes of loops
-([X31](#x31-read-only-calls-side-by-side), X34) could not be on together.
-
-**The form tried, and gone.** `Run::due` said what the standard step would do, `Loop::take` did
-one part of it a loop's own way, `Run::take_with` offered the part to a list of loops in turn,
-and `x-layers` was a loop made of others by name. [X45](#x45-one-layer-in-place-of-three) took
-its idea, that a part of the step is offered to each in turn, and replaced the rest.
-
-**What it found,** and what became of it:
-
-1. *A step has a few parts, and most prototypes of a loop change one of them.* Each had been a
-   copy of the standard step with one branch changed, and became that branch.
-2. *Operations were done before anything was offered,* so compaction or a nudge could only be
-   ordered among operations, not layered. X45 asks a layer at each point instead.
-3. *The first to take a part had it alone.* A loop that asked the model its own way closed the
-   answer to every other. X45 makes the answer a point of its own, which every layer sees before
-   it is kept, so none has to wrap another.
-4. *A layer was a loop,* offered by `loop` as a whole one, and a list of them needed a loop of
-   its own to name it. Layers now have a registry of their own, and no list.
+**Still to decide.** Whether an answer set aside is in 1.0 in this form.
 
 ## X36. An add-on host that is not WebAssembly
 
@@ -3210,12 +3093,12 @@ the host sets it. The harness's driver (`drive_once`, `src/harness.rs`), which t
 step whichever loop it is, counts the steps in a row after which the session's model turns
 are what they were (`Idle`). One past the bound, the step's own result is replaced by the
 run's end, `End::Failed`, with a reason that names the bound and what took the last step
-(an operation's name, `tools`, or the loop's own word for its part). A model turn starts
+(a layer's name, `tools`, or the loop's own word for its part). A model turn starts
 the count again, and so does a message that waited beginning the run's next part (`queue`).
 Nothing is counted, and no session is read, where the bound is not set.
 
 **Try it.** `tests/composition.rs`: `a_step_limit_ends_a_run_whose_steps_never_ask_the_model`
-(an operation that always continues, ended after step 51 with a limit of 50) and
+(a layer that always records, ended after step 51 with a limit of 50) and
 `a_step_limit_counts_again_from_each_model_turn` (three answers that each call a tool, under
 a bound of one, run to the end). Or `step_limit`
 ([T33](trials.md#t33-a-bound-on-steps-that-ask-the-model-nothing)).
@@ -3223,7 +3106,7 @@ a bound of one, run to the end). Or `step_limit`
 **What building it answered.**
 
 - *It is the harness's, and small.* Some fifty lines in the driver, no change to the core,
-  to `Loop` or to `Operation`: the driver already sees every step's result, and the run's
+  to `Loop` or to `Layer`: the driver already sees every step's result, and the run's
   end is a result it already records.
 - *An ordinary run is far from any bound.* The standard loop takes one step between model
   turns when nothing asks (the tools), two when a gate asks and is answered, three with a
@@ -3303,103 +3186,6 @@ unless a host hands one in; not a switch, since the command has its thread.
 (this is the second alone, and stood by itself), whether the `tokio` feature becomes a
 default implementation of it, and whether a provider is told that its request was dropped.
 
-## X45. One layer in place of three
-
-*For:* [G35](open-questions.md#g35-which-of-the-loops-parts-leave-it-for-a-plugin), and with it
-[G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set) and
-[G19](open-questions.md#g19-who-decides-what-the-model-sees). There were three ways to take part
-in a step: an `Operation` says what to record, a `Shape` changes the request, and `Loop::take`
-did one part of the step. Each saw something the others did not, and three parts of the loop
-used what none of them gave. The person asked for one concept to learn (22 December 2026).
-
-**The test it was given,** before it was built. *It passes* if compaction and two prototypes
-move onto it with nothing private to the loop; if together they come out no longer than they
-were; if two prototypes that could not be on together can be, with nothing that joins them; and
-if another plugin can take part in what a layer does without the layer knowing it. *It fails* if
-a port needs a way around it or is harder to read than what it replaces. Then the three stay, and
-what the loop kept to itself is opened up for each.
-
-**The form tried.** `Layer` (`src/layer.rs`), one method: `take(run, due) -> Taken`, registered by
-name in `Layers` (the provision `layers`) and asked in name order. A step goes from point to
-point, and `Due` says which and holds what is about to be done:
-
-| Point | About to | Who uses it |
-| --- | --- | --- |
-| `Gate(calls)` | put the calls to the gates | nobody yet; what `tool_input` would |
-| `Calls(calls)` | make them, let through | `calls` (X31) |
-| `Wait` | wait for a person or a signal | nobody yet |
-| `End(end)` | end the run | `go_on` (X17) |
-| `Shape(shaped)` | settle what the model is sent | compaction, `prompt_order` (X30), `trim_results` and `tool_descriptions` (X16), `ask_again` |
-| `Ask(shaped)` | send it | nobody yet |
-| `Keep { asked, reply }` | keep the answer | `ask_again` (X34) |
-
-A layer leaves the point (`Left`), changes the request (`Changed`, at `Shape` alone), says what
-to record (`Record`, one commit, and the step), or does the step itself (`Step`). It is lent what
-is due and cannot alter it otherwise, so no layer changes the calls that were gated or the answer
-that is kept. What none takes, the standard step does.
-
-What the loop kept to itself and now hands out: where a conversation may be cut and what that
-would hide (`Run::cut`, `Run::transcript`), a call to a service off the loop's thread
-(`Run::call_service`), the system prompt as its named parts (`Shaped::prompt`,
-`Shaped::arranged`), and what was set aside (`Session::asides`).
-
-**Being hooked into.** A layer has no hooks of a kind of its own. It declares a decision point
-where another plugin may refuse, calls a service where another does part of the work, and raises
-an event where others only need to know, as any plugin can. Compaction does the second.
-
-**Try it.** `tests/layers.rs`: every layer at every point, in order, with the gates between; a
-call answered before a gate is asked; two independent checks of one answer; a run cut short and
-taken on; a layer that is hooked into all three ways by plugins it does not name; and a loop that
-wraps the standard one. The tests of each port are its own from before. `corduroy check` and the
-page list an agent's layers. There is no switch: the switches of the ports load it.
-
-**What building it answered.** It passed.
-
-- *Nothing private is left in the ports.* `Compact` and `x-prompt-order` use what any extension
-  can, and the second left the loop for `corduroy-experimental`.
-- *They are shorter,* in lines of code without comments or tests:
-
-  | Port | Before | After |
-  | --- | --- | --- |
-  | compaction | 104 | 75 |
-  | `prompt_order` | 81 | 62 |
-  | `ask_again` | 88 | 86 |
-  | `calls` | 83 | 80 |
-  | `go_on` | 49 | 42 |
-  | `trim_results`, `tool_descriptions` | 108 | 124 |
-  | all | 513 | 469 |
-
-  The loop that joined loops (37) is gone, and so are the two errors that kept a switch from
-  being on with another: every switch can now be on at once.
-- *The order question mostly goes away.* What is due says when a layer acts, so nothing needed a
-  priority; name order settles what is left.
-- *Checks compose.* Two layers both look at one answer, and neither wraps the other: G5's open
-  case.
-
-**What it found.**
-
-1. *The loop is larger until the other two go.* The layer and the points took some two hundred
-   lines, beside `Operation`, `Operations`, `Shape` and `Shapers`, which still work. There are
-   four ways in until the person decides, which is worse than three if it stays so.
-2. *A small shaper costs more.* One that was a closure is now a type with a method. A
-   function that makes a layer of a closure would give that back.
-3. *A changed request is a copy.* Each layer that changes the request clones it, so an agent with
-   five of them copies a long conversation five times a request. It is not measured.
-4. *Compaction is asked about less often.* It was asked at every step, ends and pending calls
-   included, and is now asked only when the model is about to be. A conversation that has grown
-   too long at the end of a run is cut at the start of the next.
-5. *Two layers may both change the request and the second undo the first.* The record names both.
-   Nothing says that they disagree.
-6. *A layer is trusted.* It is handed `Run`, which can make a call, and nothing but its own care
-   keeps it from making one at a point where no gate has been asked.
-7. *A loop of another order has no layers.* They take part where the standard loop takes the step,
-   or a loop that wraps it. That every request is shaped whichever loop asks (decided for X2)
-   still holds for the shapers alone.
-
-**Still to decide.** Whether it takes the place of `Operation` and `Shape`. If so, `nudges`,
-`tool_input`, `shaping` and the gates' step move, and the two traits, their registries and their
-provisions are deleted. An add-on takes part as now, through a service a layer asks.
-
 ## What is missing
 
 What [X10](#x10-an-agent-built-from-the-core-and-the-loop-alone),
@@ -3445,8 +3231,8 @@ what an embedder meets early, then what is only untidy.
 | 27 | **The call a person allowed is not handed what the gate asked them,** so a yes given in another process is to a question the call cannot see. | nothing | [C15](open-questions.md#c15-can-a-person-answer-an-ask-at-add-onload), [D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract) ([X26](#x26-packages-the-agent-writes), 2) |
 | 28 | **What a call returns once it has said it waits is dropped, an error included,** and a second wait of one call is dropped without a word. | nothing | [E6](open-questions.md#e6-can-an-add-ons-tool-call-wait-for-a-signal) ([X27](#x27-a-tool-call-that-waits-for-a-time), 1) |
 | 30 | **A tool reached through another is asked of no gate and leaves no trail** when an extension makes the call through the `Tools` registry; through `Reach` it is asked and recorded, as an add-on's is (decided, built: [G31](open-questions.md#g31-can-a-plugin-make-a-tool-call-that-is-gated-and-recorded)) (the add-on host's `tools.call` asks the gates, with the session, and records `tool/call` and `tool/result`). So a gate is a choke point for the model's calls, not for what tools are made of. | `as_it_stands_a_nested_call_is_asked_of_no_gate_and_leaves_no_trail` (`tests/composition.rs`) | [G31](open-questions.md#g31-can-a-plugin-make-a-tool-call-that-is-gated-and-recorded) |
-| 31 | **An operation cannot make a run wait.** `Next::Wait` waits only where a call already waits, and no `Effect` records a wait, so a step cannot hold a run for a person's look at a plan, a rate limit or a time without a tool call to hang it on. | `as_it_stands_an_operation_cannot_make_a_run_wait` (same file) | [G32](open-questions.md#g32-can-a-step-make-a-run-wait) |
-| 32 | **A run's steps have no bound,** only its model turns and its time: an operation that does something on every step keeps a run going under any `max_turns`, and with no `max_seconds` for ever. | `as_it_stands_steps_that_never_ask_the_model_are_not_bounded_by_the_turn_limit` (same file) | [G33](open-questions.md#g33-what-bounds-a-runs-steps). *Tried:* a bound the harness keeps on steps in a row that ask the model nothing ([X43](#x43-a-bound-on-steps-that-ask-the-model-nothing)), off unless asked for |
+| 31 | **A layer cannot make a run wait.** `Step::Wait` waits only where a call already waits, and no `Effect` records a wait, so a step cannot hold a run for a person's look at a plan, a rate limit or a time without a tool call to hang it on. | `as_it_stands_a_layer_cannot_make_a_run_wait` (same file) | [G32](open-questions.md#g32-can-a-step-make-a-run-wait) |
+| 32 | **A run's steps have no bound,** only its model turns and its time: a layer that does something on every step keeps a run going under any `max_turns`, and with no `max_seconds` for ever. | `as_it_stands_steps_that_never_ask_the_model_are_not_bounded_by_the_turn_limit` (same file) | [G33](open-questions.md#g33-what-bounds-a-runs-steps). *Tried:* a bound the harness keeps on steps in a row that ask the model nothing ([X43](#x43-a-bound-on-steps-that-ask-the-model-nothing)), off unless asked for |
 | 33 | **A kernel is one for the whole agent,** so two sessions that use it share its state, as one shell's working directory. | `as_it_stands_sessions_share_one_kernel_and_its_state` (same file) | Decided, not built: [a kernel serves sessions](design.md#what-an-extension-can-reach) |
 | 34 | **Guarding is not granted.** An add-on that may load one other and pass on nothing can load a gate over every tool call of the agent, in every session: what an add-on contributes (gates, prompt parts, services, subscriptions) is not held to its loader's grants, only what it reaches is, and nothing the gates are shown at `add-on/load` says the add-on will guard ([D14](open-questions.md#d14-how-are-shared-prompt-parts-and-service-names-authorized) for prompt parts and services). | `as_it_stands_an_add_on_holding_no_authority_can_load_a_guard_over_every_tool_call` (`tests/plugin_depth.rs`) | Decided, not built: a guard is said up front and one that answers for a point it did not list is refused ([Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks)); [D13](open-questions.md#d13-how-do-session-grants-narrow-event-delivery) for subscriptions. *Tried:* guards held to the entry's `gates` ([X39](#x39-a-guard-declared-before-it-starts)), off unless switched on; prompt parts and services are still not held |
 | 35 | **Nothing bounds how deep add-ons load add-ons** but the names an `add-ons` grant reaches: one granted `*` passes on `*`, and a chain twelve deep loads. A gate can bound it: every `add-on/load` request names the loads that led to it as `loaders` ([X39](#x39-a-guard-declared-before-it-starts)), and `a_gate_can_bound_how_deep_loads_go_from_the_loaders_it_is_shown` does. | `as_it_stands_nothing_but_the_names_granted_bounds_how_deep_loads_go` (same file) | [F9](open-questions.md#f9-is-how-deep-add-ons-load-add-ons-bounded) |
@@ -3487,9 +3273,19 @@ The mechanisms below are built. The choices left alongside them still need a dec
 timeout and signals cancellation. The host can bound a wait even where it cannot
 confirm termination. The agent-file setting and interaction with run limits remain open.
 
-**Layers share the standard step.** [X35](#x35-loops-that-take-one-part-of-the-step)
-established ordered dispatch of pending actions. Composition by name and handling
-several checks on one reply remain open.
+**A layer is the one way to take part in a step** (decided in
+[The loop](design.md#one-way-to-take-part-in-a-step)). What an `Operation`, a `Shape`
+and a loop that took one part of the step did (the prototypes X2, X35 and X45), a layer does,
+and the three are deleted. What is left:
+
+- *A changed request is a copy,* once for each layer that changes it. Not measured.
+- *Compaction is asked about less often:* when the model is about to be asked, and not at
+  every step. A conversation that grew too long at the end of a run is cut at the start of the
+  next.
+- *Compaction is a plugin of the standard set,* so a host that builds on the core and the loop
+  alone has none until it plugs `corduroy_std::compaction` in, and a conversation of its own
+  grows until the model refuses it. The service `compaction` is called by
+  `compaction-layer` where it was called by `harness`.
 
 **A grant can name one method of a service** (decided in
 [What an extension can reach](design.md#what-an-extension-can-reach)). Built in the core
@@ -3551,8 +3347,7 @@ possible.
 - *The loop goes on by itself where what a run waited for came meanwhile.* A step that
   finds a run waiting and a driver that then finds nothing waiting takes another step,
   three times at most, so that a loop which says it waits and records nothing is not
-  asked for ever. And an operation that stops a run to wait answers `Next::Wait`, which
-  never ends the run, where `Next::Stop` ends one that nothing waits in.
+  asked for ever. And the gates' step, where it stops a run to wait, says so only if something still waits.
 
 **Tools are named by the add-on that offers them** (decided in
 [What an extension can reach](design.md#what-an-extension-can-reach); the rest of

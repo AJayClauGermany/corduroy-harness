@@ -356,7 +356,7 @@ common case and stays a one-liner in every guest language: a string is one text 
 `edit` that applies a near match, saving truncated `bash` output to a file, per-tool prompt
 snippets, and the session tree. Pi's gate-style hooks have an equivalent in
 [gates](#events-gates-and-hooks), which add-ons can be, and in
-`Harness::with_operation` for native code.
+a [layer](#one-way-to-take-part-in-a-step) for native code.
 
 ### OpenHands: the event stream as the record
 
@@ -399,12 +399,11 @@ Anthropic, OpenAI, Ollama and the providers Goose knows.
 
 **Here.** The idea, not the crate. The harness runs a loop of its own of the same shape, and
 the loop itself is a part that can be swapped (see [The loop](#the-loop)). The standard one
-(`StandardLoop`, `src/loops.rs`) tries at each step the host's operations, the operations
-extensions registered (the `Operations` registry), compaction, the gates, the tools, waiting
-for a signal, the turn limit and the model in order, and the first that does something is
-the step; its effects become one commit. `Operation` is a small trait of the harness's own
-(`Next`: pass, continue, stop), and `Harness::step` runs one step for a caller who wants to
-watch. The model is looked up, never held (`src/provider.rs`): the loop asks whichever
+(`StandardLoop`, `src/loops.rs`) comes at each step to the gates, the tools, waiting for a
+signal, the run's end, the turn limit and the model in order, and the first that does
+something is the step; its effects become one commit. At each of these points it asks the
+[layers](#one-way-to-take-part-in-a-step), which is what a host or an extension adds to a
+step, and `Harness::step` runs one step for a caller who wants to watch. The model is looked up, never held (`src/provider.rs`): the loop asks whichever
 model is registered under its provider name in the core's `Models` registry, looked up on
 every request, so a `provider` plugin supplies it and swapping the plugin swaps the model.
 There is one registry of models (decided 7 December 2026): the model the loop asks is one
@@ -599,7 +598,7 @@ still proposed.
 The standard distribution ships a working agent with replaceable defaults.
 The test for a standard behaviour is whether someone else could supply it through the
 same interfaces while keeping every guarantee above. Where they could, it belongs in a
-plugin. [G35](open-questions.md#g35-which-of-the-loops-parts-leave-it-for-a-plugin)
+plugin, as compaction does since 22 December 2026. [G35](open-questions.md#g35-which-of-the-loops-parts-leave-it-for-a-plugin)
 tracks the parts of the loop still to sort out.
 
 | Primitive | Status | Target |
@@ -613,7 +612,7 @@ tracks the parts of the loop still to sort out.
 | Services | built | A fifth registry, `Services`: calls between plugins in JSON text, with the caller's name, across the WebAssembly boundary in both directions. See [Plugins extending plugins](#plugins-extending-plugins). |
 | Capabilities | sixteen | The mechanism is settled; the set grows (below). |
 | Kernels | built | In `corduroy-backends`: the trait and registry, and `Kernel::spawn` for long-lived processes with pipes (MCP servers). `ShellKernel` is an implementation, not a primitive, and lives in `corduroy-shell`. |
-| Conversation projection | built | Messages, and the `compaction` event: the messages before `keep_from` stay in the log and the conversation but are hidden from the model, which sees the summary in their place. The harness cuts where a step begins, inside the current turn too ([Keeping within what the model holds](#keeping-within-what-the-model-holds)); when, and the summary, come from the plugin providing the `compaction` service, asked by a loop step (`Compact`). |
+| Conversation projection | built | Messages, and the `compaction` event: the messages before `keep_from` stay in the log and the conversation but are hidden from the model, which sees the summary in their place. The harness cuts where a step begins, inside the current turn too ([Keeping within what the model holds](#keeping-within-what-the-model-holds)); when, and the summary, come from the plugin providing the `compaction` service, asked by a layer of the standard set (`compaction-layer`). |
 | Model access | built | One registry, the core's `Models`. The loop asks the entry registered under a name, on every request, so a plugin supplies the model and unloading it takes the model away; `Harness::new` registers its argument there for convenience. Plugins ask the same registry: one completion, synchronously, of a model named `<provider>/<model>`. An entry a `provider` plugin made is asynchronous, and the loop asks it as the provider it is, streaming (`Model::native`); any other it asks on a thread of its own. The loop and plugins fill in one request and read one reply, the core's (`ModelRequest`, `ModelReply`, with `Usage` and `StopReason`), and a model describes itself (`ModelInfo`). *Planned:* the general typed part, a cost on the usage, and listing models through `llm` ([What the core is made of](#what-the-core-is-made-of)). |
 | Secrets and outbound requests | built | The `Secrets` and `HttpClients` registries, in `corduroy-backends`. The add-on host checks and records; extensions hold the values and send the requests, so an HTTP client is registered by a plugin, as a kernel is. |
 | Versioning | WIT package version, log schema version | Built: a schema version in each log's header (4, which writes the source `harness` and the topic `run/end` where older logs have `host` and `turn/end`; 3 holds a payload as JSON; 2 added the time; 1 to 3 are still read, with the names they have), and the rule for the world in [What is stable](#what-is-stable). and the check of the world's version when an add-on is loaded ([How the add-on world grows](#how-the-add-on-world-grows)). Still to do: a version on each plugin's stored state. |
@@ -759,7 +758,7 @@ are native and have threads.
   agent that wants to react part-way waits for the next message and not for the last one:
   it gets it, decides, and waits again. That is how two agents pass work back and forth.
 - *An extension that holds a connection keeps a thread of its own*, as `corduroy-mcp` does.
-  Asynchrony lives in the loop (`Provider`, `Loop`, `Operation`), which is stable and not
+  Asynchrony lives in the loop (`Provider`, `Loop`, `Layer`), which is stable and not
   frozen, and keeps growing there. No asynchronous form of a core trait is marked for
   growth, and a frozen contract gains no trait, so this is for good.
 - *Something outside may speak first.* A pull request is opened, or a connected harness says
@@ -839,7 +838,7 @@ are trusted with, not by what they contribute. Underneath both is the core.
 
 | Tier | What it is | Gets in by | Trust |
 | --- | --- | --- | --- |
-| **Core** | `corduroy-core` (the plugin tree, capabilities, the event stream, the registries); the two crates over it that hold what some plugins share, `corduroy-backends` and `corduroy-add-on` (the contract every add-on host keeps); the WIT world (`wit/corduroy.wit`), the WebAssembly binding of the capabilities; and the loop (`corduroy-harness`: `Harness`, `Journal`, the built-in steps, `PluginTools`, the `Operations` and `Loops` registries, the `sessions` service; the loop that takes the steps is itself registered, `StandardLoop` by default) | is always there, and cannot be unloaded | the trusted base, with the add-on hosts a command loads; changes rarely, as the contract the other two are written against |
+| **Core** | `corduroy-core` (the plugin tree, capabilities, the event stream, the registries); the two crates over it that hold what some plugins share, `corduroy-backends` and `corduroy-add-on` (the contract every add-on host keeps); the WIT world (`wit/corduroy.wit`), the WebAssembly binding of the capabilities; and the loop (`corduroy-harness`: `Harness`, `Journal`, the built-in steps, `PluginTools`, the `Layers` and `Loops` registries, the `sessions` service; the loop that takes the steps is itself registered, `StandardLoop` by default) | is always there, and cannot be unloaded | the trusted base, with the add-on hosts a command loads; changes rarely, as the contract the other two are written against |
 | **Extension** | a plugin compiled into the command, in Rust. An **add-on host** is one: it loads add-ons and keeps the core's contract (`corduroy-wasm`, on wasmtime, the reference one the standard set ships) | rebuilding the command with it; the agent file then turns it on (an add-on host, by an `[[add-ons]]` entry's `runtime`) | the host's authority; an add-on host is trusted base too, since it enforces the sandbox |
 | **Add-on** | a plugin an add-on host loads: a WebAssembly component built against the add-on world, with the reference one | a file (a `.wasm` file for the reference one), plugged in at start or while the agent runs; nothing is rebuilt but the add-on | none beyond its grants |
 
@@ -949,7 +948,7 @@ spelling is read. This document says neither "WebAssembly plugin" nor "native pl
 
 - *Host configuration*: what the host hands the core while putting it together, rather than
   plugging in. The log's store (`corduroy-jsonl`'s `JsonlLog`, given to the `EventStream`),
-  steps added with `Harness::with_operation`, protected paths (`WasmRuntime::protect`).
+  layers it puts in `Harness::layers` itself, protected paths (`WasmRuntime::protect`).
   None of it is an effect, and none of it is unloaded.
 - *Implementations*: libraries that implement a core trait, such as `ShellKernel`,
   `UreqClient` and the providers `corduroy-providers` builds. The extension is the plugin
@@ -969,7 +968,7 @@ and so may do the things only native code can:
 | A service add-ons call | `Services`, reached with the `service` capability | an MCP extension accepting server definitions (the core's `sessions` service has the same shape) |
 | A provision: a typed value or registry for other extensions | `ctx.provide`, `inject` | `Fronts` |
 | A decision point of its own | `Gates::declare`, then `Gates::decide` | asking the gates before a request leaves the machine |
-| A step of the loop | the harness's `Operations` registry | a policy that answers a call before it runs; a compaction strategy |
+| A layer: a part in the steps of a run | the harness's `Layers` registry | a policy that answers a call before it runs; a shorter request; a compaction strategy |
 | Tools, prompt parts, gates, event listeners | as any plugin does | `corduroy-mcp` |
 
 That table is also the answer to *how extensions make add-ons easier to write*: an add-on
@@ -998,10 +997,11 @@ from the capabilities alone belongs in an add-on instead.
 | `corduroy-mcp` | `mcp` | starting a server through `Kernel::spawn` and holding its pipes; a streaming HTTP client | Over stdio, no: no capability spawns. Over streamable HTTP, possibly, through `http` (one request at a time, no streams); not done. |
 | `corduroy-std` | `env-secret` | the process environment | No: an add-on has no environment, and must never see the value. |
 
-The loop's own built-ins are core tier, not extensions: `GateOperation` (every tool call
-passes it), `Compact` (the layer that lets an add-on provide the `compaction` service, since
-add-ons cannot contribute loop steps) and the `sessions` service (child runs
-are the harness's to run).
+The loop's own built-ins are core tier, not extensions: asking the gates (every tool
+call passes them, and no layer can be put in their place) and the `sessions` service (child
+runs are the harness's to run). Compaction was one until 22 December 2026: it is the
+extension `compaction-layer` of the standard set, which every agent of the command gets, and
+which lets an add-on provide the `compaction` service, since an add-on is never a layer.
 
 **Where something goes.** The core if every effect passes through it, if plugins contribute
 to it, or if plugins must agree on it ([The core boundary](#the-core-boundary)). An
@@ -1113,14 +1113,14 @@ it. The harness applies the changes plugins asked for before each step, ends a r
 stop, keeps a run that waits for a person or a signal waiting in the log, runs the child
 sessions a run waits for, and records how the run ended; `continue_run`, `answer` and
 `signal` work the same for any loop. A loop decides what each step does, from the parts
-`Run` offers: the session, the standard operations and `operate`, `call_tools` (with each
+`Run` offers: the session, `ask_gates`, `call_tools` (with each
 call's trail in the log), the standard `request` and `ask_model`. Everything those parts do is
 recorded, so a run any loop took reads back, resumes and stops the same way. A loop can wrap
 the standard one (to watch or adjust its steps) or order the parts differently: ask the model
 once without tools, plan before acting, review before answering.
 
-An `Operation` is still how one step is added to the standard loop; a `Loop` is how the order
-itself is replaced.
+A [layer](#one-way-to-take-part-in-a-step) is how something is added to a step; a `Loop` is
+how the order itself is replaced.
 
 **Let the agent automate what it learns to repeat.** Once the agent knows how a project
 is formatted and tested, it should be able to arrange for those steps to run after edits
@@ -1129,13 +1129,57 @@ for the current changes before a commit tool runs. A failure the steps cannot ha
 back to the model for diagnosis. The same loop can then do more of the work with a
 smaller model.
 
-**The standard step is offered to each in turn** (built; its form is a prototype). What the
-step is about to do can be taken by a plugin that does that one part another way: one checks a
-model's answer while another makes the read-only calls side by side, and neither is a loop.
-Completed operations and the gates come first, whatever takes the calls.
-[X45](prototypes.md#x45-one-layer-in-place-of-three) is the form tried, a `Layer`, and whether
-it takes the place of `Operation` and `Shape` is open in
-[G35](open-questions.md#g35-which-of-the-loops-parts-leave-it-for-a-plugin).
+### One way to take part in a step
+
+**A layer is the one way in** (decided and built 22 December 2026). A step of the standard
+loop goes from one point to the next, and at each it asks every `Layer` in the `Layers`
+registry (the provision `layers`), in name order, about what it is about to do (`Due`). A
+layer leaves the point, changes the request, says what to record, or does the step itself
+(`Taken`). The first to do more than leave or change has made the step. What nobody takes,
+the standard step does.
+
+| Point | The step is about to | What ships there |
+| --- | --- | --- |
+| `Gate` | put the calls the model asked for to the gates | `nudges` (a call repeated for nothing), `x-tool-input` |
+| `Calls` | make them, the gates having let them through | `x-together` |
+| `Wait` | wait for a person or a signal | |
+| `End` | end the run | `nudges` (an empty answer), `x-go-on` |
+| `Shape` | settle what the model is sent | `compaction-layer`, `x-prompt-order`, `x-trim-results`, `x-short-tools`, `x-add-on-shaping`, `x-ask-again` |
+| `Ask` | send it | |
+| `Keep` | keep the model's answer | `x-ask-again` |
+
+It took the place of three: an `Operation`, which said what to record at the start of a step;
+a `Shape`, which changed a request; and a loop that took one part of the standard step. Each
+saw something the others did not, and compaction, the order of the prompt parts and an answer
+looked at before it is kept fitted none of them. Those moved onto the layer first, as the
+test of it, and came out shorter, with nothing private to the loop; the rest followed and the
+three were deleted.
+
+- *What is due cannot be altered,* but for the request at `Shape`: the calls the gates are
+  asked about are the model's, and so are the calls that are made and the answer that is
+  kept.
+- *The gates are no layer.* The step asks them itself between `Gate` and `Calls`, so nothing
+  registered can come in their place. A layer is trusted all the same: it is handed `Run`,
+  which can make a call, and nothing but its own care keeps it from making one at a point
+  where no gate has been asked. `Calls` is that point.
+- *A layer keeps nothing the log does not hold.* The next step, or the same run picked up
+  after a crash, asks it again from the log.
+- *Every request is shaped, whichever loop asks.* A loop of one's own that asks with
+  `Run::ask_model` has the layers asked at `Shape`, `Ask` and `Keep`. The other points are
+  the standard step's, or those of a loop that wraps it.
+- *What is due says when a layer acts,* so nothing needed a priority. Name order settles the
+  rest. Two layers may both change a request and the second undo the first: the record names
+  both, and nothing says that they disagree.
+- *Shaping alone is a function,* by `shape_fn`. Each layer that changes the request copies
+  it, which nothing has measured.
+
+**What a layer lets others take part in, it says as any plugin does.** It has no hooks of a
+kind of its own, and never knows who answers: a decision point it declares, where another
+plugin may refuse; a service it calls by name (`Run::call_service`), where another does part
+of the work; an event it raises, where others only need to know. Compaction does the second:
+the layer decides where to cut, and whichever plugin provides `compaction` decides when and
+writes the summary. An add-on takes part in a step this way, and through gates, tools and
+events; it is never a layer itself.
 
 ### Keeping within what the model holds
 
@@ -1185,22 +1229,19 @@ request's count and answer, and an estimate of what was added since), and that a
 `overflowed`: its last run ended because the request was more than the model holds. Such a
 session is due whatever the counts say, which is what lets it be used again.
 
-**Shaping a request is a step, and leaves the record alone (decided, not built).** What the
+**Shaping a request leaves the record alone (built).** What the
 model is sent is the session's projection, which only a `compaction` event changes. Other
 ways of keeping a context small or cheap (dropping old tool results, trimming images,
 marking where a provider may cache, adding a reminder) change what is *sent* and not what
 happened, so they are not written into the conversation, and they should not each need a
-loop of their own. They are steps an extension registers, as it registers an `Operation`:
-each is handed the request the loop is about to make and gives back the one to send. It
-is a part of the loop and not a ninth kind of thing a plugin contributes. `StandardLoop`
-runs them, and a loop an extension wrote may; the session in the log is the same whether
-any ran. One form is built to be tried, as a
-[prototype](prototypes.md#x2-shaping-a-request) (`src/shape.rs`): it is promised to nobody,
-and nothing shipped uses it. The rest of its form is open (G19 in
-[Open questions](open-questions.md)).
+loop of their own. Each is a [layer](#one-way-to-take-part-in-a-step) at `Shape`, handed the
+request the loop is about to make and giving back the one to send, for every request,
+whichever loop asks. It is a part of the loop and not a ninth kind of thing a plugin
+contributes; the session in the log is the same whether any ran.
+What is left open is in G19 of [Open questions](open-questions.md).
 
-**The record stays exact when a request is shaped** (decided 2 December 2026; the
-prototype does part of it). Whoever reads a run has to be able to say what happened and
+**The record stays exact when a request is shaped** (decided 2 December 2026;
+built, but for keeping what was sent whole, and its hash is of the messages alone). Whoever reads a run has to be able to say what happened and
 what the model was sent, and to tell the two apart.
 
 - *What happened is the conversation,* which no shaping step changes.
@@ -1423,7 +1464,7 @@ from inside a tool call, gains three things that work from anywhere:
   recorded as that. *Where a step takes what waits* (decided 6 December 2026; the place and
 the turn built, the part an extension uses not yet):
   at one place of the loop, after a step's tool results and before the next request, beside
-  the shapers, since a step handed only the session cannot. A message said there is the
+  what shapes the request. A message said there is the
   same run going on, so the turn's counts carry on and `max_turns` still holds. A message
   waits for the run to end unless it is steered. The place is built first and the
   interrupt after it, since the steer most wanted cuts nothing short. A tool call is cut short at once, whether or not it is safe to repeat:
@@ -1668,18 +1709,16 @@ and it is to be the other way round.
   compaction could summarise; how the last run ended; and what the session was started
   with. With that an extension can write a compaction strategy, as a step that returns
   `Effect::Compacted`.
-- *Write through effects and the run's parts.* An operation returns effects. A loop uses
-  what `Run` offers, with one part added: run a single tool call, and leave its whole trail.
+- *Write through effects and the run's parts.* A layer says what to record, or uses
+  what `Run` offers, as a loop does, with one part added: run a single tool call, and leave its whole trail.
   Nobody outside the harness writes half a trail, or a message the journal did not make.
 - *Trusted is not leave to be careless.* An extension holds the host's authority, and the
   write side is closed to it all the same. That a tool is
   [never run twice](#what-the-record-promises) unless it said that is safe is promised of
   every run, and one extension writing a careless trail would break it for all of them.
-- *An operation reads and returns; a loop acts.* `Operation::run` is given a context in
-  place of the bare session: the snapshot, what the session was started with, whether the
-  run is stopping, and the registries. The context can grow. An operation still only says
-  what to record. A step that calls a tool or asks the model is a loop, which can wrap the
-  standard one; and a tool that needs an agent's work starts a session.
+- *A layer says what to record, or acts with the parts `Run` offers.* It is handed the run
+  as it stands and what the step is about to do, and both can grow. One that makes a call
+  makes it where the gates have let it through; and a tool that needs an agent's work starts a session.
 - *A loop is not handed the whole harness.* `Run::harness` gives a loop `run_in` on any
   session, which goes around the driver. A loop is to get the registries and the settings,
   and to reach other sessions as everything else does: start, signal, message, list, read.
@@ -1881,7 +1920,7 @@ speaking unasked.
   for leaves the call's whole trail, with `caller` naming the loop, and what came of it
   reaches the model as the loop's message. It is never recorded as a call the model made: a
   provider would accept that, and the record would say the model said something it did not.
-- *What changes in the code:* a message an operation records says who sent it. `nudges`
+- *What changes in the code:* a message a layer records says who sent it. `nudges`
   records "the answer was empty" as a plain message of the person's today.
 
 ## What a session runs on
@@ -1899,8 +1938,8 @@ the service.
 - *One question, one action.* A native loop hands the add-on the session's snapshot and is
   told what to do next, one of a closed set: ask the model (with this request), run the
   calls the model asked for, run a call of its own, say something to the model, end the
-  run, wait. The harness carries it out. The add-on reads and returns, as an
-  [operation](#what-an-extension-can-reach) does; only the harness acts.
+  run, wait. The harness carries it out. The add-on reads and returns, as a
+  [layer](#one-way-to-take-part-in-a-step) that says what to record does; only the harness acts.
 - *Nothing new freezes.* The actions are the parts of `Run`, which are stable already. A
   description would have frozen a second vocabulary on top of them: repetition, conditions
   on what a tool returned, a loop inside a loop.
@@ -2037,7 +2076,7 @@ a settled rule: where the line falls may move as the proofs below are built.
 | The core | `corduroy-core`: the plugin tree, capabilities, the event stream, the registries and their traits | frozen; `corduroy-backends` and `corduroy-add-on` are stable | New trait methods come with defaults (as `Kernel::spawn` did). Types that grow are `#[non_exhaustive]` with constructors (`ToolSpec`, tool results), so a new field breaks no extension. Both only where growth was marked before 1.0. What the core offers without `std` only grows: something that needs an operating system is added behind `std`. |
 | The add-on world: exports and shared types | `wit/corduroy.wit` | frozen | The exports are closed at six. Changing an export, a type a guest sees, or a function that exists is a new major version of the package, and guests are rebuilt against it; so they change only together, rarely, and never to add what an import or a service could add. See [How the add-on world grows](#how-the-add-on-world-grows). |
 | The add-on world: imports (the capabilities) | `wit/corduroy.wit` | stable | A minor version adds an import interface, or a function to one where its grant already covers what the function does. Neither breaks a built add-on: one that does not import the addition is unaffected, and a host without it refuses, at load, an add-on that does. So the set of capabilities grows after 1.0, and an add-on built against 1.0 loads on every 1.x host. |
-| The loop's traits and registries | `corduroy-harness`: what extensions implement or register in (`Operation`, `Operations`, `Loop`, `Loops`, `Provider`) | stable | As for the core: defaults for new methods, `#[non_exhaustive]` for types that grow. |
+| The loop's traits and registries | `corduroy-harness`: what extensions implement or register in (`Layer`, `Layers`, `Due`, `Taken`, `Loop`, `Loops`, `Provider`) | stable | As for the core: defaults for new methods, `#[non_exhaustive]` for types that grow. |
 | The add-on host's Rust API | `corduroy-wasm` | stable | Added to, not changed. |
 | The log | The event and the topics marked as contract ([What the record promises](#what-the-record-promises)); `corduroy-jsonl`'s file is one store's format | stable | The header's schema version changes when a line's shape does, or a name every reader depends on (version 4 changed two, before 1.0, and the older names are still read). Events gain fields; they do not lose or repurpose them. A log written by 1.0 or later is read by every later version. The other way round is not promised: an older program is helped with a newer log only by the rule that readers ignore topics and fields they do not know. |
 | The standard extensions and the agent file | `corduroy-std`, `crates/corduroy-cli` | stable | What a kind does and how it is configured stays; kinds and keys are added, not renamed. An unknown key is an error, so a typo is never a silently ignored grant. |
@@ -2358,8 +2397,9 @@ A deny or an ask always carries a reason. A denied tool call becomes an error to
 holding that reason, so the model learns what was wrong and can try again, as with any other
 tool failure.
 
-**How `tool/call` is gated (built).** A loop step, `GateOperation`, sits between the prompt
-and the tools step. For each call of the model's message it asks the gates once, with
+**How `tool/call` is gated (built).** The standard step asks the gates between the prompt
+and the tools step, whatever the layers left, and a loop of one's own does with
+`Run::ask_gates`. For each call of the model's message it asks the gates once, with
 `{"session", "id", "tool", "input", "read-only", "caller"}` (`caller` is `agent`), and
 stores the decision as `gate/decision` in that step's commit, so the decision is in the log before the tool can start. An allowed
 call goes on to the tools step; a denied one is answered with an error result. A call a gate
@@ -2521,7 +2561,7 @@ each once:
   gives `unknown-tool`, `invalid-input`, `failed` or `denied`; the harness gives `refused`
   (a gate or the person said no), `not-run`, `interrupted`, `timed-out` and `lost`. The list
   grows only by the core adding a word, and a reader takes a word it does not know as
-  `failed`, so a log written by a later version still reads. An operation that refuses a
+  `failed`, so a log written by a later version still reads. A layer that refuses a
   call says `refused` (`ToolResult::failed_as`), and `failed` where it says nothing.
 - *The result.* What the tool says its work came to, `"returned"` (`Returned`): its own
   `code`, a whole number (an exit status, an HTTP status), and, only where the tool can
@@ -2842,7 +2882,7 @@ All but the last point are built; kernel state is *planned*.
   | `tool/start` only | It may or may not have run. It is made again if its tool is `replay_safe`; otherwise the harness records an `interrupted` error result and the model recovers, as with any other tool failure. |
 
   Only the call that was actually running when the process died is ever in doubt. Results
-  that do not come from a plugin's tool (a custom operation refusing a call, a call nobody
+  that do not come from a plugin's tool (a layer refusing a call, a call nobody
   handles) are still recorded with their message, as before.
 - **Crash loops.** Each `continue_run` of an unfinished run is a `run/restart` event; past
   `Harness::with_restart_limit` (default 5) the run ends as `Status::Failed`, recorded in the
@@ -3815,7 +3855,7 @@ the step it waits on is done.
     `<plugin>/<what>` and a message for a busy session queued in the log; the driver, and
     the command's three ways of running it; an instance of an add-on for each session;
     children of one message run together; the session's snapshot readable, a single tool
-    call with its trail on `Run`, a context for `Operation::run`, and `Run` no longer
+    call with its trail on `Run`, a context for a layer that is not the whole harness, and `Run` no longer
     handing out the harness; `write` and `edit` telling one session's reading from
     another's, which waits on the instance for each session.
 17. How [people meet it](#how-people-meet-it). *Built:* `secret` on a provider entry, its
@@ -3859,8 +3899,8 @@ the step it waits on is done.
     take one back and promote one; operator approval to add, change or remove a guard,
     and a command that takes one out;
     a plugin's and a loop's message recorded under their
-    own source, an operation's included; `Role`, `Source` and `Verdict` closed on purpose; a
-    loop's own tool call with its trail; every request shaped whichever loop asks, a shaper
+    own source, a layer's included; `Role`, `Source` and `Verdict` closed on purpose; a
+    loop's own tool call with its trail; every request shaped whichever loop asks (built), a shaper
     handed each message's source, and one that marks who spoke, on in the default agent.
 19. [What a session runs on](#what-a-session-runs-on). *Decided, not built:* the native loop
     that asks an add-on's service for each step, and the set of actions it may answer with;
@@ -3921,8 +3961,8 @@ settled by 1.0 is there as well, and one that can wait is only here.
   session names its parent, branching can be added as "a new session whose parent is event N
   of another" without changing the log. A [spike](prototypes.md#x8-a-session-that-branches-from-another)
   bears that out, and found where a branch can and cannot begin.
-- **Operations from plugins.** Loop steps are native `Operation`s, which extensions
-  register in `Operations`. An add-on will not get an export for one: the
+- **Layers from plugins.** What takes part in a step is a native `Layer`, which extensions
+  register in `Layers`. An add-on will not get an export for one: the
   exports are closed at six ([How the add-on world grows](#how-the-add-on-world-grows)). It
   says what a run's steps are through a service the harness asks at each step. Decided,
   not built ([What a session runs on](#what-a-session-runs-on)); a description a native

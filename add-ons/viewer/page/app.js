@@ -988,10 +988,8 @@
       ['Kernels', now.kernels, 'where commands run'],
       ['Services', now.services, 'what add-ons can call on each other for'],
       ['Gates', now.gates, 'what decides at the points below'],
-      ['Loop steps', now.steps, 'what extensions added to every step'],
       ['Loops', now.loops, 'what a step can be'],
-      ['Layers', now.layers, 'what takes part in a step (a prototype)'],
-      ['Shapers', now.shapers, 'what changes a request before it is sent (a prototype)'],
+      ['Layers', now.layers, 'what extensions added to every step'],
       ['Front ends', now.fronts, 'what a person reaches it through besides the terminal'],
     ];
     return [

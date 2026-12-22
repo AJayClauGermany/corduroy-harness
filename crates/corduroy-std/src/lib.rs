@@ -10,6 +10,7 @@
 //! | The event log | [`jsonl`] | a JSON Lines file in the workspace |
 //! | Kernels | [`shell`] | a persistent shell: POSIX (`sh`, `bash`) or PowerShell (on every Windows) |
 //! | Outbound HTTP | [`http`] | the client behind the `http` capability, which never follows redirects |
+//! | Compaction | [`compaction`] | the layer that puts a summary in place of the start of a long conversation, where a plugin provides the `compaction` service |
 //! | Models | [`providers`] | Anthropic, OpenAI-compatible, Ollama and others |
 //! | MCP | [`mcp`] | MCP servers' tools, over standard input and output or HTTP |
 //! | Secrets | [`extension::KEYRING_SECRET`], [`extension::ENV_SECRET`], [`extension::CHATGPT_SECRET`] | credentials kept in the system's keyring ([`keyring`], put there with a [`Keep`]), read from the environment, or a `ChatGPT` plan signed in to through the browser ([`chatgpt`], [`sign_in`]); never handed to a plugin |
@@ -42,6 +43,7 @@
 )]
 
 pub mod add_on_host;
+pub mod compaction;
 pub mod extension;
 pub mod nudges;
 pub mod places;
@@ -66,8 +68,8 @@ pub use corduroy_page as page;
 pub use corduroy_providers as providers;
 pub use corduroy_shell as shell;
 pub use extension::{
-    Asked, Built, CHATGPT_SECRET, ENV_SECRET, Extensions, KEYRING_SECRET, MCP, NUDGES, OLD_KEYRING,
-    PAGE, kernel_kind, secret_kind,
+    Asked, Built, CHATGPT_SECRET, COMPACTION_LAYER, ENV_SECRET, Extensions, KEYRING_SECRET, MCP,
+    NUDGES, OLD_KEYRING, PAGE, kernel_kind, secret_kind,
 };
 pub use places::{DATA_DIR, Places};
 pub use secrets::{Keep, State};
@@ -118,15 +120,15 @@ impl Default for Standard {
 }
 
 impl Standard {
-    /// The standard set: the [built-in kinds](Extensions::builtin), the HTTP client for
-    /// every agent, the event log in a JSON Lines file, the system's keyring, and add-ons by
+    /// The standard set: the [built-in kinds](Extensions::builtin), the HTTP client and the
+    /// [compaction layer](compaction) for every agent, the event log in a JSON Lines file, the system's keyring, and add-ons by
     /// the reference add-on host ([`add_on_host::WASM`]).
     #[must_use]
     pub fn new() -> Self {
         let env: Arc<secrets::Stand> = Arc::new(secrets::env_state);
         let bare = Self {
             kinds: Extensions::none(),
-            defaults: vec!["http-client".to_owned()],
+            defaults: vec!["http-client".to_owned(), COMPACTION_LAYER.to_owned()],
             log: Arc::new(|path| jsonl::open(path).map_err(|error| error.to_string())),
             read: Arc::new(|path| jsonl::read(path).map_err(|error| error.to_string())),
             remove: Arc::new(|path, session| {

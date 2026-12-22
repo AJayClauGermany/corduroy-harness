@@ -598,7 +598,7 @@ that `continue` takes it on with the wait already over.
 
 *Answers:* [G19](open-questions.md#g19-who-decides-what-the-model-sees), by
 [X28](prototypes.md#x28-an-add-on-that-shapes-what-the-model-is-sent). Without the key
-only the shapers compiled in can change a request. With it the add-on that provides the
+only a layer compiled in can change a request. With it the add-on that provides the
 service `shaping`, one the agent wrote among them, changes each request before it is
 sent.
 
@@ -713,7 +713,7 @@ ask_again = 1
 Try it with a small model, which is the one that calls tools that are not there
 (`examples/small-model/corduroy.toml`, with the line added). With `calls = "together"`
 added too, both take part in the step
-([X45](prototypes.md#x45-one-layer-in-place-of-three)): try it both ways.
+(each is a [layer](design.md#one-way-to-take-part-in-a-step)): try it both ways.
 
 ```bash
 corduroy run "list the files here, then say how many there are"

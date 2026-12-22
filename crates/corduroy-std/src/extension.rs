@@ -64,6 +64,10 @@ pub const PAGE: &str = "page";
 /// nothing, or makes the same call over and over ([`crate::nudges`]).
 pub const NUDGES: &str = "nudges";
 
+/// The kind of the extension that puts a summary in place of the start of a long
+/// conversation ([`compaction`](crate::compaction)), which every agent gets.
+pub const COMPACTION_LAYER: &str = "compaction-layer";
+
 /// The extension kind a `[secrets.<name>]` entry of `kind` is built from: `<kind>-secret`.
 #[must_use]
 pub fn secret_kind(kind: &str) -> String {
@@ -619,6 +623,12 @@ impl Extensions {
             .kind("http-client", |asked| {
                 asked.only(&[])?;
                 Ok(Box::new(corduroy_http::http_client()))
+            })
+            .kind(COMPACTION_LAYER, |asked| {
+                asked.only(&[])?;
+                Ok(Box::new(crate::compaction::compaction(
+                    asked.name.to_owned(),
+                )))
             })
             .kind(PAGE, page_in)
             .kind(NUDGES, nudges_in)

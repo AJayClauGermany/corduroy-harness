@@ -76,7 +76,7 @@
 //! conversation, and in the log, but are hidden from the model: it sees the summary, a short
 //! acknowledgement, and the messages from `keep_from` on. Which messages to summarise, and
 //! how, is the business of the plugin that provides the [`COMPACTION`] service; see
-//! [`Compact`](crate::Compact).
+//! [`Run::cut`](crate::Run::cut).
 //!
 //! [`Harness::continue_run`]: crate::Harness::continue_run
 //! [`Harness::answer`]: crate::Harness::answer
@@ -1047,7 +1047,7 @@ impl Session {
     }
 
     /// The answers the model gave since the last message that were
-    /// [set aside](Effect::aside), oldest first. A prototype (G28; X34, X45): how a layer
+    /// [set aside](Effect::aside), oldest first. A prototype (G28; X34): how a layer
     /// that asks again knows at the next step what was wrong, and how often it has asked.
     #[must_use]
     pub fn asides(&self) -> &[Aside] {
@@ -2997,7 +2997,7 @@ fn given(payload: &str) -> (Option<String>, Option<String>) {
 /// Where the start of a conversation could give way to a summary, and what that would hide.
 ///
 /// It is what [`Run::cut`](crate::Run::cut) finds. The harness chooses the place, so that no
-/// tool call is parted from its result. A prototype (G35; X45).
+/// tool call is parted from its result.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Cut {

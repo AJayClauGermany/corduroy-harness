@@ -232,10 +232,11 @@ reviewer to look for). Grants: `kernel`, `fs-read`, `llm`.
 
 ## compact
 
-Auto-compaction: provides the `compaction` service the harness asks before each step. When a
+Auto-compaction: provides the `compaction` service, which the extension
+`compaction-layer` that every agent has asks before each request. When a
 request passes `max_tokens` input tokens, or the conversation passes `max_messages`, the
 start of it is summarised; the messages stay in the log, hidden from the model. The
-harness chooses where to cut: where the turn began, or, while a turn is under way, before
+extension chooses where to cut: where the turn began, or, while a turn is under way, before
 its last step, so one long run is summarised as it goes. A session whose last run ended
 because its request was more than the model holds is summarised before its next request
 whatever the counts say. What is sent to the summariser is held to half of what the
