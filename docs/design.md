@@ -3631,6 +3631,15 @@ harness.
 | Code Mode | `code-mode` | add-on + kernel | a bridge from a kernel back to the harness |
 | Recipes and sub-recipes | the agent file of `corduroy` | host configuration | done for one agent; sub-recipes wait on sessions |
 
+**What the default agent turns on.** Having a feature is not offering it. Every tool a
+plugin registers is described to the model in every request, and a model with a long list
+reaches for what the task does not need ([what the first pass
+found](local-model-findings.md)). So the agent `corduroy init` writes lists the shipped
+add-ons with their grants, and turns on only what work in a workspace takes: the file tools,
+`bash`, search, a web page and the date, with the gates, the context files, compaction and
+the viewer, which offer the model no tool. The rest are off, a line each from being on.
+`review` is on where another vendor's model would do it.
+
 **Left out of the baseline.** Apps, computer control, the auto-visualiser and the tutorial
 are tied to Goose's desktop application. The scheduler and ACP are front ends: they drive a
 harness from outside and need nothing from the core beyond sessions and signals.
@@ -3694,7 +3703,7 @@ the step it waits on is done.
      nobody there, waits in the log for `corduroy continue`.
    - *Done:* the add-ons that waited on nothing: `hints`, `todo`, `memory`, `recall`,
      `summarize`, `inspect`, `add-on-manager`, and `tree` in `pi-tools`, each a Rust guest
-     of under 120 KB, all but `add-on-manager` in the default agent.
+     of under 120 KB.
    - *Done:* MCP. A server over stdio is a long-lived process with pipes, which
      `Kernel::exec` cannot hold, so kernels gained `Kernel::spawn` (refused by default;
      `ShellKernel` starts the process in its directory and process group): the rule that

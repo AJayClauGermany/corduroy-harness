@@ -4,9 +4,9 @@
 #   cargo corduroy -- --agent examples/local-model/corduroy.toml --workspace DIR run "..."
 #
 # The model is an ordinary `openai-compatible` provider pointing at the llama.cpp server the
-# script starts on 127.0.0.1. Everything else is the default agent (`corduroy init`), so a run
-# goes through the same plugins, gates and log as one against a hosted model. `cargo eval`
-# runs its tasks against this file.
+# script starts on 127.0.0.1. Everything else is as in the agent `corduroy init` writes, but
+# with more of the shipped add-ons on (skills, a to-do list, memory, recall, summarize and
+# sub-agents), so that `cargo eval`, which runs its tasks against this file, tries them too.
 
 # The prompt does not spell out where the workspace is: a small model copies a long absolute
 # path into every call, or mistypes it, and a relative path always works.

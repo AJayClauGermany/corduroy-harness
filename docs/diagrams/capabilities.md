@@ -141,10 +141,10 @@ flowchart LR
     c_http[/"http"/]
   end
   subgraph g_Event_stream["Event stream"]
-    c_events[/"events"/]
     c_log_read[/"log-read"/]
-    c_state[/"state"/]
     c_log[/"log"/]
+    c_events[/"events"/]
+    c_state[/"state"/]
   end
   subgraph g_The_instance["The instance"]
     c_clock[/"clock"/]
@@ -167,11 +167,6 @@ flowchart LR
   a_search --> c_fs_read
   a_fetch(["fetch"])
   a_fetch --> c_http
-  a_skills(["skills"])
-  a_skills --> c_fs_read
-  a_skills --> c_fs_write
-  a_skills --> c_events
-  a_skills --> c_log_read
   a_approval(["approval"])
   a_inspect(["inspect"])
   a_inspect --> c_log_read
@@ -179,23 +174,6 @@ flowchart LR
   a_hints --> c_fs_read
   a_today(["today"])
   a_today --> c_clock
-  a_todo(["todo"])
-  a_todo --> c_state
-  a_todo --> c_session
-  a_memory(["memory"])
-  a_memory --> c_fs_read
-  a_memory --> c_fs_write
-  a_recall(["recall"])
-  a_recall --> c_log_read
-  a_summarize(["summarize"])
-  a_summarize --> c_fs_read
-  a_summarize --> c_llm
-  a_review(["review"])
-  a_review --> c_fs_read
-  a_review --> c_kernel
-  a_review --> c_llm
-  a_subagents(["subagents"])
-  a_subagents --> c_service
   a_compact(["compact"])
   a_compact --> c_llm
   a_viewer(["viewer"])
@@ -203,6 +181,28 @@ flowchart LR
   a_viewer --> c_fs_read
   a_viewer --> c_fs_write
   a_viewer --> c_log
+  a_review(["review"])
+  a_review --> c_fs_read
+  a_review --> c_kernel
+  a_review --> c_llm
+  a_skills(["skills"])
+  a_skills -.-> c_fs_read
+  a_skills -.-> c_fs_write
+  a_skills -.-> c_events
+  a_skills -.-> c_log_read
+  a_todo(["todo"])
+  a_todo -.-> c_state
+  a_todo -.-> c_session
+  a_memory(["memory"])
+  a_memory -.-> c_fs_read
+  a_memory -.-> c_fs_write
+  a_recall(["recall"])
+  a_recall -.-> c_log_read
+  a_summarize(["summarize"])
+  a_summarize -.-> c_fs_read
+  a_summarize -.-> c_llm
+  a_subagents(["subagents"])
+  a_subagents -.-> c_service
   a_add_on_manager(["add-on-manager"])
   a_add_on_manager -.-> c_fs_read
   a_add_on_manager -.-> c_add_ons
@@ -215,19 +215,19 @@ flowchart LR
 | `pi-tools` | `fs-read`: `{workspace}/**`<br/>`fs-write`: `{workspace}/**`; deny `{workspace}/.git/**`<br/>`kernel`: `shell` |  |  |  |  |
 | `search` | `fs-read`: `{workspace}/**` |  |  |  |  |
 | `fetch` | `http`: `*` |  |  |  |  |
-| `skills` | `fs-read`: `{data}/skills/**`<br/>`fs-write`: `{data}/skills/**`<br/>`events`: `skills/*`<br/>`log-read`: `*:tool/result`, `*:run/end` |  | `tool/result`, `run/end` | yes |  |
 | `approval` | none | `tool/call` |  |  |  |
 | `inspect` | `log-read`: `*:tool/result`, `*:run/end` | `tool/call` | `tool/result`, `run/end` | yes |  |
 | `hints` | `fs-read`: `{workspace}/AGENTS.md`, `{workspace}/.goosehints`, `{workspace}/CLAUDE.md` |  |  | yes |  |
 | `today` | `clock`: `wall` |  |  | yes |  |
-| `todo` | `state`: `*`<br/>`session`: `*` |  |  | yes |  |
-| `memory` | `fs-read`: `{data}/memory/**`<br/>`fs-write`: `{data}/memory/**` |  |  | yes |  |
-| `recall` | `log-read`: `*:message`, `*:session/start` |  |  |  |  |
-| `summarize` | `fs-read`: `{workspace}/**`<br/>`llm`: `main/model` |  |  |  |  |
-| `review` | `fs-read`: `{workspace}/**`<br/>`kernel`: `shell`<br/>`llm`: `review_model` |  |  |  |  |
-| `subagents` | `service`: `sessions` |  |  |  |  |
 | `compact` | `llm`: `main/model` |  |  |  | `compaction` |
 | `viewer` | `log-read`: `*`<br/>`fs-read`: `{data}/viewer/**`<br/>`fs-write`: `{data}/viewer/**`<br/>`log`: `*` |  | `session/start`, `message`, `tool/call`, `gate/decision`, `gate/answer`, `tool/result`, `tool/wait`, `run/stop`, `run/end`, `plugin/failed`, `add-on/stopped` |  |  |
+| `review` | `fs-read`: `{workspace}/**`<br/>`kernel`: `shell`<br/>`llm`: `review_model` |  |  |  |  |
+| `skills` (off) | `fs-read`: `{data}/skills/**`<br/>`fs-write`: `{data}/skills/**`<br/>`events`: `skills/*`<br/>`log-read`: `*:tool/result`, `*:run/end` |  | `tool/result`, `run/end` | yes |  |
+| `todo` (off) | `state`: `*`<br/>`session`: `*` |  |  | yes |  |
+| `memory` (off) | `fs-read`: `{data}/memory/**`<br/>`fs-write`: `{data}/memory/**` |  |  | yes |  |
+| `recall` (off) | `log-read`: `*:message`, `*:session/start` |  |  |  |  |
+| `summarize` (off) | `fs-read`: `{workspace}/**`<br/>`llm`: `main/model` |  |  |  |  |
+| `subagents` (off) | `service`: `sessions` |  |  |  |  |
 | `add-on-manager` (off) | `fs-read`: `{data}/add-ons/**`<br/>`add-ons`: `*`<br/>`state`: `*`<br/>`session`: `*` |  |  |  |  |
 
 ## The capabilities

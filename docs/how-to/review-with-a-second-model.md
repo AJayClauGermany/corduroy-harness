@@ -13,7 +13,8 @@ corduroy init
 ```
 
 The agent file it writes runs Claude in the loop and gives it the `review` tool, which asks
-OpenAI's model through a second provider:
+OpenAI's model through a second provider. (With one key the `review` entry is there and off:
+the same model would review what it wrote. Take its `enabled = false` out if you want that.)
 
 ```toml
 provider = "main"

@@ -578,6 +578,16 @@ impl AgentFile {
             .collect()
     }
 
+    /// The bare names `[tools]` gives the tools of the add-ons that are listed and off.
+    fn names_off(&self) -> Vec<String> {
+        self.add_ons
+            .iter()
+            .filter(|entry| !entry.enabled)
+            .flat_map(|entry| self.bare_of(&entry.name))
+            .map(|(_, bare)| bare)
+            .collect()
+    }
+
     fn bare_of(&self, name: &str) -> Vec<(String, String)> {
         self.tools
             .iter()
@@ -810,6 +820,7 @@ impl Served {
         let (shell, said) = shell_of_this_system();
         DEFAULT
             .replace("{{reviewer}}", "")
+            .replace("{{review_off}}", REVIEW_OFF)
             .replace("{{secrets}}", &secrets)
             .replace("{{credential}}", &reached)
             .replace(
@@ -976,8 +987,8 @@ impl Starter {
         text
     }
 
-    /// The agent file: the model, the shell, the shipped add-ons with their grants, and
-    /// where the keys come from, if that is said.
+    /// The agent file: the model, the shell, the shipped add-ons with their grants, most of
+    /// them off, and where the keys come from, if that is said.
     #[must_use]
     pub fn text(self) -> String {
         let (kind, model) = self.vendor.provider();
@@ -987,23 +998,27 @@ impl Starter {
                 String::new(),
                 format!("main/{model}"),
                 "The same model, with fresh eyes, reviews",
+                REVIEW_OFF,
             )
         };
-        let (reviewer, review_model, review_said) = self.reviewer.map_or_else(alone, |other| {
-            let (kind, model) = other.provider();
-            (
-                format!(
-                    "\n# A second provider, so another vendor's model reviews what the main \
+        let (reviewer, review_model, review_said, review_off) =
+            self.reviewer.map_or_else(alone, |other| {
+                let (kind, model) = other.provider();
+                (
+                    format!(
+                        "\n# A second provider, so another vendor's model reviews what the main \
                      one writes.\n[providers.reviewer]\nkind = \"{kind}\"\n{}",
-                    self.credential(other)
-                ),
-                format!("reviewer/{model}"),
-                "Another vendor's model reviews",
-            )
-        });
+                        self.credential(other)
+                    ),
+                    format!("reviewer/{model}"),
+                    "Another vendor's model reviews",
+                    "",
+                )
+            });
         let (shell, said) = shell_of_this_system();
         DEFAULT
             .replace("{{reviewer}}", &reviewer)
+            .replace("{{review_off}}", review_off)
             .replace("{{secrets}}", &self.secrets_text())
             .replace("{{credential}}", &self.credential(self.vendor))
             .replace("{{review_said}}", review_said)
@@ -1015,7 +1030,14 @@ impl Starter {
     }
 }
 
+/// The line that leaves `review` off, where the model that reviews would be the one that
+/// wrote the change.
+const REVIEW_OFF: &str = "enabled = false   # take this line out to turn it on\n";
+
 /// The agent `corduroy init` writes, and the one used when there is no agent file.
+///
+/// It lists every shipped add-on with its grants, and turns on the few an agent needs to
+/// work in a workspace: each tool more is paid for in every request.
 const DEFAULT: &str = r#"# A corduroy agent. Everything it can do is listed here; edit to change it.
 # Strings may use {workspace}, {data} (the .corduroy directory) and {home}.
 
@@ -1051,7 +1073,7 @@ kind = "{{kind}}"   # anthropic, openai, ollama, *-compatible, or a provider oi-
 # The names the model knows the tools by. Each add-on's tool is named <add-on>__<tool>
 # (pi-tools__read); a line here gives it a shorter name, and a name belongs to one tool.
 # Take a line out and the tool keeps its full name; point one at another add-on's tool to
-# have that tool go by the name.
+# have that tool go by the name. The names of an add-on that is off wait for it.
 [tools]
 read = "pi-tools__read"
 write = "pi-tools__write"
@@ -1119,18 +1141,6 @@ name = "fetch"
 path = "fetch.wasm"
 grants = { http = "*" }
 
-# Procedures the agent saves for itself.
-[[add-ons]]
-name = "skills"
-path = "skills.wasm"
-config = { dir = "{data}/skills" }
-[add-ons.grants]
-fs-read = ["{data}/skills/**"]
-fs-write = ["{data}/skills/**"]
-events = "skills/*"
-# What it hears, which only `[experimental] hearing = "granted"` holds it to.
-log-read = ["*:tool/result", "*:run/end"]
-
 # Asks you before any tool that changes something: auto, smart, approve or chat. Tools that
 # only change the agent's own notes are allowed.
 [[add-ons]]
@@ -1165,49 +1175,6 @@ name = "today"
 path = "today.wasm"
 grants = { clock = "wall" }
 
-# A todo list for each session, kept across turns and restarts.
-[[add-ons]]
-name = "todo"
-path = "todo.wasm"
-grants = { state = "*", session = "*" }
-
-# Memories by category, as Markdown files you can read and edit.
-[[add-ons]]
-name = "memory"
-path = "memory.wasm"
-config = { dir = "{data}/memory" }
-grants = { fs-read = ["{data}/memory/**"], fs-write = ["{data}/memory/**"] }
-
-# Search earlier sessions in the log.
-[[add-ons]]
-name = "recall"
-path = "recall.wasm"
-grants = { log-read = ["*:message", "*:session/start"] }
-
-# Files read and summarized by a model of its own. An add-on names a model as
-# <provider>/<model>, and its llm grant says which models it may ask.
-[[add-ons]]
-name = "summarize"
-path = "summarize.wasm"
-config = { model = "main/{{model}}" }
-grants = { fs-read = ["{workspace}/**"], llm = "main/{{model}}" }
-
-# {{review_said}} the changes in the workspace (git diff and new files) and says
-# what is wrong, for the agent to fix before it reports the work done. To have another model
-# review, name it here and in the llm grant, as <provider>/<model>.
-[[add-ons]]
-name = "review"
-path = "review.wasm"
-config = { model = "{{review_model}}", kernel = "shell", dir = "{workspace}" }
-grants = { fs-read = ["{workspace}/**"], kernel = "shell", llm = "{{review_model}}" }
-
-# Hands a task to a sub-agent with the same tools and its own conversation, and waits for
-# its answer. The sub-agent's own tool calls pass the same gates.
-[[add-ons]]
-name = "subagents"
-path = "subagents.wasm"
-grants = { service = "sessions" }
-
 # Condenses the start of a long conversation into a summary once a request passes three
 # quarters of what the model holds (100000 tokens if the model does not say; set max_tokens
 # to choose). The messages stay in the log.
@@ -1231,8 +1198,73 @@ fs-read = ["{data}/viewer/**"]
 fs-write = ["{data}/viewer/**"]
 log = "*"
 
+# {{review_said}} the changes in the workspace (git diff and new files) and says
+# what is wrong, for the agent to fix before it reports the work done. To have another model
+# review, name it here and in the llm grant, as <provider>/<model>.
+[[add-ons]]
+name = "review"
+path = "review.wasm"
+{{review_off}}config = { model = "{{review_model}}", kernel = "shell", dir = "{workspace}" }
+grants = { fs-read = ["{workspace}/**"], kernel = "shell", llm = "{{review_model}}" }
+
+# The add-ons from here on are off: each offers the model more tools, and what a tool says of
+# itself is sent with every request. To turn one on, take its `enabled = false` out. Its
+# grants, its tools' names in [tools] and their place on approval's allow list are ready.
+
+# Procedures the agent saves for itself.
+[[add-ons]]
+name = "skills"
+path = "skills.wasm"
+enabled = false
+config = { dir = "{data}/skills" }
+[add-ons.grants]
+fs-read = ["{data}/skills/**"]
+fs-write = ["{data}/skills/**"]
+events = "skills/*"
+# What it hears, which only `[experimental] hearing = "granted"` holds it to.
+log-read = ["*:tool/result", "*:run/end"]
+
+# A todo list for each session, kept across turns and restarts.
+[[add-ons]]
+name = "todo"
+path = "todo.wasm"
+enabled = false
+grants = { state = "*", session = "*" }
+
+# Memories by category, as Markdown files you can read and edit.
+[[add-ons]]
+name = "memory"
+path = "memory.wasm"
+enabled = false
+config = { dir = "{data}/memory" }
+grants = { fs-read = ["{data}/memory/**"], fs-write = ["{data}/memory/**"] }
+
+# Search earlier sessions in the log.
+[[add-ons]]
+name = "recall"
+path = "recall.wasm"
+enabled = false
+grants = { log-read = ["*:message", "*:session/start"] }
+
+# Files read and summarized by a model of its own. An add-on names a model as
+# <provider>/<model>, and its llm grant says which models it may ask.
+[[add-ons]]
+name = "summarize"
+path = "summarize.wasm"
+enabled = false
+config = { model = "main/{{model}}" }
+grants = { fs-read = ["{workspace}/**"], llm = "main/{{model}}" }
+
+# Hands a task to a sub-agent with the same tools and its own conversation, and waits for
+# its answer. The sub-agent's own tool calls pass the same gates.
+[[add-ons]]
+name = "subagents"
+path = "subagents.wasm"
+enabled = false
+grants = { service = "sessions" }
+
 # Lets the model load more add-ons from the add-on directory, never granting more than this
-# entry holds. Off by default.
+# entry holds.
 [[add-ons]]
 name = "add-on-manager"
 path = "add_on_manager.wasm"
@@ -1401,6 +1433,8 @@ type Bare = Vec<(String, String)>;
 #[derive(Debug)]
 struct Held {
     tools: BTreeMap<String, String>,
+    /// The bare names of the tools of the add-ons that are listed and off.
+    off: Vec<String>,
     add_ons: Vec<Placed>,
     /// The rest of the file, as the agent was put together from it.
     rest: AgentFile,
@@ -1538,6 +1572,7 @@ impl Agent {
         self.in_place.with(|held| {
             held.add_ons = now;
             held.tools.clone_from(&file.tools);
+            held.off = file.names_off();
         });
         Ok(read)
     }
@@ -1612,17 +1647,20 @@ impl Agent {
     /// The names on the `allow` and `deny` lists of the shipped approval gate (an add-on
     /// whose component is `approval.wasm`) that no tool goes by: a line of `[tools]` taken
     /// out, or a tool renamed, leaves a list naming nothing, and a `deny` that names nothing
-    /// refuses nothing.
+    /// refuses nothing. A name on `allow` that `[tools]` gives to an add-on listed and off
+    /// is not one of them: it waits for the add-on to be turned on.
     #[must_use]
     pub fn unmatched(&self) -> Vec<Unmatched> {
-        let gates: Vec<AddOnEntry> = self.in_place.with(|held| {
-            held.add_ons
+        let (gates, off): (Vec<AddOnEntry>, Vec<String>) = self.in_place.with(|held| {
+            let gates = held
+                .add_ons
                 .iter()
                 .filter(|placed| {
                     Path::new(&placed.entry.path).file_name() == Some(OsStr::new(APPROVAL))
                 })
                 .map(|placed| placed.entry.clone())
-                .collect()
+                .collect();
+            (gates, held.off.clone())
         });
         let tools = self.harness.tools();
         let mut unmatched = Vec::new();
@@ -1631,6 +1669,7 @@ impl Agent {
                 unmatched.extend(
                     listed(gate, list)
                         .filter(|name| tools.get(name).is_none())
+                        .filter(|name| list == "deny" || !off.contains(name))
                         .map(|name| Unmatched {
                             add_on: gate.name.clone(),
                             list,
@@ -1793,6 +1832,7 @@ pub fn assemble_from(
     file.experimental.settle(&harness)?;
     let held = Held {
         tools: file.tools.clone(),
+        off: file.names_off(),
         add_ons: in_place,
         rest: file.clone(),
     };
@@ -2237,9 +2277,18 @@ mod tests {
         let file = AgentFile::parse(&AgentFile::default_text()).unwrap();
         assert_eq!(file.provider, "main");
         assert_eq!(file.add_ons.len(), 17);
+        let on: Vec<&str> = file
+            .add_ons
+            .iter()
+            .filter(|add_on| add_on.enabled)
+            .map(|add_on| add_on.name.as_str())
+            .collect();
         assert_eq!(
-            file.add_ons.iter().filter(|add_on| add_on.enabled).count(),
-            16
+            on,
+            [
+                "pi-tools", "search", "fetch", "approval", "inspect", "hints", "today", "compact",
+                "viewer"
+            ]
         );
         assert!(file.add_ons[0].grants.contains_key("kernel"));
         assert_eq!(file.narrow(), Vec::<Narrow>::new());
@@ -2291,8 +2340,9 @@ mod tests {
         );
     }
 
-    /// The model the default agent's `review` asks, and the providers it has.
-    fn reviewing(anthropic: bool, openai: bool) -> (String, String, Vec<String>) {
+    /// The model the default agent's `review` asks, whether it is on, and the providers the
+    /// agent has.
+    fn reviewing(anthropic: bool, openai: bool) -> (String, String, bool, Vec<String>) {
         let starter = Starter::choose(None, anthropic, openai, Keys::Keyring);
         let file = AgentFile::parse(&starter.text()).unwrap();
         let review = file.add_ons.iter().find(|p| p.name == "review").unwrap();
@@ -2302,12 +2352,13 @@ mod tests {
             .to_owned();
         assert!(review.grants.contains_key("llm"));
         let providers = file.providers.keys().cloned().collect();
-        (file.model, model, providers)
+        (file.model, model, review.enabled, providers)
     }
 
     #[test]
     fn with_both_keys_the_other_vendor_reviews() {
-        let (main, review, providers) = reviewing(true, true);
+        let (main, review, on, providers) = reviewing(true, true);
+        assert!(on);
         assert_eq!(main, Vendor::Anthropic.provider().1);
         assert_eq!(review, format!("reviewer/{}", Vendor::OpenAi.provider().1));
         assert_eq!(providers, ["main", "reviewer"]);
@@ -2497,9 +2548,13 @@ mod tests {
     }
 
     #[test]
-    fn with_one_key_the_same_model_reviews() {
+    fn with_one_key_the_same_model_would_review_and_is_off() {
         for (anthropic, openai) in [(true, false), (false, true), (false, false)] {
-            let (main, review, providers) = reviewing(anthropic, openai);
+            let (main, review, on, providers) = reviewing(anthropic, openai);
+            assert!(
+                !on,
+                "the model that wrote the change reviews only where asked to"
+            );
             assert_eq!(format!("main/{main}"), review);
             assert_eq!(providers, ["main"]);
         }

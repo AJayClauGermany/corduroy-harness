@@ -630,6 +630,9 @@ after them.
 prompt_order = "steady-first"
 ```
 
+The prompt needs the `memory` and `todo` add-ons, which the agent `init` writes leaves off:
+take the `enabled = false` out of each entry.
+
 ```bash
 corduroy run "save a memory that the tests run with cargo t, then write a todo list of three steps and work through it"
 ```

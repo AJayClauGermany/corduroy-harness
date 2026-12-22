@@ -34,7 +34,7 @@ config = { mode = "smart", allow = ["todo_write", "memory_save"], deny = ["bash"
 Names are exact tool names, the ones the model is offered (`corduroy check` lists them): a
 bare name the [`[tools]`](../reference/agent-file.md#tools) table gives, or a full one,
 `<add-on>__<tool>` or `<server>__<tool>`. Take a line out of `[tools]` and a list that names
-its bare name names nothing.
+its bare name names nothing. A tool of an add-on you have turned off may stay on `allow`.
 `deny` wins over `allow`, and both win over the mode. To have pages fetched without a
 question each time, allow `web_fetch`, and consider keeping its `http` grant to the host
 names you mean ([fetch](../reference/shipped-add-ons.md#fetch)).
