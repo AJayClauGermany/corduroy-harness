@@ -2999,6 +2999,14 @@ written in its own glue, each added to `Agent` and tested from `web/`:
   records `model/retry` and voids what the live channel showed, for a web page that makes
   the request again on another device.
 
+**Since: a model behind an API.** The workbench was given the agent file's
+`openai-compatible` kind (OpenRouter, or any API that lets a web page call it) and a real
+Linux as its shell, to try the harness on many models and not on one. The core and the loop
+needed nothing. `chat` needed one thing: a gateway gives the reasoning of a model that signs
+or encrypts it as a list, `reasoning_details`, and wants it back unchanged while the model
+works through its tool calls. It was dropped. It is now kept as the signature of the
+message's thinking, so it is in the log and a reload loses nothing, and goes back as it came.
+
 **Still to decide.** Whether a browser is a platform 1.0 says anything of
 ([H10](open-questions.md#h10-which-platforms-does-10-promise)); whether the contract of an
 add-on host moves out from behind `std` (1); whether a kernel cell may wait (2); and the
