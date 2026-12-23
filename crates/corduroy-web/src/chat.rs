@@ -50,16 +50,26 @@ pub fn request(request: &ModelRequest) -> Value {
     Value::Object(body)
 }
 
-/// An assistant's message: its text, what it thought (`reasoning_content`, as the servers
-/// that show reasoning name it) and the calls it made.
+/// An assistant's message: its text, what it thought and the calls it made.
+///
+/// What it thought goes back as it came: as `reasoning_details` where the model gave those
+/// (see [`details`]), and as `reasoning_content`, the name the servers that show plain
+/// reasoning use, where it did not.
 fn assistant(message: &Message) -> Value {
     let mut text = String::new();
     let mut thinking = String::new();
+    let mut signed = Vec::new();
     let mut calls = Vec::new();
     for part in &message.parts {
         match part {
             Part::Text(more) => text.push_str(more),
-            Part::Thinking { text: more, .. } => thinking.push_str(more),
+            Part::Thinking {
+                text: more,
+                signature,
+            } => match signature.as_deref().and_then(details) {
+                Some(blocks) => signed.extend(blocks),
+                None => thinking.push_str(more),
+            },
             Part::ToolCall(call) => calls.push(json!({
                 "id": call.id,
                 "type": "function",
@@ -71,6 +81,9 @@ fn assistant(message: &Message) -> Value {
     let mut out = Map::new();
     out.insert("role".to_owned(), Value::from("assistant"));
     out.insert("content".to_owned(), Value::from(text));
+    if !signed.is_empty() {
+        out.insert("reasoning_details".to_owned(), Value::Array(signed));
+    }
     if !thinking.is_empty() {
         out.insert("reasoning_content".to_owned(), Value::from(thinking));
     }
@@ -78,6 +91,19 @@ fn assistant(message: &Message) -> Value {
         out.insert("tool_calls".to_owned(), Value::Array(calls));
     }
     Value::Object(out)
+}
+
+/// The blocks of a reply's `reasoning_details`, as a [`Part::Thinking`]'s signature holds them.
+///
+/// A gateway to many models (`OpenRouter`) gives the reasoning of one that signs or encrypts it as
+/// a list of blocks, and wants the list back unchanged while the model works through its
+/// tool calls. The list is what the provider vouches for, so it is the signature, written as
+/// JSON; `None` for a signature that is not one of these.
+fn details(signature: &str) -> Option<Vec<Value>> {
+    match serde_json::from_str(signature) {
+        Ok(Value::Array(blocks)) => Some(blocks),
+        _ => None,
+    }
 }
 
 /// A user's message: each tool result as a `tool` message of its own, then what the person
@@ -166,11 +192,15 @@ fn said_message(said: &Value, asked: usize) -> Result<Message, ProviderError> {
         .get("reasoning_content")
         .or_else(|| said.get("reasoning"))
         .and_then(Value::as_str)
-        .filter(|text| !text.is_empty());
-    if let Some(text) = thinking {
+        .unwrap_or_default();
+    let signature = said
+        .get("reasoning_details")
+        .filter(|blocks| blocks.as_array().is_some_and(|blocks| !blocks.is_empty()))
+        .map(ToString::to_string);
+    if !thinking.is_empty() || signature.is_some() {
         message = message.with(Part::Thinking {
-            text: text.to_owned(),
-            signature: None,
+            text: thinking.to_owned(),
+            signature,
         });
     }
     if let Some(text) = said
@@ -288,6 +318,38 @@ mod tests {
             from_whole.message.parts.first(),
             Some(Part::Thinking { text, .. }) if text == "look first"
         ));
+    }
+
+    #[test]
+    fn reasoning_a_provider_vouches_for_goes_back_as_it_came() {
+        let blocks = json!([
+            {"type": "reasoning.text", "text": "look first", "signature": "s1", "index": 0},
+            {"type": "reasoning.encrypted", "data": "b64==", "id": "r1", "index": 1},
+        ]);
+        let said = |reasoning: Value| {
+            let choice = json!({"message": {
+                "reasoning": reasoning,
+                "reasoning_details": &blocks,
+                "tool_calls": [{"id": "c1", "function": {"name": "ls", "arguments": "{}"}}],
+            }});
+            reply(&choice, 1).unwrap().message
+        };
+
+        // One the model shows, and one it keeps to itself: both are needed back.
+        for reasoning in [json!("look first"), Value::Null] {
+            let sent = request(&ModelRequest::new("m", "", vec![said(reasoning)]));
+            assert_eq!(sent["messages"][0]["reasoning_details"], blocks);
+            assert_eq!(sent["messages"][0].get("reasoning_content"), None);
+        }
+
+        // A signature of another provider's is not one of these: the text goes, as before.
+        let other = Message::assistant().with(Part::Thinking {
+            text: "hm".into(),
+            signature: Some("c2ln".into()),
+        });
+        let sent = request(&ModelRequest::new("m", "", vec![other]));
+        assert_eq!(sent["messages"][0]["reasoning_content"], "hm");
+        assert_eq!(sent["messages"][0].get("reasoning_details"), None);
     }
 
     #[test]

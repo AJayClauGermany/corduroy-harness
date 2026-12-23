@@ -271,7 +271,7 @@ becomes of a value put in before it had host names, and when "nothing said" stop
 sent. Whether a provider's refusal should be an event as an add-on's is.
 
 **Not built.** The shell's side (a kernel's filter and masked credentials wait on the
-confined kernel), host names for a `chatgpt` secret, `init` writing host names, and offering
+confined kernel; tried in a web page's shell, [X40](#x40-the-harness-in-a-web-page)), host names for a `chatgpt` secret, `init` writing host names, and offering
 a refused host name to the person.
 
 ## X3. One list of topics, checked
@@ -2998,6 +2998,45 @@ written in its own glue, each added to `Agent` and tested from `web/`:
 - *A retry is told.* The provider's `complete(request, onPiece, onRetry)`: `onRetry(why)`
   records `model/retry` and voids what the live channel showed, for a web page that makes
   the request again on another device.
+
+**Since: a model behind an API.** The workbench was given the agent file's
+`openai-compatible` kind (OpenRouter, or any API that lets a web page call it) and a real
+Linux as its shell, to try the harness on many models and not on one. The core and the loop
+needed nothing. `chat` needed one thing: a gateway gives the reasoning of a model that signs
+or encrypts it as a list, `reasoning_details`, and wants it back unchanged while the model
+works through its tool calls. It was dropped. It is now kept as the signature of the
+message's thinking, so it is in the log and a reload loses nothing, and goes back as it came.
+
+**Since: a masked secret in a shell.** `docs/design.md` has three states for a credential in a
+shell, and the middle one, *masked*, was built nowhere: it waited on a filter that every
+request passes through. In the workbench there is one, since the page is the guest's whole
+network. A program finds a stand-in (`$OPENROUTER_API_KEY`), and the page puts the value in
+on its way to the host names the secret lists. Whether it may go is `Secrets::may_go`'s to
+say, through `Agent.secretFor`, for the request's whole URL. The code is the workbench's
+(`masked.js`, `guest-gateway.js`, `guest-tls.js`), not this repository's. What it found, for
+the filter of a confined kernel:
+
+1. *A host name is not enough of a rule.* An allowed host publishes some of what it is sent:
+   OpenRouter shows the `X-Title` of a request, and a model repeats its prompt. So a value
+   goes only into a header that carries credentials. In another header or in the address the
+   request is refused, and in a body the stand-in stays as it is.
+2. *It has to be taken out of the answer too,* since a server may repeat what it was sent.
+   That can be done on a stream without holding up more than an end that may be the start of
+   the value. A host that repeats it encoded is not caught.
+3. *A `Basic` credential is packed.* `git` and `curl -u` send base64, so the filter unpacks
+   it, or masking does not work for `git`.
+4. *The certificate is the small part.* The authority is made for each guest and trusted by it
+   alone. OpenSSL, curl, Python and git read the system's list. Node.js and Python's `requests`
+   need a variable each (`NODE_EXTRA_CA_CERTS`, `REQUESTS_CA_BUNDLE`).
+5. *Only what is listed need be read.* Every other host name has no address there. A filter
+   that passes other traffic on reads none of it, as is decided.
+6. *It hides the value and not its use.* An agent spends a masked key as it likes at the
+   key's own host.
+
+It passes if a confined kernel's filter can keep the same rules with `git push` and the usual
+HTTP clients working unchanged, and becomes that filter's specification. It fails if a client
+in common use cannot be made to trust the authority, or if holding a value to credential
+headers stops an API people use.
 
 **Still to decide.** Whether a browser is a platform 1.0 says anything of
 ([H10](open-questions.md#h10-which-platforms-does-10-promise)); whether the contract of an

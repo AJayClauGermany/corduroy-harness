@@ -110,5 +110,5 @@ The three states a credential can be in as far as a shell is concerned.
 | State | The shell has | Status |
 | --- | --- | --- |
 | absent | nothing | built: the default, since a kernel starts from an empty environment |
-| masked | the name, set to a placeholder; the value is written in only on its way to the host names the secret lists | **planned** |
+| masked | the name, set to a placeholder; the value is written in only on its way to the host names the secret lists | **planned**; a prototype in the web workbench (X40) |
 | passed through | the value, because the kernel's entry lists it (`env`, `pass`) | built |
