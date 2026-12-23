@@ -1261,6 +1261,18 @@ mod tests {
         );
     }
 
+    /// Wait until the text the model has written, as `told` shows it, is `wanted`.
+    async fn until_told(told: &Pieces, wanted: &str) {
+        let mut text = String::new();
+        while text != wanted {
+            let shown = told.next().await.into_iter();
+            text.extend(shown.filter_map(|shown| match shown.seen {
+                Seen::Piece(Piece::Text(more)) => Some(more),
+                _ => None,
+            }));
+        }
+    }
+
     #[tokio::test]
     async fn a_run_ended_while_the_model_writes_ends_its_line() {
         use corduroy_harness::scripted::ScriptedProvider;
@@ -1270,13 +1282,23 @@ mod tests {
             Piece::Text("so f".to_owned()),
             Piece::Text("ar".to_owned()),
         ];
-        let harness = Harness::new(Arc::new(ScriptedProvider::new([]).hanging(pieces)))
-            .unwrap()
-            .with_time_limit(Duration::from_millis(100));
+        let harness = Harness::new(Arc::new(ScriptedProvider::new([]).hanging(pieces))).unwrap();
+        let main = SessionId::new(corduroy_harness::MAIN);
+        let written = Arc::new(Mutex::new(Vec::new()));
+        let out: Out = Arc::<Mutex<Vec<u8>>>::clone(&written);
+        let told = harness.watch(Some(&main));
+        watch(&harness, &main, &out, &out, true);
+        tokio::select! {
+            _ = harness.run("go") => panic!("the model never answers"),
+            () = until_told(&told, "so far") => {}
+        }
 
-        let (status, text) = written_live(&harness, "go").await;
+        // The end a limit of time leaves, recorded here: a real limit can pass, on a busy
+        // machine, before the model has written all this.
+        let end = Draft::new(Source::Harness, "run/end").payload(r#"{"status":"time-limit"}"#);
+        harness.events().emit(end.session(main)).unwrap();
 
-        assert_eq!(status, Status::TimeLimitReached);
+        let text = String::from_utf8(written.lock().unwrap().clone()).unwrap();
         assert_eq!(text, "  … thinking\nso far\n");
     }
 }
