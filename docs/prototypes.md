@@ -2004,8 +2004,9 @@ host or the world changed.
   log = "*"
   ```
 
-- *The model's side* is four tools, named under the plugin's name: `packages__list` (each
-  package and how it stands), `packages__load` (load, or load again after a change),
+- *The model's side* is five tools, named under the plugin's name: `packages__write` (one
+  tool from its name, its parameters and the body of its function; it writes both files),
+  `packages__list` (each package and how it stands), `packages__load` (load, or load again after a change),
   `packages__unload`, and `packages__guide` (how to write one, in one page). A prompt part
   names each package and how it stands, so the model knows what it built in a session
   that did not build it, and why one did not start.
@@ -2041,7 +2042,8 @@ one that reads files each written, used, and used again by a later session.
 `crates/corduroy-cli/tests/packages.rs`: a component package (the testbed) allowed, back at
 the next start, then asking for more and the person asked about that alone; a script
 package that runs, then is broken and the model is told why; an add-on that reloads a
-package and is refused one nobody allowed. The manifest's checks are unit tests in
+package and is refused one nobody allowed; a tool
+written from a function's code alone. The manifest's checks are unit tests in
 `crates/corduroy-experimental/src/packages/manifest.rs`.
 
 **What building it answered.**
@@ -2106,8 +2108,7 @@ package and is refused one nobody allowed. The manifest's checks are unit tests 
 12. *A model of this size overlooks a tool that was not there a moment ago* (24 December 2026,
     LFM3 1.7B). The request after the load offered it and the model read "its tools are
     offered from your next step", looked for them on the disk and in the shell, and did the
-    sum by hand. Told the tool's name it asked what it takes. Told both in the instructions
-    it did not look there. What it does read is the result of the call it has just made, and
+    sum by hand. Told the tool's name it asked what it takes. What it does read is the result of the call it has just made, and
     a load has not happened by then. So the extension is a
     [layer](design.md#one-way-to-take-part-in-a-step) too: the result of a package's last
     load is sent as what the load came to, the tools with what they take, or the reason and
@@ -2116,7 +2117,40 @@ package and is refused one nobody allowed. The manifest's checks are unit tests 
     say it.
 13. *A reason has to say where.* "SyntaxError: missing } after property list" had the model
     add a `}` to a manifest with nothing wrong with it. The reason now has the file's path
-    and the script's line, and says that what is missing is most often a comma.
+    and the script's line, and says that what is missing is most often a comma. Given the
+    path and the line, the model still spent five calls finding the file, so the result of a
+    load that failed shows the lines about that one too.
+14. *Mending showed a fault in `edit`.* The model gave the line it meant to change as both
+    `oldText` and `newText`, was told "Applied 1 edit(s)", and read the file over and over to
+    see why nothing was different. `edit` now refuses edits that change nothing.
+15. *A small model does not call a tool that came late, whatever it is told.* The one request
+    that follows a second load was asked again and again of LFM3 1.7B, as the harness sent it
+    and changed in one way at a time. The new tool was called in none of 24 answers with the
+    tools in three orders and with fewer of them, none of 15 with another name or parameter
+    type, and none of 32 with the news or the task in other words; nearly every answer named
+    the tool all the same, handed to `bash`, `packages__write` or `packages__load`. With the load as the
+    first thing done, it was called in 4 of 4. With a tool that was there from the start and
+    takes the other's name, `packages__use`, it was right in 12 of 12. So `packages__use` is
+    recorded by the layer as the call it stands for, before any gate is asked, and nothing is
+    reached by it that the tool's own name does not reach. What it costs: the log holds the
+    package's call and not that the model wrote it as `packages__use`. Any tool that comes
+    while a session runs (an MCP server's, an add-on the agent loaded) has the same trouble.
+16. *A small model writes for the runtime it knows.* Asked for the body of a function it
+    wrote a whole one, exported or left standing, for Node.js: `require('fs')` and
+    `readFileSync`. Told that there is no `require`, and what to write in its place, it sent
+    the same code four times. The code was right, so `packages__write` takes it: a function,
+    or an object with one, stands for its answer; `fs` is there with the three functions that
+    read and write, over the calls the package was granted, and reaches no more than they do.
+    Code that reads and does not say which files asks the person for the project's; code that
+    writes and does not say is refused. An example in a parameter's description is copied as
+    it stands (`path` and `limit`, for a tool that takes a number).
+17. *What looked like the model was a schema.* `packages__use` came with `"input": {}` while
+    the model's reasoning had the input whole. oi-kit adds an empty `properties` to an object
+    schema that has none, and llama.cpp holds a model to that, so no free-form object of any
+    tool, an MCP server's included, could be filled in on a model served so.
+    `corduroy-providers` now says that such an object is open. The log hid it at first, since
+    it held the call `packages__use` stood for: one that leaves out what the tool needs is
+    now kept as the model wrote it.
 
 *Decided since.* A package that proposes a mandatory rule needs the operator's approval
 for that rule. [X39](#x39-a-guard-declared-before-it-starts) identifies the points to

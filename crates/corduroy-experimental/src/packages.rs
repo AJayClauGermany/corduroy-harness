@@ -39,12 +39,14 @@
 //! | tool | `packages__load` | loads one, or loads it again; asks the person first if it wants more than they allowed |
 //! | tool | `packages__unload` | unloads one until it is loaded again or the next start |
 //! | tool | `packages__guide` | how to write one |
+//! | tool | `packages__write` | writes a package of one tool from its name, what it takes and its code |
 //! | layer | `packages` | sends the result of a package's last load as what the load came to |
 //! | gate | `packages` | asks the person about a load that wants more than they allowed |
 //! | service | `packages` | `list`, `load`, `unload` for add-ons, a load that wants more refused |
 //! | prompt part | `packages` | one line for each package: running, failed and why, or waiting for the person |
 
 mod answers;
+mod author;
 mod manifest;
 
 use std::collections::BTreeMap;
@@ -264,9 +266,10 @@ enum Which {
     Load,
     Unload,
     Guide,
+    Write,
 }
 
-fn specs(plugin: &str) -> [(Which, ToolSpec); 4] {
+fn specs(plugin: &str) -> [(Which, ToolSpec); 5] {
     let named = r#"{"type":"object","properties":{"name":{"type":"string","description":"The package: its folder's name"}},"required":["name"]}"#;
     let nothing = r#"{"type":"object","properties":{}}"#;
     [
@@ -314,6 +317,18 @@ fn specs(plugin: &str) -> [(Which, ToolSpec); 4] {
             .read_only(true)
             .replay_safe(true),
         ),
+        (
+            Which::Write,
+            ToolSpec::new(
+                format!("{plugin}__write"),
+                format!(
+                    "Make yourself a tool: give its name, what it takes and its code, and it \
+                     is written as a package. Then call `{plugin}__load` with its name to \
+                     have it. To change it, write it again and load it again."
+                ),
+                author::INPUT,
+            ),
+        ),
     ]
 }
 
@@ -353,6 +368,21 @@ impl Tool for PackageTool {
         match self.tool {
             Which::List => Ok(keeper.list().into()),
             Which::Guide => Ok(guide(&keeper.name, &keeper.shown(&keeper.setup.dir)).into()),
+            Which::Write => {
+                let written: author::Written = serde_json::from_str(input)
+                    .map_err(|error| ToolError::InvalidInput(error.to_string()))?;
+                let name = written
+                    .write(&keeper.setup.dir)
+                    .map_err(ToolError::InvalidInput)?;
+                Ok(format!(
+                    "Written, in {}. It is not loaded yet: call `{}__load` with the name \
+                     `{name}`, and your next step offers it as the tool `{name}__{}`.",
+                    keeper.shown(&keeper.setup.dir.join(&name)),
+                    keeper.name,
+                    author::TOOL,
+                )
+                .into())
+            }
             Which::Load => {
                 let name = named(input).map_err(ToolError::InvalidInput)?;
                 keeper
@@ -732,11 +762,11 @@ impl Keeper {
         let load = format!("{}__load", self.name);
         let mut last: BTreeMap<String, (usize, String)> = BTreeMap::new();
         for (at, message) in messages.iter().enumerate() {
-            for call in message.tool_calls().filter(|call| call.name == load) {
-                if let Ok(package) = named(&call.input) {
-                    last.insert(package, (at, call.id.clone()));
-                }
-            }
+            let loads = message.tool_calls().filter(|call| call.name == load);
+            last.extend(loads.filter_map(|call| {
+                let package = named(&call.input).ok()?;
+                Some((package, (at, call.id.clone())))
+            }));
         }
         let loaded = self.held().loaded.clone();
         for (name, (at, id)) in last {
@@ -900,6 +930,8 @@ main.js is the body of a function that returns the add-on:
   }};
   In reach: `host` (each capability, camel-cased: host.fsRead.read(path), host.fsRead.list(dir), host.fsWrite.write(path, text), host.state.get/set(key, value), host.log.write('info', text), host.tools.call(name, inputJson), host.llm.complete(model, {{ system, messages: [{{ role, text }}] }}), host.http.send({{ method, url, headers: [], body }})), `ToolError` (throw new ToolError('invalid-input', why)), `Content`. A tool's `run` returns text, or anything else as JSON. Other fields: `subscriptions` and `onEvent(event)`, `prompt()`, and `services: {{ <service>: {{ <method>(payload, call) {{ … }} }} }}`, where `payload` arrives already parsed from JSON and what is returned goes back as JSON. Where the agent has it on, a package that provides the service `shaping` (method `shape`) is handed each request before it is sent, as {{ session, system, messages, tools }}, and may answer with {{ system, messages, tools }} to change it (tools only left out).
   No `fetch`, no `require`, no files but through host. `Date` and `Math.random` need `clock` and `random`. A call outside what was allowed throws `denied`: ask for it in [wants].
+
+(For one tool that computes, or reads and writes files, `{plugin}__write` writes both files for you. The rest of this is for more than that.)
 
 Then call `{plugin}__load` with its name. The first time, and whenever [wants] asks for more, the person is asked about what is new; while it asks for no more you may change the code and load it again as often as you like. Its tools are offered from your next step. If it does not start, the reason is in your instructions and in `{plugin}__list`: mend the file and load it again. Once allowed it is loaded at every start."#
     )

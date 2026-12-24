@@ -430,3 +430,67 @@ fn a_script_package_shapes_what_the_model_is_sent_from_its_next_step() {
     let log = fs::read_to_string(workspace.join(".corduroy").join("log.jsonl")).unwrap();
     assert!(log.contains(r#""shaped":["add-on-shaping"#), "{log}");
 }
+
+#[test]
+fn a_script_written_from_a_functions_code_alone_runs_and_reads_what_it_asked_for() {
+    if guest("script_host_js").is_none() {
+        return;
+    }
+    let (workspace, person, _package) = places("cli-packages-write", "unused").unwrap();
+    fs::remove_dir_all(workspace.join(".corduroy").join("packages")).unwrap();
+    fs::write(workspace.join("notes.txt"), "one two  three\nfour\n").unwrap();
+    let add_ons = add_on("approval").parent().unwrap().to_owned();
+    let (address, seen) = model(vec![
+        tool_call(
+            "packages__write",
+            &json!({
+                // As a model writes it: the name a function's, a parameter called as the
+                // wrapper's own function is, the code for Node.js with the function exported,
+                // and nothing said of the files it reads.
+                "name": "word_count",
+                "description": "Counts the words of a file.",
+                "parameters": {"code": "string"},
+                "code": "const fs = require('fs');\n\
+                         function count(path) {\n\
+                           const text = fs.readFileSync(path, 'utf8');\n\
+                           return text.split(/\\s+/).filter(Boolean).length;\n\
+                         }\n\
+                         module.exports = { count };",
+            }),
+        ),
+        call("call_2", "packages__load", &json!({"name": "word-count"})),
+        call("call_3", "word-count__run", &json!({"code": "notes.txt"})),
+        call(
+            "call_4",
+            "packages__load",
+            &json!({"name": "word-count__run"}),
+        ),
+        answer("Four."),
+    ])
+    .unwrap();
+    fs::write(workspace.join("corduroy.toml"), agent(address, &add_ons)).unwrap();
+    let run = said(&corduroy(&workspace, &person, &["run", "count", "it"], "y\ny\n").unwrap());
+    assert!(
+        run.contains("is new, and asks for fs-read: {workspace}/**"),
+        "{run}"
+    );
+    let seen = seen.lock().unwrap().clone();
+    assert!(
+        last_result(&seen[1]).contains("offers it as the tool `word-count__run`"),
+        "{}",
+        last_result(&seen[1])
+    );
+    assert!(
+        last_result(&seen[2]).contains("call your tool `word-count__run` with {\"code\": string}"),
+        "{}",
+        last_result(&seen[2])
+    );
+    assert!(tools(&seen[3]).contains(&"word-count__run".to_owned()));
+    assert_eq!(last_result(&seen[3]), "4");
+    // The name of a tool, given to `load`, is answered with how to call it.
+    assert!(
+        last_result(&seen[4]).contains("is a tool, not a package, and you have it"),
+        "{}",
+        last_result(&seen[4])
+    );
+}
