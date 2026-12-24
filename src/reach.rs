@@ -12,6 +12,9 @@
 //! | [`call_service`](Reached::call_service) | no: a service is held by the provider's own policy | `service/call`, without the payload or the answer |
 //! | [`complete`](Reached::complete) | no: a model is held by a fixed scope | `llm/request`, `llm/response` |
 //!
+//! Each is held to what the session it is made for was started with
+//! ([`call::permits`]), as an add-on's is.
+//!
 //! The records have the topics and payloads the add-on host writes for the same calls, with
 //! the extension as their source, and carry the session the thread serves. A tool reached
 //! here is a call inside the one the thread serves ([`call::nested`]): it cannot make that
@@ -109,33 +112,43 @@ impl Reached {
     /// is no such tool or `input` is not JSON; whatever the tool returned; or
     /// [`ToolError::Failed`] if the record could not be stored.
     pub fn call_tool(&self, name: &str, input: &str) -> Result<ToolOutput, ToolError> {
+        let number = self.calls.fetch_add(1, Ordering::Relaxed).saturating_add(1);
+        self.call_tool_as(&format!("plugin:{}:{number}", self.plugin), name, input)
+    }
+
+    /// As [`call_tool`](Self::call_tool), with the id the call is recorded under.
+    pub(crate) fn call_tool_as(
+        &self,
+        id: &str,
+        name: &str,
+        input: &str,
+    ) -> Result<ToolOutput, ToolError> {
         let tool = self
             .reach
             .tools
             .get(name)
             .ok_or_else(|| ToolError::UnknownTool(name.to_owned()))?;
+        call::permits("tools", name).map_err(|_| ToolError::Denied(not_given(name)))?;
         let arguments: Value = serde_json::from_str(input)
             .map_err(|error| ToolError::InvalidInput(error.to_string()))?;
-        let number = self.calls.fetch_add(1, Ordering::Relaxed).saturating_add(1);
-        let id = format!("plugin:{}:{number}", self.plugin);
         self.record(
             Source::Plugin(self.plugin.clone()),
             "tool/call",
             &json!({"id": id, "tool": name, "input": arguments}),
         )
         .map_err(unrecorded)?;
-        if let Some(refusal) = self.gate(&id, name, &arguments, tool.spec().read_only)? {
+        if let Some(refusal) = self.gate(id, name, &arguments, tool.spec().read_only)? {
             let said = ToolOutput::text(&*refusal);
-            let result = result_payload(&id, name, Some(Failure::Refused), &said);
+            let result = result_payload(id, name, Some(Failure::Refused), &said);
             self.record(Source::Plugin(self.plugin.clone()), "tool/result", &result)
                 .map_err(unrecorded)?;
             return Err(ToolError::Denied(refusal));
         }
         let outcome = call::nested(|| tool.call(input));
         let result = match &outcome {
-            Ok(output) => result_payload(&id, name, None, output),
+            Ok(output) => result_payload(id, name, None, output),
             Err(error) => result_payload(
-                &id,
+                id,
                 name,
                 Some(error.failure()),
                 &ToolOutput::text(error.to_string()),
@@ -159,10 +172,14 @@ impl Reached {
         method: &str,
         payload: &str,
     ) -> Result<String, CallError> {
-        let answer = self
-            .reach
-            .services
-            .call(&self.plugin, service, method, payload);
+        let permitted = call::grants()
+            .map_or(Ok(()), |held| held.check_part("service", service, method))
+            .map_err(|denied| CallError::Denied(denied.to_string()));
+        let answer = permitted.and_then(|()| {
+            self.reach
+                .services
+                .call(&self.plugin, service, method, payload)
+        });
         let mut recorded = json!({"service": service, "method": method, "ok": answer.is_ok()});
         if let (Err(error), Some(fields)) = (&answer, recorded.as_object_mut()) {
             fields.insert("error".to_owned(), json!(error.to_string()));
@@ -201,7 +218,10 @@ impl Reached {
         self.record(Source::Plugin(self.plugin.clone()), "llm/request", &asked)
             .map_err(failed)?;
         let model = request.model.clone();
-        let answer = self.reach.models.complete(request, timeout);
+        let answer = match call::permits("llm", &model) {
+            Ok(()) => self.reach.models.complete(request, timeout),
+            Err(denied) => Err(ModelError::Failed(denied.to_string())),
+        };
         let mut answered = serde_json::Map::new();
         answered.insert("model".to_owned(), json!(model));
         answered.insert("ok".to_owned(), json!(answer.is_ok()));
@@ -270,6 +290,11 @@ impl Reached {
         };
         self.reach.events.emit(draft).map(drop)
     }
+}
+
+/// Why the tool `name` is not there for a session started without it.
+pub(crate) fn not_given(name: &str) -> String {
+    format!("the tool `{name}` is not one this session was given")
 }
 
 /// A record that could not be stored, as the tool call's failure.

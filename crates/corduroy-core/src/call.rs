@@ -23,7 +23,8 @@
 //!   returns what it has.
 //!
 //! **The current call is closed.** What it carries for every call is the four things above
-//! (the session, the tool call, the waits and the stop) and the bound on a call's result
+//! (the session, the tool call, the waits and the stop), what the session is held to
+//! ([`grants`]) and the bound on a call's result
 //! ([`budget`]), which the add-on world reads as `result-budget`. Anything more rides on
 //! one general slot, [`Serve::lend`] and [`lent`], so that a prototype carried with a call
 //! (progress, below) changes no frame of the frozen core. And none of it has to be read
@@ -50,6 +51,7 @@ use core::any::Any;
 use core::mem;
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
+use crate::capability::{Denied, SessionGrants};
 use crate::event::SessionId;
 use crate::sync::Lock;
 
@@ -70,6 +72,7 @@ struct Serving {
     waits: Vec<String>,
     stop: Option<Arc<AtomicBool>>,
     budget: Option<u32>,
+    grants: Option<Arc<SessionGrants>>,
     lent: Vec<Lent>,
     /// Whether a tool already runs as this call ([`tool`]): another called now is a call
     /// inside it.
@@ -114,6 +117,7 @@ pub struct Serve {
     current: Current,
     stop: Option<Arc<AtomicBool>>,
     budget: Option<u32>,
+    grants: Option<Arc<SessionGrants>>,
     lent: Vec<Lent>,
 }
 
@@ -138,8 +142,21 @@ impl Serve {
             },
             stop: None,
             budget: None,
+            grants: None,
             lent: Vec::new(),
         }
+    }
+
+    /// Hold the work to `grants`, what the session was started with: whoever acts for a
+    /// plugin on this call chain (an add-on host, a kernel, whoever makes a tool call) checks
+    /// them through [`permits`] beside the plugin's own.
+    ///
+    /// Work served inside this that names none is held to these too: leaving them out never
+    /// widens anything.
+    #[must_use]
+    pub fn held_to(mut self, grants: Arc<SessionGrants>) -> Self {
+        self.grants = Some(grants);
+        self
     }
 
     /// Serve the tool call `id` of the session. Only a tool call can [wait](wait_for).
@@ -194,11 +211,13 @@ impl Serve {
     /// until it returns, then this one again.
     pub fn run<R>(self, serve: impl FnOnce() -> R) -> (R, Vec<String>) {
         serving(|serving| {
+            let outer = serving.last().and_then(|served| served.grants.clone());
             serving.push(Serving {
                 current: self.current,
                 waits: Vec::new(),
                 stop: self.stop,
                 budget: self.budget,
+                grants: self.grants.or(outer),
                 lent: self.lent,
                 running: false,
             });
@@ -251,6 +270,7 @@ pub fn carry() -> Option<Carried> {
                 current: served.current.clone(),
                 stop: served.stop.clone(),
                 budget: served.budget,
+                grants: served.grants.clone(),
                 lent: served.lent.clone(),
             })
             .collect::<Vec<_>>()
@@ -276,6 +296,7 @@ impl Carried {
                 waits: Vec::new(),
                 stop: serve.stop,
                 budget: serve.budget,
+                grants: serve.grants,
                 lent: serve.lent,
                 running: true,
             }));
@@ -455,6 +476,25 @@ pub fn served() -> Option<Served> {
             budget: innermost.budget,
         })
     })
+}
+
+/// What the session this thread serves is held to ([`Serve::held_to`]). `None` if nothing is
+/// served, or nothing of it is narrowed.
+#[must_use]
+pub fn grants() -> Option<Arc<SessionGrants>> {
+    serving(|serving| serving.last().and_then(|served| served.grants.clone()))
+        .filter(|grants| !grants.is_empty())
+}
+
+/// Check that what this thread serves may reach `resource` with `capability`. Work done for
+/// no session is held by its plugin's own grant alone, and so is a capability the session
+/// was not narrowed in.
+///
+/// # Errors
+///
+/// Returns [`Denied`] if the session was started with less.
+pub fn permits(capability: &str, resource: &str) -> Result<(), Denied> {
+    grants().map_or(Ok(()), |held| held.check(capability, resource))
 }
 
 /// The value of type `T` lent to the call this thread serves ([`Serve::lend`]), looking
@@ -693,6 +733,29 @@ mod tests {
     /// A tool that says it waits, and whether it could.
     fn waits() -> bool {
         wait_for("done")
+    }
+
+    #[test]
+    fn work_inside_a_call_is_held_as_the_call_is() {
+        let held = Arc::new(
+            SessionGrants::none().narrow("fs-read", crate::Scope::none().allow("/w/tests/**")),
+        );
+        let main = SessionId::new("main");
+        let serve = Serve::session(main.clone()).call("1").held_to(held);
+        let ((inside, carried), _) = serve.run(|| {
+            assert!(permits("fs-read", "/w/tests/a.rs").is_ok());
+            assert!(permits("http", "example.org").is_ok());
+            // Neither names what the session is held to, and neither gets out of it.
+            let nested = nested(|| permits("fs-read", "/w/src/a.rs"));
+            let (served, _) =
+                Serve::session(main.clone()).run(|| permits("fs-read", "/w/src/a.rs"));
+            ((nested, served), carry())
+        });
+        assert!(inside.0.is_err() && inside.1.is_err());
+        let (elsewhere, _) = carried.unwrap().enter(|| permits("fs-read", "/w/src/a.rs"));
+        assert!(elsewhere.is_err());
+        // Nothing is served here, so nothing is narrowed.
+        assert!(permits("fs-read", "/w/src/a.rs").is_ok() && grants().is_none());
     }
 
     #[test]

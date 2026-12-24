@@ -76,7 +76,7 @@
             ];
           };
 
-          # The add-ons: WebAssembly, the same on every system. `testbed` and `probe` are for
+          # The add-ons: WebAssembly, the same on every system. `testbed`, `probe` and `pair` are for
           # the tests only and are left out, as scripts/package.sh leaves them out.
           add-ons = rustPlatform.buildRustPackage {
             pname = "corduroy-add-ons";
@@ -98,7 +98,7 @@
               mkdir -p $out
               for add_on in add-ons/target/wasm32-unknown-unknown/release/*.wasm; do
                 case "$(basename "$add_on")" in
-                  testbed.wasm | probe.wasm) ;;
+                  testbed.wasm | probe.wasm | pair.wasm) ;;
                   *) cp "$add_on" $out/ ;;
                 esac
               done

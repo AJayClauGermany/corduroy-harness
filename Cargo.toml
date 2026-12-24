@@ -136,6 +136,14 @@ name = "demo"
 required-features = ["wasm"]
 
 [[test]]
+name = "pair"
+required-features = ["wasm"]
+
+[[test]]
+name = "setup"
+required-features = ["wasm"]
+
+[[test]]
 name = "add_ons"
 required-features = ["wasm"]
 

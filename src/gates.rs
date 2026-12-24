@@ -2,6 +2,7 @@
 
 use alloc::format;
 use alloc::string::{String, ToString};
+use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
 
@@ -118,7 +119,9 @@ fn decide(registry: &Gates, tools: &Tools, session: &Session, call: &ToolCall) -
         "read-only": read_only,
         "caller": "agent",
     });
-    let serve = Serve::session(session.id().clone());
+    // A gate guards the session and does not work for it: what the session is held to would
+    // only keep a guard from seeing what it judges.
+    let serve = Serve::session(session.id().clone()).held_to(Arc::default());
     serve
         .run(|| registry.decide(TOOL_CALL, &request.to_string()))
         .0

@@ -9,9 +9,9 @@ use corduroy_add_on::{self as contract, CASCADE, LENT, STATE_REMOVE, STATE_SET};
 use corduroy_backends::{HTTP, HttpClients, KERNELS, Kernels, SECRETS, Secrets};
 use corduroy_core::{
     CallError, Context, ContextError, Draft, Event, EventStream, GATES, Gate, Gates, Grants, Keep,
-    LogError, MODELS, Models, PROMPTS, Plugin, PluginError, PromptPart, Prompts, Query, SERVICES,
-    Scope, Service, Services, Source, TOOLS, Tool, ToolError, ToolOutput, ToolSpec, Tools, Verdict,
-    is_service_name,
+    LOOP_SERVICE, LogError, MODELS, Models, PROMPTS, Plugin, PluginError, PromptPart, Prompts,
+    Query, SERVICES, Scope, Service, Services, Source, TOOLS, Tool, ToolError, ToolOutput,
+    ToolSpec, Tools, Verdict, is_service_name, may_provide,
 };
 use serde_json::Value;
 use wasmtime::component::{Component, HasSelf, Linker};
@@ -432,6 +432,13 @@ impl Plugin for WasmAddOn {
                 return Err(PluginError::new(format!(
                     "add-on `{}`: it provides the service `{name}`, and a service's name holds \
                      no `:`",
+                    self.name
+                )));
+            }
+            if !may_provide(&self.name, &name) {
+                return Err(PluginError::new(format!(
+                    "add-on `{0}`: it provides the loop `{name}`, and a loop is named after the \
+                     add-on it is of: `{LOOP_SERVICE}{0}`, or `{LOOP_SERVICE}{0}/…`",
                     self.name
                 )));
             }

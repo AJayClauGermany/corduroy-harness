@@ -83,7 +83,7 @@ pub mod service;
 pub mod sync;
 pub mod tool;
 
-pub use capability::{Denied, Grants, Scope};
+pub use capability::{Denied, Grants, Scope, SessionGrants};
 pub use context::{
     App, Context, ContextError, Emitter, FiberId, FiberInfo, FiberState, FnPlugin, Plugin,
     PluginError, RESERVED_NAMES, Requests, plugin_fn,
@@ -101,7 +101,10 @@ pub use model::{
 pub use pattern::Pattern;
 pub use prompt::{PROMPTS, PromptPart, Prompts};
 pub use registry::{Duplicate, Registry};
-pub use service::{CallError, SERVICE_CALL, SERVICES, Service, Services, is_service_name};
+pub use service::{
+    CallError, LOOP_SERVICE, SERVICE_CALL, SERVICES, Service, Services, is_service_name,
+    may_provide,
+};
 pub use tool::{
     BYTES_PER_TOKEN, Content, Failure, FnTool, Keep, ResultBudget, Returned, TOOLS, Tool,
     ToolError, ToolOutput, ToolSpec, Tools, tool_fn,

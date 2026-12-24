@@ -91,6 +91,14 @@ shipped `bash` says its exit status so, as a code alone.
 
 Whatever a grant says:
 
+- **The session must allow it too.** A session may be [started](../how-to/share-a-service.md)
+  with less than the agent has. Then what an add-on does for it (a call of its tools, its
+  prompt part, an event of that session it hears) has to be inside the add-on's grant and
+  inside what the session is held to, which is refused as `denied` and recorded as
+  `capability/denied`, like any refusal. A session held to less than the agent in anything
+  but `tools` and `kernel` is refused a kernel, since no kernel holds a session's cells yet.
+  Its model is offered only the tools its `tools` scope reaches. The grants of an add-on
+  loaded for it are narrowed to it.
 - **Protected paths** (the host binary, the compiled-code cache, and, in the `corduroy`
   command, the agent file and the log) are refused to `fs-read` and `fs-write`.
 - **Cascades end.** An add-on is not called for an event more than 16 causes deep.
@@ -136,7 +144,7 @@ extension may declare more (`corduroy check` lists them under `points`).
 | `tool/call` | before each tool call, the model's or an add-on's | `{"session", "id", "tool", "input", "read-only", "caller"}`; `caller` is `agent` or `plugin:<name>` |
 | `add-on/load` | before an add-on loads another | the loader, the child's name, the SHA-256 of its component, the capabilities it imports and the grants requested; `loaders`, every add-on whose load led to this one, top first; and where [`guards = "declared"`](agent-file.md#experimental), `guards`, the points it may guard (prototypes: [X39](../prototypes.md#x39-a-guard-declared-before-it-starts)) |
 | `tool/name` | before a bare name goes to a tool other than the one that last held it, where the new tool's input schema is not the same in shape as the one the model was last shown under the name | `{"name", "tool", "was", "input_schema", "shown_schema"}`: the bare name, the tool it would go to and the one that held it, by full names, and the two schemas. Unlike every other point, the name moves only if a gate allows it: with no gate's answer it does not, and the add-on that would take it does not start. Schemas are the same in shape where they are equal once `description`, `title` and `$comment` are left out and `required`, `enum` and `type` lists are sorted |
-| `session/start` | before the `sessions` service starts a child session | `{"session", "parent", "starter", "task"}`: the id the session would have, the session whose tool call starts it, who asks (`plugin:<name>`) and what it is for. A [prototype](../prototypes.md#x5-the-decision-point-before-a-session-starts): the request gains what a session is started with as that is built |
+| `session/start` | before the `sessions` service starts a child session | `{"session", "parent", "starter", "task", "with"}`: the id the session would have, the session whose tool call starts it, who asks (`plugin:<name>`) and what it is for. A [prototype](../prototypes.md#x5-the-decision-point-before-a-session-starts): the request gains what a session is started with as that is built |
 
 An ask from an add-on's own tool call, at `add-on/load`, at `tool/name` or at `session/start` is a denial:
 nobody is there to answer it. A host other than the command, a program that embeds the

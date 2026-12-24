@@ -57,7 +57,14 @@ scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 
 echo "Downloading $archive ($build) from $repo"
-fetch "$base/$archive" "$scratch/$archive" || fail "could not download $base/$archive"
+if ! fetch "$base/$archive" "$scratch/$archive"; then
+  case "$target" in
+    *-darwin) fail "could not download $base/$archive. A build may have been made without macOS; \
+pick an earlier one that has it from https://github.com/$repo/releases and set \
+CORDUROY_BUILD=build-<commit>, or build from source" ;;
+    *) fail "could not download $base/$archive" ;;
+  esac
+fi
 fetch "$base/SHA256SUMS" "$scratch/SHA256SUMS" || fail "could not download $base/SHA256SUMS"
 expected="$(grep " $archive\$" "$scratch/SHA256SUMS" | cut -d' ' -f1)"
 [ -n "$expected" ] || fail "$archive is not in SHA256SUMS"

@@ -15,6 +15,7 @@ members = [
     "inspect",
     "lean-shell",
     "memory",
+    "pair",
     "pi-tools",
     "probe",
     "add-on-manager",

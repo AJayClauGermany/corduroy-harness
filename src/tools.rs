@@ -11,7 +11,7 @@ use core::sync::atomic::AtomicBool;
 use core::time::Duration;
 
 use anyhow::Result;
-use corduroy_core::call::Serve;
+use corduroy_core::call;
 use corduroy_core::{
     Failure, Message, ResultBudget, ToolCall, ToolError, ToolOutput, ToolResult, Tools,
 };
@@ -19,6 +19,7 @@ use corduroy_core::{
 use crate::bound::Bounds;
 use crate::hearing::Checkpoints;
 use crate::outside::Outside;
+use crate::reach::not_given;
 use crate::session::Journal;
 use crate::stop::Stop;
 use crate::tool_progress::Reporter;
@@ -125,7 +126,8 @@ impl PluginTools {
             Some(_) => Arc::new(AtomicBool::new(false)),
             None => stop.flag(),
         };
-        let mut serve = Serve::session(journal.id().clone())
+        let mut serve = journal
+            .serve()
             .call(call.id.clone())
             .stopped_by(Arc::clone(&ended));
         // What the call may return: its tool's own budget, held to the model's share.
@@ -148,7 +150,7 @@ impl PluginTools {
         // is the thread's current call, so what it calls knows its session, can make it wait,
         // and can tell when the run is asked to stop.
         let tool = call.name.clone();
-        let work = blocking(move || serve.run(|| tools.call(&name, &input)));
+        let work = blocking(move || serve.run(|| given(&tools, &name, &input)));
         let done = match self.limit {
             Some(limit) => stop.call_within(limit, &ended, work).await,
             None => Some(work.await),
@@ -219,6 +221,13 @@ impl Called {
     pub const fn result(&self) -> &ToolResult {
         &self.result
     }
+}
+
+/// Call the tool `name` if the session this thread serves was given it: offered or not, one
+/// it was not given is not run for it.
+fn given(tools: &Tools, name: &str, input: &str) -> Result<ToolOutput, ToolError> {
+    call::permits("tools", name).map_err(|_| ToolError::Denied(not_given(name)))?;
+    tools.call(name, input)
 }
 
 /// The result of the call `id` that came to `outcome`. A failed tool is data for the model,

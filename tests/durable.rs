@@ -111,7 +111,7 @@ async fn a_run_an_older_log_ended_is_over_and_its_session_goes_on() {
     drop(harness);
     // What is written from now on has the names of today, under the header of today.
     let text = std::fs::read_to_string(&path).unwrap();
-    assert!(text.starts_with("{\"corduroy-log\":4}"), "{text}");
+    assert!(text.starts_with("{\"corduroy-log\":5}"), "{text}");
     assert!(text.contains(r#""source":"harness""#), "{text}");
     assert!(text.contains(r#""topic":"run/end""#), "{text}");
 }

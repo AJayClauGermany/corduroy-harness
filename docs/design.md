@@ -142,9 +142,9 @@ to: two agents doing test-driven development, one writing tests without being ab
 the code, the other writing code without being able to see the tests, passing work back and
 forth until it is done. Each has its own loop, its own tools and its own limits on what it
 can see, and either may be another harness. Expressing that needs an add-on to be able to
-define a loop and sessions to be able to differ; neither is possible yet. Both are decided:
-how sessions differ ([What an extension can reach](#what-an-extension-can-reach)), and how
-an add-on defines a loop ([What a session runs on](#what-a-session-runs-on)).
+define a loop ([What a session runs on](#what-a-session-runs-on)) and sessions to be able to
+differ ([What an extension can reach](#what-an-extension-can-reach)). Both are built, and
+`tests/pair.rs` is the case.
 
 **The pair is a proof, not the demonstration.** It shows that the surface is enough for the
 second use, and it is easy to test. It does not show the thesis, which is growth: that what
@@ -630,7 +630,7 @@ tracks the parts of the loop still to sort out.
 | Conversation projection | built | Messages, and the `compaction` event: the messages before `keep_from` stay in the log and the conversation but are hidden from the model, which sees the summary in their place. The harness cuts where a step begins, inside the current turn too ([Keeping within what the model holds](#keeping-within-what-the-model-holds)); when, and the summary, come from the plugin providing the `compaction` service, asked by a layer of the standard set (`compaction-layer`). |
 | Model access | built | One registry, the core's `Models`. The loop asks the entry registered under a name, on every request, so a plugin supplies the model and unloading it takes the model away; `Harness::new` registers its argument there for convenience. Plugins ask the same registry: one completion, synchronously, of a model named `<provider>/<model>`. An entry a `provider` plugin made is asynchronous, and the loop asks it as the provider it is, streaming (`Model::native`); any other it asks on a thread of its own. The loop and plugins fill in one request and read one reply, the core's (`ModelRequest`, `ModelReply`, with `Usage` and `StopReason`), and a model describes itself (`ModelInfo`). *Planned:* the general typed part, a cost on the usage, and listing models through `llm` ([What the core is made of](#what-the-core-is-made-of)). |
 | Secrets and outbound requests | built | The `Secrets` and `HttpClients` registries, in `corduroy-backends`. The add-on host checks and records; extensions hold the values and send the requests, so an HTTP client is registered by a plugin, as a kernel is. |
-| Versioning | WIT package version, log schema version | Built: a schema version in each log's header (4, which writes the source `harness` and the topic `run/end` where older logs have `host` and `turn/end`; 3 holds a payload as JSON; 2 added the time; 1 to 3 are still read, with the names they have), and the rule for the world in [What is stable](#what-is-stable). and the check of the world's version when an add-on is loaded ([How the add-on world grows](#how-the-add-on-world-grows)). Still to do: a version on each plugin's stored state. |
+| Versioning | WIT package version, log schema version | Built: a schema version in each log's header (5, from which a `session/start` may say what its session is held to; 4 writes the source `harness` and the topic `run/end` where older logs have `host` and `turn/end`; 3 holds a payload as JSON; 2 added the time; 1 to 4 are still read, with the names they have), and the rule for the world in [What is stable](#what-is-stable). and the check of the world's version when an add-on is loaded ([How the add-on world grows](#how-the-add-on-world-grows)). Still to do: a version on each plugin's stored state. |
 
 **Child sessions, a service rather than a capability (built).** The plan was a `session`
 capability to start a child session and await it. It became a service the harness
@@ -1316,6 +1316,15 @@ which files, which host names, which models, which tools. It is the
 - *What is not narrowed is held as the starter holds it.* A child started with nothing said
   is as capable as its starter, as `delegate`'s is today. The session a person starts holds
   what the agent file allows, with nothing narrowed.
+- *A gate is not held.* It guards the session and does not work for it, and a guard kept
+  from what it judges would let through what it could not see. So the gates are asked with
+  nothing narrowed, at every point.
+- *What is loaded for a session is held to it.* An add-on loaded by a call of a narrowed
+  session outlives the call and serves every session, so its own grants are narrowed to
+  that session's as well as to its loader's.
+- *Files are named by their whole path.* A session has no directory of its own to read a
+  relative pattern against, and one that never matches would keep nothing out where it
+  denies. So a relative `fs-read` or `fs-write` pattern is refused when a session is started.
 - *The tools offered are the session's `tools` grant.* The model is offered, and may call,
   only the tools that scope reaches. The registry stays one flat set, and a tool is in a
   session by its name.
@@ -1942,7 +1951,7 @@ speaking unasked.
 
 Five things are decided here: how an add-on says what a loop is, what an add-on's memory is
 worth, where what lasts is kept, what a kernel is to a session, and how a budget passes
-from a session to what it starts. All of it is *planned*, and
+from a session to what it starts. The first is built; the rest is *planned*, and
 [Order of work](#order-of-work) lists what changes.
 
 **An add-on's loop is a service the harness asks at each step.** The exports stay at six,
@@ -1955,14 +1964,23 @@ the service.
   calls the model asked for, run a call of its own, say something to the model, end the
   run, wait. The harness carries it out. The add-on reads and returns, as a
   [layer](#one-way-to-take-part-in-a-step) that says what to record does; only the harness acts.
+- *As built,* it is the service `loop/<name>`, whose method `step` is handed the session's
+  turn (what was said, by whom, the loop's own calls and what they came to) and answers with
+  one of `ask`, `calls`, `call`, `say` and `end` (`ServiceLoop`, `src/service_loop.rs`,
+  which has the payloads). Waiting is no answer: a run waits because a call of its does,
+  which the harness sees for itself. A model's calls not made, a second question with nothing
+  new said, or thirty-two things in a row without the model being asked, end the run as
+  failed. The names are as open as the rest of the harness's
+  ([E18](open-questions.md#e18-which-service-names-are-the-harnesss)).
 - *Nothing new freezes.* The actions are the parts of `Run`, which are stable already. A
   description would have frozen a second vocabulary on top of them: repetition, conditions
   on what a tool returned, a loop inside a loop.
 - *A trap loses nothing.* The add-on keeps nothing between steps that the snapshot does not
   hold, so the step is asked again.
-- *It is registered by name,* in `Loops`, by native code on the add-on's behalf, under a
-  service name the harness defines: the first after `compaction` (the prefix is still open,
-  E18 in [Open questions](open-questions.md)). A session is started with that name.
+- *It is found by name,* a session's loop being looked for in `Loops` and then among the
+  services, so an add-on that provides `loop/pair/red` has defined the loop `pair/red` and
+  nothing has to register it. The name is under the add-on's own, which the add-on host
+  holds it to, since what the loop says and does is recorded as that plugin's.
 - *A description is an add-on's business.* An add-on that reads a description and answers
   each step from it can be written, and its format may change, being in no contract.
 - *One loop for a session's life, and no loop inside a loop.* Work with a stopping
@@ -2093,7 +2111,7 @@ a settled rule: where the line falls may move as the proofs below are built.
 | The add-on world: imports (the capabilities) | `wit/corduroy.wit` | stable | A minor version adds an import interface, or a function to one where its grant already covers what the function does. Neither breaks a built add-on: one that does not import the addition is unaffected, and a host without it refuses, at load, an add-on that does. So the set of capabilities grows after 1.0, and an add-on built against 1.0 loads on every 1.x host. |
 | The loop's traits and registries | `corduroy-harness`: what extensions implement or register in (`Layer`, `Layers`, `Due`, `Taken`, `Loop`, `Loops`, `Provider`) | stable | As for the core: defaults for new methods, `#[non_exhaustive]` for types that grow. |
 | The add-on host's Rust API | `corduroy-wasm` | stable | Added to, not changed. |
-| The log | The event and the topics marked as contract ([What the record promises](#what-the-record-promises)); `corduroy-jsonl`'s file is one store's format | stable | The header's schema version changes when a line's shape does, or a name every reader depends on (version 4 changed two, before 1.0, and the older names are still read). Events gain fields; they do not lose or repurpose them. A log written by 1.0 or later is read by every later version. The other way round is not promised: an older program is helped with a newer log only by the rule that readers ignore topics and fields they do not know. |
+| The log | The event and the topics marked as contract ([What the record promises](#what-the-record-promises)); `corduroy-jsonl`'s file is one store's format | stable | The header's schema version changes when a line's shape does, or a name every reader depends on (version 4 changed two, before 1.0, and the older names are still read), or when a program that passed over a new field would give a session more than it was started with (version 5: `with` on `session/start`). Events gain fields; they do not lose or repurpose them. A log written by 1.0 or later is read by every later version. The other way round is not promised: an older program is helped with a newer log only by the rule that readers ignore topics and fields they do not know. |
 | The standard extensions and the agent file | `corduroy-std`, `crates/corduroy-cli` | stable | What a kind does and how it is configured stays; kinds and keys are added, not renamed. An unknown key is an error, so a typo is never a silently ignored grant. |
 
 Everything else may move. That includes the shipped add-ons: their tools and configuration
@@ -2129,6 +2147,23 @@ failure has been dealt with.
 | Another harness connected as a plugin | That a long-lived connection exchanging messages fits over a core whose every trait is [called and waited for](#what-the-core-is-made-of). The hardest test of whether the small core forces a design. It has to show four things: a task handed over and its result received through a wait that survives a restart; the other side's progress seen here as events; a stop here reaching the other side; and a message the other side sends unasked getting in. |
 | A second store for the log | That the `Log` trait is enough for a store that is not the file: a folder with a file per session, read on request ([What the record promises](#what-the-record-promises)). |
 | The test-driven pair, end to end | The second [measured use](#what-it-is-for): two agents with different loops, tools and views finishing one task. It needs an add-on to define a loop and sessions to differ. |
+
+**The pair is built** (24 December 2026), as the add-on `pair`, for the tests only, and
+`tests/pair.rs`: one agent writes tests and cannot read the code, the other writes code and
+cannot read the tests, each session takes its steps with a loop the add-on answers for, and
+the loops run the tests themselves until they fail, or pass. The models are scripted: it
+shows that the surface can say it, and not that a model does it well. It took one addition
+to the core that no other proof had: what a session is held to, carried in the current call.
+What it found:
+
+- *Work goes back only through whoever started both.* The one who writes the code may find
+  a test wrong, and cannot hand it back: what it starts is held to what it holds itself, so
+  nobody it starts can read a test. That is the rule working, and the starter's model is what
+  carries the word across.
+- *No kernel holds a session,* so neither has a shell, and the tests are run by a tool of
+  the host's that reaches both halves. A shell for each session, confined to both grants, is
+  what a real pair waits for most.
+- *The person who sets it up writes whole paths,* since a session has no directory of its own.
 
 **The sandboxed kernel is built** ([X29](prototypes.md#x29-the-confined-shell)), as the
 confined shell: Landlock on Linux, Seatbelt on macOS. What it starts is confined through
@@ -3467,7 +3502,9 @@ of a kernel; and any source of secrets but those two.
   does not grow with history and removing a session is deleting a file, which is what a
   workspace where several agents work needs.
 - *Which machines 1.0 is held to* (decided 1 December 2026). In tiers. The first is macOS
-  and Linux: what does not work there is not 1.0, and the whole suite runs on both. The
+  and Linux: what does not work there is not 1.0, and the whole suite runs on both. Until
+  then a build may go out without macOS where GitHub has no machine to make it on, and says
+  so; from 1.0 a release has every platform of the first tier (decided 24 December 2026). The
   second is Windows: it does not hold 1.0 up, and 1.0 says plainly what a person gets
   there and what they do not. The third is anything else the code could be built for
   (a browser, Android), and beyond it what is harder still (iOS, a games console): the
@@ -3868,12 +3905,15 @@ the step it waits on is done.
     which a function says which version it arrived in.
 16. What [an extension can reach](#what-an-extension-can-reach). *Built:* a `service`
     grant naming one method; `write` and `edit` refusing a file that changed since they
-    last saw it, for what one instance has seen. *Decided, not built:* in the core before
-    the freeze, the current call carrying a session's grants, a
-    kernel saying whether it can hold a session to them, and a `Kernels` registry that does
-    not lock a whole kernel; `session/start` carrying a model, a loop, instructions, grants
-    and limits, with `session/start` declared as a decision point and a session keeping
-    what it started with; host calls checked against the add-on's grant and the session's;
+    last saw it, for what one instance has seen; `session/start` declared as a decision
+    point; a session started with a loop, instructions, grants and a limit of turns, which
+    its `session/start` holds and it keeps for life (`Setup`; `tests/setup.rs`); the current
+    call carrying the grants, host calls checked against the add-on's and the session's, the
+    tools offered being the session's, and a kernel saying whether it can hold a session,
+    with one that cannot refused to it. *Decided, not built:* in the core before
+    the freeze, a `Kernels` registry that does
+    not lock a whole kernel; a session started with a model, and with limits of time, output
+    and cost; the marker by which a child's instructions name the agent's own text;
     a shell for each session, confined to both; the `sessions` service raising a signal,
     starting a session and sending a message from anywhere, with signals named
     `<plugin>/<what>` and a message for a busy session queued in the log; the driver, and
@@ -3926,9 +3966,11 @@ the step it waits on is done.
     own source, a layer's included; `Role`, `Source` and `Verdict` closed on purpose; a
     loop's own tool call with its trail; every request shaped whichever loop asks (built), a shaper
     handed each message's source, and one that marks who spoke, on in the default agent.
-19. [What a session runs on](#what-a-session-runs-on). *Decided, not built:* the native loop
-    that asks an add-on's service for each step, and the set of actions it may answer with;
-    a loop registered with a sentence on when it ends, and `session/start`'s request holding
+19. [What a session runs on](#what-a-session-runs-on). *Built:* the native loop
+    that asks an add-on's service for each step, and the set of actions it may answer with
+    (`src/service_loop.rs`, `tests/service_loop.rs`, `tests/pair.rs`), with the loop's own
+    calls and messages recorded as its plugin's. *Decided, not built:*
+    a sentence from a loop on when it ends, and `session/start`'s request holding
     where a session starts, how it differs from its starter and how it ends; an add-on's
     instance let go when unused, under limits of the add-on host; registrations taken from
     the first `activate`; traps counted for the add-on and forgiven; an add-on's own tool

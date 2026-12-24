@@ -218,6 +218,7 @@ flowchart LR
       r_http["<b>http</b><br/>HttpClients<br/>holds HttpClient"]
     end
     subgraph loop_regs["loop registries and handles (corduroy-harness)"]
+      r_reach["<b>reach</b><br/>Reach"]
       r_fronts["<b>fronts</b><br/>Fronts<br/>holds Front"]
       r_outside["<b>outside</b><br/>Outside"]
       r_loops["<b>loops</b><br/>Loops<br/>holds Loop"]
@@ -236,6 +237,7 @@ flowchart LR
 | `gates` | `Gates` | `Gate` | core | The gates, asked in name order, and the decision points they may be asked at |
 | `services` | `Services` | `Service` | core | The registry of every service plugins provide, by name |
 | `models` | `Models` | `Model` | core | The registry of what plugins may ask a model of |
+| `reach` | `Reach` |  | loop | The registries an extension reaches through the checks of an add-on's calls |
 | `fronts` | `Fronts` | `Front` | loop | The front ends of an agent, by the name of the plugin that registered each |
 | `outside` | `Outside` |  | loop | What an extension may do to runs from outside them |
 | `loops` | `Loops` | `Loop` | loop | The registry of every loop, by name |

@@ -1256,8 +1256,11 @@ session and sending one a message from anywhere
 ([What an extension can reach](design.md#what-an-extension-can-reach)), so its name and its
 methods' payloads are the first to settle. Its methods' names are now written in grants: a
 `service` grant names `service:method`, and a bare name every method, which is built.
-Today `sessions` has one, `start`. A third name is on its way: the service by which an
-add-on answers for each step of a loop ([What a session runs on](design.md#what-a-session-runs-on)).
+A third name is there since: `loop/<name>`, the service by which an add-on answers for each
+step of a loop ([What a session runs on](design.md#what-a-session-runs-on)). It is the first
+that several plugins provide at once, so it has a first part that is the harness's and a
+rest under the plugin's own name, which the add-on host holds it to. That is a third form
+beside the two below.
 
 Decided since ([What an extension can reach](design.md#what-an-extension-can-reach)): no
 prefix is set aside. A bare name is the harness's, so `sessions` and `compaction` stay as

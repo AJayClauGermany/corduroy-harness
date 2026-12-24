@@ -32,10 +32,13 @@ committed as an event. The record is among the things an agent's tools can read
 
 ### schema version
 
-The number in the header line of a JSON Lines log (`{"corduroy-log":4}`). It changes when a
-line's shape does, or a name every reader depends on, and older versions stay readable:
-version 4 writes the source `harness` and the topic `run/end` where older logs have `host`
-and `turn/end`, and both spellings are read.
+The number in the header line of a JSON Lines log (`{"corduroy-log":5}`). It changes when a
+line's shape does, or a name every reader depends on, or when passing over a new field
+would do harm, and older versions stay readable. Version 4 writes the source `harness` and
+the topic `run/end` where older logs have `host` and `turn/end`, and both spellings are
+read. Version 5 is the first in which a session may be held to less than the agent has (its
+[setup](sessions.md#setup)): an older program refuses the log, where it would have gone on
+with that session unheld.
 
 ### from memory
 

@@ -94,6 +94,7 @@ use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use anyhow::{Context as _, Result};
+use corduroy_core::call::Serve;
 use corduroy_core::sync::Lock;
 use corduroy_core::{
     BYTES_PER_TOKEN, Decision, Draft, Event, EventId, EventStream, Keep, LogError, Message, Part,
@@ -108,6 +109,8 @@ use crate::bound::{fit, text_bytes};
 use crate::harness::HarnessError;
 use crate::message::{decode, decode_content, encode, encode_content};
 use crate::provider::{Asking, ProviderError, ProviderErrorKind, Retry};
+use crate::service_loop;
+use crate::setup::Setup;
 use crate::shape::Shaped;
 
 /// Topic of the events that make up the conversation.
@@ -485,11 +488,18 @@ pub struct SessionInfo {
     pub parent: Option<SessionId>,
     /// What it was started to do, for a session started by another for a task.
     pub task: Option<String>,
+    /// What it was started with, which holds for its life.
+    pub setup: Setup,
 }
 
 impl SessionInfo {
     /// The event that begins this session.
     pub(crate) fn start(&self) -> Draft {
+        self.start_saying(None)
+    }
+
+    /// As [`start`](Self::start), with one field more.
+    fn start_saying(&self, more: Option<(&str, Value)>) -> Draft {
         let mut payload = serde_json::Map::new();
         if let Some(parent) = &self.parent {
             payload.insert("parent".to_owned(), json!(parent.as_str()));
@@ -497,6 +507,10 @@ impl SessionInfo {
         if let Some(task) = &self.task {
             payload.insert("task".to_owned(), json!(task));
         }
+        if !self.setup.is_empty() {
+            payload.insert("with".to_owned(), self.setup.to_value());
+        }
+        payload.extend(more.map(|(name, value)| (name.to_owned(), value)));
         let payload = Value::Object(payload);
         Draft::new(Source::Harness, SESSION_START)
             .session(self.id.clone())
@@ -507,25 +521,39 @@ impl SessionInfo {
     ///
     /// # Errors
     ///
-    /// Returns a [`LogError`] if the log could not be read.
+    /// Returns a [`LogError`] if the log could not be read, or says that a session was
+    /// started with something this version cannot read: it would run held to less than it was.
     pub fn read(events: &EventStream) -> Result<Vec<Self>, LogError> {
         // Only the harness starts sessions; a plugin's `session/start` is not one.
         let starts = read_all(events, Query::first(PAGE).topics(SESSION_START), |event| {
             event.source == Source::Harness
         })?;
-        Ok(starts
+        starts
             .into_iter()
             .filter_map(|event| {
                 let payload: Value = serde_json::from_str(&event.payload).ok()?;
                 let parent = payload.get("parent").and_then(Value::as_str);
                 let task = payload.get("task").and_then(Value::as_str);
-                Some(Self {
-                    id: event.session?,
+                let id = event.session?;
+                let setup = match payload.get("with").map(Setup::read) {
+                    Some(Ok(setup)) => setup,
+                    Some(Err(why)) => {
+                        return Some(Err(LogError::new(format!(
+                            "session `{id}` was started with something this version cannot \
+                             read (event {}): {why}",
+                            event.id
+                        ))));
+                    }
+                    None => Setup::new(),
+                };
+                Some(Ok(Self {
+                    id,
                     parent: parent.map(SessionId::new),
                     task: task.map(str::to_owned),
-                })
+                    setup,
+                }))
             })
-            .collect())
+            .collect()
     }
 }
 
@@ -724,9 +752,13 @@ impl Sessions {
                 id: vacant.key().clone(),
                 parent: None,
                 task: None,
+                setup: Setup::new(),
             };
             events.emit(info.start())?;
             vacant.insert(unloaded(info));
+        }
+        for known in known.values() {
+            events.hold(&known.info.id, &known.info.setup.grants);
         }
         Ok(Self {
             events,
@@ -748,10 +780,11 @@ impl Sessions {
         id: SessionId,
         parent: Option<&SessionId>,
     ) -> Result<SessionId, HarnessError> {
-        self.start_with(id, parent, None)
+        self.start_with(id, parent, None, Setup::new())
     }
 
-    /// Start a session as [`start`](Self::start) does, recording what it is for.
+    /// Start a session as [`start`](Self::start) does, recording what it is for and what it
+    /// is started with, narrowed to what `parent` is held to.
     ///
     /// # Errors
     ///
@@ -761,23 +794,51 @@ impl Sessions {
         id: SessionId,
         parent: Option<&SessionId>,
         task: Option<String>,
+        setup: Setup,
     ) -> Result<SessionId, HarnessError> {
+        let setup = match parent {
+            Some(parent) => setup.within(&self.setup(parent).grants),
+            None => setup,
+        };
         let info = SessionInfo {
             id,
             parent: parent.cloned(),
             task,
+            setup,
         };
+        self.begin(info, None)
+    }
+
+    /// What `session` was started with: nothing, for one that does not exist.
+    pub(crate) fn setup(&self, session: &SessionId) -> Setup {
+        self.known.with(|known| {
+            known
+                .get(session)
+                .map(|known| known.info.setup.clone())
+                .unwrap_or_default()
+        })
+    }
+
+    /// Store that the session of `info` begins, with one field `more` in its event, and
+    /// know it from here on.
+    fn begin(
+        &self,
+        info: SessionInfo,
+        more: Option<(&str, Value)>,
+    ) -> Result<SessionId, HarnessError> {
         self.known.with(|known| {
             if known.contains_key(&info.id) {
                 return Err(HarnessError::DuplicateSession(info.id));
             }
             named(&info.id, known)?;
-            if let Some(parent) = parent.filter(|parent| !known.contains_key(parent)) {
+            if let Some(parent) = info.parent.as_ref().filter(|id| !known.contains_key(id)) {
                 return Err(HarnessError::UnknownSession(parent.clone()));
             }
             // Stored while the table is locked, so two callers cannot both start the same id.
             // A listener for `session/start` must therefore not come back to this table.
-            self.events.emit(info.start())?;
+            // Held before it is heard of, so that whoever hears of it is.
+            self.events.hold(&info.id, &info.setup.grants);
+            self.events.emit(info.start_saying(more))?;
             let id = info.id.clone();
             known.insert(
                 id.clone(),
@@ -808,26 +869,9 @@ impl Sessions {
             id,
             parent: None,
             task: None,
+            setup: Setup::new(),
         };
-        self.known.with(|known| {
-            if known.contains_key(&info.id) {
-                return Err(HarnessError::DuplicateSession(info.id));
-            }
-            named(&info.id, known)?;
-            let start = Draft::new(Source::Harness, SESSION_START)
-                .session(info.id.clone())
-                .payload(json!({"via": via}).to_string());
-            self.events.emit(start)?;
-            let id = info.id.clone();
-            known.insert(
-                id.clone(),
-                Known {
-                    info,
-                    journal: None,
-                },
-            );
-            Ok(id)
-        })
+        self.begin(info, Some(("via", json!(via))))
     }
 
     /// Start a session called `id` as a branch of `from`: it begins with the conversation
@@ -877,30 +921,10 @@ impl Sessions {
             id,
             parent: Some(from.clone()),
             task: None,
+            // The same conversation, so the same session in all it was started with.
+            setup: self.setup(from),
         };
-        self.known.with(|known| {
-            if known.contains_key(&info.id) {
-                return Err(HarnessError::DuplicateSession(info.id));
-            }
-            named(&info.id, known)?;
-            if !known.contains_key(from) {
-                return Err(HarnessError::UnknownSession(from.clone()));
-            }
-            let payload = json!({"parent": from.as_str(), "from": at.get()});
-            let start = Draft::new(Source::Harness, SESSION_START)
-                .session(info.id.clone())
-                .payload(payload.to_string());
-            self.events.emit(start)?;
-            let id = info.id.clone();
-            known.insert(
-                id.clone(),
-                Known {
-                    info,
-                    journal: None,
-                },
-            );
-            Ok(id)
-        })
+        self.begin(info, Some(("from", json!(at.get()))))
     }
 
     /// Every session, in order of id.
@@ -2127,6 +2151,13 @@ impl Journal {
         &self.id
     }
 
+    /// Serve this session on a thread: the session, and what it is held to. Whoever calls a
+    /// plugin for the session does so within this.
+    #[must_use]
+    pub fn serve(&self) -> Serve {
+        Serve::session(self.id.clone()).held_to(self.events.held(&self.id))
+    }
+
     /// Append `message` to the conversation and publish it, along with an event for each
     /// tool call and tool result it carries, as one commit.
     ///
@@ -2376,6 +2407,50 @@ impl Journal {
             }
         }
         recorded
+    }
+
+    /// Say `text` in the conversation as the plugin `plugin`: what a loop tells the model is
+    /// recorded as the words of the plugin the loop is of, never as the person's.
+    pub(crate) fn say_as(&self, plugin: &str, text: &str) -> Result<EventId> {
+        let message = Message::user().text(text);
+        let mut batch = Batch::default();
+        let payload = encode(&message).to_string();
+        let source = Source::Plugin(plugin.to_owned());
+        batch
+            .drafts
+            .push(Draft::new(source, MESSAGE).payload(payload));
+        batch.messages.push((0, message));
+        let ids = self.commit(batch)?;
+        ids.first()
+            .copied()
+            .context("the commit returned no id for the message")
+    }
+
+    /// What was said in the current turn, and the calls whose ids begin with `own`, in
+    /// order, as [`ServiceLoop`](crate::ServiceLoop) hands them to the service it asks, with
+    /// the id of the last event among them.
+    pub(crate) fn turn_trail(&self, own: &str) -> Result<(Vec<Value>, u64)> {
+        let from = self.state(|state| {
+            let turn = state
+                .messages
+                .len()
+                .checked_sub(state.session(&self.id).turn().len())?;
+            state.message_ids.get(turn).copied()
+        });
+        let mut trail = Vec::new();
+        let mut last = 0;
+        if let Some(from) = from {
+            let before = EventId::new(from.get().saturating_sub(1));
+            let query = Query::first(PAGE).session(self.id.clone()).after(before);
+            let kept = |event: &Event| {
+                matches!(event.topic.as_str(), MESSAGE | "tool/call" | "tool/result")
+            };
+            for event in read_all(&self.events, query, kept)? {
+                last = event.id.get();
+                service_loop::note(&mut trail, &event, own)?;
+            }
+        }
+        Ok((trail, last))
     }
 
     /// What a compaction could summarise now. `None` if there is nothing but an earlier

@@ -10,8 +10,8 @@ use corduroy_harness::core::{
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{
-    Due, Effect, Harness, HarnessError, LAYERS, Layer, Layers, MAIN, Run, SessionInfo, Status,
-    Stepped, Taken,
+    Due, Effect, Harness, HarnessError, LAYERS, Layer, Layers, MAIN, Run, SessionInfo, Setup,
+    Status, Stepped, Taken,
 };
 use serde_json::json;
 
@@ -348,11 +348,13 @@ async fn sessions_keep_separate_conversations_on_one_stream() {
                 id: child.clone(),
                 parent: Some(main.clone()),
                 task: None,
+                setup: Setup::new(),
             },
             SessionInfo {
                 id: main,
                 parent: None,
                 task: None,
+                setup: Setup::new(),
             },
         ]
     );

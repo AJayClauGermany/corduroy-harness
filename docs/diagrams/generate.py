@@ -565,7 +565,7 @@ def read_add_ons() -> list[AddOn]:
         if "cdylib" not in manifest:
             continue  # a library, not an add-on (guest, shell-tool)
         name = lib.parent.parent.name
-        if name in ("testbed", "probe"):
+        if name in ("testbed", "probe", "pair"):
             continue  # for the tests only
         text = lib.read_text(encoding="utf-8")
         code = code_of(text)

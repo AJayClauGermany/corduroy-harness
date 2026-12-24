@@ -40,7 +40,7 @@ it.
 The file holds a payload as the JSON it is, so a line is decoded once:
 
 ```text
-{"corduroy-log":4}
+{"corduroy-log":5}
 [{"id":1,"time":1795368645804,"session":"main","source":"user","cause":null,"topic":"message","payload":{"role":"user","parts":[{"type":"text","text":"hi"}]}}]
 ```
 
@@ -51,8 +51,11 @@ JSON that is itself a string. It is also how every payload was held before schem
 3, so one rule reads every version: *a string is the text; anything else is the payload*.
 Version 1 had no `time`. Version 4 changed two names and no line's shape: a log written
 before it has the source `host` where a newer one has `harness`, and the topic `turn/end`
-where a newer one has `run/end`. A log begun by an older version is still read, with the
-names it has, and the first commit made to it marks it as version 4.
+where a newer one has `run/end`. Version 5 is the first whose `session/start` may hold
+`with`, what the session is held to: a program that knows only older versions refuses the
+log, and does not go on with such a session as if nothing held it. A log begun by an older
+version is still read, with the names it has, and the first commit made to it marks it as
+version 5.
 
 A store other than the file (`corduroy_core::Log`) keeps the text however it likes; what an
 add-on reads through `log-read`, and what `corduroy log` prints, is the text in every case.
@@ -63,12 +66,12 @@ Source: the table in [`src/session.rs`](../../src/session.rs).
 
 | Topic | Source | Payload |
 | --- | --- | --- |
-| `session/start` | harness | `{"parent", "task"}`, each only if there is one; with `"from"`, the id of an event of `parent`, for a session that [branched](../prototypes.md#x8-a-session-that-branches-from-another) from it there (a prototype): it begins with the conversation `parent` held once that event was stored; with `"via"`, the plugin a person started the session through, where it was a front end and not the host ([a prototype](../prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol)) |
-| `message` | user, agent or environment | the message: `{"role", "parts"}`; with `"via"`, the plugin a person's message was given through (the page), where it was not typed at the terminal; with `"message_id"`, the id it was given with (`Outside::say_once`, `corduroy run --id`). One caused by a `message/waiting` is that message, said now |
+| `session/start` | harness | `{"parent", "task"}`, each only if there is one; with `"from"`, the id of an event of `parent`, for a session that [branched](../prototypes.md#x8-a-session-that-branches-from-another) from it there (a prototype): it begins with the conversation `parent` held once that event was stored; with `"with"`, what it was started with and runs as for its life (its [setup](../glossary/sessions.md#setup)): `{"loop", "instructions", "grants", "limits": {"turns"}}`, each only where it was said, `grants` holding for each capability the scopes that must all allow a resource, each `{"allow", "deny"}`, its own first and then those of the sessions above it; with `"via"`, the plugin a person started the session through, where it was a front end and not the host ([a prototype](../prototypes.md#x20-the-agent-driven-over-the-agent-client-protocol)) |
+| `message` | user, agent, environment, or `plugin:<name>` | the message: `{"role", "parts"}`; one from a plugin is what a [loop of an add-on](../glossary/loop.md#loop-of-an-add-on) told the model; with `"via"`, the plugin a person's message was given through (the page), where it was not typed at the terminal; with `"message_id"`, the id it was given with (`Outside::say_once`, `corduroy run --id`). One caused by a `message/waiting` is that message, said now |
 | `message/repeated` | harness | a message given again with a `message_id` the session already holds under the same `via`, which was not recorded a second time: `{"message_id", "recorded"}` and `"via"` where it came through a plugin; `recorded` is the event it was first recorded as, which is also the cause. Nothing acts on it by default |
 | `message/waiting` | user | the same payload as a `message`: what a person said to a session whose run was under way, kept until its time comes. It is not part of the conversation. The `message` it becomes names it as its cause, and until one does it waits: for the run to end, or for the model's next request, as the host said. A [prototype](../prototypes.md#x14-a-message-for-a-session-that-is-working) |
 | `tool/call` | agent | `{"id", "tool", "input"}`, caused by its `message` |
-| `gate/decision` | harness | `{"point", "id", "tool", "verdict", "reason", "gate", "caller"}`, caused by its `tool/call`. For the point `session/start` (whose request is a [prototype](../prototypes.md#x5-the-decision-point-before-a-session-starts)) it holds the request in the place of the call, `{"point", "session", "parent", "starter", "task", "verdict", "reason", "gate"}`, and is recorded in the session that asked to start the other. With `"ask"`, an id: an ask put to a person at a point other than a tool call ([a prototype](../prototypes.md#x9-an-ask-that-reaches-a-person-anywhere)), as `{"point", "ask", "request", "verdict", "reason", "gate"}`, where `request` is what the gates were asked, as JSON text. One with the verdict `ask` is the question; a later one with `allow` or `deny` and `"answer"`, the id of the `gate/answer` it follows, says the answer was used |
+| `gate/decision` | harness | `{"point", "id", "tool", "verdict", "reason", "gate", "caller"}`, caused by its `tool/call`. For the point `session/start` (whose request is a [prototype](../prototypes.md#x5-the-decision-point-before-a-session-starts)) it holds the request in the place of the call, `{"point", "session", "parent", "starter", "task", "with", "verdict", "reason", "gate"}`, and is recorded in the session that asked to start the other. With `"ask"`, an id: an ask put to a person at a point other than a tool call ([a prototype](../prototypes.md#x9-an-ask-that-reaches-a-person-anywhere)), as `{"point", "ask", "request", "verdict", "reason", "gate"}`, where `request` is what the gates were asked, as JSON text. One with the verdict `ask` is the question; a later one with `allow` or `deny` and `"answer"`, the id of the `gate/answer` it follows, says the answer was used |
 | `gate/answer` | user | `{"id", "tool", "allow", "reason"}`: a person's answer to a gate that asked; with `"via"`, the plugin it was given through (the page), where it was not typed at the terminal. For an ask at another point, `{"point", "ask", "allow", "reason"}`, caused by the `gate/decision` that asked ([a prototype](../prototypes.md#x9-an-ask-that-reaches-a-person-anywhere)). Only one from `user` is an answer |
 | `tool/named` | harness | `{"name", "tool"}`: the bare name `name` goes to the tool `tool` (by its full name, `<add-on>__<tool>`), with `"was"`, the tool that held it before, where it moved. Recorded where the log has no `tool/named` for the name or names another tool for it, as the add-on taking it starts; of no session. A name that moves to a tool that takes other input than the model was shown under it is asked about at `tool/name` first, and is not recorded where it was refused |
 | `tool/start` | harness | `{"id", "tool"}`: the tool is about to run |
@@ -167,7 +170,7 @@ task over, and `remote_session` the other side's own session.
 
 ## Compatibility
 
-The log file starts with a header line carrying its schema version (currently 4); older
+The log file starts with a header line carrying its schema version (currently 5); older
 versions stay readable, with the names they have. Events gain fields and topics; they do not
 lose or repurpose them.
 
