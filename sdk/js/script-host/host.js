@@ -55,6 +55,30 @@ const host = Object.freeze({
   tools,
 });
 
+// How many lines the engine puts before the script when it makes a function of it.
+const BEFORE = (() => {
+  try {
+    new Function('host', 'undeclared')();
+  } catch (error) {
+    return (error.lineNumber ?? 1) - 1;
+  }
+  return 0;
+})();
+
+// Do `work`, which reads or runs the script; an error it throws says the script's line it is
+// at. Whoever mends the script, a model often, is otherwise told only what and not where.
+function placed(work) {
+  try {
+    return work();
+  } catch (error) {
+    const line = (error?.lineNumber ?? 0) - BEFORE;
+    if (error instanceof Error && line > 0) {
+      error.message = `line ${line}: ${error.message}`;
+    }
+    throw error;
+  }
+}
+
 const automation = {
   name: 'script',
   version: '0.1.0',
@@ -64,8 +88,10 @@ const automation = {
       throw new Error('the script host needs `script` in its configuration: the body of a function returning an add-on');
     }
     // A restarted instance is activated again with the same configuration.
-    const define = new Function('host', 'ToolError', 'CallError', 'Content', config.script);
-    const defined = define(host, ToolError, CallError, Content);
+    const defined = placed(() => {
+      const define = new Function('host', 'ToolError', 'CallError', 'Content', config.script);
+      return define(host, ToolError, CallError, Content);
+    });
     if (defined === null || typeof defined !== 'object') {
       throw new Error('the script must return an add-on object');
     }
