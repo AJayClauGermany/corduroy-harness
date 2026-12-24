@@ -170,6 +170,11 @@ fn variable(name: &str) -> bool {
 }
 
 impl Written {
+    /// The name it was given, as it was given.
+    pub(super) fn name(&self) -> &str {
+        &self.name
+    }
+
     /// What is wrong with the code that can be told by reading it, and how to write it. A
     /// small model mends what the call it has just made complains of; what fails later it
     /// goes looking for.

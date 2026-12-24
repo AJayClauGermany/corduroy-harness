@@ -40,13 +40,15 @@
 //! | tool | `packages__unload` | unloads one until it is loaded again or the next start |
 //! | tool | `packages__guide` | how to write one |
 //! | tool | `packages__write` | writes a package of one tool from its name, what it takes and its code |
-//! | layer | `packages` | sends the result of a package's last load as what the load came to |
+//! | tool | `packages__use` | uses a tool of a running package, for a model that overlooks a tool it was not offered at the start |
+//! | layer | `packages` | sends the result of a package's last load as what the load came to; records a `packages__use` as the call it stands for |
 //! | gate | `packages` | asks the person about a load that wants more than they allowed |
 //! | service | `packages` | `list`, `load`, `unload` for add-ons, a load that wants more refused |
 //! | prompt part | `packages` | one line for each package: running, failed and why, or waiting for the person |
 
 mod answers;
 mod author;
+mod layer;
 mod manifest;
 
 use std::collections::BTreeMap;
@@ -56,12 +58,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use corduroy_harness::core::call;
 use corduroy_harness::core::{
-    CallError, Context, FiberId, GATES, Gates, Grants, Message, PROMPTS, Part, Plugin, PluginError,
-    Prompts, Requests, SERVICES, Scope, Service, Services, TOOL_CALL, TOOLS, Tool, ToolError,
-    ToolOutput, ToolSpec, Tools, Verdict,
+    CallError, Context, FiberId, GATES, Gates, Grants, PROMPTS, Plugin, PluginError, Prompts,
+    Requests, SERVICES, Scope, Service, Services, TOOL_CALL, TOOLS, Tool, ToolError, ToolOutput,
+    ToolSpec, Tools, Verdict,
 };
 use corduroy_harness::wasm::{WasmAddOn, WasmRuntime};
-use corduroy_harness::{LAYERS, Layers, shape_fn};
+use corduroy_harness::{LAYERS, Layers};
 use serde_json::{Value, json};
 
 pub use manifest::MANIFESTS;
@@ -219,7 +221,7 @@ impl Plugin for PackagesPlugin {
             held: Mutex::new(Held::default()),
         });
         keeper.load_allowed();
-        for (tool, spec) in specs(&self.name) {
+        for (tool, spec) in specs(&self.name).into_iter().chain(own_specs(&self.name)) {
             let entry: Arc<dyn Tool> = Arc::new(PackageTool {
                 keeper: Arc::clone(&keeper),
                 tool,
@@ -242,13 +244,11 @@ impl Plugin for PackagesPlugin {
             self.name.clone(),
             Arc::new(move || part.prompt()),
         )?;
-        let told = Arc::clone(&keeper);
-        let came_to = shape_fn(move |_run, mut request| {
-            told.tell(&mut request.messages);
-            request
-        });
-        ctx.injected::<Layers>(LAYERS)?
-            .register(ctx, self.name.clone(), Arc::new(came_to))?;
+        ctx.injected::<Layers>(LAYERS)?.register(
+            ctx,
+            self.name.clone(),
+            Arc::new(layer::Told(Arc::clone(&keeper))),
+        )?;
         for topic in ["plugin/activated", "plugin/failed", "plugin/disposed"] {
             let heard = Arc::clone(&keeper);
             ctx.on(topic, move |event| {
@@ -267,9 +267,10 @@ enum Which {
     Unload,
     Guide,
     Write,
+    Use,
 }
 
-fn specs(plugin: &str) -> [(Which, ToolSpec); 5] {
+fn specs(plugin: &str) -> [(Which, ToolSpec); 4] {
     let named = r#"{"type":"object","properties":{"name":{"type":"string","description":"The package: its folder's name"}},"required":["name"]}"#;
     let nothing = r#"{"type":"object","properties":{}}"#;
     [
@@ -317,6 +318,12 @@ fn specs(plugin: &str) -> [(Which, ToolSpec); 5] {
             .read_only(true)
             .replay_safe(true),
         ),
+    ]
+}
+
+/// The tools for a model that is to make itself one tool and use it.
+fn own_specs(plugin: &str) -> [(Which, ToolSpec); 2] {
+    [
         (
             Which::Write,
             ToolSpec::new(
@@ -328,6 +335,16 @@ fn specs(plugin: &str) -> [(Which, ToolSpec); 5] {
                 ),
                 author::INPUT,
             ),
+        ),
+        (
+            Which::Use,
+            ToolSpec::new(
+                format!("{plugin}__use"),
+                "Use a tool of a package you loaded.",
+                r#"{"type":"object","properties":{"tool":{"type":"string","description":"The tool's name, as the load gave it, such as add__run"},"input":{"type":"object","description":"What the tool takes, by name, as add__run takes {\"a\": 2, \"b\": 3}"}},"required":["tool","input"]}"#,
+            )
+            .read_only(true)
+            .replay_safe(true),
         ),
     ]
 }
@@ -371,18 +388,24 @@ impl Tool for PackageTool {
             Which::Write => {
                 let written: author::Written = serde_json::from_str(input)
                     .map_err(|error| ToolError::InvalidInput(error.to_string()))?;
+                keeper
+                    .is_a_tool(written.name())
+                    .map_err(ToolError::InvalidInput)?;
                 let name = written
                     .write(&keeper.setup.dir)
                     .map_err(ToolError::InvalidInput)?;
                 Ok(format!(
                     "Written, in {}. It is not loaded yet: call `{}__load` with the name \
-                     `{name}`, and your next step offers it as the tool `{name}__{}`.",
+                     `{name}`, and then use it with `{}__use`, as the tool `{name}__{}`.",
                     keeper.shown(&keeper.setup.dir.join(&name)),
+                    keeper.name,
                     keeper.name,
                     author::TOOL,
                 )
                 .into())
             }
+            // One that stands for a call was recorded as that call (`layer`).
+            Which::Use => Err(ToolError::InvalidInput(keeper.cannot_use())),
             Which::Load => {
                 let name = named(input).map_err(ToolError::InvalidInput)?;
                 keeper
@@ -580,14 +603,7 @@ impl Keeper {
     /// Load the package `name` for the model, which a gate has had a person allow where it
     /// wants more than they allowed before.
     fn load_asked(&self, name: &str) -> Result<String, String> {
-        // The name of a tool, where a package's was asked for: the model has it already.
-        if let Some(tool) = self.tools.get(name) {
-            return Err(format!(
-                "`{name}` is a tool, not a package, and you have it: call {} itself, as you \
-                 call any other tool",
-                usage(name, &tool.spec().input_schema)
-            ));
-        }
+        self.is_a_tool(name)?;
         let package = self.find(name)?;
         if let Some(asks) = self.asks(&package)? {
             let serving = call::current().and_then(|now| Some((now.session, now.call?)));
@@ -620,7 +636,7 @@ impl Keeper {
         };
         Ok(format!(
             "Loading the package `{name}` ({kind}, sha256 {}). Its tools are offered from \
-             your next step, each named `{name}__<tool>`. If it does not start, your \
+             your next step. If it does not start, your \
              instructions say why, and so does `{}__list`.",
             package.hash.get(..12).unwrap_or_default(),
             self.name
@@ -752,74 +768,6 @@ impl Keeper {
         }
     }
 
-    /// Say in the result of each package's last load in `messages` what the load came to.
-    ///
-    /// A load is applied once the call that asked for it has returned, so its result cannot
-    /// say. The model's next request can: the plugin tree has settled by then. The record
-    /// keeps the result as the call gave it. Without this a small model takes "loading" for
-    /// "loaded", or goes looking for what it now has.
-    fn tell(&self, messages: &mut [Message]) {
-        let load = format!("{}__load", self.name);
-        let mut last: BTreeMap<String, (usize, String)> = BTreeMap::new();
-        for (at, message) in messages.iter().enumerate() {
-            let loads = message.tool_calls().filter(|call| call.name == load);
-            last.extend(loads.filter_map(|call| {
-                let package = named(&call.input).ok()?;
-                Some((package, (at, call.id.clone())))
-            }));
-        }
-        let loaded = self.held().loaded.clone();
-        for (name, (at, id)) in last {
-            let came_to = match loaded.get(&name).map(|(_, started)| started) {
-                Some(Started::Running) => format!(
-                    "The package `{name}` is {}. Call it as you call any other tool, not from \
-                     a shell.",
-                    self.running(&name)
-                ),
-                Some(Started::Failed(_)) => {
-                    let found = self.find(&name);
-                    format!(
-                        "The package `{name}` {}. Mend that file, then call `{load}` again.",
-                        self.standing(&name, found.as_ref(), &loaded)
-                    )
-                }
-                Some(Started::Starting) | None => continue,
-            };
-            // The first result of that id after the call: a server may give every call the
-            // same one, and another call's result is not this one's to change.
-            let result = messages
-                .iter_mut()
-                .skip(at)
-                .flat_map(|message| &mut message.parts)
-                .find_map(|part| match part {
-                    Part::ToolResult(result) if result.id == id => Some(result),
-                    _ => None,
-                });
-            if let Some(result) = result.filter(|result| result.ok) {
-                result.output = ToolOutput::text(came_to);
-            }
-        }
-    }
-
-    /// How the running package `name` is said to stand: with its tools by the names they
-    /// are called by and what each takes, since a small model that is offered one tool more
-    /// overlooks it, and looks for it on the disk or in the shell.
-    fn running(&self, name: &str) -> String {
-        let own = format!("{name}__");
-        let offered: Vec<String> = self
-            .tools
-            .specs()
-            .into_iter()
-            .filter(|tool| tool.name.starts_with(&own))
-            .map(|tool| usage(&tool.name, &tool.input_schema))
-            .collect();
-        if offered.is_empty() {
-            "running".to_owned()
-        } else {
-            format!("running, call your tool {}", offered.join(", or "))
-        }
-    }
-
     /// What `<plugin>__list` answers.
     fn list(&self) -> String {
         let found = manifest::all(&self.setup.dir);
@@ -881,22 +829,6 @@ impl Keeper {
             each.join("; ")
         ))
     }
-}
-
-/// How the tool `name` is called, from its input schema: `` `seal__run` with {"text": string} ``.
-fn usage(name: &str, schema: &str) -> String {
-    let schema: Value = serde_json::from_str(schema).unwrap_or(Value::Null);
-    let takes: Vec<String> = schema
-        .get("properties")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .map(|(parameter, about)| {
-            let kind = about.get("type").and_then(Value::as_str).unwrap_or("any");
-            format!("\"{parameter}\": {kind}")
-        })
-        .collect();
-    format!("`{name}` with {{{}}}", takes.join(", "))
 }
 
 /// How to write a package, for a model about to: what `<plugin>__guide` answers.

@@ -2004,9 +2004,10 @@ host or the world changed.
   log = "*"
   ```
 
-- *The model's side* is five tools, named under the plugin's name: `packages__write` (one
+- *The model's side* is six tools, named under the plugin's name: `packages__write` (one
   tool from its name, its parameters and the body of its function; it writes both files),
-  `packages__list` (each package and how it stands), `packages__load` (load, or load again after a change),
+  `packages__use` (a package's tool by its name and what it is handed; recorded, gated and
+  made as the call it stands for), `packages__list` (each package and how it stands), `packages__load` (load, or load again after a change),
   `packages__unload`, and `packages__guide` (how to write one, in one page). A prompt part
   names each package and how it stands, so the model knows what it built in a session
   that did not build it, and why one did not start.
@@ -2042,8 +2043,8 @@ one that reads files each written, used, and used again by a later session.
 `crates/corduroy-cli/tests/packages.rs`: a component package (the testbed) allowed, back at
 the next start, then asking for more and the person asked about that alone; a script
 package that runs, then is broken and the model is told why; an add-on that reloads a
-package and is refused one nobody allowed; a tool
-written from a function's code alone. The manifest's checks are unit tests in
+package and is refused one nobody allowed; a tool written from a function's code and used by
+name; a tool so used put to the person as itself. The manifest's checks are unit tests in
 `crates/corduroy-experimental/src/packages/manifest.rs`.
 
 **What building it answered.**
@@ -2130,7 +2131,8 @@ written from a function's code alone. The manifest's checks are unit tests in
     type, and none of 32 with the news or the task in other words; nearly every answer named
     the tool all the same, handed to `bash`, `packages__write` or `packages__load`. With the load as the
     first thing done, it was called in 4 of 4. With a tool that was there from the start and
-    takes the other's name, `packages__use`, it was right in 12 of 12. So `packages__use` is
+    takes the other's name, `packages__use`, it was called in 25 of 25, after two such
+    conversations and in three wordings. So `packages__use` is
     recorded by the layer as the call it stands for, before any gate is asked, and nothing is
     reached by it that the tool's own name does not reach. What it costs: the log holds the
     package's call and not that the model wrote it as `packages__use`. Any tool that comes
