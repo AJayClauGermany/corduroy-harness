@@ -111,6 +111,11 @@ a long-lived service holding many sessions for many people, and a device without
 operating system. Each follows from the design and is welcome as a trial of it. None
 decides a question before 1.0.
 
+**Growth comes first** (decided 24 December 2026). The first use is finished before the
+second is begun: the pair builds on an agent that can already write a tool, be allowed it and
+have it tomorrow. The harness in a web page is another way in to the same thing, made because
+it was convenient to work with. It is kept working and does not set the order.
+
 **A harness to use, not a kit.** The primary thing is the agent a person sits at. That
 others can rebuild the command with their own parts is how it is made, not what it is for.
 What it should be able to do is reach *other* harnesses (one running in the cloud, another on
@@ -162,8 +167,12 @@ reference to the topics the code raises, where a person used to read both.
 - *Its standing.* It is run before the freeze, as a trial of the surface
   ([What the freeze waits on](#what-the-freeze-waits-on)): what it finds missing may be the
   core's. Its figures are no condition of 1.0.
-- *Which models* (decided 1 December 2026). Models served on this machine, and no hosted
-  one: what is shown has to be something a person can run with no network, and the point
+- *Which models* (decided 1 December 2026, and widened on 24 December). A hosted model may
+  write the tools while the models served on this machine run them; a run that is local
+  throughout is the one to reach, and best of all with a model of about two billion
+  parameters. Helping a small model with another one beside it is fair. What decides is that
+  nothing is tied to one system or model: which model does which part is configuration. The
+  models served on this machine are the measure still: what is shown has to be something a person can run with no network, and the point
   is how far a model on one's own machine goes with a harness tuned for it. The smallest is
   LFM3 1.7B, which the evals already run against. Two larger ones stand for a machine
   with the memory or the graphics card for them:
@@ -186,6 +195,12 @@ comes is talked through in person and not sent as a change. The licence is the B
 Software License, and that is the one meant: as near to the public domain as a licence
 gets, asking only that the notice stays with the source. So anyone may take it and go
 their own way, its author included, should it later be kept by more people than one.
+
+**Who decides what** (decided 24 December 2026). The person who keeps it says what space the
+work is in. What can be undone is settled inside that space by a test and not by asking,
+one commit to a decision, so that whatever breaks later is traced to where it changed and
+taken back there. [Settled](settled.md) says what that covers, what is still brought to the
+person, and lists each one.
 
 **What 1.0 is** (decided 2 December 2026). The property it has, more than a goal or a
 promise: were its author to leave it on the day it is released, with no fix after, the

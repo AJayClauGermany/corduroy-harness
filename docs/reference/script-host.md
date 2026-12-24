@@ -128,6 +128,10 @@ What the script returns. Every field is optional.
 | `gates: { point: (request) => 'allow' \| { ask } \| { deny } }` | A gate at a decision point other than `tool/call` and `add-on/load`. One that throws denies. |
 | `services: { name: { method(payload, call) } }` | Services other plugins call; `call` says who is calling. |
 
+A script that does not parse, or throws before it returns, keeps the add-on from starting,
+and the reason says the line of the script: `SyntaxError: line 4: missing } after property
+list (most often a `,` is missing at the end of the line before)`.
+
 A `name` the object carries is ignored: an automation's name is its configuration's. The
 fields are the same as those of an add-on built with the
 [JavaScript SDK](../how-to/write-add-ons-in-js-and-python.md), which is what to use when an

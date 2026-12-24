@@ -61,7 +61,9 @@ pub fn page(contents: &str, offset: usize, limit: usize, max_bytes: usize) -> Pa
 }
 
 /// Apply every replacement to `original`. Each `old_text` must occur exactly once in
-/// `original` (not in the result of earlier replacements), and no two may overlap.
+/// `original` (not in the result of earlier replacements), and no two may overlap. Edits
+/// that leave the text as it was are refused: a model told that they were applied goes on
+/// as if it had made the change it meant.
 pub fn replace(original: &str, edits: &[Replacement]) -> Result<String, String> {
     if edits.is_empty() {
         return Err("no edits given".to_owned());
@@ -105,6 +107,13 @@ pub fn replace(original: &str, edits: &[Replacement]) -> Result<String, String> 
         cursor = end;
     }
     result.push_str(original.get(cursor..).unwrap_or_default());
+    if result == original {
+        return Err(
+            "nothing was changed: newText is the same as oldText. Give in newText the text as \
+             it should be after the edit"
+                .to_owned(),
+        );
+    }
     Ok(result)
 }
 
@@ -312,6 +321,17 @@ mod tests {
     fn replaces_against_the_original_text() {
         let edits = [edit("two", "2"), edit("one", "two")];
         assert_eq!(replace("one two", &edits).unwrap(), "two 2");
+    }
+
+    #[test]
+    fn an_edit_that_changes_nothing_is_refused() {
+        let error = replace("a\nb", &[edit("b", "b")]).unwrap_err();
+        assert!(error.starts_with("nothing was changed"), "{error}");
+        // One of several may be the same: the others are what was meant.
+        assert_eq!(
+            replace("a b", &[edit("a", "a"), edit("b", "c")]).unwrap(),
+            "a c"
+        );
     }
 
     #[test]

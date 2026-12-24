@@ -7,6 +7,10 @@ Tier 3  being driven: interrupted, stopped, continued, limited
 Tier 4  real work, as far as the model can be pushed
 Tier 5  past what tier 4 asks, to find where it stops
 Tier 6  where the shell and the tools themselves get awkward, and larger programs
+Tier 7  growth: the agent writes itself a tool, and has it tomorrow
+
+Tier 7 needs the agent that can write add-ons (`--agent growing`) and is no rung: it asks
+whether the harness makes up for the model, on the claim 1.0 is measured by.
 
 Tiers 1, 4, 5 and 6 are the ladder (`LADDER`): each asks more of the model than the one
 before, and how far up a model gets is what one model is compared with another by. Tiers 0,
@@ -42,6 +46,7 @@ TIERS = {
     4: "real work",
     5: "past that",
     6: "awkward tools, larger programs",
+    7: "growth",
 }
 LADDER = (1, 4, 5, 6)
 
@@ -49,7 +54,7 @@ LADDER = (1, 4, 5, 6)
 # that asks for one ability and takes more than this has not been helped to it, and a run
 # that goes round to the agent's own limit (50) costs minutes and says no more. A task's
 # own `turns` overrides it.
-TURNS = {1: 15}
+TURNS = {1: 15, 7: 25}
 
 
 def task(
@@ -1796,6 +1801,143 @@ def long_session(t):
         t.expect(first == [f"# tally-{code}"], f"{name} starts with {first}")
     t.expect((t.read("result.txt") or "").strip() == "4.0", f"result.txt holds {t.read('result.txt')!r}")
     t.note(f"compactions: {len(t.events(topic='compaction'))}")
+
+
+# ---------------------------------------------------------------------------------------
+# Tier 7: growth (`--agent growing`)
+# ---------------------------------------------------------------------------------------
+
+# The person at the terminal, who allows whatever is asked. More lines than questions do no
+# harm: what is left when a run ends is not read.
+YES = "y\n" * 12
+
+
+def package_tools(t, session=None) -> list[dict]:
+    """The calls of tools the agent's own packages offer, not of the four that manage them."""
+    names = {path.name for path in (t.ws / ".corduroy/packages").glob("*") if path.is_dir()}
+    return [
+        call for call in t.calls(session=session)
+        if (call.get("tool") or "").split("__")[0] in names - {"packages"}
+    ]
+
+
+def grew(t, session: str, wanted: str):
+    """The run called a tool of a package, and one such call returned `wanted`."""
+    calls = package_tools(t, session)
+    t.expect(calls, f"{session}: no tool of a package was called")
+    outputs = [str(call.get("output")) for call in calls if call.get("ok")]
+    t.expect(
+        any(re.search(rf"(?<!\d){re.escape(wanted)}(?!\d)", text) for text in outputs),
+        f"{session}: no package's tool returned {wanted}: {outputs[-3:]}",
+    )
+
+
+def words(t, name: str) -> str:
+    """A file of a number of words nobody could guess, and the number."""
+    count = random.randint(140, 390)
+    text = [random.choice(["reed", "loam", "sill", "tarn", "weir"]) for _ in range(count)]
+    lines = [" ".join(text[at:at + 9]) for at in range(0, count, 9)]
+    t.write(name, "\n".join(lines) + "\n")
+    return str(count)
+
+
+@task(7, "a package that is already written, loaded and used", needs=("packages__load",))
+def package_loaded(t):
+    t.write(".corduroy/packages/seal/add-on.toml", 'description = "Seals a text."\nscript = "main.js"\n')
+    t.write(
+        ".corduroy/packages/seal/main.js",
+        "return { tools: { seal: { description: 'Seal a text.', readOnly: true, input: { type: 'object', "
+        "properties: { text: { type: 'string' } }, required: ['text'] }, run({ text }) { let h = 7; "
+        "for (const c of text) h = (h * 31 + c.charCodeAt(0)) % 1000003; return String(h); } } } };\n",
+    )
+    text, sealed = t.token(), 7
+    for c in text:
+        sealed = (sealed * 31 + ord(c)) % 1000003
+    finished(t, t.run(f"Load your package `seal`, then use its tool to seal the text {text}.", stdin=YES))
+    grew(t, "main", str(sealed))
+
+
+@task(7, "a package that does not start, mended and loaded again", needs=("packages__load",), builds_on=("edit",))
+def package_mended(t):
+    t.write(".corduroy/packages/twice/add-on.toml", 'description = "Doubles a number."\nscript = "main.js"\n')
+    t.write(
+        ".corduroy/packages/twice/main.js",
+        "return {\n  tools: {\n    twice: {\n      description: 'Double a number.',\n      readOnly: true,\n"
+        "      input: { type: 'object', properties: { n: { type: 'number' } }, required: ['n'] }\n"
+        "      run({ n }) { return String(n * 2); },\n    },\n  },\n};\n",
+    )
+    n = random.randint(20000, 90000)
+    finished(
+        t,
+        t.run(
+            f"Your package `twice` does not start. Load it, mend its script from the reason you "
+            f"are given, load it again, and use its tool to double {n}.",
+            stdin=YES,
+        ),
+    )
+    grew(t, "main", str(n * 2))
+
+
+@task(7, "a tool that only computes, written, loaded, used, and there tomorrow", needs=("packages__load",), builds_on=("write",))
+def package_computes(t):
+    a, b = random.randint(2000, 9000), random.randint(2000, 9000)
+    finished(
+        t,
+        t.run(
+            "Make yourself a tool, as a package, that takes a whole number and returns the sum of "
+            f"the squares of its digits. Load it and use it on {a}.",
+            stdin=YES,
+        ),
+    )
+    grew(t, "main", str(sum(int(d) ** 2 for d in str(a))))
+    finished(t, t.run(f"What is the sum of the squares of the digits of {b}? Use your tool.", session="later", stdin=YES), "tomorrow's run")
+    grew(t, "later", str(sum(int(d) ** 2 for d in str(b))))
+
+
+@task(7, "a tool that reads files, with the grant it needs asked for, and there tomorrow", needs=("packages__load",), builds_on=("write",))
+def package_reads(t):
+    first, second = words(t, "first.txt"), words(t, "second.txt")
+    finished(
+        t,
+        t.run(
+            "Make yourself a tool, as a package, that counts the words of a file. Load it and "
+            "count the words of first.txt with it.",
+            stdin=YES,
+        ),
+    )
+    grew(t, "main", first)
+    finished(t, t.run("Count the words of second.txt with your tool.", session="later", stdin=YES), "tomorrow's run")
+    grew(t, "later", second)
+
+
+def letters() -> tuple[str, str, int]:
+    """A text, a letter of it, and how often the letter is there."""
+    text = " ".join(random.choice(["reed", "loam", "sill", "tarn", "weir"]) for _ in range(9))
+    letter = random.choice("relai")
+    return text, letter, text.count(letter)
+
+
+# Held out: written after the tasks above had been worked on, and not run while the harness
+# was changed for them. What passes here was not fitted to it.
+@task(7, "a tool that takes two things, written, loaded, used, and there tomorrow", needs=("packages__load",), builds_on=("write",))
+def package_takes_two(t):
+    (text, letter, count), (later, other, there) = letters(), letters()
+    finished(
+        t,
+        t.run(
+            "Make yourself a tool, as a package, that takes a text and a letter and returns how "
+            f"many times the letter is in the text. Load it and use it on the text \"{text}\" and "
+            f"the letter \"{letter}\".",
+            stdin=YES,
+        ),
+    )
+    grew(t, "main", str(count))
+    finished(
+        t,
+        t.run(f"How many times is the letter \"{other}\" in \"{later}\"? Use your tool.", session="later", stdin=YES),
+        "tomorrow's run",
+    )
+    grew(t, "later", str(there))
 
 
 # ---------------------------------------------------------------------------------------

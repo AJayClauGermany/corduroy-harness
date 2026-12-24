@@ -7,15 +7,17 @@ an open answer, built so that it can be used and argued with. This page lists ea
 the question it is for, what was built and where, what building it already answered, what
 it found that nobody had asked, and what is still a person's to decide.
 
-**A prototype decides nothing.** Its question stays in [Open questions](open-questions.md)
-while a choice remains. The four pages have different jobs.
+**A prototype decides nothing by itself.** What decides is the test that ends it, where the
+change can be undone, and the person otherwise ([Settled](settled.md)). Its question stays in [Open questions](open-questions.md)
+while a choice remains. The five pages have different jobs.
 
 | Page | Holds | An entry leaves when |
 | --- | --- | --- |
 | [Design](design.md) | what is decided, built or not | never |
 | [Open questions](open-questions.md) | what is still to decide, with a direction | it is decided |
 | This page | one built form of an open answer, and what it found | the question is settled and the code matches |
-| [Trials](trials.md) | a question the code offers both answers to, to be tried by use | a person has said which |
+| [Trials](trials.md) | a question the code offers both answers to, to be tried by use | a person or a test has said which |
+| [Settled](settled.md) | what a test decided, and the commit to go back to | never |
 
 The rules a prototype is held to:
 
@@ -33,8 +35,8 @@ The rules a prototype is held to:
 - *It is promised to nobody.* A name, a key or a field on this page may change or go.
 - *It needs no leave.* Whoever works on the code, an agent included, may build a prototype
   of any question on [Open questions](open-questions.md) without asking first, held to
-  these rules, and says which it built when it hands the work over. What takes a person is
-  the decision, never the trying.
+  these rules, and says which it built when it hands the work over. The
+  decision is the test's that ends it, or the person's ([Settled](settled.md) says which).
 - *When its question is decided,* the answer is written where it belongs, the code is made
   to match it or taken out, and the entry is deleted from this page. Until the code has
   been made to match, the entry stays, with a paragraph marked *Decided since* that says
@@ -2002,8 +2004,10 @@ host or the world changed.
   log = "*"
   ```
 
-- *The model's side* is four tools, named under the plugin's name: `packages__list` (each
-  package and how it stands), `packages__load` (load, or load again after a change),
+- *The model's side* is six tools, named under the plugin's name: `packages__write` (one
+  tool from its name and its function, which says what it takes; it writes both files),
+  `packages__use` (a package's tool by its name and what it is handed; recorded, gated and
+  made as the call it stands for), `packages__list` (each package and how it stands), `packages__load` (load, or load again after a change),
   `packages__unload`, and `packages__guide` (how to write one, in one page). A prompt part
   names each package and how it stands, so the model knows what it built in a session
   that did not build it, and why one did not start.
@@ -2023,11 +2027,40 @@ host or the world changed.
   one of them holds; one that does not start is the model's to mend, and stops nothing
   else from starting.
 
+**The test that ends it** (written 24 December 2026, after two
+trials of the old form failed and before the new one was measured).
+The four tasks of tier 7 of the [bench](../scripts/model-bench/README.md)
+(`--agent growing --tier 7`): a package loaded and used, one mended, one that computes and
+one that reads files each written, used, and used again by a later session.
+
+- *It passes* if a model of about two billion parameters served on this machine passes half
+  of the trials of each task, three trials a task, with the model's sampling as shipped. It
+  is then moved to the standard set, and what a person is asked is brought to the person.
+- *It fails* if, with what the harness can say or do for the model said and done, it stays
+  under that on a task. Then the way a model writes a tool is wrong, and not this model.
+
+*Measured* (24 December 2026, LFM3 1.7B at four bits on four processor cores, 300 seconds a
+run). The first time it **failed**: `package_loaded` 3 of 3, `package_mended` 3 of 3,
+`package_computes` 0 of 3, `package_reads` 0 of 3. Each trial of the last two went wrong at
+`packages__write` (finding 18), which was then changed. Since the harness was changed
+for these tasks, a fifth was added that was not run while that was done, `package_takes_two`,
+held to the same half. The second time it **passed**, 12 of 15: `package_loaded` 3 of 3,
+`package_mended` 2 of 3, `package_computes` 3 of 3, `package_reads` 2 of 3 and
+`package_takes_two` 2 of 3. The three that failed: a mended tool gave the right answer as the
+time ran out, a tool counted one word too many (the line's end at the end of the file), and a
+right tool was handed a text the model had copied wrongly. Three trials a task are few: this
+says that a model of this size can do it, and not how often it will.
+
+*Kept experimental by the person* (24 December 2026), who was asked once it had passed. It
+stays behind its switch, and nothing of it is promised. To make it standard they would still
+have to say the key and the kind it is turned on by, and the words a person is asked with.
+
 **Try it.** [T22](trials.md#t22-an-add-on-the-agent-writes-for-itself). The tests are in
 `crates/corduroy-cli/tests/packages.rs`: a component package (the testbed) allowed, back at
 the next start, then asking for more and the person asked about that alone; a script
 package that runs, then is broken and the model is told why; an add-on that reloads a
-package and is refused one nobody allowed. The manifest's checks are unit tests in
+package and is refused one nobody allowed; a tool written from a function's code and used by
+name; a tool so used put to the person as itself. The manifest's checks are unit tests in
 `crates/corduroy-experimental/src/packages/manifest.rs`.
 
 **What building it answered.**
@@ -2089,6 +2122,64 @@ package and is refused one nobody allowed. The manifest's checks are unit tests 
     (H6) would take this away.
 11. *What the agent built is in its instructions every request.* One line per package,
     which changes only when one does.
+12. *A model of this size overlooks a tool that was not there a moment ago* (24 December 2026,
+    LFM3 1.7B). The request after the load offered it and the model read "its tools are
+    offered from your next step", looked for them on the disk and in the shell, and did the
+    sum by hand. Told the tool's name it asked what it takes. What it does read is the result of the call it has just made, and
+    a load has not happened by then. So the extension is a
+    [layer](design.md#one-way-to-take-part-in-a-step) too: the result of a package's last
+    load is sent as what the load came to, the tools with what they take, or the reason and
+    the file, while the log keeps what the call returned. A tool that queues a change
+    (`add-on-manager`'s `load` is another) has the same need, and there is no general way to
+    say it.
+13. *A reason has to say where.* "SyntaxError: missing } after property list" had the model
+    add a `}` to a manifest with nothing wrong with it. The reason now has the file's path
+    and the script's line, and says that what is missing is most often a comma. Given the
+    path and the line, the model still spent five calls finding the file, so the result of a
+    load that failed shows the lines about that one too.
+14. *Mending showed a fault in `edit`.* The model gave the line it meant to change as both
+    `oldText` and `newText`, was told "Applied 1 edit(s)", and read the file over and over to
+    see why nothing was different. `edit` now refuses edits that change nothing.
+15. *A small model does not call a tool that came late, whatever it is told.* The one request
+    that follows a second load was asked again and again of LFM3 1.7B, as the harness sent it
+    and changed in one way at a time. The new tool was called in none of 24 answers with the
+    tools in three orders and with fewer of them, none of 15 with another name or parameter
+    type, and none of 32 with the news or the task in other words; nearly every answer named
+    the tool all the same, handed to `bash`, `packages__write` or `packages__load`. With the load as the
+    first thing done, it was called in 4 of 4. With a tool that was there from the start and
+    takes the other's name, `packages__use`, it was called in 25 of 25, after two such
+    conversations and in three wordings. So `packages__use` is
+    recorded by the layer as the call it stands for, before any gate is asked, and nothing is
+    reached by it that the tool's own name does not reach. What it costs: the log holds the
+    package's call and not that the model wrote it as `packages__use`. Any tool that comes
+    while a session runs (an MCP server's, an add-on the agent loaded) has the same trouble.
+16. *A small model writes for the runtime it knows.* Asked for the body of a function it
+    wrote a whole one, exported or left standing, for Node.js: `require('fs')` and
+    `readFileSync`. Told that there is no `require`, and what to write in its place, it sent
+    the same code four times. The code was right, so `packages__write` takes it: a function,
+    or an object with one, stands for its answer; `fs` is there with the three functions that
+    read and write, over the calls the package was granted, and reaches no more than they do.
+    Code that reads and does not say which files asks the person for the project's; code that
+    writes and does not say is refused. An example in a parameter's description is copied as
+    it stands (`path` and `limit`, for a tool that takes a number).
+17. *What looked like the model was a schema.* `packages__use` came with `"input": {}` while
+    the model's reasoning had the input whole. oi-kit adds an empty `properties` to an object
+    schema that has none, and llama.cpp holds a model to that, so no free-form object of any
+    tool, an MCP server's included, could be filled in on a model served so.
+    `corduroy-providers` now says that such an object is open. The log hid it at first, since
+    it held the call `packages__use` stood for: one that leaves out what the tool needs is
+    now kept as the model wrote it.
+18. *What a tool takes is asked once.* `packages__write` asked for a function's body and, apart
+    from it, for the parameters. In all six trials that failed in the first measurement the
+    parameters were wrong: `{}` in four, the example's names in two. In five of the six the
+    model had written a whole function beside them that named what it takes rightly. The tool
+    then took nothing, or two things of other names, and an answer of `null` said nothing of
+    why. What a tool takes is now read from the function, and `parameters` gives only the
+    types. The example in the description is a whole function.
+19. *A fault in its own code is told as its own.* A tool that threw was called again and
+    again with the same input. The result of a package's tool that failed now says that the
+    fault is in the package's code and what mends it, in what the model is sent and not in the
+    log.
 
 *Decided since.* A package that proposes a mandatory rule needs the operator's approval
 for that rule. [X39](#x39-a-guard-declared-before-it-starts) identifies the points to

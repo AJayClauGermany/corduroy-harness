@@ -107,6 +107,8 @@ pub(super) struct Package {
     pub(super) version: Option<String>,
     /// What it runs.
     pub(super) code: Code,
+    /// The file that holds it, as the manifest names it.
+    pub(super) file: String,
     /// The configuration its code is handed, as JSON.
     pub(super) config: Value,
     /// What it wants.
@@ -125,6 +127,17 @@ fn plain(name: &str) -> bool {
         && !name.contains("--")
         && !name.ends_with('-')
         && name.len() <= 40
+}
+
+/// Refuse `name` where it cannot name a package.
+pub(super) fn named(name: &str) -> Result<(), String> {
+    if plain(name) {
+        return Ok(());
+    }
+    Err(format!(
+        "`{name}` cannot name a package: use lowercase letters, digits and single `-`, \
+         starting with a letter, 40 at most"
+    ))
 }
 
 /// The file `name` in `dir`, refused if it would leave the folder.
@@ -246,12 +259,7 @@ pub(super) fn read(dir: &Path) -> Result<Package, String> {
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
-    if !plain(&name) {
-        return Err(format!(
-            "the folder `{name}` cannot name a package: use lowercase letters, digits and \
-             single `-`, starting with a letter, 40 at most"
-        ));
-    }
+    named(&name)?;
     let (manifest, text) = manifest_in(dir)?;
     let written: Manifest =
         toml::from_str(&text).map_err(|error| format!("`{manifest}`: {error}"))?;
@@ -273,6 +281,7 @@ pub(super) fn read(dir: &Path) -> Result<Package, String> {
         description: written.description,
         version: written.version,
         code,
+        file: written.script.or(written.component).unwrap_or_default(),
         config,
         wants: wants_of(written.wants)?,
         hash: hash_of(&[text.as_bytes(), &bytes]),

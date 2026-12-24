@@ -536,13 +536,14 @@ script but has no way to load it. With it the agent writes a package, you are as
 what it wants, and an allowed package is there at every start.
 
 Put `packages__load` on `approval`'s `allow` list, so that you are asked by the packages'
-own gate, which says what the package wants (finding 1 of X26):
+own gate, which says what the package wants (finding 1 of X26). `packages__write` is there
+as well, since what it writes does nothing until it is loaded:
 
 ```toml
 [[add-ons]]
 name = "approval"
 path = "approval.wasm"
-config = { mode = "smart", allow = ["packages__load"] }
+config = { mode = "smart", allow = ["packages__write", "packages__load"] }
 
 [experimental]
 packages = true
@@ -556,8 +557,8 @@ corduroy run 'Make yourself a tool that counts the words of a file, as a package
 corduroy run 'Count the words of README.md again.'
 ```
 
-*Look at:* whether the model reads `packages__guide` before writing, and gets the manifest
-right the first time; what you are asked, and whether it is enough to decide on (it names
+*Look at:* whether the model writes it with `packages__write` or by hand from
+`packages__guide`, and gets it right the first time; what you are asked, and whether it is enough to decide on (it names
 the folder to read); whether a package that did not start is mended from the reason in
 the model's instructions; whether the second run uses the tool without loading it. Then
 ask for a change that needs more (say, to write the count to a file), and see that you are

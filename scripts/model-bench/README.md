@@ -143,7 +143,7 @@ sudo python3 scripts/model-bench/bench.py --trials 3
 | `--only a,b`, `--tier 1,2` | some of them |
 | `--trials N` | how often each is tried (3). One pass or one failure says little |
 | `--fresh` | forget earlier results instead of going on from them |
-| `--agent NAME` | the agent every task starts from: `default` ([`examples/local-model/`](../../examples/local-model/corduroy.toml)), `lean` ([`examples/local-model-lean/`](../../examples/local-model-lean/corduroy.toml): the file tools and search alone, and the `nudges` extension on) or `small` ([`examples/small-model/`](../../examples/small-model/corduroy.toml): the lean agent with the `[experimental]` switches meant for a small model on). Records say which. A task that needs a tool the agent does not offer (`--list` says which) is not run, and the comparison names it. Give each agent's run a name of its own |
+| `--agent NAME` | the agent every task starts from: `default` ([`examples/local-model/`](../../examples/local-model/corduroy.toml)), `lean` ([`examples/local-model-lean/`](../../examples/local-model-lean/corduroy.toml): the file tools and search alone, and the `nudges` extension on) or `small` ([`examples/small-model/`](../../examples/small-model/corduroy.toml): the lean agent with the `[experimental]` switches meant for a small model on) or `growing` (the small one with `packages` on, which is what tier 7 needs; run `scripts/guests.sh` first). Records say which. A task that needs a tool the agent does not offer (`--list` says which) is not run, and the comparison names it. Give each agent's run a name of its own |
 | `--lean` | the same as `--agent lean` |
 | `--skip-coding` | leave out the coding tasks (see below), which are also the slowest |
 | `--compare DIR` | print the models under a directory side by side, and write `summary.md` and `collected.jsonl` there |
@@ -295,7 +295,7 @@ It is not one of `--models`: its runtime is fetched by its own package, not pinn
 | File | What |
 | --- | --- |
 | `bench.py` | the runner: a `Trial` sets up a workspace and an agent file (the local-model example plus `search` and `today`), runs the command, reads the log |
-| `tasks.py` | the tasks, in tiers: 0 the command itself, 1 one ability each, 2 gates and grants, 3 being driven (killed, stopped, continued), 4 real work, 5 past that, 6 awkward tools and larger programs |
+| `tasks.py` | the tasks, in tiers: 0 the command itself, 1 one ability each, 2 gates and grants, 3 being driven (killed, stopped, continued), 4 real work, 5 past that, 6 awkward tools and larger programs, 7 growth: the agent writes itself a tool and has it tomorrow |
 | `mcp_vault.py` | a one-tool MCP server whose answer only it knows |
 | `run.sh` | everything from a fresh checkout, with nobody watching |
 | `needle_server.py` | a model that only calls tools, behind the same endpoint (an experiment) |

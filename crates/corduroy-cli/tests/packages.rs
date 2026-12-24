@@ -249,26 +249,28 @@ fn a_package_that_asks_for_more_waits_for_the_person_and_is_asked_about_only_tha
     assert_eq!(after, kept);
 }
 
-#[test]
-fn a_script_the_agent_wrote_runs_and_one_that_does_not_start_says_why() {
-    if guest("script_host_js").is_none() {
-        return;
-    }
-    let (workspace, person, package) = places("cli-packages-script", "shout").unwrap();
-    let add_ons = add_on("approval").parent().unwrap().to_owned();
+/// The package `shout` in `package`: a script whose tool says a text back in capitals.
+fn shout(package: &Path) -> std::io::Result<()> {
     fs::write(
         package.join("add-on.toml"),
         "description = \"Says text back in capitals.\"\nscript = \"main.js\"\n",
-    )
-    .unwrap();
+    )?;
     fs::write(
         package.join("main.js"),
         "return { tools: { shout: { description: 'Say it loudly.', readOnly: true, \
          input: { type: 'object', properties: { text: { type: 'string' } } }, \
          run({ text }) { return text.toUpperCase(); } } } };",
     )
-    .unwrap();
+}
 
+#[test]
+fn a_script_the_agent_wrote_runs_and_its_tool_is_named() {
+    if guest("script_host_js").is_none() {
+        return;
+    }
+    let (workspace, person, package) = places("cli-packages-script", "shout").unwrap();
+    let add_ons = add_on("approval").parent().unwrap().to_owned();
+    shout(&package).unwrap();
     let (address, seen) = model(vec![
         tool_call("packages__load", &json!({"name": "shout"})),
         call("call_2", "shout__shout", &json!({"text": "hello"})),
@@ -283,10 +285,41 @@ fn a_script_the_agent_wrote_runs_and_one_that_does_not_start_says_why() {
     );
     let seen = seen.lock().unwrap().clone();
     assert_eq!(last_result(&seen[2]), "HELLO");
+    // Its tool is named where the model reads what it has.
+    assert!(
+        last_result(&seen[1]).contains(
+            "The package `shout` is running. To use it, call `packages__use` with \
+             {\"tool\": \"shout__shout\", \"input\": {\"text\": string}}."
+        ),
+        "{}",
+        last_result(&seen[1])
+    );
+    assert!(
+        system(&seen[1]).contains(
+            "shout (running. To use it, call `packages__use` with {\"tool\": \"shout__shout\""
+        ),
+        "{}",
+        system(&seen[1])
+    );
+}
+
+#[test]
+fn a_script_that_does_not_start_is_said_to_with_its_file_and_line() {
+    if guest("script_host_js").is_none() {
+        return;
+    }
+    let (workspace, person, package) = places("cli-packages-broken", "shout").unwrap();
+    let add_ons = add_on("approval").parent().unwrap().to_owned();
+    shout(&package).unwrap();
+    load(&workspace, &person, "shout", "y\n").unwrap();
 
     // Broken, it is loaded again without asking, since it asks for no more, and the model
     // is told in its next request why it did not start.
-    fs::write(package.join("main.js"), "return { tools: {").unwrap();
+    fs::write(
+        package.join("main.js"),
+        "return {\n  tools: {\n    a: { readOnly: true }\n    b: {},\n  },\n};",
+    )
+    .unwrap();
     let (address, seen) = model(vec![
         tool_call("packages__load", &json!({"name": "shout"})),
         answer("Seen."),
@@ -302,7 +335,16 @@ fn a_script_the_agent_wrote_runs_and_one_that_does_not_start_says_why() {
         system(&seen[0])
     );
     assert!(
-        system(&seen[1]).contains("shout (did not start:"),
+        last_result(&seen[1]).contains("The package `shout` did not start: ")
+            && last_result(&seen[1]).contains("3:     a: { readOnly: true }\n4:     b: {},\n")
+            && last_result(&seen[1]).contains("Mend that file, then call `packages__load` again"),
+        "{}",
+        last_result(&seen[1])
+    );
+    // It names the file and the line, or a model mends the wrong one.
+    assert!(
+        system(&seen[1]).contains("shout (did not start: `.corduroy/packages/shout/main.js`:")
+            && system(&seen[1]).contains("SyntaxError: line 4: "),
         "{}",
         system(&seen[1])
     );
@@ -402,5 +444,184 @@ fn a_script_package_shapes_what_the_model_is_sent_from_its_next_step() {
     );
     // The record says the request was shaped, and by which step.
     let log = fs::read_to_string(workspace.join(".corduroy").join("log.jsonl")).unwrap();
-    assert!(log.contains(r#""shaped":["add-on-shaping"]"#), "{log}");
+    assert!(log.contains(r#""shaped":["add-on-shaping"#), "{log}");
+}
+
+#[test]
+fn a_script_written_from_a_functions_code_alone_runs_and_reads_what_it_asked_for() {
+    if guest("script_host_js").is_none() {
+        return;
+    }
+    let (workspace, person, _package) = places("cli-packages-write", "unused").unwrap();
+    fs::remove_dir_all(workspace.join(".corduroy").join("packages")).unwrap();
+    fs::write(workspace.join("notes.txt"), "one two  three\nfour\n").unwrap();
+    let add_ons = add_on("approval").parent().unwrap().to_owned();
+    let (address, seen) = model(vec![
+        tool_call(
+            "packages__write",
+            &json!({
+                // As a model writes it: the name a function's, a parameter called as the
+                // wrapper's own function is, the code for Node.js with the function exported,
+                // and nothing said of the files it reads.
+                "name": "word_count",
+                "description": "Counts the words of a file.",
+                "code": "const fs = require('fs');\n\
+                         function count(code) {\n\
+                           const text = fs.readFileSync(code, 'utf8');\n\
+                           return text.split(/\\s+/).filter(Boolean).length;\n\
+                         }\n\
+                         module.exports = { count };",
+            }),
+        ),
+        call("call_2", "packages__load", &json!({"name": "word-count"})),
+        call("call_3", "word-count__run", &json!({"code": "notes.txt"})),
+        call(
+            "call_4",
+            "packages__load",
+            &json!({"name": "word-count__run"}),
+        ),
+        // Used through the tool that was there from the start, by the package's name too.
+        call(
+            "call_5",
+            "packages__use",
+            &json!({"tool": "word-count__run", "input": {"code": "notes.txt"}}),
+        ),
+        call(
+            "call_6",
+            "packages__use",
+            &json!({"tool": "word-count", "input": "{\"code\": \"notes.txt\"}"}),
+        ),
+        call(
+            "call_7",
+            "packages__use",
+            &json!({"tool": "read", "input": {"path": "notes.txt"}}),
+        ),
+        // What the tool needs is left out.
+        call(
+            "call_8",
+            "packages__use",
+            &json!({"tool": "word-count__run", "input": {}}),
+        ),
+        answer("Four."),
+    ])
+    .unwrap();
+    fs::write(workspace.join("corduroy.toml"), agent(address, &add_ons)).unwrap();
+    let run = said(&corduroy(&workspace, &person, &["run", "count", "it"], "y\ny\n").unwrap());
+    assert!(
+        run.contains("is new, and asks for fs-read: ") && run.contains("workspace}/**"),
+        "{run}"
+    );
+    let seen = seen.lock().unwrap().clone();
+    assert!(
+        last_result(&seen[1]).contains("as the tool `word-count__run`"),
+        "{}",
+        last_result(&seen[1])
+    );
+    assert!(
+        last_result(&seen[2])
+            .contains("{\"tool\": \"word-count__run\", \"input\": {\"code\": any}}"),
+        "{}",
+        last_result(&seen[2])
+    );
+    assert!(tools(&seen[3]).contains(&"word-count__run".to_owned()));
+    assert_eq!(last_result(&seen[3]), "4");
+    // The name of a tool, given to `load`, is answered with how to call it.
+    assert!(
+        last_result(&seen[4]).contains("is a tool, not a package, and you have it"),
+        "{}",
+        last_result(&seen[4])
+    );
+    assert_eq!(last_result(&seen[5]), "4");
+    assert_eq!(last_result(&seen[6]), "4");
+    // Only a package's tools: any other is called as itself. And only with all it needs.
+    for refused in [&seen[7], &seen[8]] {
+        assert!(
+            last_result(refused).contains("There is: {\"tool\": \"word-count__run\""),
+            "{}",
+            last_result(refused)
+        );
+    }
+    // What was used is the package's tool, for the gates and in the log.
+    let log = fs::read_to_string(workspace.join(".corduroy").join("log.jsonl")).unwrap();
+    let started = |tool: &str| log.matches(&format!(r#""tool":"{tool}"}}"#)).count();
+    assert_eq!(started("word-count__run"), 3, "{log}");
+    assert_eq!(started("packages__use"), 2, "{log}");
+}
+
+// `packages__use` is no way around the gates: what the person is asked about, and what
+// their no refuses, is the package's tool.
+#[test]
+fn a_script_tool_used_by_name_is_put_to_the_person_as_itself() {
+    if guest("script_host_js").is_none() {
+        return;
+    }
+    let (workspace, person, _package) = places("cli-packages-use-asked", "unused").unwrap();
+    fs::remove_dir_all(workspace.join(".corduroy").join("packages")).unwrap();
+    let add_ons = add_on("approval").parent().unwrap().to_owned();
+    // The first with its input beside the tool's name, as a small model writes it.
+    let beside = json!({"tool": "note__run", "text": "hello"});
+    let used = json!({"tool": "note__run", "input": {"text": "hello"}});
+    let (address, seen) = model(vec![
+        tool_call(
+            "packages__write",
+            &json!({
+                "name": "note",
+                "description": "Notes a text down.",
+                "parameters": {"text": "string"},
+                "code": "module.exports = ({ text }) => {\n  write('note.txt', text);\n  \
+                         return 'noted';\n};",
+                "writes": ["note.txt"],
+            }),
+        ),
+        call("call_2", "packages__load", &json!({"name": "note"})),
+        call("call_3", "packages__use", &beside),
+        call("call_4", "packages__use", &used),
+        answer("Done."),
+    ])
+    .unwrap();
+    fs::write(workspace.join("corduroy.toml"), agent(address, &add_ons)).unwrap();
+    // Yes to the writing and the loading of it, no to its first use, yes to its second.
+    let run = corduroy(&workspace, &person, &["run", "note", "it"], "y\ny\nn\ny\n").unwrap();
+    let run = said(&run);
+    assert!(run.contains("note__run"), "{run}");
+    let seen = seen.lock().unwrap().clone();
+    assert_ne!(last_result(&seen[3]), "noted");
+    assert_eq!(last_result(&seen[4]), "noted");
+    let log = fs::read_to_string(workspace.join(".corduroy").join("log.jsonl")).unwrap();
+    let started = log.matches(r#""tool":"note__run"}"#).count();
+    assert_eq!(started, 1, "the refused one was never made: {log}");
+    assert!(!log.contains(r#""tool":"packages__use"}"#), "{log}");
+}
+
+#[test]
+fn a_script_tool_that_fails_in_its_own_code_says_how_to_mend_it() {
+    if guest("script_host_js").is_none() {
+        return;
+    }
+    let (workspace, person, _package) = places("cli-packages-fault", "unused").unwrap();
+    fs::remove_dir_all(workspace.join(".corduroy").join("packages")).unwrap();
+    let add_ons = add_on("approval").parent().unwrap().to_owned();
+    let (address, seen) = model(vec![
+        tool_call(
+            "packages__write",
+            &json!({
+                "name": "total",
+                "description": "Adds one.",
+                "code": "function total(n) {\n  const sum = 1;\n  sum += n;\n  return sum;\n}",
+            }),
+        ),
+        call("call_2", "packages__load", &json!({"name": "total"})),
+        call("call_3", "total__run", &json!({"n": 2})),
+        answer("Seen."),
+    ])
+    .unwrap();
+    fs::write(workspace.join("corduroy.toml"), agent(address, &add_ons)).unwrap();
+    corduroy(&workspace, &person, &["run", "add", "one"], "y\ny\n").unwrap();
+    let result = last_result(&seen.lock().unwrap()[3]);
+    assert!(
+        result.contains("const 'sum'")
+            && result.contains("The fault is in the code of your package `total`")
+            && result.contains("Write it again, mended, with `packages__write`"),
+        "{result}"
+    );
 }

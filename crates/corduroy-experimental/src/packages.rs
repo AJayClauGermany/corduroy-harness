@@ -39,11 +39,17 @@
 //! | tool | `packages__load` | loads one, or loads it again; asks the person first if it wants more than they allowed |
 //! | tool | `packages__unload` | unloads one until it is loaded again or the next start |
 //! | tool | `packages__guide` | how to write one |
+//! | tool | `packages__write` | writes a package of one tool from its name, what it takes and its code |
+//! | tool | `packages__use` | uses a tool of a running package, for a model that overlooks a tool it was not offered at the start |
+//! | layer | `packages` | sends the result of a package's last load as what the load came to; records a `packages__use` as the call it stands for |
 //! | gate | `packages` | asks the person about a load that wants more than they allowed |
 //! | service | `packages` | `list`, `load`, `unload` for add-ons, a load that wants more refused |
 //! | prompt part | `packages` | one line for each package: running, failed and why, or waiting for the person |
 
 mod answers;
+mod author;
+mod code;
+mod layer;
 mod manifest;
 
 use std::collections::BTreeMap;
@@ -58,6 +64,7 @@ use corduroy_harness::core::{
     ToolSpec, Tools, Verdict,
 };
 use corduroy_harness::wasm::{WasmAddOn, WasmRuntime};
+use corduroy_harness::{LAYERS, Layers};
 use serde_json::{Value, json};
 
 pub use manifest::MANIFESTS;
@@ -175,6 +182,8 @@ struct Keeper {
     runtime: WasmRuntime,
     requests: Requests,
     fiber: FiberId,
+    /// The tools there are, to say which of them a package offers.
+    tools: Arc<Tools>,
     answers: Answers,
     held: Mutex<Held>,
 }
@@ -194,13 +203,14 @@ impl Plugin for PackagesPlugin {
     }
 
     fn inject(&self) -> Vec<String> {
-        [TOOLS, GATES, SERVICES, PROMPTS, RUNTIME]
+        [TOOLS, GATES, SERVICES, PROMPTS, LAYERS, RUNTIME]
             .map(str::to_owned)
             .to_vec()
     }
 
     fn apply(&mut self, ctx: &mut Context<'_>) -> Result<(), PluginError> {
         let runtime = ctx.injected::<WasmRuntime>(RUNTIME)?;
+        let tools = ctx.injected::<Tools>(TOOLS)?;
         let keeper = Arc::new(Keeper {
             name: self.name.clone(),
             answers: Answers::new(self.setup.answers.clone(), &self.setup.places.workspace),
@@ -208,11 +218,11 @@ impl Plugin for PackagesPlugin {
             runtime: (*runtime).clone(),
             requests: ctx.requests(),
             fiber: ctx.fiber(),
+            tools: Arc::clone(&tools),
             held: Mutex::new(Held::default()),
         });
         keeper.load_allowed();
-        let tools = ctx.injected::<Tools>(TOOLS)?;
-        for (tool, spec) in specs(&self.name) {
+        for (tool, spec) in specs(&self.name).into_iter().chain(own_specs(&self.name)) {
             let entry: Arc<dyn Tool> = Arc::new(PackageTool {
                 keeper: Arc::clone(&keeper),
                 tool,
@@ -235,6 +245,11 @@ impl Plugin for PackagesPlugin {
             self.name.clone(),
             Arc::new(move || part.prompt()),
         )?;
+        ctx.injected::<Layers>(LAYERS)?.register(
+            ctx,
+            self.name.clone(),
+            Arc::new(layer::Told(Arc::clone(&keeper))),
+        )?;
         for topic in ["plugin/activated", "plugin/failed", "plugin/disposed"] {
             let heard = Arc::clone(&keeper);
             ctx.on(topic, move |event| {
@@ -252,6 +267,8 @@ enum Which {
     Load,
     Unload,
     Guide,
+    Write,
+    Use,
 }
 
 fn specs(plugin: &str) -> [(Which, ToolSpec); 4] {
@@ -305,6 +322,34 @@ fn specs(plugin: &str) -> [(Which, ToolSpec); 4] {
     ]
 }
 
+/// The tools for a model that is to make itself one tool and use it.
+fn own_specs(plugin: &str) -> [(Which, ToolSpec); 2] {
+    [
+        (
+            Which::Write,
+            ToolSpec::new(
+                format!("{plugin}__write"),
+                format!(
+                    "Make yourself a tool: give its name, what it takes and its code, and it \
+                     is written as a package. Then call `{plugin}__load` with its name to \
+                     have it. To change it, write it again and load it again."
+                ),
+                author::INPUT,
+            ),
+        ),
+        (
+            Which::Use,
+            ToolSpec::new(
+                format!("{plugin}__use"),
+                "Use a tool of a package you loaded.",
+                r#"{"type":"object","properties":{"tool":{"type":"string","description":"The tool's name, as the load gave it, such as add__run"},"input":{"type":"object","description":"What the tool takes, by name, as add__run takes {\"a\": 2, \"b\": 3}"}},"required":["tool","input"]}"#,
+            )
+            .read_only(true)
+            .replay_safe(true),
+        ),
+    ]
+}
+
 /// One of the plugin's tools.
 struct PackageTool {
     keeper: Arc<Keeper>,
@@ -341,6 +386,27 @@ impl Tool for PackageTool {
         match self.tool {
             Which::List => Ok(keeper.list().into()),
             Which::Guide => Ok(guide(&keeper.name, &keeper.shown(&keeper.setup.dir)).into()),
+            Which::Write => {
+                let written: author::Written = serde_json::from_str(input)
+                    .map_err(|error| ToolError::InvalidInput(error.to_string()))?;
+                keeper
+                    .is_a_tool(written.name())
+                    .map_err(ToolError::InvalidInput)?;
+                let name = written
+                    .write(&keeper.setup.dir)
+                    .map_err(ToolError::InvalidInput)?;
+                Ok(format!(
+                    "Written, in {}. It is not loaded yet: call `{}__load` with the name \
+                     `{name}`, and then use it with `{}__use`, as the tool `{name}__{}`.",
+                    keeper.shown(&keeper.setup.dir.join(&name)),
+                    keeper.name,
+                    keeper.name,
+                    author::TOOL,
+                )
+                .into())
+            }
+            // One that stands for a call was recorded as that call (`layer`).
+            Which::Use => Err(ToolError::InvalidInput(keeper.cannot_use())),
             Which::Load => {
                 let name = named(input).map_err(ToolError::InvalidInput)?;
                 keeper
@@ -538,6 +604,7 @@ impl Keeper {
     /// Load the package `name` for the model, which a gate has had a person allow where it
     /// wants more than they allowed before.
     fn load_asked(&self, name: &str) -> Result<String, String> {
+        self.is_a_tool(name)?;
         let package = self.find(name)?;
         if let Some(asks) = self.asks(&package)? {
             let serving = call::current().and_then(|now| Some((now.session, now.call?)));
@@ -570,8 +637,8 @@ impl Keeper {
         };
         Ok(format!(
             "Loading the package `{name}` ({kind}, sha256 {}). Its tools are offered from \
-             your next step. If it does not start, your instructions say why, and so does \
-             `{}__list`.",
+             your next step. If it does not start, your \
+             instructions say why, and so does `{}__list`.",
             package.hash.get(..12).unwrap_or_default(),
             self.name
         ))
@@ -681,9 +748,14 @@ impl Keeper {
             Err(error) => return format!("cannot be read: {error}"),
         };
         match loaded.get(name).map(|(_, started)| started) {
-            Some(Started::Running) => return "running".to_owned(),
+            Some(Started::Running) => return self.running(name),
             Some(Started::Starting) => return "starting".to_owned(),
-            Some(Started::Failed(reason)) => return format!("did not start: {reason}"),
+            // The file is named, and where it is, or a model mends the manifest or goes
+            // looking.
+            Some(Started::Failed(reason)) => {
+                let file = self.shown(&package.dir.join(&package.file));
+                return format!("did not start: `{file}`: {reason}");
+            }
             None => {}
         }
         match self.asks(package) {
@@ -776,7 +848,7 @@ add-on.toml:
   fs-read = ["{{workspace}}/**"]       # files it reads ({{workspace}}, {{data}} and {{home}} are filled in)
   fs-write = {{ allow = ["{{workspace}}/out/**"], deny = ["{{workspace}}/.env"] }}
   log = "*"
-  Capabilities: fs-read, fs-write, kernel, events, log, clock, random, tools, state, service, add-ons, llm, secret, http, log-read, session. A pattern's `*` matches anything, `/` included.
+  Capabilities: fs-read, fs-write, kernel, events, log, clock, random, tools, state, service, add-ons, llm, secret, http, log-read, session. In a path `*` stops at a `/` and `**` does not; for the others `"*"` is all of it.
 
 main.js is the body of a function that returns the add-on:
   return {{
@@ -791,6 +863,8 @@ main.js is the body of a function that returns the add-on:
   }};
   In reach: `host` (each capability, camel-cased: host.fsRead.read(path), host.fsRead.list(dir), host.fsWrite.write(path, text), host.state.get/set(key, value), host.log.write('info', text), host.tools.call(name, inputJson), host.llm.complete(model, {{ system, messages: [{{ role, text }}] }}), host.http.send({{ method, url, headers: [], body }})), `ToolError` (throw new ToolError('invalid-input', why)), `Content`. A tool's `run` returns text, or anything else as JSON. Other fields: `subscriptions` and `onEvent(event)`, `prompt()`, and `services: {{ <service>: {{ <method>(payload, call) {{ … }} }} }}`, where `payload` arrives already parsed from JSON and what is returned goes back as JSON. Where the agent has it on, a package that provides the service `shaping` (method `shape`) is handed each request before it is sent, as {{ session, system, messages, tools }}, and may answer with {{ system, messages, tools }} to change it (tools only left out).
   No `fetch`, no `require`, no files but through host. `Date` and `Math.random` need `clock` and `random`. A call outside what was allowed throws `denied`: ask for it in [wants].
+
+(For one tool that computes, or reads and writes files, `{plugin}__write` writes both files for you. The rest of this is for more than that.)
 
 Then call `{plugin}__load` with its name. The first time, and whenever [wants] asks for more, the person is asked about what is new; while it asks for no more you may change the code and load it again as often as you like. Its tools are offered from your next step. If it does not start, the reason is in your instructions and in `{plugin}__list`: mend the file and load it again. Once allowed it is loaded at every start."#
     )

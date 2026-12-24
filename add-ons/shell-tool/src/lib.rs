@@ -69,7 +69,36 @@ pub fn run(
     // The exit status is the command's own code; whether it was a success is the command's
     // to mean, which a shell cannot know (`grep` finding nothing exits 1), so it says none.
     returned::report(Some(i64::from(cell.status)), None);
-    Ok(shown(&cell.output, cell.status, cell.truncated, limits))
+    let mut shown = shown(&cell.output, cell.status, cell.truncated, limits);
+    if let Some(tool) = tool_typed(script, cell.status) {
+        // Writing to a `String` cannot fail.
+        let _ = write!(
+            shown,
+            "\n[`{tool}` is no command. If it is one of your tools, call it as you called this \
+             one, not from the shell]"
+        );
+    }
+    Ok(shown)
+}
+
+/// The word of `script` that is named as a plugin's tool is (`<plugin>__<tool>`), where the
+/// shell found no command to run (126 and 127). A small model types the name of a tool it
+/// means to call, and the shell's own words for that send it looking for a file.
+#[must_use]
+pub fn tool_typed(script: &str, status: i32) -> Option<&str> {
+    if !matches!(status, 126 | 127) {
+        return None;
+    }
+    let part = |text: &str| {
+        text.starts_with(|first: char| first.is_ascii_lowercase())
+            && text.ends_with(|last: char| last.is_ascii_alphanumeric())
+    };
+    script
+        .split(|letter: char| !(letter.is_ascii_alphanumeric() || matches!(letter, '_' | '-')))
+        .find(|word| {
+            word.split_once("__")
+                .is_some_and(|(plugin, tool)| part(plugin) && part(tool))
+        })
 }
 
 /// How long a call that asked for `timeout` seconds may run, in milliseconds.
@@ -230,6 +259,19 @@ mod tests {
             "[Earlier output was truncated.]\nb\n"
         );
         assert!(shown("\0\0", 0, false, WIDE).starts_with("[The output was binary data, 2 bytes"));
+    }
+
+    #[test]
+    fn a_tool_typed_as_a_command_is_named() {
+        let typed = "cd sub && packages__use tool=\"twice__twice\"";
+        assert_eq!(tool_typed(typed, 127), Some("packages__use"));
+        assert_eq!(
+            tool_typed("twice__twice({ n: 2 })", 126),
+            Some("twice__twice")
+        );
+        // One that ran, and a word that is no tool's name.
+        assert_eq!(tool_typed(typed, 0), None);
+        assert_eq!(tool_typed("python3 __init__.py", 127), None);
     }
 
     #[test]
