@@ -2167,6 +2167,10 @@ name; a tool so used put to the person as itself. The manifest's checks are unit
     then took nothing, or two things of other names, and an answer of `null` said nothing of
     why. What a tool takes is now read from the function, and `parameters` gives only the
     types. The example in the description is a whole function.
+19. *A fault in its own code is told as its own.* A tool that threw was called again and
+    again with the same input. The result of a package's tool that failed now says that the
+    fault is in the package's code and what mends it, in what the model is sent and not in the
+    log.
 
 *Decided since.* A package that proposes a mandatory rule needs the operator's approval
 for that rule. [X39](#x39-a-guard-declared-before-it-starts) identifies the points to

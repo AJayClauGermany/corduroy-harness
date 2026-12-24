@@ -12,10 +12,11 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use corduroy_harness::core::{Message, ModelReply, Part, ToolCall, ToolOutput, Tools};
+use corduroy_harness::core::{Failure, Message, ModelReply, Part, ToolCall, ToolOutput, Tools};
 use corduroy_harness::{Due, Effect, HarnessError, Layer, Run, Taken};
 use serde_json::{Map, Value};
 
+use super::author::MARK;
 use super::manifest::Code;
 use super::{Keeper, Started, named};
 
@@ -29,6 +30,7 @@ impl Layer for Told {
             Due::Shape(shaped) => {
                 let mut request = shaped.request.clone();
                 self.0.tell(&mut request.messages);
+                self.0.say_whose_fault(&mut request.messages);
                 if request.messages == shaped.request.messages {
                     Taken::Left
                 } else {
@@ -89,6 +91,41 @@ impl Keeper {
                 result.output = ToolOutput::text(came_to);
             }
         }
+    }
+
+    /// Say in the result of each call in `messages` that failed in a package's own code that
+    /// the code is the model's to mend, and with what: it made the same call again and again.
+    fn say_whose_fault(&self, messages: &mut [Message]) {
+        let mut calls: BTreeMap<String, String> = BTreeMap::new();
+        for part in messages.iter_mut().flat_map(|message| &mut message.parts) {
+            if let Part::ToolCall(call) = part {
+                calls.insert(call.id.clone(), call.name.clone());
+            } else if let Part::ToolResult(result) = part
+                && result.failure == Some(Failure::Failed)
+                && let Some(mend) = calls.get(&result.id).and_then(|tool| self.mend(tool))
+            {
+                let why = result.output.to_text();
+                result.output = ToolOutput::text(format!("{why}\n{mend}"));
+            }
+        }
+    }
+
+    /// How the code of the package that offers `tool` is mended, if a script does.
+    fn mend(&self, tool: &str) -> Option<String> {
+        let (package, _) = tool.split_once("__")?;
+        let Code::Script(script) = self.find(package).ok()?.code else {
+            return None;
+        };
+        let with = if script.starts_with(MARK) {
+            format!("Write it again, mended, with `{}__write`", self.name)
+        } else {
+            "Mend its script".to_owned()
+        };
+        Some(format!(
+            "The fault is in the code of your package `{package}`. {with}, then call \
+             `{}__load`.",
+            self.name
+        ))
     }
 
     /// What the last load of the package `name` came to, once it is known.

@@ -592,3 +592,36 @@ fn a_script_tool_used_by_name_is_put_to_the_person_as_itself() {
     assert_eq!(started, 1, "the refused one was never made: {log}");
     assert!(!log.contains(r#""tool":"packages__use"}"#), "{log}");
 }
+
+#[test]
+fn a_script_tool_that_fails_in_its_own_code_says_how_to_mend_it() {
+    if guest("script_host_js").is_none() {
+        return;
+    }
+    let (workspace, person, _package) = places("cli-packages-fault", "unused").unwrap();
+    fs::remove_dir_all(workspace.join(".corduroy").join("packages")).unwrap();
+    let add_ons = add_on("approval").parent().unwrap().to_owned();
+    let (address, seen) = model(vec![
+        tool_call(
+            "packages__write",
+            &json!({
+                "name": "total",
+                "description": "Adds one.",
+                "code": "function total(n) {\n  const sum = 1;\n  sum += n;\n  return sum;\n}",
+            }),
+        ),
+        call("call_2", "packages__load", &json!({"name": "total"})),
+        call("call_3", "total__run", &json!({"n": 2})),
+        answer("Seen."),
+    ])
+    .unwrap();
+    fs::write(workspace.join("corduroy.toml"), agent(address, &add_ons)).unwrap();
+    corduroy(&workspace, &person, &["run", "add", "one"], "y\ny\n").unwrap();
+    let result = last_result(&seen.lock().unwrap()[3]);
+    assert!(
+        result.contains("const 'sum'")
+            && result.contains("The fault is in the code of your package `total`")
+            && result.contains("Write it again, mended, with `packages__write`"),
+        "{result}"
+    );
+}

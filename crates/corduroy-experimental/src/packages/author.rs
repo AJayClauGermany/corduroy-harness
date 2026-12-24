@@ -21,7 +21,7 @@ const MANIFEST: &str = "add-on.toml";
 const SCRIPT: &str = "main.js";
 /// The first line of a script this wrote, by which it is known as one that may be written
 /// again: a script written by hand is not taken from under whoever wrote it.
-const MARK: &str =
+pub(super) const MARK: &str =
     "// Written by packages__write: writing the package again replaces this file.";
 
 /// The one tool of a package written so.
