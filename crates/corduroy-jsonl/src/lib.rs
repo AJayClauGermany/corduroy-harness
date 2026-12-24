@@ -911,8 +911,11 @@ mod tests {
 
         let stream = open(&path).unwrap();
         assert_eq!(stream.read(&Query::all()).unwrap().len(), 4);
+        drop(stream);
         // Reading alone changes nothing.
         assert_eq!(fs::read_to_string(&path).unwrap(), VERSION_FOUR);
+
+        let stream = open(&path).unwrap();
         let start = r#"{"with":{"grants":{"tools":[]}}}"#;
         stream
             .emit(Draft::new(Source::Harness, "session/start").payload(start))
