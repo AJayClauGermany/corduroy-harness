@@ -93,6 +93,12 @@ older text may cite an id that is gone ("G20, decided since").
 A paragraph in a prototype's entry saying its question has been decided while the code has
 not yet been made to match. The entry stays until it does.
 
+### settled
+
+Said of a question a test decided, in place of the person, because the change can be undone.
+Each has a row in `docs/settled.md` with the commit to go back to. *Decided* is the wider
+word: by the person or by a test.
+
 ### what is missing
 
 The list in `docs/prototypes.md` of what the prototypes found the core and the loop do not

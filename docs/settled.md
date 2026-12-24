@@ -1,0 +1,29 @@
+# Settled: what was decided by a test, and how to go back
+
+On 24 December 2026 the person who keeps this project said that whoever works on it, an
+agent included, may settle an open question or a prototype without asking first, where the
+change can be undone and a test shows that what worked still works
+([Design](design.md#what-it-is-for)). This page is the other half of that: every question
+settled so, with what showed it and the commit to go back to. It is read when something
+breaks, to find which change to look at first.
+
+**What may be settled so.** The Rust API before 1.0, a switch of the `[experimental]` table,
+whether a prototype is kept or deleted, a message a model reads, a figure that is a default.
+
+**What is still brought to the person.** The add-on world (`wit/corduroy.wit`), the log's
+format, the agent file's promised keys, the [six guarantees](design.md#what-is-safe-by-default),
+what a person sees or is asked, and anything that cannot be undone.
+
+**The rules.**
+
+- *The test is written before the answer.* What would pass and what would fail is in the
+  prototype's entry first.
+- *One decision, one commit,* holding its code, its tests and its pages, so that reverting it
+  undoes that decision and nothing else. It is merged with a merge commit, never squashed,
+  so that the commit is there to be reverted.
+- *The commit is found by its subject,* which the table gives, since a commit cannot hold its
+  own hash: `git log --oneline --grep '<subject>'`, then `git revert <hash>`.
+- *The row stays* when the decision is taken back, with a word on why.
+
+| Date | What was settled | What showed it | Commit subject | Going back |
+| --- | --- | --- | --- | --- |

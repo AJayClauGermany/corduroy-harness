@@ -7,15 +7,17 @@ an open answer, built so that it can be used and argued with. This page lists ea
 the question it is for, what was built and where, what building it already answered, what
 it found that nobody had asked, and what is still a person's to decide.
 
-**A prototype decides nothing.** Its question stays in [Open questions](open-questions.md)
-while a choice remains. The four pages have different jobs.
+**A prototype decides nothing by itself.** What decides is the test that ends it, where the
+change can be undone, and the person otherwise ([Settled](settled.md)). Its question stays in [Open questions](open-questions.md)
+while a choice remains. The five pages have different jobs.
 
 | Page | Holds | An entry leaves when |
 | --- | --- | --- |
 | [Design](design.md) | what is decided, built or not | never |
 | [Open questions](open-questions.md) | what is still to decide, with a direction | it is decided |
 | This page | one built form of an open answer, and what it found | the question is settled and the code matches |
-| [Trials](trials.md) | a question the code offers both answers to, to be tried by use | a person has said which |
+| [Trials](trials.md) | a question the code offers both answers to, to be tried by use | a person or a test has said which |
+| [Settled](settled.md) | what a test decided, and the commit to go back to | never |
 
 The rules a prototype is held to:
 
@@ -33,8 +35,8 @@ The rules a prototype is held to:
 - *It is promised to nobody.* A name, a key or a field on this page may change or go.
 - *It needs no leave.* Whoever works on the code, an agent included, may build a prototype
   of any question on [Open questions](open-questions.md) without asking first, held to
-  these rules, and says which it built when it hands the work over. What takes a person is
-  the decision, never the trying.
+  these rules, and says which it built when it hands the work over. The
+  decision is the test's that ends it, or the person's ([Settled](settled.md) says which).
 - *When its question is decided,* the answer is written where it belongs, the code is made
   to match it or taken out, and the entry is deleted from this page. Until the code has
   been made to match, the entry stays, with a paragraph marked *Decided since* that says
