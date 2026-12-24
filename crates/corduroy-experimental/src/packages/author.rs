@@ -137,7 +137,7 @@ impl Written {
 
     /// The type said of the parameter `name`: its own, or the one type said of every
     /// parameter where they go by other names than the function's.
-    fn kind(&self, name: &str) -> Option<&Value> {
+    fn type_of(&self, name: &str) -> Option<&Value> {
         self.parameters.get(name).or_else(|| {
             let mut kinds = self.parameters.values();
             let first = kinds.next()?;
@@ -155,7 +155,7 @@ impl Written {
                     "`{name}` cannot name a parameter: use letters, digits and `_`"
                 ));
             }
-            let schema = match self.kind(name) {
+            let schema = match self.type_of(name) {
                 // Nothing was said of it, and nothing is held against it.
                 None => json!({}),
                 Some(Value::String(kind)) => json!({ "type": kind }),
