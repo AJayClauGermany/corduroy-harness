@@ -1316,6 +1316,15 @@ which files, which host names, which models, which tools. It is the
 - *What is not narrowed is held as the starter holds it.* A child started with nothing said
   is as capable as its starter, as `delegate`'s is today. The session a person starts holds
   what the agent file allows, with nothing narrowed.
+- *A gate is not held.* It guards the session and does not work for it, and a guard kept
+  from what it judges would let through what it could not see. So the gates are asked with
+  nothing narrowed, at every point.
+- *What is loaded for a session is held to it.* An add-on loaded by a call of a narrowed
+  session outlives the call and serves every session, so its own grants are narrowed to
+  that session's as well as to its loader's.
+- *Files are named by their whole path.* A session has no directory of its own to read a
+  relative pattern against, and one that never matches would keep nothing out where it
+  denies. So a relative `fs-read` or `fs-write` pattern is refused when a session is started.
 - *The tools offered are the session's `tools` grant.* The model is offered, and may call,
   only the tools that scope reaches. The registry stays one flat set, and a tool is in a
   session by its name.
@@ -3870,12 +3879,15 @@ the step it waits on is done.
     which a function says which version it arrived in.
 16. What [an extension can reach](#what-an-extension-can-reach). *Built:* a `service`
     grant naming one method; `write` and `edit` refusing a file that changed since they
-    last saw it, for what one instance has seen. *Decided, not built:* in the core before
-    the freeze, the current call carrying a session's grants, a
-    kernel saying whether it can hold a session to them, and a `Kernels` registry that does
-    not lock a whole kernel; `session/start` carrying a model, a loop, instructions, grants
-    and limits, with `session/start` declared as a decision point and a session keeping
-    what it started with; host calls checked against the add-on's grant and the session's;
+    last saw it, for what one instance has seen; `session/start` declared as a decision
+    point; a session started with a loop, instructions, grants and a limit of turns, which
+    its `session/start` holds and it keeps for life (`Setup`; `tests/setup.rs`); the current
+    call carrying the grants, host calls checked against the add-on's and the session's, the
+    tools offered being the session's, and a kernel saying whether it can hold a session,
+    with one that cannot refused to it. *Decided, not built:* in the core before
+    the freeze, a `Kernels` registry that does
+    not lock a whole kernel; a session started with a model, and with limits of time, output
+    and cost; the marker by which a child's instructions name the agent's own text;
     a shell for each session, confined to both; the `sessions` service raising a signal,
     starting a session and sending a message from anywhere, with signals named
     `<plugin>/<what>` and a message for a busy session queued in the log; the driver, and

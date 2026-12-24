@@ -32,15 +32,27 @@ their not doing so.
 A session started from another for a task, through the `sessions` service while a tool call
 is being served. The starting call waits, in the log, for the signal of the child's end
 (`session/<id>/end`), and the child's answer becomes that call's result. The child is a run
-of its own, with the same model, tools and gates and an empty conversation but for the task.
+of its own, with an empty conversation but for the task, the same model and gates, and
+whatever else its [setup](#setup) does not say otherwise.
 The harness runs the child while its starter waits for it, so whoever drives the starter's
 run drives the child's. It is named under its starter (`main/2`), and sessions nest at most
 `MAX_DEPTH` (3) deep.
 
 - **Not** a [child plugin](plugins.md#child-plugin).
-- **Planned:** a child started with an optional model, a loop, grants and limits of its own, none
-  wider than its starter's. Today a child can only be given instructions, which are put
-  before its task.
+
+### setup
+
+What a session is started with beside its name and its task (`Setup`): the
+[loop](loop.md#loop) that takes its steps, its instructions (the text its system prompt
+starts with, in place of the agent's), what it is held to (its
+[session grants](capabilities.md#session-grants)) and its limits, of which there is one,
+turns. It is written into its `session/start` as `with`, holds for the session's life, and
+what it leaves out is as the agent is configured. The host gives one with
+`Harness::start_session_with`, a plugin with `with` in the `sessions` service's `start`.
+
+- **Not** `instructions` beside `with` in that call, which is text put before the task in
+  the child's first message.
+- **Planned:** a model, and limits of time, of what the model writes and of cost.
 
 ### sub-agent
 

@@ -179,6 +179,18 @@ capability is linked, so the add-on starts, and every call to it is refused.
 in both. It is how a loader passes on part of what it holds. *No amplification* is the rule
 it keeps: an add-on never grants an add-on it loads more than it holds itself.
 
+### session grants
+
+What a session is held to, whichever plugin works for it (`SessionGrants`): for each
+capability it names, a [scope](../../GLOSSARY.md) a resource has to be inside *as well as* the add-on's own
+grant. It only takes away. A capability it does not name is not narrowed, where one an
+add-on's grants do not name is refused. A child's are held inside its starter's. They are
+part of a session's [setup](sessions.md#setup), and a thread finds them in
+[the current call](tools.md#current-call) (`call::grants`, `call::permits`).
+
+- **Not** an add-on's [grant](../../GLOSSARY.md), which gives.
+- Gates are asked without them: a guard is not to be kept from seeing what it judges.
+
 ### protected path
 
 A path no add-on can read or write through `fs-read` or `fs-write`, whatever its grant

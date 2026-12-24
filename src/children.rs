@@ -18,7 +18,7 @@
 //!
 //! | Method | Payload | Answer |
 //! | --- | --- | --- |
-//! | `start` | `{"task", "instructions"}` (instructions optional) | `{"session"}`, the child's id |
+//! | `start` | `{"task", "instructions", "with"}` (the last two optional) | `{"session"}`, the child's id |
 //! | `wait` | `{"name"}`, a signal named `<plugin>/<what>` | `{"name"}`; the call waits once it returns |
 //! | `signal` | `{"session", "name", "payload", "brought"}` (`brought` is `ok`, the default, or `failed`) | `{"waited"}`: whether any call waited |
 //! | `waits` | `{}` | `{"waits": [{"session", "call", "tool", "name"}]}`, those under the plugin's name |
@@ -29,6 +29,11 @@
 //! takes messages on. What only a person does (an answer to a gate, a stop) is not here: it
 //! is [`Outside`]'s alone. Nor is a session started with no parent: a session an add-on
 //! starts is to hold at most the add-on's own grants, which is not built.
+//!
+//! `instructions` of `start` is text put before the task, in the child's first message. What
+//! the child is *started with* is `with`, a [`Setup`]: its own loop, the text its system
+//! prompt starts with, what it is held to and its limits. A child is held to all its parent
+//! is held to, whatever `with` says.
 //!
 //! An add-on reaches it through the `service` capability scoped to `sessions`, or to one
 //! method (`sessions:start`); the `subagents` add-on offers `start` to the model as
@@ -54,16 +59,18 @@ use corduroy_core::{Asked, CallError, Decision, Gates, Message, Service, Session
 use serde_json::{Value, json};
 
 use crate::HarnessError;
+use crate::loops::Loops;
 use crate::outside::{Delivery, Outside};
 use crate::session::{Sessions, end_of};
+use crate::setup::Setup;
 
 /// The decision point asked before a session is started.
 ///
 /// A prototype of its request, which is JSON text: `{"session", "parent", "starter",
-/// "task"}`, where `session` is the id the new session would have, `parent` the session
+/// "task", "with"}`, where `session` is the id the new session would have, `parent` the session
 /// whose tool call starts it, and `starter` who asks, as an event's source is written
-/// (`plugin:subagents`). It gains what a session is started with (a model, a loop,
-/// instructions, grants, limits) as each is built.
+/// (`plugin:subagents`). `with` is what the session would be started with, as its
+/// `session/start` would hold it ([`Setup`]), and is there only where something is.
 pub const SESSION_START: &str = "session/start";
 
 /// Name of the service through which plugins start child sessions.
@@ -87,6 +94,7 @@ fn waiting(decision: &Decision, ask: &str) -> String {
 #[derive(Debug)]
 pub(crate) struct SessionsService {
     pub(crate) sessions: Arc<Sessions>,
+    pub(crate) loops: Arc<Loops>,
     pub(crate) gates: Arc<Gates>,
     /// What raises a signal and reads the waits for both bindings, so that an add-on and an
     /// extension do it through the same code and leave the same record.
@@ -129,6 +137,17 @@ fn own_signal(caller: &str, name: &str) -> Result<(), CallError> {
             "`{caller}` waits for and raises only signals named `{caller}/…`, not `{name}`"
         )))
     }
+}
+
+/// Why a session cannot be started with `setup`, if it cannot: it names a loop that `loops`
+/// does not hold, or something it cannot be held to.
+pub(crate) fn unfit(setup: &Setup, loops: &Loops) -> Option<String> {
+    let unknown = setup
+        .looping
+        .as_ref()
+        .filter(|name| loops.get(name).is_none())
+        .map(|name| format!("no loop is registered as `{name}`"));
+    unknown.or_else(|| setup.flaw())
 }
 
 /// What the caller is told of `error`, from [`Outside`]: a session that does not exist is
@@ -239,6 +258,11 @@ impl SessionsService {
             }
             _ => task.to_owned(),
         };
+        let setup = payload
+            .get("with")
+            .map_or_else(|| Ok(Setup::new()), Setup::read)
+            .and_then(|setup| unfit(&setup, &self.loops).map_or(Ok(setup), Err))
+            .map_err(|why| CallError::InvalidInput(format!("`with`: {why}")))?;
         // Only a tool call can wait for the child, so nothing is started for anything else
         // (a gate, a prompt part, a tool called by another tool): a child nobody waits for
         // would be left behind.
@@ -268,10 +292,20 @@ impl SessionsService {
             .map(|n| SessionId::new(format!("{parent}/{n}")))
             .find(|id| !taken.contains(id))
             .ok_or_else(|| CallError::Failed("no session name is free".to_owned()))?;
-        self.gate(caller, &parent, &child, &task)?;
+        let setup = setup.within(&self.sessions.setup(&parent).grants);
+        let mut request = json!({
+            "session": child.as_str(),
+            "parent": parent.as_str(),
+            "starter": format!("plugin:{caller}"),
+            "task": task,
+        });
+        if let (false, Some(fields)) = (setup.is_empty(), request.as_object_mut()) {
+            fields.insert("with".to_owned(), setup.to_value());
+        }
+        self.gate(&parent, request)?;
         let child = self
             .sessions
-            .start_with(child, Some(&parent), Some(task))
+            .start_with(child, Some(&parent), Some(task), setup)
             .map_err(|error| CallError::Failed(error.to_string()))?;
         if !corduroy_core::call::wait_for(&end_of(&child)) {
             return Err(CallError::Failed("the call cannot wait".to_owned()));
@@ -279,28 +313,18 @@ impl SessionsService {
         Ok(json!({ "session": child.as_str() }).to_string())
     }
 
-    /// Ask the gates whether `caller` may start `child` under `parent` for `task`, and
+    /// Ask the gates whether a session may be started under `parent` as `request` says, and
     /// record what they said in the parent's session. Nothing is recorded if no gate has an
     /// opinion.
-    fn gate(
-        &self,
-        caller: &str,
-        parent: &SessionId,
-        child: &SessionId,
-        task: &str,
-    ) -> Result<(), CallError> {
-        let request = json!({
-            "session": child.as_str(),
-            "parent": parent.as_str(),
-            "starter": format!("plugin:{caller}"),
-            "task": task,
-        });
+    fn gate(&self, parent: &SessionId, request: Value) -> Result<(), CallError> {
         let asking = request.to_string();
         // The gates are asked for the session that starts the other, without its tool
         // call: a gate that waited there would hold the call it is asked about. An ask is
         // put to a person where the host takes their answers: it is recorded there, and
         // found answered when the same session is asked for again.
-        let (settled, _) = Serve::session(parent.clone()).run(|| {
+        // Nor are they held to what the session is: they guard it.
+        let serve = Serve::session(parent.clone()).held_to(Arc::default());
+        let (settled, _) = serve.run(|| {
             let decision = self.gates.decide(SESSION_START, &asking)?;
             let asked = matches!(decision.verdict, Verdict::Ask(_))
                 .then(|| self.gates.settle(SESSION_START, &asking, &decision))

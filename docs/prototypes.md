@@ -363,6 +363,11 @@ signal it already waits for
 And `tool/call`, `add-on/load` and `session/start` are all the points 1.0 has. The fields'
 names are what is left.
 
+*Since (24 December 2026).* A child can be started with a loop, instructions, grants and
+limits, and the request says so as `with`, in the form the child's own `session/start` holds
+it: the values it would run as, already narrowed to its starter's. It is not yet the
+*difference* from the starter, nor does it hold the loop's sentence.
+
 **The form tried.** The harness declares the point, and the `sessions` service asks the
 gates before it starts a child, with `{"session", "parent", "starter", "task"}`: the id the
 session would have, the session whose tool call starts it, who asks (`plugin:subagents`)

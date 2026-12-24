@@ -75,6 +75,25 @@ impl Scope {
         self
     }
 
+    /// The scopes a resource must be inside each of, for it to be inside this one: this
+    /// scope's own patterns, and those of every scope it was narrowed to. Each is without a
+    /// narrowing of its own, so written down one by one they say all this scope does.
+    #[must_use]
+    pub fn flattened(&self) -> Vec<Self> {
+        let own = Self {
+            allow: self.allow.clone(),
+            deny: self.deny.clone(),
+            within: Vec::new(),
+        };
+        let mut all = Vec::from([own]);
+        for scope in self.within.iter().flat_map(Self::flattened) {
+            if !all.contains(&scope) {
+                all.push(scope);
+            }
+        }
+        all
+    }
+
     /// Whether this scope reaches nothing at all: it allows no pattern.
     #[must_use]
     pub const fn is_empty(&self) -> bool {
@@ -245,6 +264,101 @@ impl Grants {
     }
 }
 
+/// What a session is held to, whichever plugin works for it: for each capability named here,
+/// a scope that whatever is done for the session has to be inside *as well as* the plugin's
+/// own grant.
+///
+/// It only takes away. A capability it does not name is not narrowed, where one [`Grants`]
+/// does not name is refused: the two are read opposite ways, so they are two types.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SessionGrants {
+    held: Grants,
+}
+
+impl SessionGrants {
+    /// Nothing narrowed.
+    #[must_use]
+    pub fn none() -> Self {
+        Self::default()
+    }
+
+    /// Hold the session's use of `capability` to `scope`, and to what it was held to
+    /// already.
+    #[must_use]
+    pub fn narrow(mut self, capability: impl Into<String>, scope: Scope) -> Self {
+        let capability = capability.into();
+        let scope = match self.held.scope(&capability) {
+            Some(held) => scope.within(held),
+            None => scope,
+        };
+        self.held = self.held.grant(capability, scope);
+        self
+    }
+
+    /// These, and everything `outer` holds to besides: what a session started by one held to
+    /// `outer` gets. It never reaches further than either.
+    #[must_use]
+    pub fn within(mut self, outer: &Self) -> Self {
+        for (capability, scope) in outer.scopes() {
+            self = self.narrow(capability, scope.clone());
+        }
+        self
+    }
+
+    /// What `capability` is narrowed to, if it is.
+    #[must_use]
+    pub fn scope(&self, capability: &str) -> Option<&Scope> {
+        self.held.scope(capability)
+    }
+
+    /// Whether nothing is narrowed.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.held.scopes.is_empty()
+    }
+
+    /// Each capability that is narrowed, by name, with what to.
+    pub fn scopes(&self) -> impl Iterator<Item = (&str, &Scope)> {
+        self.held
+            .scopes
+            .iter()
+            .map(|(capability, scope)| (capability.as_str(), scope))
+    }
+
+    /// Why one of the patterns cannot be read, if one cannot ([`Grants::flaw`]).
+    #[must_use]
+    pub fn flaw(&self) -> Option<String> {
+        self.held.flaw()
+    }
+
+    /// Check that the session may reach `resource` with `capability`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Denied`] if `capability` is narrowed to a scope `resource` is outside of.
+    pub fn check(&self, capability: &str, resource: &str) -> Result<(), Denied> {
+        if self.held.has(capability) {
+            self.held.check(capability, resource)
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Check that the session may reach `part` of `whole` with `capability`, as
+    /// [`Grants::check_part`] reads it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Denied`] if `capability` is narrowed to a scope that part is outside of.
+    pub fn check_part(&self, capability: &str, whole: &str, part: &str) -> Result<(), Denied> {
+        if self.held.has(capability) {
+            self.held.check_part(capability, whole, part)
+        } else {
+            Ok(())
+        }
+    }
+}
+
 /// Why `pattern` cannot be one of a grant of `capability`, if it cannot.
 #[must_use]
 pub fn flaw(capability: &str, pattern: &Pattern) -> Option<String> {
@@ -411,6 +525,41 @@ mod tests {
                 .check_part("service", "sessions", "start")
                 .is_err()
         );
+    }
+
+    #[test]
+    fn a_session_is_held_only_to_what_is_named_and_a_child_to_both() {
+        let parent =
+            SessionGrants::none().narrow("fs-read", Scope::subtree("/w").deny("/w/.git/**"));
+        assert!(parent.check("fs-read", "/w/a.rs").is_ok());
+        assert!(parent.check("fs-read", "/etc/passwd").is_err());
+        // Not named, so not narrowed: the plugin's own grant is what holds it.
+        assert!(parent.check("http", "example.org").is_ok());
+        assert!(parent.check_part("service", "sessions", "start").is_ok());
+
+        let child = SessionGrants::none()
+            .narrow("fs-read", Scope::any())
+            .narrow("tools", Scope::none().allow("read"))
+            .within(&parent);
+        assert!(child.check("fs-read", "/w/a.rs").is_ok());
+        assert!(child.check("fs-read", "/w/.git/config").is_err());
+        assert!(child.check("fs-read", "/etc/passwd").is_err());
+        assert!(child.check("tools", "bash").is_err());
+        assert!(SessionGrants::none().is_empty() && !child.is_empty());
+        // A child that names nothing is held as its parent is.
+        assert_eq!(SessionGrants::none().within(&parent), parent);
+    }
+
+    #[test]
+    fn a_scope_written_down_flat_says_all_it_did() {
+        let inner = Scope::subtree("/w").deny("*.env");
+        let scope = Scope::any().within(&Scope::subtree("/w/src").within(&inner));
+        let flat = scope.flattened();
+        assert_eq!(flat.len(), 3);
+        for path in ["/w/src/a.rs", "/w/src/.env", "/w/tests/a.rs", "/etc/passwd"] {
+            let each = flat.iter().all(|part| part.permits(path));
+            assert_eq!(each, scope.permits(path), "{path}");
+        }
     }
 
     #[test]

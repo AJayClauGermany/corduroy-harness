@@ -78,11 +78,35 @@ Its other methods are what an extension does through `Outside`, by the same code
 
 | Method | Payload | Answer |
 | --- | --- | --- |
-| `start` | `{"task", "instructions"}` (instructions optional) | `{"session"}`, the child's id |
+| `start` | `{"task", "instructions", "with"}` (the last two optional) | `{"session"}`, the child's id |
 | `wait` | `{"name"}`, a signal named `<add-on>/<what>` | `{"name"}`; the tool call waits once it returns |
 | `signal` | `{"session", "name", "payload", "brought"}` (`brought` is `ok`, the default, or `failed`) | `{"waited"}`: whether any call waited |
 | `waits` | `{}` | `{"waits": [{"session", "call", "tool", "name"}]}`, those under the add-on's name |
 | `say` | `{"session", "text", "id"}` (`id` optional) | `{"repeated"}`: whether a message of that id was there already |
+
+`instructions` of `start` is text put before the task. What the child is *started with* is
+`with`, each part of it optional:
+
+```json
+{"loop": "default",
+ "instructions": "You write tests.",
+ "grants": {"fs-read": ["/work/tests/**"], "tools": {"deny": ["bash"]}},
+ "limits": {"turns": 12}}
+```
+
+- `loop` is the name of a registered loop; `instructions` take the place of the agent's own
+  system prompt.
+- `grants` narrows the child, whichever add-on works for it: a list of patterns, or
+  `{"allow", "deny"}` (a `deny` alone is everything but that). A capability left out is held
+  as the parent holds it, and nothing named here gives more than that. A path is written
+  whole.
+- `limits.turns` is how many times its model may answer, at most the agent's own
+  `max_turns`.
+
+It holds for the child's life and is written in its `session/start`. A key that is not one
+of these, a loop that is not there or a relative path fails the call, and no child is
+started. A child narrowed in anything but `tools` or `kernel` cannot use a shell, since no
+kernel holds a session's cells yet.
 
 A tool that hands work elsewhere calls `wait`, returns, and its result is what the
 `signal` brings: an add-on raises only signals under its own name, and a `failed` one

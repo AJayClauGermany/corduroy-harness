@@ -105,6 +105,7 @@ pub mod provider;
 pub mod reach;
 pub mod scripted;
 pub mod session;
+pub mod setup;
 pub mod shape;
 pub mod stop;
 pub mod timer;
@@ -135,6 +136,7 @@ pub use session::{
     MODEL_RETRY, MODEL_SHOWN, PROCESS_START, ProcessInfo, RUN_END, Removal, SESSION_REMOVED,
     SIGNAL, Session, SessionInfo, Sessions, TOOL_PROGRESS, TURN_END, Wait, ends_run, removal,
 };
+pub use setup::Setup;
 pub use shape::{PromptText, Shaped, shape_fn};
 pub use timer::Timer;
 pub use tools::Called;

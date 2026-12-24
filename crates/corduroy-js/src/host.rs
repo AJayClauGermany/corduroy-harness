@@ -264,7 +264,11 @@ impl Access {
                 "denied: `{key}` is protected by the host and out of reach of every add-on"
             ));
         }
-        if let Err(denied) = self.grants.check("fs-read", &key) {
+        let permitted = self
+            .grants
+            .check("fs-read", &key)
+            .and_then(|()| call::permits("fs-read", &key));
+        if let Err(denied) = permitted {
             outbox.push(self.refused("fs-read", &key));
             return Err(format!("denied: {denied}"));
         }

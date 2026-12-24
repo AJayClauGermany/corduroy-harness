@@ -78,6 +78,9 @@ pub enum KernelError {
     Unknown(String),
     /// The kernel could not be started or spoken to.
     Unavailable(String),
+    /// The session the cell was for was started with less than the kernel reaches, and the
+    /// kernel cannot hold it to that ([`Kernel::holds_sessions`]).
+    Refused(String),
     /// The cell ran past its deadline. The kernel was restarted and its state is gone.
     TimedOut(Duration),
     /// The kernel exited while running the cell, for example because the cell called `exit`.
@@ -99,6 +102,7 @@ impl fmt::Display for KernelError {
         match self {
             Self::Unknown(name) => write!(f, "unknown kernel `{name}`"),
             Self::Unavailable(reason) => write!(f, "kernel unavailable: {reason}"),
+            Self::Refused(reason) => f.write_str(reason),
             Self::TimedOut(limit) => write!(
                 f,
                 "cell exceeded {}ms; the kernel was restarted and its state was lost",
@@ -147,6 +151,15 @@ pub trait Kernel: Send {
         )))
     }
 
+    /// Whether this kernel holds a cell to what the session it runs for was started with
+    /// ([`corduroy_core::call::grants`]): the files, the host names and the rest, each as
+    /// narrow as the session's. One that says no, which is the default, is refused to a
+    /// session that was given less than the agent has, since a command would reach what the
+    /// session's tools may not.
+    fn holds_sessions(&self) -> bool {
+        false
+    }
+
     /// What this kernel was asked to hold its cells and processes to and does not, each a
     /// sentence for the person, which the command says every time it starts: a confined
     /// shell whose network was let go unconfined, a path the system cannot keep from it.
@@ -183,13 +196,35 @@ pub trait Process: Send {
     fn kill(&mut self);
 }
 
+/// What a session may be narrowed in and still use a kernel that holds no session: which
+/// tools it is offered, and which kernels. Neither says anything of what a command reaches.
+const NOT_REACHED_BY_A_CELL: [&str; 2] = ["kernel", "tools"];
+
+/// Whether `kernel`, called `name`, may serve the session this thread serves.
+fn held(name: &str, kernel: &dyn Kernel) -> Result<(), KernelError> {
+    let Some(session) = corduroy_core::call::grants() else {
+        return Ok(());
+    };
+    let narrowed = session
+        .scopes()
+        .map(|(capability, _)| capability)
+        .find(|capability| !NOT_REACHED_BY_A_CELL.contains(capability));
+    match narrowed {
+        Some(capability) if !kernel.holds_sessions() => Err(KernelError::Refused(format!(
+            "this session was given less `{capability}` than the agent has, and the kernel \
+             `{name}` cannot hold it to that, so it runs nothing here"
+        ))),
+        _ => Ok(()),
+    }
+}
+
 impl Kernels {
     /// Run `code` in the kernel registered as `name`.
     ///
     /// # Errors
     ///
-    /// Returns [`KernelError::Unknown`] if there is no such kernel, or whatever
-    /// [`Kernel::exec`] returns.
+    /// Returns [`KernelError::Unknown`] if there is no such kernel, [`KernelError::Refused`]
+    /// if it cannot hold the session it is asked for, or whatever [`Kernel::exec`] returns.
     pub fn exec(&self, name: &str, code: &str, timeout: Duration) -> Result<Cell, KernelError> {
         let kernel = self
             .get(name)
@@ -197,6 +232,7 @@ impl Kernels {
         // A kernel that panicked mid-cell is in an unknown state, but `exec` copes with a
         // dead process by restarting it, so the poisoned guard is still usable.
         let mut kernel = kernel.lock().unwrap_or_else(PoisonError::into_inner);
+        held(name, &*kernel)?;
         kernel.exec(code, timeout)
     }
 
@@ -204,13 +240,14 @@ impl Kernels {
     ///
     /// # Errors
     ///
-    /// Returns [`KernelError::Unknown`] if there is no such kernel, or whatever
-    /// [`Kernel::spawn`] returns.
+    /// Returns [`KernelError::Unknown`] if there is no such kernel, [`KernelError::Refused`]
+    /// if it cannot hold the session it is asked for, or whatever [`Kernel::spawn`] returns.
     pub fn spawn(&self, name: &str, spawn: &Spawn) -> Result<Box<dyn Process>, KernelError> {
         let kernel = self
             .get(name)
             .ok_or_else(|| KernelError::Unknown(name.to_owned()))?;
         let mut kernel = kernel.lock().unwrap_or_else(PoisonError::into_inner);
+        held(name, &*kernel)?;
         kernel.spawn(spawn)
     }
 

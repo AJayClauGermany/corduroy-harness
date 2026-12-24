@@ -25,10 +25,9 @@
 
 use std::sync::Arc;
 
-use corduroy_harness::core::call::Serve;
 use corduroy_harness::core::{Emitter, Message, Plugin, SERVICES, Services, plugin_fn};
 use corduroy_harness::message::{decode, encode};
-use corduroy_harness::{LAYERS, Layers, ModelRequest, Session, shape_fn};
+use corduroy_harness::{Journal, LAYERS, Layers, ModelRequest, shape_fn};
 use serde_json::{Value, json};
 
 /// The service a plugin provides to shape requests: the harness's name for it, as
@@ -45,7 +44,7 @@ pub fn add_on_shaping(name: impl Into<String>) -> impl Plugin + 'static {
             services: ctx.injected::<Services>(SERVICES)?,
             emitter: ctx.emitter(),
         };
-        let layer = shape_fn(move |run, request| asking.shape(&run.session(), request));
+        let layer = shape_fn(move |run, request| asking.shape(run.journal(), request));
         ctx.injected::<Layers>(LAYERS)?
             .register(ctx, name.clone(), Arc::new(layer))?;
         Ok(())
@@ -61,7 +60,7 @@ struct Asking {
 
 impl Asking {
     /// `request` as the plugin that provides [`SERVICE`] shapes it for `session`.
-    fn shape(&self, session: &Session, request: ModelRequest) -> ModelRequest {
+    fn shape(&self, session: &Journal, request: ModelRequest) -> ModelRequest {
         if self.services.get(SERVICE).is_none() {
             return request;
         }
@@ -72,7 +71,7 @@ impl Asking {
             "tools": request.tools.iter().map(|tool| tool.name.as_str()).collect::<Vec<_>>(),
         });
         // Served for the session, so that the add-on knows which it shapes for.
-        let (answer, _) = Serve::session(session.id().clone()).run(|| {
+        let (answer, _) = session.serve().run(|| {
             self.services
                 .call(&self.name, SERVICE, "shape", &asked.to_string())
         });

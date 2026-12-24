@@ -176,10 +176,32 @@ impl ToolNames {
 }
 
 impl HostState {
+    /// Whether `resource` is within the add-on's grant of `capability`, and within what the
+    /// session it is called for was started with: both must allow. Every check goes through
+    /// here or [`reaches_part`](Self::reaches_part).
+    fn reaches(&self, capability: &str, resource: &str) -> Result<(), String> {
+        self.grants
+            .check(capability, resource)
+            .map_err(|denied| denied.to_string())?;
+        corduroy_core::call::permits(capability, resource).map_err(|denied| held(&denied))
+    }
+
+    /// As [`reaches`](Self::reaches), for `part` of `whole`: a method of a service.
+    fn reaches_part(&self, capability: &str, whole: &str, part: &str) -> Result<(), String> {
+        self.grants
+            .check_part(capability, whole, part)
+            .map_err(|denied| denied.to_string())?;
+        corduroy_core::call::grants().map_or(Ok(()), |session| {
+            session
+                .check_part(capability, whole, part)
+                .map_err(|denied| held(&denied))
+        })
+    }
+
     fn check(&mut self, capability: &str, resource: &str) -> Result<(), HostError> {
-        self.grants.check(capability, resource).map_err(|denied| {
+        self.reaches(capability, resource).map_err(|why| {
             self.refused(capability, resource);
-            HostError::Denied(denied.to_string())
+            HostError::Denied(why)
         })
     }
 
@@ -267,8 +289,7 @@ impl HostState {
             .iter()
             .any(|protected| resolved.starts_with(protected))
             && self
-                .grants
-                .check(capability, &paths::scope_key(&resolved))
+                .reaches(capability, &paths::scope_key(&resolved))
                 .is_ok()
     }
 
@@ -392,6 +413,7 @@ impl kernel::Host for HostState {
                 }
                 KernelError::TimedOut(_) => HostError::TimedOut(error.to_string()),
                 KernelError::Stopped { .. } => HostError::Stopped(error.to_string()),
+                KernelError::Refused(_) => HostError::Denied(error.to_string()),
                 _ => HostError::Failed(error.to_string()),
             })
     }
@@ -555,6 +577,14 @@ pub(super) fn said(error: &HostError) -> String {
     }
 }
 
+/// Why a session's own limits refused what the add-on's grant allowed.
+fn held(denied: &corduroy_core::Denied) -> String {
+    format!(
+        "this session was not given that: its `{}` does not reach `{}`",
+        denied.capability, denied.resource
+    )
+}
+
 /// A registry the host was to lend and did not: a host misconfiguration, not the add-on's.
 fn unlent(what: &str) -> String {
     format!("the host provides no {what}")
@@ -637,7 +667,7 @@ impl tools::Host for HostState {
         registry
             .specs()
             .into_iter()
-            .filter(|spec| self.grants.check("tools", &spec.name).is_ok())
+            .filter(|spec| self.reaches("tools", &spec.name).is_ok())
             .map(|spec| ToolSpec {
                 more: more(&spec),
                 name: spec.name,
@@ -650,9 +680,8 @@ impl tools::Host for HostState {
     }
 
     fn call(&mut self, name: String, input: String) -> Result<Vec<types::Content>, ToolError> {
-        self.check("tools", &name).map_err(|_| {
-            ToolError::Denied(format!("capability `tools` does not cover `{name}`"))
-        })?;
+        self.check("tools", &name)
+            .map_err(|refused| ToolError::Denied(said(&refused)))?;
         let registry = self
             .lent
             .tools
@@ -737,7 +766,7 @@ impl state::Host for HostState {
                 Some(_) => {}
             }
         }
-        keys.retain(|key| self.grants.check("state", key).is_ok());
+        keys.retain(|key| self.reaches("state", key).is_ok());
         keys.sort();
         Ok(keys)
     }
@@ -752,9 +781,9 @@ impl service::Host for HostState {
     ) -> Result<String, CallError> {
         let name = service;
         // The grant names `service:method`, and a bare service name every method.
-        if let Err(denied) = self.grants.check_part("service", &name, &method) {
-            self.refused("service", &denied.resource);
-            return Err(CallError::Denied(denied.to_string()));
+        if let Err(why) = self.reaches_part("service", &name, &method) {
+            self.refused("service", &format!("{name}:{method}"));
+            return Err(CallError::Denied(why));
         }
         let services = self
             .lent
@@ -848,6 +877,14 @@ impl HostState {
             let scope = grant.deny.into_iter().fold(scope, Scope::deny);
             let scope =
                 narrowed(&grant.capability, scope, &self.grants).map_err(HostError::Denied)?;
+            // Nor more than the session it is loaded for holds: what is loaded outlives the
+            // call, and serves every session.
+            let scope = match corduroy_core::call::grants()
+                .and_then(|session| session.scope(&grant.capability).cloned())
+            {
+                Some(session) => scope.within(&session),
+                None => scope,
+            };
             grants = grants.grant(grant.capability, scope);
         }
         if let Some(why) = grants.flaw() {
@@ -1238,7 +1275,6 @@ impl log_read::Host for HostState {
         if let Some(session) = session {
             query = query.session(SessionId::new(session));
         }
-        let grants = &self.grants;
         let found = events
             .read_where(&query, |event| {
                 let in_session = event.session.as_ref().map(SessionId::as_str);
@@ -1247,7 +1283,7 @@ impl log_read::Host for HostState {
                     escaped(in_session.unwrap_or_default()),
                     event.topic
                 );
-                grants.check("log-read", &reached).is_ok()
+                self.reaches("log-read", &reached).is_ok()
             })
             .map_err(|error| HostError::Failed(error.to_string()))?;
         Ok(found.iter().map(event_of).collect())

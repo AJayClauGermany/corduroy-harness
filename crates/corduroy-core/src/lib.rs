@@ -83,7 +83,7 @@ pub mod service;
 pub mod sync;
 pub mod tool;
 
-pub use capability::{Denied, Grants, Scope};
+pub use capability::{Denied, Grants, Scope, SessionGrants};
 pub use context::{
     App, Context, ContextError, Emitter, FiberId, FiberInfo, FiberState, FnPlugin, Plugin,
     PluginError, RESERVED_NAMES, Requests, plugin_fn,

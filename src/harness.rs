@@ -39,6 +39,7 @@ use crate::session::{
     Answer, Ask, Brought, Came, Effect, End, Journal, MAIN, Progress, Session, SessionInfo,
     Sessions, Wait, ended,
 };
+use crate::setup::Setup;
 use crate::shape::{PromptText, Shaped};
 use crate::stop::Stop;
 use crate::tools::{Called, NOT_RUN, NOT_RUN_ENDED, PluginTools};
@@ -557,7 +558,7 @@ impl Harness {
     /// What the harness registers itself, as the host rather than as a plugin: the
     /// [`StandardLoop`] as [`DEFAULT_LOOP`], and the [`SESSIONS`] service.
     fn register_own(
-        loops: &Loops,
+        loops: &Arc<Loops>,
         services: &Services,
         sessions: &Arc<Sessions>,
         gates: &Arc<Gates>,
@@ -574,6 +575,7 @@ impl Harness {
             .map_err(duplicate)?;
         let children: Arc<dyn corduroy_core::Service> = Arc::new(SessionsService {
             sessions: Arc::clone(sessions),
+            loops: Arc::clone(loops),
             gates: Arc::clone(gates),
             outside: Arc::clone(outside),
         });
@@ -929,6 +931,32 @@ impl Harness {
         parent: Option<&SessionId>,
     ) -> Result<SessionId, HarnessError> {
         self.sessions.start(id.into(), parent)
+    }
+
+    /// Start a session called `id` as [`start_session`](Self::start_session) does, started
+    /// with `setup`: its own loop, instructions, grants and limits, for as long as it lives.
+    /// It is held to all that `parent` is held to besides.
+    ///
+    /// # Errors
+    ///
+    /// As [`start_session`](Self::start_session), or [`HarnessError::Run`] if `setup` names a
+    /// loop that is not registered or cannot be [held to](Setup::flaw).
+    pub fn start_session_with(
+        &self,
+        id: impl Into<SessionId>,
+        parent: Option<&SessionId>,
+        setup: Setup,
+    ) -> Result<SessionId, HarnessError> {
+        crate::children::unfit(&setup, &self.loops)
+            .map_or(Ok(()), |why| Err(HarnessError::Run(why)))?;
+        self.sessions.start_with(id.into(), parent, None, setup)
+    }
+
+    /// What `session` was started with: nothing, where its start said nothing or there is no
+    /// such session.
+    #[must_use]
+    pub fn setup(&self, session: &SessionId) -> Setup {
+        self.sessions.setup(session)
     }
 
     /// Start a session called `id` as a branch of `from`, beginning with the conversation
@@ -1546,8 +1574,10 @@ impl Harness {
         if self.steered(journal)? {
             return Ok(Step::Applied("queue".to_owned()));
         }
-        let Some(chosen) = self.loops.get(&self.looping) else {
-            let reason = format!("no loop is registered as `{}`", self.looping);
+        let started = self.sessions.setup(journal.id()).looping;
+        let looping = started.as_deref().unwrap_or(&self.looping);
+        let Some(chosen) = self.loops.get(looping) else {
+            let reason = format!("no loop is registered as `{looping}`");
             return Ok(Step::End(End::Failed(reason)));
         };
         chosen.step(&Run::new(self, journal, stop)).await
@@ -1659,7 +1689,7 @@ impl Harness {
 
     /// The request the harness makes of the model for `session`: its model, the system
     /// prompt with every plugin's part, the conversation as the model sees it, and every
-    /// tool.
+    /// tool the session was given.
     pub(crate) fn request_for(&self, session: &Session) -> ModelRequest {
         self.draft_for(session).request
     }
@@ -1667,7 +1697,9 @@ impl Harness {
     /// That request, with the parts its system prompt is made of: the host's text, then
     /// each plugin's part, rendered for the session.
     pub(crate) fn draft_for(&self, session: &Session) -> Shaped {
+        let held = self.events.held(session.id());
         let ((parts, varying), _) = Serve::session(session.id().clone())
+            .held_to(Arc::clone(&held))
             .run(|| (self.prompts.render(), self.prompts.varying()));
         let prompt = parts
             .into_iter()
@@ -1677,9 +1709,20 @@ impl Harness {
                 text,
             })
             .collect();
-        let request = ModelRequest::new(&self.model, String::new(), session.for_model())
-            .with_tools(self.tools.specs());
-        Shaped::drafted(request, self.system.clone(), prompt)
+        let offered = self
+            .tools
+            .specs()
+            .into_iter()
+            .filter(|tool| held.check("tools", &tool.name).is_ok())
+            .collect();
+        let request =
+            ModelRequest::new(&self.model, String::new(), session.for_model()).with_tools(offered);
+        let system = self.sessions.setup(session.id()).instructions;
+        Shaped::drafted(
+            request,
+            system.unwrap_or_else(|| self.system.clone()),
+            prompt,
+        )
     }
 
     /// Ask the model `request`, and record its answer and what it cost. A person stopping

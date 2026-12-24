@@ -161,6 +161,17 @@ impl<'run> Run<'run> {
         self.stop.asked()
     }
 
+    /// How many times the model may answer in a run of this session: what the session was
+    /// started with, and never more than the harness allows.
+    #[must_use]
+    pub fn max_turns(&self) -> u32 {
+        let most = self.harness.max_turns();
+        self.harness
+            .setup(self.journal.id())
+            .turns
+            .map_or(most, |turns| turns.min(most))
+    }
+
     /// The first point of the standard step for `session`. It only reads.
     fn due(&self, session: &Session) -> Due {
         let pending = session.pending_calls();
@@ -177,7 +188,7 @@ impl<'run> Run<'run> {
         if answered {
             return Due::End(End::settled(session));
         }
-        let limit = usize::try_from(self.harness.max_turns()).unwrap_or(usize::MAX);
+        let limit = usize::try_from(self.max_turns()).unwrap_or(usize::MAX);
         if session.model_turns() >= limit {
             return Due::End(End::TurnLimit);
         }
@@ -325,7 +336,7 @@ impl<'run> Run<'run> {
 
     /// The request the harness would make of the model for `session`: its model, the system
     /// prompt with every plugin's part, the conversation as the model sees it, and every
-    /// tool. Change it before [`ask_model`](Self::ask_model) to ask something else.
+    /// tool the session was given. Change it before [`ask_model`](Self::ask_model) to ask something else.
     #[must_use]
     pub fn request(&self, session: &Session) -> ModelRequest {
         self.harness.request_for(session)
@@ -358,7 +369,7 @@ impl<'run> Run<'run> {
         self.journal.transcript_before(cut.keep_from)
     }
 
-    /// Call `method` of the service `name` with `payload`, as `caller`, off the loop's own
+    /// Call `method` of the service `name` with `payload`, as `caller`, for the session, off the loop's own
     /// thread where the host's runtime has one for work that blocks, since a service may
     /// ask a model. This is how a layer lets other plugins do part of its work.
     ///
@@ -376,9 +387,14 @@ impl<'run> Run<'run> {
         let services = Arc::clone(self.harness.services());
         let (caller, name, method) = (caller.to_owned(), name.to_owned(), method.to_owned());
         let payload = payload.to_string();
-        let answer = blocking(move || services.call(&caller, &name, &method, &payload))
-            .await
-            .map_err(CallError::Failed)??;
+        let serve = self.journal.serve();
+        let answer = blocking(move || {
+            serve
+                .run(|| services.call(&caller, &name, &method, &payload))
+                .0
+        })
+        .await
+        .map_err(CallError::Failed)??;
         serde_json::from_str(&answer).map_err(|error| CallError::Failed(error.to_string()))
     }
 

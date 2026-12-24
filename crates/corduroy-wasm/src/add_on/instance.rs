@@ -407,7 +407,10 @@ impl Instance {
         // An event of a session is handled for that session: the add-on can ask which it
         // is, and what it raises belongs to it.
         match session {
-            Some(session) => drop(Serve::session(session).run(handle)),
+            Some(session) => {
+                let held = self.events().held(&session);
+                drop(Serve::session(session).held_to(held).run(handle));
+            }
             None => handle(),
         }
     }

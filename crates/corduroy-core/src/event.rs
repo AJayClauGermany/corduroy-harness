@@ -46,6 +46,7 @@ use core::error::Error;
 use core::fmt;
 use core::str::FromStr;
 
+use crate::capability::SessionGrants;
 use crate::sync::Lock;
 
 use crate::pattern::Pattern;
@@ -455,6 +456,8 @@ struct Inner {
     last_time: u64,
     /// Read instead of the system clock, if set.
     clock: Option<Clock>,
+    /// What each session that was started with less than the agent has is held to.
+    held: BTreeMap<SessionId, Arc<SessionGrants>>,
 }
 
 impl Inner {
@@ -579,6 +582,24 @@ impl EventStream {
         // Read outside the lock: a clock may look at the stream.
         let clock = self.inner.with(|inner| inner.clock.clone());
         clock.map_or_else(system_clock, |clock| clock())
+    }
+
+    /// Hold `session` to `grants`, as its start said: whoever serves an event or a call of it
+    /// finds them with [`held`](Self::held). What a session is held to is set by whoever
+    /// starts sessions, before the session's first event, and is not changed after.
+    pub fn hold(&self, session: &SessionId, grants: &Arc<SessionGrants>) {
+        if !grants.is_empty() {
+            let (session, grants) = (session.clone(), Arc::clone(grants));
+            self.inner.with(|inner| inner.held.insert(session, grants));
+        }
+    }
+
+    /// What `session` is held to: nothing, for one started with all the agent has.
+    #[must_use]
+    pub fn held(&self, session: &SessionId) -> Arc<SessionGrants> {
+        self.inner
+            .with(|inner| inner.held.get(session).cloned())
+            .unwrap_or_default()
     }
 
     /// Store every future commit in `log` before it is added to the stream.
