@@ -6,6 +6,10 @@ silicon) and Windows (x86-64) and published as a
 commit, `build-<short sha>`. The newest is marked latest, and the ten newest are kept.
 Nothing needs Rust.
 
+A build may lack macOS: GitHub sometimes has no macOS machine to make it on, and until 1.0
+the other platforms do not wait for one. The release's notes say so. On a Mac, name an
+earlier build as below, or [build from source](../tutorials/first-agent.md).
+
 Until releases have version numbers, the commit is the version: `corduroy --version` prints
 it.
 

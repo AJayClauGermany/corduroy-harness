@@ -4,6 +4,11 @@ name: Release
 # platform with the add-ons it ships, published as a GitHub release named after the commit
 # (`build-<short sha>`) and marked latest. scripts/install.sh installs the latest one.
 #
+# GitHub sometimes has no macOS machine to give, and cancels the job after fifteen minutes.
+# Until 1.0 that does not hold the other platforms' builds up: the release goes out without
+# macOS and its notes say so (scripts/jobs-passed.sh). Re-running the failed job adds it. At
+# 1.0 this goes, and a release has every platform.
+#
 # Until releases are versioned, the commit is the version: `corduroy --version` prints it.
 # Pull requests that change how builds are made run everything but the publishing.
 
@@ -34,14 +39,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  add-ons:
+  passed:
     # Only a push to main in this repository that CI passed. `branches: [main]` above alone
     # would also match a fork's pull request from a branch it named main.
     if: >-
       github.event_name != 'workflow_run' || (
-        github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      go: ${{ steps.ci.outputs.go }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+      - id: ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          if [ -n "$RUN" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs?per_page=100" > jobs.json
+            scripts/jobs-passed.sh < jobs.json || exit 0
+          fi
+          echo "go=true" >> "$GITHUB_OUTPUT"
+
+  add-ons:
+    needs: passed
+    if: needs.passed.outputs.go == 'true'
     runs-on: ubuntu-latest
     outputs:
       short: ${{ steps.commit.outputs.short }}
@@ -172,9 +200,14 @@ jobs:
 
   publish:
     needs: [add-ons, build, web]
-    if: github.event_name != 'pull_request'
+    # `always()`, since a macOS build no machine was found for would skip this; the first
+    # step is what holds it to the builds.
+    if: >-
+      always() && github.event_name != 'pull_request' &&
+      needs.add-ons.result == 'success' && needs.web.result == 'success'
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
@@ -183,6 +216,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.SHA }}
+          # The history says which of two builds is the later one.
+          fetch-depth: 0
+      - name: Hold to the builds
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > jobs.json
+          scripts/jobs-passed.sh < jobs.json
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
@@ -201,6 +240,10 @@ jobs:
             echo "\`corduroy-add-ons.tar.gz\` is the add-ons alone, for a command built from source: point \`CORDUROY_ADD_ON_PATH\` at its \`add-ons\` directory."
             echo "\`corduroy-web.tar.gz\` is a prototype: the harness for a web page, to embed in a site (see web/README.md)."
             echo
+            if [ ! -f release/corduroy-aarch64-apple-darwin.tar.gz ]; then
+              echo "**There is no macOS build of this commit:** GitHub had no macOS machine to make it on. On a Mac, build from source, or install an earlier build by its name (see docs/how-to/install-a-build.md)."
+              echo
+            fi
             echo "On Linux or macOS, install the latest build with:"
             echo
             echo '```bash'
@@ -210,14 +253,22 @@ jobs:
             echo "See docs/how-to/install-a-build.md."
           } > notes.md
       # Created with its files, so the latest release is never one without them. Re-running
-      # for the same commit replaces its archives rather than failing.
+      # for the same commit replaces its archives and notes rather than failing. Two merges
+      # close together may finish in either order, so a build is marked latest only when the
+      # one that is latest now is not of a later commit.
       - name: Publish
         run: |
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" release/* --clobber
+            gh release edit "$TAG" --notes-file notes.md
           else
+            latest=true
+            now="$(gh release view --json tagName --jq .tagName 2> /dev/null || true)"
+            if [ -n "$now" ] && git merge-base --is-ancestor "$SHA" "$now"; then
+              latest=false
+            fi
             gh release create "$TAG" release/* --target "$SHA" --title "$TAG" \
-              --notes-file notes.md --latest
+              --notes-file notes.md --latest="$latest"
           fi
       # Builds by commit pile up: keep the newest KEEP, deleting the rest with their tags.
       # Only `build-*` releases; a versioned release is never touched.

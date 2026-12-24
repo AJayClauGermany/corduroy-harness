@@ -3467,7 +3467,9 @@ of a kernel; and any source of secrets but those two.
   does not grow with history and removing a session is deleting a file, which is what a
   workspace where several agents work needs.
 - *Which machines 1.0 is held to* (decided 1 December 2026). In tiers. The first is macOS
-  and Linux: what does not work there is not 1.0, and the whole suite runs on both. The
+  and Linux: what does not work there is not 1.0, and the whole suite runs on both. Until
+  then a build may go out without macOS where GitHub has no machine to make it on, and says
+  so; from 1.0 a release has every platform of the first tier (decided 24 December 2026). The
   second is Windows: it does not hold 1.0 up, and 1.0 says plainly what a person gets
   there and what they do not. The third is anything else the code could be built for
   (a browser, Android), and beyond it what is harder still (iOS, a games console): the
