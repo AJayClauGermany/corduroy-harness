@@ -2025,6 +2025,18 @@ host or the world changed.
   one of them holds; one that does not start is the model's to mend, and stops nothing
   else from starting.
 
+**The test that ends it** (written 24 December 2026, after two
+trials of the old form failed and before the new one was measured).
+The four tasks of tier 7 of the [bench](../scripts/model-bench/README.md)
+(`--agent growing --tier 7`): a package loaded and used, one mended, one that computes and
+one that reads files each written, used, and used again by a later session.
+
+- *It passes* if a model of about two billion parameters served on this machine passes half
+  of the trials of each task, three trials a task, with the model's sampling as shipped. It
+  is then moved to the standard set, and what a person is asked is brought to the person.
+- *It fails* if, with what the harness can say or do for the model said and done, it stays
+  under that on a task. Then the way a model writes a tool is wrong, and not this model.
+
 **Try it.** [T22](trials.md#t22-an-add-on-the-agent-writes-for-itself). The tests are in
 `crates/corduroy-cli/tests/packages.rs`: a component package (the testbed) allowed, back at
 the next start, then asking for more and the person asked about that alone; a script
@@ -2091,6 +2103,20 @@ package and is refused one nobody allowed. The manifest's checks are unit tests 
     (H6) would take this away.
 11. *What the agent built is in its instructions every request.* One line per package,
     which changes only when one does.
+12. *A model of this size overlooks a tool that was not there a moment ago* (24 December 2026,
+    LFM3 1.7B). The request after the load offered it and the model read "its tools are
+    offered from your next step", looked for them on the disk and in the shell, and did the
+    sum by hand. Told the tool's name it asked what it takes. Told both in the instructions
+    it did not look there. What it does read is the result of the call it has just made, and
+    a load has not happened by then. So the extension is a
+    [layer](design.md#one-way-to-take-part-in-a-step) too: the result of a package's last
+    load is sent as what the load came to, the tools with what they take, or the reason and
+    the file, while the log keeps what the call returned. A tool that queues a change
+    (`add-on-manager`'s `load` is another) has the same need, and there is no general way to
+    say it.
+13. *A reason has to say where.* "SyntaxError: missing } after property list" had the model
+    add a `}` to a manifest with nothing wrong with it. The reason now has the file's path
+    and the script's line, and says that what is missing is most often a comma.
 
 *Decided since.* A package that proposes a mandatory rule needs the operator's approval
 for that rule. [X39](#x39-a-guard-declared-before-it-starts) identifies the points to

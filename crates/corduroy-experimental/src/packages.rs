@@ -39,6 +39,7 @@
 //! | tool | `packages__load` | loads one, or loads it again; asks the person first if it wants more than they allowed |
 //! | tool | `packages__unload` | unloads one until it is loaded again or the next start |
 //! | tool | `packages__guide` | how to write one |
+//! | layer | `packages` | sends the result of a package's last load as what the load came to |
 //! | gate | `packages` | asks the person about a load that wants more than they allowed |
 //! | service | `packages` | `list`, `load`, `unload` for add-ons, a load that wants more refused |
 //! | prompt part | `packages` | one line for each package: running, failed and why, or waiting for the person |
@@ -53,11 +54,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use corduroy_harness::core::call;
 use corduroy_harness::core::{
-    CallError, Context, FiberId, GATES, Gates, Grants, PROMPTS, Plugin, PluginError, Prompts,
-    Requests, SERVICES, Scope, Service, Services, TOOL_CALL, TOOLS, Tool, ToolError, ToolOutput,
-    ToolSpec, Tools, Verdict,
+    CallError, Context, FiberId, GATES, Gates, Grants, Message, PROMPTS, Part, Plugin, PluginError,
+    Prompts, Requests, SERVICES, Scope, Service, Services, TOOL_CALL, TOOLS, Tool, ToolError,
+    ToolOutput, ToolSpec, Tools, Verdict,
 };
 use corduroy_harness::wasm::{WasmAddOn, WasmRuntime};
+use corduroy_harness::{LAYERS, Layers, shape_fn};
 use serde_json::{Value, json};
 
 pub use manifest::MANIFESTS;
@@ -175,6 +177,8 @@ struct Keeper {
     runtime: WasmRuntime,
     requests: Requests,
     fiber: FiberId,
+    /// The tools there are, to say which of them a package offers.
+    tools: Arc<Tools>,
     answers: Answers,
     held: Mutex<Held>,
 }
@@ -194,13 +198,14 @@ impl Plugin for PackagesPlugin {
     }
 
     fn inject(&self) -> Vec<String> {
-        [TOOLS, GATES, SERVICES, PROMPTS, RUNTIME]
+        [TOOLS, GATES, SERVICES, PROMPTS, LAYERS, RUNTIME]
             .map(str::to_owned)
             .to_vec()
     }
 
     fn apply(&mut self, ctx: &mut Context<'_>) -> Result<(), PluginError> {
         let runtime = ctx.injected::<WasmRuntime>(RUNTIME)?;
+        let tools = ctx.injected::<Tools>(TOOLS)?;
         let keeper = Arc::new(Keeper {
             name: self.name.clone(),
             answers: Answers::new(self.setup.answers.clone(), &self.setup.places.workspace),
@@ -208,10 +213,10 @@ impl Plugin for PackagesPlugin {
             runtime: (*runtime).clone(),
             requests: ctx.requests(),
             fiber: ctx.fiber(),
+            tools: Arc::clone(&tools),
             held: Mutex::new(Held::default()),
         });
         keeper.load_allowed();
-        let tools = ctx.injected::<Tools>(TOOLS)?;
         for (tool, spec) in specs(&self.name) {
             let entry: Arc<dyn Tool> = Arc::new(PackageTool {
                 keeper: Arc::clone(&keeper),
@@ -235,6 +240,13 @@ impl Plugin for PackagesPlugin {
             self.name.clone(),
             Arc::new(move || part.prompt()),
         )?;
+        let told = Arc::clone(&keeper);
+        let came_to = shape_fn(move |_run, mut request| {
+            told.tell(&mut request.messages);
+            request
+        });
+        ctx.injected::<Layers>(LAYERS)?
+            .register(ctx, self.name.clone(), Arc::new(came_to))?;
         for topic in ["plugin/activated", "plugin/failed", "plugin/disposed"] {
             let heard = Arc::clone(&keeper);
             ctx.on(topic, move |event| {
@@ -538,6 +550,14 @@ impl Keeper {
     /// Load the package `name` for the model, which a gate has had a person allow where it
     /// wants more than they allowed before.
     fn load_asked(&self, name: &str) -> Result<String, String> {
+        // The name of a tool, where a package's was asked for: the model has it already.
+        if let Some(tool) = self.tools.get(name) {
+            return Err(format!(
+                "`{name}` is a tool, not a package, and you have it: call {} itself, as you \
+                 call any other tool",
+                usage(name, &tool.spec().input_schema)
+            ));
+        }
         let package = self.find(name)?;
         if let Some(asks) = self.asks(&package)? {
             let serving = call::current().and_then(|now| Some((now.session, now.call?)));
@@ -570,8 +590,8 @@ impl Keeper {
         };
         Ok(format!(
             "Loading the package `{name}` ({kind}, sha256 {}). Its tools are offered from \
-             your next step. If it does not start, your instructions say why, and so does \
-             `{}__list`.",
+             your next step, each named `{name}__<tool>`. If it does not start, your \
+             instructions say why, and so does `{}__list`.",
             package.hash.get(..12).unwrap_or_default(),
             self.name
         ))
@@ -681,9 +701,14 @@ impl Keeper {
             Err(error) => return format!("cannot be read: {error}"),
         };
         match loaded.get(name).map(|(_, started)| started) {
-            Some(Started::Running) => return "running".to_owned(),
+            Some(Started::Running) => return self.running(name),
             Some(Started::Starting) => return "starting".to_owned(),
-            Some(Started::Failed(reason)) => return format!("did not start: {reason}"),
+            // The file is named, and where it is, or a model mends the manifest or goes
+            // looking.
+            Some(Started::Failed(reason)) => {
+                let file = self.shown(&package.dir.join(&package.file));
+                return format!("did not start: `{file}`: {reason}");
+            }
             None => {}
         }
         match self.asks(package) {
@@ -694,6 +719,74 @@ impl Keeper {
                  `{}__load`)",
                 self.name
             ),
+        }
+    }
+
+    /// Say in the result of each package's last load in `messages` what the load came to.
+    ///
+    /// A load is applied once the call that asked for it has returned, so its result cannot
+    /// say. The model's next request can: the plugin tree has settled by then. The record
+    /// keeps the result as the call gave it. Without this a small model takes "loading" for
+    /// "loaded", or goes looking for what it now has.
+    fn tell(&self, messages: &mut [Message]) {
+        let load = format!("{}__load", self.name);
+        let mut last: BTreeMap<String, (usize, String)> = BTreeMap::new();
+        for (at, message) in messages.iter().enumerate() {
+            for call in message.tool_calls().filter(|call| call.name == load) {
+                if let Ok(package) = named(&call.input) {
+                    last.insert(package, (at, call.id.clone()));
+                }
+            }
+        }
+        let loaded = self.held().loaded.clone();
+        for (name, (at, id)) in last {
+            let came_to = match loaded.get(&name).map(|(_, started)| started) {
+                Some(Started::Running) => format!(
+                    "The package `{name}` is {}. Call it as you call any other tool, not from \
+                     a shell.",
+                    self.running(&name)
+                ),
+                Some(Started::Failed(_)) => {
+                    let found = self.find(&name);
+                    format!(
+                        "The package `{name}` {}. Mend that file, then call `{load}` again.",
+                        self.standing(&name, found.as_ref(), &loaded)
+                    )
+                }
+                Some(Started::Starting) | None => continue,
+            };
+            // The first result of that id after the call: a server may give every call the
+            // same one, and another call's result is not this one's to change.
+            let result = messages
+                .iter_mut()
+                .skip(at)
+                .flat_map(|message| &mut message.parts)
+                .find_map(|part| match part {
+                    Part::ToolResult(result) if result.id == id => Some(result),
+                    _ => None,
+                });
+            if let Some(result) = result.filter(|result| result.ok) {
+                result.output = ToolOutput::text(came_to);
+            }
+        }
+    }
+
+    /// How the running package `name` is said to stand: with its tools by the names they
+    /// are called by and what each takes, since a small model that is offered one tool more
+    /// overlooks it, and looks for it on the disk or in the shell.
+    fn running(&self, name: &str) -> String {
+        let own = format!("{name}__");
+        let offered: Vec<String> = self
+            .tools
+            .specs()
+            .into_iter()
+            .filter(|tool| tool.name.starts_with(&own))
+            .map(|tool| usage(&tool.name, &tool.input_schema))
+            .collect();
+        if offered.is_empty() {
+            "running".to_owned()
+        } else {
+            format!("running, call your tool {}", offered.join(", or "))
         }
     }
 
@@ -760,6 +853,22 @@ impl Keeper {
     }
 }
 
+/// How the tool `name` is called, from its input schema: `` `seal__run` with {"text": string} ``.
+fn usage(name: &str, schema: &str) -> String {
+    let schema: Value = serde_json::from_str(schema).unwrap_or(Value::Null);
+    let takes: Vec<String> = schema
+        .get("properties")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .map(|(parameter, about)| {
+            let kind = about.get("type").and_then(Value::as_str).unwrap_or("any");
+            format!("\"{parameter}\": {kind}")
+        })
+        .collect();
+    format!("`{name}` with {{{}}}", takes.join(", "))
+}
+
 /// How to write a package, for a model about to: what `<plugin>__guide` answers.
 fn guide(plugin: &str, dir: &str) -> String {
     format!(
@@ -776,7 +885,7 @@ add-on.toml:
   fs-read = ["{{workspace}}/**"]       # files it reads ({{workspace}}, {{data}} and {{home}} are filled in)
   fs-write = {{ allow = ["{{workspace}}/out/**"], deny = ["{{workspace}}/.env"] }}
   log = "*"
-  Capabilities: fs-read, fs-write, kernel, events, log, clock, random, tools, state, service, add-ons, llm, secret, http, log-read, session. A pattern's `*` matches anything, `/` included.
+  Capabilities: fs-read, fs-write, kernel, events, log, clock, random, tools, state, service, add-ons, llm, secret, http, log-read, session. In a path `*` stops at a `/` and `**` does not; for the others `"*"` is all of it.
 
 main.js is the body of a function that returns the add-on:
   return {{

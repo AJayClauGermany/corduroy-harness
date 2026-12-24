@@ -283,10 +283,28 @@ fn a_script_the_agent_wrote_runs_and_one_that_does_not_start_says_why() {
     );
     let seen = seen.lock().unwrap().clone();
     assert_eq!(last_result(&seen[2]), "HELLO");
+    // Its tool is named where the model reads what it has.
+    assert!(
+        last_result(&seen[1]).contains(
+            "The package `shout` is running, call your tool `shout__shout` with {\"text\": string}"
+        ),
+        "{}",
+        last_result(&seen[1])
+    );
+    assert!(
+        system(&seen[1])
+            .contains("shout (running, call your tool `shout__shout` with {\"text\": string})"),
+        "{}",
+        system(&seen[1])
+    );
 
     // Broken, it is loaded again without asking, since it asks for no more, and the model
     // is told in its next request why it did not start.
-    fs::write(package.join("main.js"), "return { tools: {").unwrap();
+    fs::write(
+        package.join("main.js"),
+        "return {\n  tools: {\n    a: { readOnly: true }\n    b: {},\n  },\n};",
+    )
+    .unwrap();
     let (address, seen) = model(vec![
         tool_call("packages__load", &json!({"name": "shout"})),
         answer("Seen."),
@@ -302,7 +320,15 @@ fn a_script_the_agent_wrote_runs_and_one_that_does_not_start_says_why() {
         system(&seen[0])
     );
     assert!(
-        system(&seen[1]).contains("shout (did not start:"),
+        last_result(&seen[1]).contains("The package `shout` did not start: ")
+            && last_result(&seen[1]).contains("Mend that file, then call `packages__load` again"),
+        "{}",
+        last_result(&seen[1])
+    );
+    // It names the file and the line, or a model mends the wrong one.
+    assert!(
+        system(&seen[1]).contains("shout (did not start: `.corduroy/packages/shout/main.js`:")
+            && system(&seen[1]).contains("SyntaxError: line 4: "),
         "{}",
         system(&seen[1])
     );
@@ -402,5 +428,5 @@ fn a_script_package_shapes_what_the_model_is_sent_from_its_next_step() {
     );
     // The record says the request was shaped, and by which step.
     let log = fs::read_to_string(workspace.join(".corduroy").join("log.jsonl")).unwrap();
-    assert!(log.contains(r#""shaped":["add-on-shaping"]"#), "{log}");
+    assert!(log.contains(r#""shaped":["add-on-shaping"#), "{log}");
 }

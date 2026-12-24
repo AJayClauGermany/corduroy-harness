@@ -27,3 +27,4 @@ what a person sees or is asked, and anything that cannot be undone.
 
 | Date | What was settled | What showed it | Commit subject | Going back |
 | --- | --- | --- | --- | --- |
+| 24 December 2026 | The result of `packages__load` is sent to the model as what the load came to: the tools by name with what each takes, or the file and line to mend. The log keeps what the call returned ([X26](prototypes.md#x26-packages-the-agent-writes), 12 and 13). | `package_loaded` of the bench's tier 7, LFM3 1.7B on this machine: failed with 13 requests before, passed with 3 in each of 3 trials after. `crates/corduroy-cli/tests/packages.rs`. | Tell the model what loading a package came to | Revert the commit. Nothing is written differently, so no log or package is affected. |

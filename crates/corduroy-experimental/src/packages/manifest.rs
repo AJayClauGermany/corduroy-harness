@@ -107,6 +107,8 @@ pub(super) struct Package {
     pub(super) version: Option<String>,
     /// What it runs.
     pub(super) code: Code,
+    /// The file that holds it, as the manifest names it.
+    pub(super) file: String,
     /// The configuration its code is handed, as JSON.
     pub(super) config: Value,
     /// What it wants.
@@ -273,6 +275,7 @@ pub(super) fn read(dir: &Path) -> Result<Package, String> {
         description: written.description,
         version: written.version,
         code,
+        file: written.script.or(written.component).unwrap_or_default(),
         config,
         wants: wants_of(written.wants)?,
         hash: hash_of(&[text.as_bytes(), &bytes]),
