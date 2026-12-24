@@ -2051,9 +2051,9 @@ time ran out, a tool counted one word too many (the line's end at the end of the
 right tool was handed a text the model had copied wrongly. Three trials a task are few: this
 says that a model of this size can do it, and not how often it will.
 
-*What is left* is the person's: the key and the kind it is turned on by outside
-`[experimental]`, which are then promised, and the words a person is asked with. Until those
-are said it stays behind its switch.
+*Kept experimental by the person* (24 December 2026), who was asked once it had passed. It
+stays behind its switch, and nothing of it is promised. To make it standard they would still
+have to say the key and the kind it is turned on by, and the words a person is asked with.
 
 **Try it.** [T22](trials.md#t22-an-add-on-the-agent-writes-for-itself). The tests are in
 `crates/corduroy-cli/tests/packages.rs`: a component package (the testbed) allowed, back at
