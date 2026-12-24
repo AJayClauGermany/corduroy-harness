@@ -40,7 +40,7 @@ it.
 The file holds a payload as the JSON it is, so a line is decoded once:
 
 ```text
-{"corduroy-log":4}
+{"corduroy-log":5}
 [{"id":1,"time":1795368645804,"session":"main","source":"user","cause":null,"topic":"message","payload":{"role":"user","parts":[{"type":"text","text":"hi"}]}}]
 ```
 
@@ -51,8 +51,11 @@ JSON that is itself a string. It is also how every payload was held before schem
 3, so one rule reads every version: *a string is the text; anything else is the payload*.
 Version 1 had no `time`. Version 4 changed two names and no line's shape: a log written
 before it has the source `host` where a newer one has `harness`, and the topic `turn/end`
-where a newer one has `run/end`. A log begun by an older version is still read, with the
-names it has, and the first commit made to it marks it as version 4.
+where a newer one has `run/end`. Version 5 is the first whose `session/start` may hold
+`with`, what the session is held to: a program that knows only older versions refuses the
+log, and does not go on with such a session as if nothing held it. A log begun by an older
+version is still read, with the names it has, and the first commit made to it marks it as
+version 5.
 
 A store other than the file (`corduroy_core::Log`) keeps the text however it likes; what an
 add-on reads through `log-read`, and what `corduroy log` prints, is the text in every case.
@@ -167,7 +170,7 @@ task over, and `remote_session` the other side's own session.
 
 ## Compatibility
 
-The log file starts with a header line carrying its schema version (currently 4); older
+The log file starts with a header line carrying its schema version (currently 5); older
 versions stay readable, with the names they have. Events gain fields and topics; they do not
 lose or repurpose them.
 

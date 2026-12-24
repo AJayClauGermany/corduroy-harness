@@ -4,7 +4,7 @@
 //! store. The file is plain text so a run can be read, searched and repaired by hand:
 //!
 //! ```text
-//! {"corduroy-log":4}
+//! {"corduroy-log":5}
 //! [{"id":1,"time":1795368645804,"session":"main","source":"user","cause":null,"topic":"message","payload":{"role":"user","parts":[...]}}]
 //! [{"id":2,"time":1795368647113,"session":"main","source":"agent","cause":null,"topic":"message","payload":{...}},{"id":3,...}]
 //! ```
@@ -30,8 +30,13 @@
 //! wherever they are in a file; the number is there so that a build which knows only them
 //! refuses the file, and does not take every run in it for one that never ended.
 //!
+//! Version 5 changes no line's shape either. From it on a `session/start` may say what its
+//! session is held to (`with`: a loop, instructions, grants and limits of its own). A build
+//! that does not know the field would pass over it and go on with the session with all the
+//! agent has, so the number is there for that build to refuse the file.
+//!
 //! An older log is continued in the new form: the first commit made to it writes the
-//! header again as version 4, in place, so that a build which reads only the older
+//! header again as version 5, in place, so that a build which reads only the older
 //! versions refuses the file whole instead of failing at a line.
 //!
 //! Every line after the header is one commit: the events of one step, written with a single
@@ -74,7 +79,7 @@ use corduroy_core::{Draft, Event, EventId, EventStream, Log, LogError, SessionId
 use serde_json::{Value, json};
 
 /// The schema version this crate writes.
-pub const SCHEMA_VERSION: u64 = 4;
+pub const SCHEMA_VERSION: u64 = 5;
 
 /// The oldest schema version this crate still reads.
 pub const OLDEST_READ: u64 = 1;
@@ -655,7 +660,7 @@ mod tests {
         let text = fs::read_to_string(&path).unwrap();
         // A header, then one line per commit.
         assert_eq!(text.lines().count(), 4);
-        assert_eq!(text.lines().next(), Some(r#"{"corduroy-log":4}"#));
+        assert_eq!(text.lines().next(), Some(r#"{"corduroy-log":5}"#));
     }
 
     #[test]
@@ -714,7 +719,7 @@ mod tests {
         drop(stream);
 
         let text = fs::read_to_string(&path).unwrap();
-        assert!(text.starts_with(r#"{"corduroy-log":4}"#), "{text:?}");
+        assert!(text.starts_with(r#"{"corduroy-log":5}"#), "{text:?}");
         assert_eq!(open(&path).unwrap().read(&Query::all()).unwrap().len(), 1);
     }
 
@@ -848,7 +853,7 @@ mod tests {
 
         let text = fs::read_to_string(&path).unwrap();
         // The header says what the file now holds; the old lines are as they were.
-        assert_eq!(text.lines().next(), Some(r#"{"corduroy-log":4}"#));
+        assert_eq!(text.lines().next(), Some(r#"{"corduroy-log":5}"#));
         let old: Vec<&str> = VERSION_TWO.lines().skip(1).collect();
         let kept: Vec<&str> = text.lines().skip(1).take(old.len()).collect();
         assert_eq!(kept, old);
@@ -887,12 +892,41 @@ mod tests {
         drop(stream);
 
         let text = fs::read_to_string(&path).unwrap();
-        assert_eq!(text.lines().next(), Some(r#"{"corduroy-log":4}"#));
+        assert_eq!(text.lines().next(), Some(r#"{"corduroy-log":5}"#));
         let old: Vec<&str> = VERSION_THREE.lines().skip(1).collect();
         let kept: Vec<&str> = text.lines().skip(1).take(old.len()).collect();
         assert_eq!(kept, old);
         assert!(text.contains(r#""source":"harness""#), "{text}");
         assert_eq!(open(&path).unwrap().read(&Query::all()).unwrap().len(), 5);
+    }
+
+    /// A log as version 4 wrote it: the names of today, and no session held to less than the
+    /// agent has.
+    const VERSION_FOUR: &str = include_str!("../tests/fixtures/version-4.jsonl");
+
+    #[test]
+    fn a_version_four_log_is_marked_as_the_newest_before_it_can_hold_a_narrowed_session() {
+        let path = log_in("jsonl-v4");
+        fs::write(&path, VERSION_FOUR).unwrap();
+
+        let stream = open(&path).unwrap();
+        assert_eq!(stream.read(&Query::all()).unwrap().len(), 4);
+        // Reading alone changes nothing.
+        assert_eq!(fs::read_to_string(&path).unwrap(), VERSION_FOUR);
+        let start = r#"{"with":{"grants":{"tools":[]}}}"#;
+        stream
+            .emit(Draft::new(Source::Harness, "session/start").payload(start))
+            .unwrap();
+        drop(stream);
+
+        // What a build that reads no further than version 4 looks at first, and refuses.
+        let text = fs::read_to_string(&path).unwrap();
+        assert_eq!(text.lines().next(), Some(r#"{"corduroy-log":5}"#));
+        let old: Vec<&str> = VERSION_FOUR.lines().skip(1).collect();
+        let kept: Vec<&str> = text.lines().skip(1).take(old.len()).collect();
+        assert_eq!(kept, old);
+        let events = open(&path).unwrap().read(&Query::all()).unwrap();
+        assert_eq!(events[4].payload, start);
     }
 
     /// The markers removing `sessions` leave, as the harness writes them.
@@ -982,7 +1016,7 @@ mod tests {
         let cases = [
             ("notes", "shopping list", "not a corduroy log"),
             ("foreign", "{\"other\":1}\n", "not a corduroy log"),
-            ("future", "{\"corduroy-log\":5}\n", "schema version 5"),
+            ("future", "{\"corduroy-log\":6}\n", "schema version 6"),
             ("corrupt", "{\"corduroy-log\":1}\nnot json\n", "line 2 of"),
             (
                 "backwards",
