@@ -130,7 +130,7 @@ What the script returns. Every field is optional.
 
 A script that does not parse, or throws before it returns, keeps the add-on from starting,
 and the reason says the line of the script: `SyntaxError: line 4: missing } after property
-list`.
+list (most often a `,` is missing at the end of the line before)`.
 
 A `name` the object carries is ignored: an automation's name is its configuration's. The
 fields are the same as those of an add-on built with the

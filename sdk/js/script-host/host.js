@@ -65,6 +65,10 @@ const BEFORE = (() => {
   return 0;
 })();
 
+// What the engine says of two properties or items with no comma between them: it names the
+// bracket it would have taken instead, and whoever believes it adds one.
+const COMMA = /^missing [}\])] (after property list|after element list|after argument list|in parenthetical)/;
+
 // Do `work`, which reads or runs the script; an error it throws says the script's line it is
 // at. Whoever mends the script, a model often, is otherwise told only what and not where.
 function placed(work) {
@@ -73,7 +77,10 @@ function placed(work) {
   } catch (error) {
     const line = (error?.lineNumber ?? 0) - BEFORE;
     if (error instanceof Error && line > 0) {
-      error.message = `line ${line}: ${error.message}`;
+      const hint = COMMA.test(error.message)
+        ? ' (most often a `,` is missing at the end of the line before)'
+        : '';
+      error.message = `line ${line}: ${error.message}${hint}`;
     }
     throw error;
   }
