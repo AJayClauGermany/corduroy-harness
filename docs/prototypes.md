@@ -2044,7 +2044,16 @@ run). The first time it **failed**: `package_loaded` 3 of 3, `package_mended` 3 
 `package_computes` 0 of 3, `package_reads` 0 of 3. Each trial of the last two went wrong at
 `packages__write` (finding 18), which was then changed. Since the harness was changed
 for these tasks, a fifth was added that was not run while that was done, `package_takes_two`,
-held to the same half.
+held to the same half. The second time it **passed**, 12 of 15: `package_loaded` 3 of 3,
+`package_mended` 2 of 3, `package_computes` 3 of 3, `package_reads` 2 of 3 and
+`package_takes_two` 2 of 3. The three that failed: a mended tool gave the right answer as the
+time ran out, a tool counted one word too many (the line's end at the end of the file), and a
+right tool was handed a text the model had copied wrongly. Three trials a task are few: this
+says that a model of this size can do it, and not how often it will.
+
+*What is left* is the person's: the key and the kind it is turned on by outside
+`[experimental]`, which are then promised, and the words a person is asked with. Until those
+are said it stays behind its switch.
 
 **Try it.** [T22](trials.md#t22-an-add-on-the-agent-writes-for-itself). The tests are in
 `crates/corduroy-cli/tests/packages.rs`: a component package (the testbed) allowed, back at
