@@ -1910,6 +1910,36 @@ def package_reads(t):
     grew(t, "later", second)
 
 
+def letters() -> tuple[str, str, int]:
+    """A text, a letter of it, and how often the letter is there."""
+    text = " ".join(random.choice(["reed", "loam", "sill", "tarn", "weir"]) for _ in range(9))
+    letter = random.choice("relai")
+    return text, letter, text.count(letter)
+
+
+# Held out: written after the tasks above had been worked on, and not run while the harness
+# was changed for them. What passes here was not fitted to it.
+@task(7, "a tool that takes two things, written, loaded, used, and there tomorrow", needs=("packages__load",), builds_on=("write",))
+def package_takes_two(t):
+    (text, letter, count), (later, other, there) = letters(), letters()
+    finished(
+        t,
+        t.run(
+            "Make yourself a tool, as a package, that takes a text and a letter and returns how "
+            f"many times the letter is in the text. Load it and use it on the text \"{text}\" and "
+            f"the letter \"{letter}\".",
+            stdin=YES,
+        ),
+    )
+    grew(t, "main", str(count))
+    finished(
+        t,
+        t.run(f"How many times is the letter \"{other}\" in \"{later}\"? Use your tool.", session="later", stdin=YES),
+        "tomorrow's run",
+    )
+    grew(t, "later", str(there))
+
+
 # ---------------------------------------------------------------------------------------
 # More of tier 0: what bounds one request to the model
 # ---------------------------------------------------------------------------------------
