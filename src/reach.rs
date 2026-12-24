@@ -112,6 +112,17 @@ impl Reached {
     /// is no such tool or `input` is not JSON; whatever the tool returned; or
     /// [`ToolError::Failed`] if the record could not be stored.
     pub fn call_tool(&self, name: &str, input: &str) -> Result<ToolOutput, ToolError> {
+        let number = self.calls.fetch_add(1, Ordering::Relaxed).saturating_add(1);
+        self.call_tool_as(&format!("plugin:{}:{number}", self.plugin), name, input)
+    }
+
+    /// As [`call_tool`](Self::call_tool), with the id the call is recorded under.
+    pub(crate) fn call_tool_as(
+        &self,
+        id: &str,
+        name: &str,
+        input: &str,
+    ) -> Result<ToolOutput, ToolError> {
         let tool = self
             .reach
             .tools
@@ -120,26 +131,24 @@ impl Reached {
         call::permits("tools", name).map_err(|_| ToolError::Denied(not_given(name)))?;
         let arguments: Value = serde_json::from_str(input)
             .map_err(|error| ToolError::InvalidInput(error.to_string()))?;
-        let number = self.calls.fetch_add(1, Ordering::Relaxed).saturating_add(1);
-        let id = format!("plugin:{}:{number}", self.plugin);
         self.record(
             Source::Plugin(self.plugin.clone()),
             "tool/call",
             &json!({"id": id, "tool": name, "input": arguments}),
         )
         .map_err(unrecorded)?;
-        if let Some(refusal) = self.gate(&id, name, &arguments, tool.spec().read_only)? {
+        if let Some(refusal) = self.gate(id, name, &arguments, tool.spec().read_only)? {
             let said = ToolOutput::text(&*refusal);
-            let result = result_payload(&id, name, Some(Failure::Refused), &said);
+            let result = result_payload(id, name, Some(Failure::Refused), &said);
             self.record(Source::Plugin(self.plugin.clone()), "tool/result", &result)
                 .map_err(unrecorded)?;
             return Err(ToolError::Denied(refusal));
         }
         let outcome = call::nested(|| tool.call(input));
         let result = match &outcome {
-            Ok(output) => result_payload(&id, name, None, output),
+            Ok(output) => result_payload(id, name, None, output),
             Err(error) => result_payload(
-                &id,
+                id,
                 name,
                 Some(error.failure()),
                 &ToolOutput::text(error.to_string()),

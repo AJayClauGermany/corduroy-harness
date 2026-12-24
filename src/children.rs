@@ -51,15 +51,17 @@ use alloc::borrow::ToOwned;
 use alloc::format;
 use alloc::string::String;
 use alloc::string::ToString;
-use alloc::sync::Arc;
+use alloc::sync::{Arc, Weak};
 use alloc::vec::Vec;
 
 use corduroy_core::call::Serve;
-use corduroy_core::{Asked, CallError, Decision, Gates, Message, Service, SessionId, Verdict};
+use corduroy_core::{
+    Asked, CallError, Decision, Gates, Message, Service, Services, SessionId, Verdict,
+};
 use serde_json::{Value, json};
 
 use crate::HarnessError;
-use crate::loops::Loops;
+use crate::loops::{Loops, named};
 use crate::outside::{Delivery, Outside};
 use crate::session::{Sessions, end_of};
 use crate::setup::Setup;
@@ -95,6 +97,8 @@ fn waiting(decision: &Decision, ask: &str) -> String {
 pub(crate) struct SessionsService {
     pub(crate) sessions: Arc<Sessions>,
     pub(crate) loops: Arc<Loops>,
+    /// Which holds this service in turn, so it is not kept alive by it.
+    pub(crate) services: Weak<Services>,
     pub(crate) gates: Arc<Gates>,
     /// What raises a signal and reads the waits for both bindings, so that an add-on and an
     /// extension do it through the same code and leave the same record.
@@ -139,13 +143,13 @@ fn own_signal(caller: &str, name: &str) -> Result<(), CallError> {
     }
 }
 
-/// Why a session cannot be started with `setup`, if it cannot: it names a loop that `loops`
-/// does not hold, or something it cannot be held to.
-pub(crate) fn unfit(setup: &Setup, loops: &Loops) -> Option<String> {
+/// Why a session cannot be started with `setup`, if it cannot: it names a loop that is
+/// neither in `loops` nor one of `services`, or something it cannot be held to.
+pub(crate) fn unfit(setup: &Setup, loops: &Loops, services: &Services) -> Option<String> {
     let unknown = setup
         .looping
         .as_ref()
-        .filter(|name| loops.get(name).is_none())
+        .filter(|name| named(loops, services, name).is_none())
         .map(|name| format!("no loop is registered as `{name}`"));
     unknown.or_else(|| setup.flaw())
 }
@@ -258,10 +262,11 @@ impl SessionsService {
             }
             _ => task.to_owned(),
         };
+        let services = self.services.upgrade().unwrap_or_default();
         let setup = payload
             .get("with")
             .map_or_else(|| Ok(Setup::new()), Setup::read)
-            .and_then(|setup| unfit(&setup, &self.loops).map_or(Ok(setup), Err))
+            .and_then(|setup| unfit(&setup, &self.loops, &services).map_or(Ok(setup), Err))
             .map_err(|why| CallError::InvalidInput(format!("`with`: {why}")))?;
         // Only a tool call can wait for the child, so nothing is started for anything else
         // (a gate, a prompt part, a tool called by another tool): a child nobody waits for

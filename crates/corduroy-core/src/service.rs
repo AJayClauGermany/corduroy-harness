@@ -79,6 +79,23 @@ where
     }
 }
 
+/// What the name of a service that is a loop begins with: `loop/<name>`.
+///
+/// `<name>` is the providing plugin's own, or `<plugin>/<what>`. The harness asks the service
+/// what each step of a session with that loop does, and records what it does as that
+/// plugin's.
+pub const LOOP_SERVICE: &str = "loop/";
+
+/// Whether the plugin `plugin` may provide the service `name`: a loop only under its own
+/// name, since what the loop says and does is recorded under the name it has.
+#[must_use]
+pub fn may_provide(plugin: &str, name: &str) -> bool {
+    name.strip_prefix(LOOP_SERVICE).is_none_or(|of| {
+        of.strip_prefix(plugin)
+            .is_some_and(|rest| rest.is_empty() || (rest.starts_with('/') && rest.len() > 1))
+    })
+}
+
 /// Whether `name` can name a service or a method of one.
 ///
 /// A name holds no `:`, which divides the two where a grant names one method
@@ -122,6 +139,20 @@ mod tests {
     use alloc::sync::Arc;
 
     use super::*;
+
+    #[test]
+    fn a_loop_is_provided_only_under_its_plugins_name() {
+        for (name, may) in [
+            ("loop/pair", true),
+            ("loop/pair/red", true),
+            ("loop/pair/", false),
+            ("loop/paired", false),
+            ("loop/other/red", false),
+            ("compaction", true),
+        ] {
+            assert_eq!(may_provide("pair", name), may, "{name}");
+        }
+    }
 
     #[test]
     fn calls_reach_the_provider_with_the_callers_name() {

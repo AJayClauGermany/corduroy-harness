@@ -433,6 +433,22 @@ fn via(host: &Host, service: &str, method: &str, payload: &Value) -> Value {
 }
 
 #[test]
+fn an_add_on_provides_a_loop_only_under_its_own_name() {
+    let dir = scratch("loop-names");
+    let mut host = host(EventStream::new()).unwrap();
+    for (name, service) in [("own", "loop/own/red"), ("thief", "loop/own/green")] {
+        let scopes = [Scope::none(), Scope::none(), Scope::none()];
+        let config = json!({"provides": [service]});
+        host.app
+            .plugin(testbed(&dir, name, &config, scopes).unwrap());
+    }
+    assert!(host.services.get("loop/own/red").is_some());
+    // What a loop says is recorded as the plugin it is named after, so not as another's.
+    assert!(host.services.get("loop/own/green").is_none());
+    assert!(host.tools.get("thief__count").is_none());
+}
+
+#[test]
 fn a_cycle_of_service_calls_is_refused_where_it_closes() {
     let dir = scratch("service-cycle");
     let mut host = host(EventStream::new()).unwrap();

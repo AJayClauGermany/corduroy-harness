@@ -134,8 +134,8 @@ One of the four things built before the freeze to show that the surface is enoug
 without changing the core: a confined kernel, another harness connected as a plugin, a
 second store for the log, and the test-driven pair end to end. What one of them cannot do
 becomes a change to the core, made before 1.0, or an open question. The confined kernel is
-built (X29); the second store (X11) and the connected harness (X21) exist as prototypes; the
-test-driven pair is not built.
+built (X29), and so is the test-driven pair, for the tests; the second store (X11) and the
+connected harness (X21) exist as prototypes.
 
 ### demonstration
 
@@ -197,7 +197,8 @@ can express enough, and not a goal.
 
 The case the design is held to for the second use: two agents doing test-driven
 development, one writing tests without seeing the code and the other writing code without
-seeing the tests, each with its own loop, tools and view. One of the four proofs.
+seeing the tests, each with its own loop, tools and view. One of the four proofs, built as
+the add-on `pair` (for the tests only) and `tests/pair.rs`.
 
 ## Borrowed things
 

@@ -109,6 +109,7 @@ use crate::bound::{fit, text_bytes};
 use crate::harness::HarnessError;
 use crate::message::{decode, decode_content, encode, encode_content};
 use crate::provider::{Asking, ProviderError, ProviderErrorKind, Retry};
+use crate::service_loop;
 use crate::setup::Setup;
 use crate::shape::Shaped;
 
@@ -2406,6 +2407,50 @@ impl Journal {
             }
         }
         recorded
+    }
+
+    /// Say `text` in the conversation as the plugin `plugin`: what a loop tells the model is
+    /// recorded as the words of the plugin the loop is of, never as the person's.
+    pub(crate) fn say_as(&self, plugin: &str, text: &str) -> Result<EventId> {
+        let message = Message::user().text(text);
+        let mut batch = Batch::default();
+        let payload = encode(&message).to_string();
+        let source = Source::Plugin(plugin.to_owned());
+        batch
+            .drafts
+            .push(Draft::new(source, MESSAGE).payload(payload));
+        batch.messages.push((0, message));
+        let ids = self.commit(batch)?;
+        ids.first()
+            .copied()
+            .context("the commit returned no id for the message")
+    }
+
+    /// What was said in the current turn, and the calls whose ids begin with `own`, in
+    /// order, as [`ServiceLoop`](crate::ServiceLoop) hands them to the service it asks, with
+    /// the id of the last event among them.
+    pub(crate) fn turn_trail(&self, own: &str) -> Result<(Vec<Value>, u64)> {
+        let from = self.state(|state| {
+            let turn = state
+                .messages
+                .len()
+                .checked_sub(state.session(&self.id).turn().len())?;
+            state.message_ids.get(turn).copied()
+        });
+        let mut trail = Vec::new();
+        let mut last = 0;
+        if let Some(from) = from {
+            let before = EventId::new(from.get().saturating_sub(1));
+            let query = Query::first(PAGE).session(self.id.clone()).after(before);
+            let kept = |event: &Event| {
+                matches!(event.topic.as_str(), MESSAGE | "tool/call" | "tool/result")
+            };
+            for event in read_all(&self.events, query, kept)? {
+                last = event.id.get();
+                service_loop::note(&mut trail, &event, own)?;
+            }
+        }
+        Ok((trail, last))
     }
 
     /// What a compaction could summarise now. `None` if there is nothing but an earlier

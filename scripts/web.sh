@@ -75,8 +75,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 for wasm in add-ons/target/wasm32-unknown-unknown/release/*.wasm; do
   name=$(basename "$wasm" .wasm)
-  # The test-only add-on reaches every capability; it is not one a web page would load.
-  [[ "$name" == testbed ]] && continue
+  # Test-only add-ons are not ones a web page would load.
+  [[ "$name" == testbed || "$name" == pair ]] && continue
   "$jco" new "$wasm" -o "$work/$name.wasm" >/dev/null
   "$jco" transpile "$work/$name.wasm" --instantiation async --name "$name" \
     -o "$out/add-ons/$name" --quiet

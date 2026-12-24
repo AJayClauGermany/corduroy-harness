@@ -14,6 +14,18 @@ is the step: the gates, the tool calls the model asked for, waiting for a signal
 run if the model has answered, the turn limit, and asking the model. At each
 [point](#due) it asks the [layers](#layer) first.
 
+### loop of an add-on
+
+A loop whose every step a service decides (`ServiceLoop`): the add-on provides
+`loop/<name>`, the harness asks its method `step` what to do next, one of a closed set
+(ask the model, make the model's calls, make a call of the loop's own, say something to the
+model, end), and does it. `<name>` is the add-on's own, or `<add-on>/<what>`. A session is
+started with that name as its [setup](sessions.md#setup)'s loop.
+
+- What it says to the model has the add-on as its [source](log.md#source), and its own calls
+  are recorded as the add-on's: neither is ever put in the person's or the model's mouth.
+- **Not** a [layer](#layer), which takes part in the standard loop's step.
+
 ### parts of a run
 
 What `Run` offers a loop to build a step from: the session, `ask_gates`,

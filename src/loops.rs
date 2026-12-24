@@ -60,11 +60,13 @@ use alloc::vec::Vec;
 use core::ops::ControlFlow::{self, Break, Continue};
 
 use async_trait::async_trait;
-use corduroy_core::{CallError, ModelRequest, Registry, Role, ToolCall};
+use corduroy_core::{CallError, ModelRequest, Registry, Role, Services, ToolCall};
 use serde_json::Value;
 
 use crate::harness::{Harness, HarnessError};
 use crate::layer::{Due, Taken};
+use crate::reach::not_given;
+use crate::service_loop::ServiceLoop;
 use crate::session::{Cut, End, Journal, Session};
 use crate::shape::Shaped;
 use crate::stop::Stop;
@@ -320,6 +322,33 @@ impl<'run> Run<'run> {
         self.harness.call_tool(self.journal, call, self.stop).await
     }
 
+    /// Make `call` as the plugin `plugin`, for the session: the loop's own call and not the
+    /// model's, asked of the gates and recorded whole under the plugin. `Err` says why it
+    /// could not be made at all, in which case nothing was recorded.
+    pub(crate) async fn call_as(
+        &self,
+        plugin: &str,
+        call: ToolCall,
+    ) -> Result<Result<(), String>, HarnessError> {
+        let harness = self.harness;
+        if harness.tools().get(&call.name).is_none() {
+            return Ok(Err(format!("there is no tool `{}`", call.name)));
+        }
+        let held = harness.events().held(self.journal.id());
+        if held.check("tools", &call.name).is_err() {
+            return Ok(Err(not_given(&call.name)));
+        }
+        let reached = harness.reach().for_plugin(plugin);
+        let serve = self.journal.serve().stopped_by(self.stop.flag());
+        // Whether the tool failed is in its `tool/result`, for whoever asked to read there.
+        let made = blocking(move || {
+            serve.run(|| drop(reached.call_tool_as(&call.id, &call.name, &call.input)))
+        });
+        made.await
+            .map(|_| Ok(()))
+            .map_err(|panic| HarnessError::Run(format!("a tool panicked: {panic}")))
+    }
+
     /// Store `called` as the one message that carries a step's results to the model, in
     /// the order given, which should be the order the model asked for them: each result
     /// held to its call's bound and all of them together to the step's, as
@@ -375,7 +404,7 @@ impl<'run> Run<'run> {
     ///
     /// # Errors
     ///
-    /// As [`Services`](corduroy_core::Services)' `call`; a service that panics, or answers
+    /// As [`Services`]' `call`; a service that panics, or answers
     /// what is not JSON, has [failed](CallError::Failed).
     pub async fn call_service(
         &self,
@@ -422,6 +451,14 @@ impl<'run> Run<'run> {
             Continue(other) => Ok(misplaced(&other)),
         }
     }
+}
+
+/// The loop called `name`: the one registered so, or else the one a service answers for
+/// ([`ServiceLoop`]).
+pub(crate) fn named(loops: &Loops, services: &Services, name: &str) -> Option<Arc<dyn Loop>> {
+    loops
+        .get(name)
+        .or_else(|| ServiceLoop::find(services, name))
 }
 
 /// The end of a run whose step came to a point it cannot be at.

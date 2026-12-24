@@ -31,7 +31,7 @@ use crate::gates::{self, GATES_STEP};
 use crate::hearing::{Checkpoints, Heard, Unanswered};
 use crate::layer::{LAYERS, Layers};
 use crate::live::Watch;
-use crate::loops::{DEFAULT_LOOP, LOOPS, Loops, Run, StandardLoop, Step};
+use crate::loops::{DEFAULT_LOOP, LOOPS, Loops, Run, StandardLoop, Step, named};
 use crate::outside::{Arrivals, FRONTS, Fronts, OUTSIDE, Outside, Queueing, said_by_a_person};
 use crate::provider::{DEFAULT_PROVIDER, Provider};
 use crate::reach::{REACH, Reach};
@@ -275,6 +275,8 @@ pub struct Harness {
     loops: Arc<Loops>,
     /// What takes part in a step, by name.
     layers: Arc<Layers>,
+    /// What a loop's own calls are made through.
+    reach: Arc<Reach>,
     /// The asks put to a person anywhere but a tool call. A prototype: see [`crate::asks`].
     asks: Arc<LogAsks>,
     /// What a person reaches the agent through besides the host, by plugin.
@@ -499,10 +501,8 @@ impl Harness {
         let (loops, layers) = Self::provide_steps(&mut app)?;
         let (fronts, outside) = Self::provide_outside(&mut app, &sessions)?;
         Self::register_own(&loops, &services, &sessions, &gates, &outside)?;
-        app.provide(
-            REACH,
-            Arc::new(Reach::new(&events, &tools, &gates, &services, &models)),
-        )?;
+        let reach = Arc::new(Reach::new(&events, &tools, &gates, &services, &models));
+        app.provide(REACH, Arc::clone(&reach))?;
         Ok(Self {
             #[cfg(feature = "std")]
             app: Arc::new(Mutex::new(app)),
@@ -527,6 +527,7 @@ impl Harness {
             loops,
             restart_limit: 5,
             layers,
+            reach,
             fronts,
             outside,
         })
@@ -559,7 +560,7 @@ impl Harness {
     /// [`StandardLoop`] as [`DEFAULT_LOOP`], and the [`SESSIONS`] service.
     fn register_own(
         loops: &Arc<Loops>,
-        services: &Services,
+        services: &Arc<Services>,
         sessions: &Arc<Sessions>,
         gates: &Arc<Gates>,
         outside: &Arc<Outside>,
@@ -576,6 +577,7 @@ impl Harness {
         let children: Arc<dyn corduroy_core::Service> = Arc::new(SessionsService {
             sessions: Arc::clone(sessions),
             loops: Arc::clone(loops),
+            services: Arc::downgrade(services),
             gates: Arc::clone(gates),
             outside: Arc::clone(outside),
         });
@@ -947,8 +949,8 @@ impl Harness {
         parent: Option<&SessionId>,
         setup: Setup,
     ) -> Result<SessionId, HarnessError> {
-        crate::children::unfit(&setup, &self.loops)
-            .map_or(Ok(()), |why| Err(HarnessError::Run(why)))?;
+        let unfit = crate::children::unfit(&setup, &self.loops, &self.services);
+        unfit.map_or(Ok(()), |why| Err(HarnessError::Run(why)))?;
         self.sessions.start_with(id.into(), parent, None, setup)
     }
 
@@ -1576,7 +1578,7 @@ impl Harness {
         }
         let started = self.sessions.setup(journal.id()).looping;
         let looping = started.as_deref().unwrap_or(&self.looping);
-        let Some(chosen) = self.loops.get(looping) else {
+        let Some(chosen) = named(&self.loops, &self.services, looping) else {
             let reason = format!("no loop is registered as `{looping}`");
             return Ok(Step::End(End::Failed(reason)));
         };
@@ -1677,6 +1679,11 @@ impl Harness {
             journal.record(&results)?;
         }
         Ok(Step::End(End::Stopped))
+    }
+
+    /// What a loop's own calls are made through.
+    pub(crate) const fn reach(&self) -> &Arc<Reach> {
+        &self.reach
     }
 
     /// The registry of what takes part in the steps of the [standard loop](StandardLoop):

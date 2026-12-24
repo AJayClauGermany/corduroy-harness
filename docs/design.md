@@ -142,9 +142,9 @@ to: two agents doing test-driven development, one writing tests without being ab
 the code, the other writing code without being able to see the tests, passing work back and
 forth until it is done. Each has its own loop, its own tools and its own limits on what it
 can see, and either may be another harness. Expressing that needs an add-on to be able to
-define a loop and sessions to be able to differ; neither is possible yet. Both are decided:
-how sessions differ ([What an extension can reach](#what-an-extension-can-reach)), and how
-an add-on defines a loop ([What a session runs on](#what-a-session-runs-on)).
+define a loop ([What a session runs on](#what-a-session-runs-on)) and sessions to be able to
+differ ([What an extension can reach](#what-an-extension-can-reach)). Both are built, and
+`tests/pair.rs` is the case.
 
 **The pair is a proof, not the demonstration.** It shows that the surface is enough for the
 second use, and it is easy to test. It does not show the thesis, which is growth: that what
@@ -1951,7 +1951,7 @@ speaking unasked.
 
 Five things are decided here: how an add-on says what a loop is, what an add-on's memory is
 worth, where what lasts is kept, what a kernel is to a session, and how a budget passes
-from a session to what it starts. All of it is *planned*, and
+from a session to what it starts. The first is built; the rest is *planned*, and
 [Order of work](#order-of-work) lists what changes.
 
 **An add-on's loop is a service the harness asks at each step.** The exports stay at six,
@@ -1964,14 +1964,23 @@ the service.
   calls the model asked for, run a call of its own, say something to the model, end the
   run, wait. The harness carries it out. The add-on reads and returns, as a
   [layer](#one-way-to-take-part-in-a-step) that says what to record does; only the harness acts.
+- *As built,* it is the service `loop/<name>`, whose method `step` is handed the session's
+  turn (what was said, by whom, the loop's own calls and what they came to) and answers with
+  one of `ask`, `calls`, `call`, `say` and `end` (`ServiceLoop`, `src/service_loop.rs`,
+  which has the payloads). Waiting is no answer: a run waits because a call of its does,
+  which the harness sees for itself. A model's calls not made, a second question with nothing
+  new said, or thirty-two things in a row without the model being asked, end the run as
+  failed. The names are as open as the rest of the harness's
+  ([E18](open-questions.md#e18-which-service-names-are-the-harnesss)).
 - *Nothing new freezes.* The actions are the parts of `Run`, which are stable already. A
   description would have frozen a second vocabulary on top of them: repetition, conditions
   on what a tool returned, a loop inside a loop.
 - *A trap loses nothing.* The add-on keeps nothing between steps that the snapshot does not
   hold, so the step is asked again.
-- *It is registered by name,* in `Loops`, by native code on the add-on's behalf, under a
-  service name the harness defines: the first after `compaction` (the prefix is still open,
-  E18 in [Open questions](open-questions.md)). A session is started with that name.
+- *It is found by name,* a session's loop being looked for in `Loops` and then among the
+  services, so an add-on that provides `loop/pair/red` has defined the loop `pair/red` and
+  nothing has to register it. The name is under the add-on's own, which the add-on host
+  holds it to, since what the loop says and does is recorded as that plugin's.
 - *A description is an add-on's business.* An add-on that reads a description and answers
   each step from it can be written, and its format may change, being in no contract.
 - *One loop for a session's life, and no loop inside a loop.* Work with a stopping
@@ -2138,6 +2147,23 @@ failure has been dealt with.
 | Another harness connected as a plugin | That a long-lived connection exchanging messages fits over a core whose every trait is [called and waited for](#what-the-core-is-made-of). The hardest test of whether the small core forces a design. It has to show four things: a task handed over and its result received through a wait that survives a restart; the other side's progress seen here as events; a stop here reaching the other side; and a message the other side sends unasked getting in. |
 | A second store for the log | That the `Log` trait is enough for a store that is not the file: a folder with a file per session, read on request ([What the record promises](#what-the-record-promises)). |
 | The test-driven pair, end to end | The second [measured use](#what-it-is-for): two agents with different loops, tools and views finishing one task. It needs an add-on to define a loop and sessions to differ. |
+
+**The pair is built** (24 December 2026), as the add-on `pair`, for the tests only, and
+`tests/pair.rs`: one agent writes tests and cannot read the code, the other writes code and
+cannot read the tests, each session takes its steps with a loop the add-on answers for, and
+the loops run the tests themselves until they fail, or pass. The models are scripted: it
+shows that the surface can say it, and not that a model does it well. It took one addition
+to the core that no other proof had: what a session is held to, carried in the current call.
+What it found:
+
+- *Work goes back only through whoever started both.* The one who writes the code may find
+  a test wrong, and cannot hand it back: what it starts is held to what it holds itself, so
+  nobody it starts can read a test. That is the rule working, and the starter's model is what
+  carries the word across.
+- *No kernel holds a session,* so neither has a shell, and the tests are run by a tool of
+  the host's that reaches both halves. A shell for each session, confined to both grants, is
+  what a real pair waits for most.
+- *The person who sets it up writes whole paths,* since a session has no directory of its own.
 
 **The sandboxed kernel is built** ([X29](prototypes.md#x29-the-confined-shell)), as the
 confined shell: Landlock on Linux, Seatbelt on macOS. What it starts is confined through
@@ -3940,9 +3966,11 @@ the step it waits on is done.
     own source, a layer's included; `Role`, `Source` and `Verdict` closed on purpose; a
     loop's own tool call with its trail; every request shaped whichever loop asks (built), a shaper
     handed each message's source, and one that marks who spoke, on in the default agent.
-19. [What a session runs on](#what-a-session-runs-on). *Decided, not built:* the native loop
-    that asks an add-on's service for each step, and the set of actions it may answer with;
-    a loop registered with a sentence on when it ends, and `session/start`'s request holding
+19. [What a session runs on](#what-a-session-runs-on). *Built:* the native loop
+    that asks an add-on's service for each step, and the set of actions it may answer with
+    (`src/service_loop.rs`, `tests/service_loop.rs`, `tests/pair.rs`), with the loop's own
+    calls and messages recorded as its plugin's. *Decided, not built:*
+    a sentence from a loop on when it ends, and `session/start`'s request holding
     where a session starts, how it differs from its starter and how it ends; an add-on's
     instance let go when unused, under limits of the add-on host; registrations taken from
     the first `activate`; traps counted for the add-on and forgiven; an add-on's own tool

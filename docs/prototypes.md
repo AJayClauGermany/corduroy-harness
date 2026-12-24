@@ -3578,9 +3578,20 @@ service the harness asks at each step, and not a description
 check found is a message recorded under the loop's own source, and running the check is a
 real tool call with its trail, never a call the model is said to have made
 ([Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks)).
-So it is to be built, and not tried: the test-driven loop first, as the service's first
-user. The pair itself, two agents that differ in loop, tools and view, still waits on a
-session being started with those.
+So it was built, and not tried: the test-driven loops first, as the service's first users,
+and then the pair itself, two agents that differ in loop, tools and view
+([What the freeze waits on](design.md#what-the-freeze-waits-on)). Building it chose four
+things, none of them promised:
+
+- *The add-on is handed the turn and not the conversation.* What a loop decides from is
+  what happened since the person, or its starter, last asked for something. An add-on that
+  wants more reads the log.
+- *A loop's own call has the id `loop:<name>:<event>`,* the event being the last of the turn
+  before it, so that no id is used twice when another process goes on with the run.
+- *A call of the loop's cannot wait,* as no plugin's call can: a loop that wants a child
+  session has the model ask for it.
+- *Layers are asked about its model requests and whether to keep an answer, and nothing
+  else,* as for any loop that is not the standard one.
 
 E1 (what a host call can fail with) needed no prototype: it was a decision, and is built
 ([How the add-on world grows](design.md#how-the-add-on-world-grows)).

@@ -82,7 +82,7 @@ flowchart LR
   s_environment(["environment: tool results"])
   s_environment --> t_environment["message<br/>tool/result<br/>signal"]
   s_a_plugin(["plugin:&lt;name&gt;: an extension or add-on"])
-  s_a_plugin --> t_a_plugin["plugin/log<br/>state/set<br/>state/remove<br/>llm/request<br/>llm/response<br/>service/call<br/>http/request<br/>http/response<br/>connected/start<br/>connected/update<br/>connected/permission<br/>connected/end"]
+  s_a_plugin --> t_a_plugin["message<br/>plugin/log<br/>state/set<br/>state/remove<br/>llm/request<br/>llm/response<br/>service/call<br/>http/request<br/>http/response<br/>connected/start<br/>connected/update<br/>connected/permission<br/>connected/end"]
 ```
 
 ## Who listens
@@ -145,7 +145,7 @@ flowchart LR
 | Topic | Source | What |
 | --- | --- | --- |
 | `session/start` | harness | it begins with the conversation `parent` held once that event was stored |
-| `message` | user, agent or environment | the message |
+| `message` | user, agent, environment, or `plugin:<name>` | the message |
 | `message/repeated` | harness | a message given again with a `message_id` the session already holds under the same `via`, which was not… |
 | `message/waiting` | user | the same payload as a `message` |
 | `tool/call` | agent | `{"id", "tool", "input"}`, caused by its `message` |
