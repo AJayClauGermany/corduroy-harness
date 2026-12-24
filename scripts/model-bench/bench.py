@@ -263,7 +263,13 @@ AGENTS = {
     "lean": LEAN_AGENT,
     # The lean agent with the `[experimental]` switches meant for a small model on.
     "small": "examples/small-model/corduroy.toml",
+    # The same, able to write add-ons of its own (`GROWING`).
+    "growing": "examples/small-model/corduroy.toml",
 }
+# What the `growing` agent has over the `small` one: the switch `packages`.
+GROWING = ("\n[experimental]\n", "\n[experimental]\npackages = true\n")
+
+SCRIPT_HOST = ROOT / "add-ons/target/guests/script_host_js.wasm"
 
 # How the result of a call `nudges` did not run again begins (`corduroy_std::nudges`).
 REPEATED = "not run: this exact call was made"
@@ -359,6 +365,13 @@ class Config:
         os.replace(fresh, stage / "corduroy")
         for wasm in self.add_ons.glob("*.wasm"):
             shutil.copy2(wasm, stage / "add-ons" / wasm.name)
+        # The script host, which runs the packages the `growing` agent writes; built apart
+        # from the add-ons (`scripts/guests.sh`).
+        # One already among `--add-ons` is another build's, kept beside its command.
+        if self.agent_name == "growing" and not (self.add_ons / SCRIPT_HOST.name).exists():
+            if not SCRIPT_HOST.exists():
+                raise SystemExit(f"--agent growing needs {SCRIPT_HOST}: run scripts/guests.sh")
+            shutil.copy2(SCRIPT_HOST, stage / "add-ons" / SCRIPT_HOST.name)
         shutil.copy2(HERE / "mcp_vault.py", stage / "mcp_vault.py")
         self.binary = stage / "corduroy"
         self.add_ons = stage / "add-ons"
@@ -448,6 +461,9 @@ class Trial:
         self.private.mkdir(mode=0o700)
         self.agent = self.dir / "corduroy.toml"
         base = (ROOT / config.agent).read_text()
+        if config.agent_name == "growing":
+            assert GROWING[0] in base, "the small agent has no [experimental] table"
+            base = base.replace(*GROWING, 1)
         extra = extra_add_ons(base)
         hosted = config.hosted(base).replace(DEFAULT_URL, config.url)
         self.agent_text = with_extra_names(hosted, extra) + extra
