@@ -541,17 +541,41 @@ fn usage_of(usage: &oi_kit_provider_types::conversation::token_usage::Usage) -> 
 
 /// `spec` as the tool an oi-kit provider offers the model.
 fn tool_of(spec: &ToolSpec) -> Result<Tool, ProviderError> {
-    let schema: JsonObject = serde_json::from_str(&spec.input_schema).map_err(|error| {
+    let mut schema: JsonObject = serde_json::from_str(&spec.input_schema).map_err(|error| {
         ProviderError::new(format!(
             "tool `{}` has an invalid input schema: {error}",
             spec.name
         ))
     })?;
+    schema.values_mut().for_each(say_what_is_open);
     Ok(Tool::new(
         spec.name.clone(),
         spec.description.clone(),
         Arc::new(schema),
     ))
+}
+
+/// Say of each object in `schema` that says nothing of its keys that it may have any.
+///
+/// oi-kit gives an object schema without `properties` an empty one before it sends it. JSON
+/// Schema means the same by both, and llama.cpp does not: it holds a model to `{}`, so a
+/// tool that takes an object of any shape could never be given one.
+fn say_what_is_open(schema: &mut Value) {
+    match schema {
+        Value::Object(node) => {
+            let object = node.get("type").and_then(Value::as_str) == Some("object");
+            if object
+                && !["properties", "additionalProperties", "patternProperties"]
+                    .iter()
+                    .any(|key| node.contains_key(*key))
+            {
+                node.insert("additionalProperties".to_owned(), Value::Bool(true));
+            }
+            node.values_mut().for_each(say_what_is_open);
+        }
+        Value::Array(nodes) => nodes.iter_mut().for_each(say_what_is_open),
+        _ => {}
+    }
 }
 
 /// The harness's `message` as oi-kit's.
@@ -899,6 +923,30 @@ mod tests {
         assert_eq!(stop("content_filter"), Some(StopReason::Refused));
         assert_eq!(stop("something new"), None);
         assert_eq!(stop_of(&[]), None);
+    }
+
+    #[test]
+    fn an_object_of_any_shape_is_said_to_be_open() {
+        let spec = ToolSpec::new(
+            "use",
+            "",
+            r#"{"type":"object","properties":{
+                "input":{"type":"object"},
+                "list":{"type":"array","items":{"type":"object"}},
+                "held":{"type":"object","properties":{"a":{"type":"string"}}}
+            }}"#,
+        );
+        let tool = tool_of(&spec).unwrap();
+        let schema = Value::Object((*tool.input_schema).clone());
+        let open = |at: &str| {
+            schema
+                .pointer(&format!("{at}/additionalProperties"))
+                .cloned()
+        };
+        assert_eq!(open("/properties/input"), Some(Value::Bool(true)));
+        assert_eq!(open("/properties/list/items"), Some(Value::Bool(true)));
+        assert_eq!(open("/properties/held"), None);
+        assert_eq!(open(""), None);
     }
 
     #[test]
