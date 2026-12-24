@@ -162,8 +162,13 @@ pub fn main_with(extensions: &Extensions) -> ExitCode {
 /// Run the `corduroy` command on this process's arguments, putting agents together from the
 /// parts in `standard`. Returns the process's exit code.
 pub fn main_standard(standard: &Standard) -> ExitCode {
+    #[expect(
+        clippy::bufreader_stdin,
+        reason = "it is read on a thread of its own, and a locked `Stdin` cannot be sent to one"
+    )]
+    let input = Box::new(io::BufReader::new(io::stdin()));
     let console = Console {
-        input: Box::new(io::BufReader::new(io::stdin())),
+        input,
         out: Arc::new(Mutex::new(io::stdout())),
         err: Arc::new(Mutex::new(io::stderr())),
         piped: !io::stdout().is_terminal(),
