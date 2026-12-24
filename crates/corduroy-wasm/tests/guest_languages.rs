@@ -175,25 +175,34 @@ notes_add_on_works!(
     "notes_py"
 );
 
-/// An add-on is instantiated only with every capability its world imports, and the world is
-/// what the SDK generated from the capability list: nothing more.
-#[test]
-fn a_guest_add_on_imports_only_the_capabilities_it_was_built_with() {
-    for name in ["notes_js", "notes_py"] {
-        let Some(component) = guest(name) else {
-            continue;
-        };
-        let add_on = WasmRuntime::cached(compile_cache())
-            .unwrap()
-            .load(component)
-            .unwrap();
-        assert_eq!(
-            add_on.requires(),
-            ["log", "clock", "random", "state"],
-            "{name}"
-        );
-    }
+/// A test that the notes add-on built as `$guest` imports the capabilities it was built with
+/// and nothing more: an add-on is instantiated only with every capability its world imports,
+/// and the world is what the SDK generated from the capability list. One test for each
+/// language, so that none compiles two engines.
+macro_rules! imports_only_what_it_was_built_with {
+    ($test:ident, $guest:literal) => {
+        #[test]
+        fn $test() {
+            let Some(component) = guest($guest) else {
+                return;
+            };
+            let add_on = WasmRuntime::cached(compile_cache())
+                .unwrap()
+                .load(component)
+                .unwrap();
+            assert_eq!(add_on.requires(), ["log", "clock", "random", "state"]);
+        }
+    };
 }
+
+imports_only_what_it_was_built_with!(
+    a_javascript_add_on_imports_only_the_capabilities_it_was_built_with,
+    "notes_js"
+);
+imports_only_what_it_was_built_with!(
+    a_python_add_on_imports_only_the_capabilities_it_was_built_with,
+    "notes_py"
+);
 
 /// The script host as the automation `name` running `script`, linked to every capability
 /// with an empty scope except those in `grants`.

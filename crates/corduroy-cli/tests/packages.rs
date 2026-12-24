@@ -13,7 +13,7 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-use corduroy_test_support::{add_on, guest, scratch};
+use corduroy_test_support::{add_on, compile_cache, guest, scratch};
 use serde_json::{Value, json};
 
 use crate::chat::{agent_file, answer, completion, model, tool_call};
@@ -68,6 +68,9 @@ fn agent(address: SocketAddr, add_ons: &Path) -> String {
 
 /// A workspace, the person's own directory beside it, and the folder of the package
 /// `name` in the workspace.
+///
+/// The workspace's compiled-code cache is the one the tests share, so that the script host,
+/// a JavaScript engine of 12 MB, is compiled once and not by every test here.
 fn places(test: &str, name: &str) -> std::io::Result<(PathBuf, PathBuf, PathBuf)> {
     let root = scratch(test);
     let workspace = root.join("work");
@@ -75,6 +78,12 @@ fn places(test: &str, name: &str) -> std::io::Result<(PathBuf, PathBuf, PathBuf)
     let package = workspace.join(".corduroy").join("packages").join(name);
     fs::create_dir_all(&package)?;
     fs::create_dir_all(&person)?;
+    #[cfg(unix)]
+    {
+        let shared = compile_cache();
+        fs::create_dir_all(&shared)?;
+        std::os::unix::fs::symlink(shared, workspace.join(".corduroy").join("cache"))?;
+    }
     Ok((workspace, person, package))
 }
 
