@@ -1,8 +1,8 @@
 //! A package of one tool written from what a model says of it: `<plugin>__write`.
 //!
 //! A package is two files, a manifest in TOML and a script returning an object of a shape
-//! of its own, and a small model gets one of the two wrong. What it can give is a name,
-//! what the tool takes and the body of a function. The files are the same ones it could
+//! of its own, and a small model gets one of the two wrong. What it can give is a name and a
+//! function, which says itself what the tool takes. The files are the same ones it could
 //! have written by hand, for the person to read and for either of them to change after.
 
 use std::fmt::Write as _;
@@ -12,6 +12,7 @@ use std::path::Path;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+use super::code::{Takes, body, calls, missing, takes, variable};
 use super::manifest;
 
 /// The manifest this writes.
@@ -20,7 +21,8 @@ const MANIFEST: &str = "add-on.toml";
 const SCRIPT: &str = "main.js";
 /// The first line of a script this wrote, by which it is known as one that may be written
 /// again: a script written by hand is not taken from under whoever wrote it.
-const MARK: &str = "// Written by packages__write: writing the package again replaces this file.";
+const MARK: &str =
+    "// Written by packages__write: writing the package again replaces this file.";
 
 /// The one tool of a package written so.
 pub(super) const TOOL: &str = "run";
@@ -30,11 +32,11 @@ pub(super) const TOOL: &str = "run";
 pub(super) const INPUT: &str = r#"{"type":"object","properties":{
 "name":{"type":"string","description":"The package's name: lowercase letters, digits and -, such as word-count"},
 "description":{"type":"string","description":"What the tool does, in a sentence"},
-"parameters":{"type":"object","description":"What the tool takes: the name you give each parameter, with its type, as `add` takes {\"a\": \"number\", \"b\": \"number\"}","additionalProperties":{"type":"string","enum":["string","number","integer","boolean","array","object"]}},
-"code":{"type":"string","description":"JavaScript: the body of the tool's function. Each parameter is a variable of its name. End with `return` and the answer, as `add` has `return a + b;`. To read a file: const text = read(path). To write one: write(path, text). Of Node.js there is `fs` alone"},
+"code":{"type":"string","description":"JavaScript: one whole function, such as function add(a, b) { return a + b; }. What it takes is what the tool takes, and what it returns is the answer. To read a file: const text = read(path). To write one: write(path, text). Of Node.js there is `fs` alone"},
+"parameters":{"type":"object","description":"The type of each parameter of that function, by its name","additionalProperties":{"type":"string","enum":["string","number","integer","boolean","array","object"]}},
 "reads":{"type":"array","items":{"type":"string"},"description":"The files it may read, relative to the project, such as [\"**\"] for all of them or [\"data/*.csv\"]. Left out, a tool that reads asks for all of them"},
 "writes":{"type":"array","items":{"type":"string"},"description":"The files it may write, in the same way. Needed if it writes any"}
-},"required":["name","description","parameters","code"]}"#;
+},"required":["name","description","code"]}"#;
 
 /// What calls a function of Node.js's `fs` that reads a file.
 const READING: [&str; 2] = ["readFileSync(", "existsSync("];
@@ -75,100 +77,6 @@ fn plain(name: &str) -> String {
     words.join("-")
 }
 
-/// `code` as the body of a function that hands back the answer, or a function giving it.
-///
-/// Asked for a body, a model often writes a whole function, and exports it or leaves it
-/// standing: what it means is that function. A body that returns is left as it is.
-fn body(code: &str) -> String {
-    let code = escaped_once(code);
-    let code = code.trim_matches('\n');
-    let mut lines: Vec<String> = code
-        .lines()
-        .map(|line| {
-            let bare = line.strip_prefix("export ");
-            let line = bare
-                .filter(|rest| !rest.starts_with("default "))
-                .unwrap_or(line);
-            required(line).unwrap_or_else(|| line.to_owned())
-        })
-        .collect();
-    for exported in ["export default ", "module.exports = "] {
-        if let Some(line) = lines.iter_mut().rfind(|line| line.starts_with(exported)) {
-            *line = line.replacen(exported, "return ", 1);
-            return lines.join("\n");
-        }
-    }
-    if lines.iter().any(|line| line.starts_with("return")) {
-        return lines.join("\n");
-    }
-    let declared = lines.iter().rev().find_map(|line| {
-        let named = line.strip_prefix("function ").or_else(|| {
-            line.strip_prefix("const ")
-                .filter(|rest| rest.contains("=>"))
-        })?;
-        let name = named.split(|letter: char| !letter.is_ascii_alphanumeric() && letter != '_');
-        name.into_iter().next().filter(|name| variable(name))
-    });
-    if let Some(name) = declared {
-        lines.push(format!("return {name};"));
-    }
-    lines.join("\n")
-}
-
-/// The line `import fs from 'fs';` as `const fs = require('fs');`, if it is one.
-fn required(line: &str) -> Option<String> {
-    let (what, module) = line.strip_prefix("import ")?.split_once(" from ")?;
-    let what = what.trim().trim_start_matches("* as ");
-    Some(format!(
-        "const {what} = require({});",
-        module.trim().trim_end_matches(';')
-    ))
-}
-
-/// The first module `code` requires that is not `fs`.
-fn missing(code: &str) -> Option<&str> {
-    code.split("require(").skip(1).find_map(|rest| {
-        let quote = rest
-            .chars()
-            .next()
-            .filter(|first| matches!(first, '\'' | '"'))?;
-        let name = rest.get(1..)?.split(quote).next()?;
-        (name.trim_start_matches("node:") != "fs").then_some(name)
-    })
-}
-
-/// Whether `code` calls the function `name`, as itself and not as another thing's method.
-fn calls(code: &str, name: &str) -> bool {
-    code.match_indices(&format!("{name}(")).any(|(at, _)| {
-        let before = code.get(..at).and_then(|before| before.chars().next_back());
-        before.is_none_or(|before| {
-            !before.is_ascii_alphanumeric() && !matches!(before, '_' | '.' | '$')
-        })
-    })
-}
-
-/// `code`, where it was escaped once too often: one line in which a statement is followed by
-/// the two characters `\n`. It is read again as the JSON string it still is. A line that only
-/// has such a pair in a string of its own (`text.split('\n')`) is left alone.
-fn escaped_once(code: &str) -> String {
-    let doubled =
-        !code.trim().contains('\n') && ["{\\n", ";\\n"].iter().any(|end| code.contains(end));
-    let inner = code.trim().trim_end_matches('"');
-    doubled
-        .then(|| serde_json::from_str(&format!("\"{inner}\"")).ok())
-        .flatten()
-        .unwrap_or_else(|| code.to_owned())
-}
-
-/// Whether `name` can be a variable of the script.
-fn variable(name: &str) -> bool {
-    let mut letters = name.chars();
-    letters
-        .next()
-        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
-        && letters.all(|letter| letter.is_ascii_alphanumeric() || letter == '_')
-}
-
 impl Written {
     /// The name it was given, as it was given.
     pub(super) fn name(&self) -> &str {
@@ -185,6 +93,13 @@ impl Written {
                 "`code` requires `{module}`, and there is no such module here: of Node.js there \
                  is `fs` alone, to read and write files"
             ));
+        }
+        if code.contains("process.argv") {
+            return Some(
+                "`code` reads `process.argv`, and a tool has no command line: write a function, \
+                 whose parameters are what the tool takes"
+                    .to_owned(),
+            );
         }
         if self.writes.is_empty() && (calls(&code, "write") || code.contains(WRITING)) {
             return Some(
@@ -211,20 +126,42 @@ impl Written {
         }
     }
 
-    /// The schema of what the tool takes, all of it required.
+    /// What the tool takes: what its function does, where the code is a whole one, and what
+    /// was said of it where the code is a body.
+    fn takes(&self) -> Vec<Takes> {
+        takes(&body(&self.code)).unwrap_or_else(|| {
+            let names = self.parameters.keys().cloned();
+            names.map(|name| Takes { name, needed: true }).collect()
+        })
+    }
+
+    /// The type said of the parameter `name`: its own, or the one type said of every
+    /// parameter where they go by other names than the function's.
+    fn kind(&self, name: &str) -> Option<&Value> {
+        self.parameters.get(name).or_else(|| {
+            let mut kinds = self.parameters.values();
+            let first = kinds.next()?;
+            kinds.all(|kind| kind == first).then_some(first)
+        })
+    }
+
+    /// The schema of what the tool takes.
     fn schema(&self) -> Result<Value, String> {
         let mut properties = Map::new();
-        for (name, kind) in &self.parameters {
+        let takes = self.takes();
+        for Takes { name, .. } in &takes {
             if !variable(name) {
                 return Err(format!(
                     "`{name}` cannot name a parameter: use letters, digits and `_`"
                 ));
             }
-            let schema = match kind {
-                Value::String(kind) => json!({ "type": kind }),
+            let schema = match self.kind(name) {
+                // Nothing was said of it, and nothing is held against it.
+                None => json!({}),
+                Some(Value::String(kind)) => json!({ "type": kind }),
                 // A model that knows JSON Schema writes one, and it says the same.
-                Value::Object(_) => kind.clone(),
-                _ => {
+                Some(kind @ Value::Object(_)) => kind.clone(),
+                Some(_) => {
                     return Err(format!(
                         "the parameter `{name}` has no type: write `\"{name}\": \"string\"`"
                     ));
@@ -232,7 +169,8 @@ impl Written {
             };
             properties.insert(name.clone(), schema);
         }
-        let required: Vec<&String> = self.parameters.keys().collect();
+        let needed = takes.iter().filter(|taken| taken.needed);
+        let required: Vec<&str> = needed.map(|taken| taken.name.as_str()).collect();
         Ok(json!({ "type": "object", "properties": properties, "required": required }))
     }
 
@@ -242,8 +180,9 @@ impl Written {
     /// It is handed the parameters in their order, or all in one where it takes them apart
     /// itself (`({ path }) => …`).
     fn script(&self) -> Result<String, String> {
-        let names: Vec<&str> = self.parameters.keys().map(String::as_str).collect();
-        let takes = names.join(", ");
+        let takes = self.takes();
+        let names: Vec<&str> = takes.iter().map(|taken| taken.name.as_str()).collect();
+        let signature = names.join(", ");
         // By position, so that no parameter's name stands in for one of the wrapper's.
         let given: Vec<String> = names.iter().map(|name| format!("input.{name}")).collect();
         // Where it names no parameter, its function is handed what the call gave, whole.
@@ -269,7 +208,7 @@ impl Written {
         // Writing to a `String` cannot fail. A JSON string is a JavaScript one.
         write!(
             script,
-            "function code({takes}) {{\n{code}\n}}\n\
+            "function code({signature}) {{\n{code}\n}}\n\
              return {{\n  tools: {{\n    {TOOL}: {{\n      description: {},\n      input: {},\n      \
              readOnly: {},\n      run(input) {{\n        const given = [{given}];\n        \
              let answer = code(...given);\n        \
@@ -277,10 +216,12 @@ impl Written {
              const own = Object.values(answer).filter((one) => typeof one === 'function');\n          \
              if (own.length === 1) answer = own[0];\n        }}\n        \
              if (typeof answer === 'function') {{\n          \
-             const whole = /^[^(]*\\(\\s*\\{{/.test(String(answer));\n          \
+             const whole = /^[^(]*\\(\\s*(\\{{|(input|params|args|options|opts)\\s*\\))/.test(String(answer));\n          \
              answer = whole ? answer(input) : answer(...given);\n        }}\n        \
              if (answer === undefined) throw new ToolError('failed', 'the code returned nothing: \
              end it with `return` and the answer');\n        \
+             if (Number.isNaN(answer)) throw new ToolError('failed', 'the code came to NaN, from ' \
+             + JSON.stringify(input));\n        \
              return answer;\n      }},\n    }},\n  }},\n}};\n",
             json!(self.description),
             self.schema()?,
@@ -411,41 +352,39 @@ mod tests {
     }
 
     #[test]
-    fn a_whole_function_is_taken_for_the_body_that_hands_it_back() {
-        for (code, taken) in [
-            ("return a + b;", "return a + b;"),
+    fn what_the_function_takes_is_what_the_tool_takes_whatever_else_was_said() {
+        let function = "export function squares(n) {\n  return n * n;\n}";
+        for (said, kind) in [
+            (json!({}), json!({})),
             (
-                "function f(n) {\n  return n;\n}\nexport default f;",
-                "function f(n) {\n  return n;\n}\nreturn f;",
+                json!({"a": "number", "b": "number"}),
+                json!({"type": "number"}),
             ),
             (
-                "export default function f(n) {\n  return n;\n}",
-                "return function f(n) {\n  return n;\n}",
+                json!({"a": "string", "n": "number"}),
+                json!({"type": "number"}),
             ),
-            (
-                "function f(n) {\n  return n;\n}\n",
-                "function f(n) {\n  return n;\n}\nreturn f;",
-            ),
-            ("const f = (n) => n;", "const f = (n) => n;\nreturn f;"),
-            ("const x = 1;", "const x = 1;"),
-            // Escaped once too often, with the quote that ended it.
-            (
-                r#"export function f(n) {\n  return n.split('\\n');\n}""#,
-                "function f(n) {\n  return n.split('\\n');\n}\nreturn f;",
-            ),
-            (
-                r"return text.split('\n').length;",
-                r"return text.split('\n').length;",
-            ),
+            (json!({"a": "string", "b": "number"}), json!({})),
         ] {
-            assert_eq!(body(code), taken);
+            let mut given = count();
+            given["code"] = json!(function);
+            given["parameters"] = said;
+            let schema = written(given).schema().unwrap();
+            assert_eq!(schema["properties"], json!({ "n": kind }));
+            assert_eq!(schema["required"], json!(["n"]));
         }
-    }
-
-    #[test]
-    fn a_call_is_told_from_a_method_and_from_a_longer_name() {
-        assert!(calls("const t = read(path);", "read"));
-        assert!(!calls("host.fsRead.read(path); spread(a)", "read"));
+        // Without a type, what it takes is still known.
+        let mut given = count();
+        given.as_object_mut().unwrap().remove("parameters");
+        given["code"] = json!("const f = (path, limit = 5) => limit;");
+        let given = written(given);
+        assert_eq!(given.schema().unwrap()["required"], json!(["path"]));
+        assert!(
+            given
+                .script()
+                .unwrap()
+                .contains("function code(path, limit) {")
+        );
     }
 
     #[test]
@@ -498,6 +437,7 @@ mod tests {
             ("code", json!(" ")),
             ("code", json!("const os = require('os');\nreturn 1;")),
             ("code", json!("const words = path.length;")),
+            ("code", json!("const p = process.argv[2];\nreturn p;")),
             // It writes, and does not say what.
             ("code", json!("write(path, 'x');\nreturn 1;")),
         ] {

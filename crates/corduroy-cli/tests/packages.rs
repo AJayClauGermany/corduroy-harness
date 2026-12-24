@@ -465,10 +465,9 @@ fn a_script_written_from_a_functions_code_alone_runs_and_reads_what_it_asked_for
                 // and nothing said of the files it reads.
                 "name": "word_count",
                 "description": "Counts the words of a file.",
-                "parameters": {"code": "string"},
                 "code": "const fs = require('fs');\n\
-                         function count(path) {\n\
-                           const text = fs.readFileSync(path, 'utf8');\n\
+                         function count(code) {\n\
+                           const text = fs.readFileSync(code, 'utf8');\n\
                            return text.split(/\\s+/).filter(Boolean).length;\n\
                          }\n\
                          module.exports = { count };",
@@ -520,7 +519,7 @@ fn a_script_written_from_a_functions_code_alone_runs_and_reads_what_it_asked_for
     );
     assert!(
         last_result(&seen[2])
-            .contains("{\"tool\": \"word-count__run\", \"input\": {\"code\": string}}"),
+            .contains("{\"tool\": \"word-count__run\", \"input\": {\"code\": any}}"),
         "{}",
         last_result(&seen[2])
     );

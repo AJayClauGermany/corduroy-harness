@@ -2005,7 +2005,7 @@ host or the world changed.
   ```
 
 - *The model's side* is six tools, named under the plugin's name: `packages__write` (one
-  tool from its name, its parameters and the body of its function; it writes both files),
+  tool from its name and its function, which says what it takes; it writes both files),
   `packages__use` (a package's tool by its name and what it is handed; recorded, gated and
   made as the call it stands for), `packages__list` (each package and how it stands), `packages__load` (load, or load again after a change),
   `packages__unload`, and `packages__guide` (how to write one, in one page). A prompt part
@@ -2038,6 +2038,13 @@ one that reads files each written, used, and used again by a later session.
   is then moved to the standard set, and what a person is asked is brought to the person.
 - *It fails* if, with what the harness can say or do for the model said and done, it stays
   under that on a task. Then the way a model writes a tool is wrong, and not this model.
+
+*Measured* (24 December 2026, LFM3 1.7B at four bits on four processor cores, 300 seconds a
+run). The first time it **failed**: `package_loaded` 3 of 3, `package_mended` 3 of 3,
+`package_computes` 0 of 3, `package_reads` 0 of 3. Each trial of the last two went wrong at
+`packages__write` (finding 18), which was then changed. Since the harness was changed
+for these tasks, a fifth was added that was not run while that was done, `package_takes_two`,
+held to the same half.
 
 **Try it.** [T22](trials.md#t22-an-add-on-the-agent-writes-for-itself). The tests are in
 `crates/corduroy-cli/tests/packages.rs`: a component package (the testbed) allowed, back at
@@ -2153,6 +2160,13 @@ name; a tool so used put to the person as itself. The manifest's checks are unit
     `corduroy-providers` now says that such an object is open. The log hid it at first, since
     it held the call `packages__use` stood for: one that leaves out what the tool needs is
     now kept as the model wrote it.
+18. *What a tool takes is asked once.* `packages__write` asked for a function's body and, apart
+    from it, for the parameters. In all six trials that failed in the first measurement the
+    parameters were wrong: `{}` in four, the example's names in two. In five of the six the
+    model had written a whole function beside them that named what it takes rightly. The tool
+    then took nothing, or two things of other names, and an answer of `null` said nothing of
+    why. What a tool takes is now read from the function, and `parameters` gives only the
+    types. The example in the description is a whole function.
 
 *Decided since.* A package that proposes a mandatory rule needs the operator's approval
 for that rule. [X39](#x39-a-guard-declared-before-it-starts) identifies the points to
