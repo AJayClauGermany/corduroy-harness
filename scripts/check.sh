@@ -19,6 +19,10 @@ cargo fmt "${add_ons[@]}" --all -- --check
 step "diagrams"
 python3 docs/diagrams/generate.py --check
 
+# The code that enforces the rules whatever the plugins become is kept to a budget.
+step "trusted base"
+scripts/trusted-base.sh --budget
+
 step "clippy (warnings are errors)"
 cargo clippy --all-targets --all-features -- -D warnings
 # The core, what is shared over it and the loop without the standard library, on a

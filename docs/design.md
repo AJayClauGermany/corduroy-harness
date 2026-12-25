@@ -3398,9 +3398,11 @@ is supported are still open (A11).
 **The trusted base has a budget; a review from outside comes after 1.0.** That the core is
 small, fixed and still enforcing the same rules whatever the plugins become is the offer,
 so its size is kept to a budget and not left to chance: lines, dependencies, and the
-WebAssembly engine counted with them. The figures, and the check that holds them, are set
-with the rest of what enforces the freeze (A4); a script measures them meanwhile
-([Prototypes](prototypes.md#x4-the-trusted-base-measured)). The six guarantees are tested by us. A
+WebAssembly engine counted with them. The figures are in `scripts/trusted-base.budget`,
+`scripts/check.sh` fails when one is passed, and a change that needs more raises the figure
+with it, so that growth is said and not found out. The store that keeps the record, the
+standard extensions and the provider library are not counted, though each holds something a
+person relies on. The six guarantees are tested by us. A
 review of them by someone else is wanted and is not a condition of 1.0: it is taken up
 afterwards, once it is clear what such a review should cover and who would make it.
 

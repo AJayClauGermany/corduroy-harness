@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Measure the trusted base: the code that enforces the rules whatever the add-ons become.
 #
-# A prototype of the measure A4 in docs/open-questions.md asks for (see docs/prototypes.md).
-# That the trusted base is kept to a budget is decided; its figures and the check that holds
-# them are not, so this only measures. It is not part of scripts/check.sh.
+# It is kept to a budget (scripts/trusted-base.budget), which scripts/check.sh holds it to. A
+# change that needs more raises the figure in the budget with it, so that growth is something
+# the change says and not something found out later.
 #
 # Usage: scripts/trusted-base.sh            print the figures
 #        scripts/trusted-base.sh --budget   compare them with scripts/trusted-base.budget,
@@ -69,7 +69,8 @@ over=0
 while read -r name figure; do
   budget=$(awk -v name="$name" '$1 == name { print $2 }' scripts/trusted-base.budget)
   if [[ -z "$budget" ]]; then
-    printf '%-24s %6s   no budget\n' "$name" "$figure"
+    printf '%-24s %6s   has no budget\n' "$name" "$figure"
+    over=1
   elif (( figure > budget )); then
     printf '%-24s %6s   over its budget of %s\n' "$name" "$figure" "$budget"
     over=1

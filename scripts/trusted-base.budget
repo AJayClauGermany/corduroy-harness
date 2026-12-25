@@ -1,10 +1,15 @@
-# Not a decision: the figures as scripts/trusted-base.sh measured them on 28 November 2026,
-# so that the check can be tried. The budget itself is A4 in docs/open-questions.md.
-lines.core 3040
-lines.add-on-host 2188
-lines.loop 5255
-lines.world 230
-lines.total 10713
+# The most the trusted base may be, as scripts/trusted-base.sh counts it: lines of code, and
+# crates from outside. scripts/check.sh fails when a figure is over. Raise one only in the
+# change that needs it, saying why there; lower it when code leaves.
+#
+# Set on 25 December 2026 at what was there and about 2 % more. The crates with add-ons are
+# mostly the WebAssembly engine's, and move when it is brought up to date.
+lines.core 3650
+lines.shared 710
+lines.add-on-host 2850
+lines.loop 8000
+lines.world 260
+lines.total 15400
 crates.core 0
 crates.without-add-ons 19
-crates.with-add-ons 110
+crates.with-add-ons 112

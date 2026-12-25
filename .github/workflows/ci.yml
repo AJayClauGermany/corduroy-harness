@@ -40,6 +40,8 @@ jobs:
       - run: cargo fmt --manifest-path add-ons/Cargo.toml --all -- --check
       # The diagrams in docs/diagrams/ are generated from the code: fail if one is out of date.
       - run: python3 docs/diagrams/generate.py --check
+      # The code that enforces the rules whatever the plugins become is kept to a budget.
+      - run: scripts/trusted-base.sh --budget
       - run: cargo clippy --all-targets --all-features -- -D warnings
       # The core and the loop without the standard library, and the loop again without its
       # default features.

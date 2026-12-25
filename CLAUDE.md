@@ -78,9 +78,9 @@ rest are by topic in `docs/glossary/`, so read the file for the topic you are wo
 | `cargo eval` | The evals: the agent in `examples/local-model/` doing small real tasks against that model, checked by outcome. Minutes, not seconds; needs `cargo add-ons` and the server. |
 | `cargo demo` | Run a scripted agent through two add-ons and print the event stream |
 | `python3 docs/diagrams/generate.py` | Write the Mermaid diagrams in `docs/diagrams/` from the code (`--check` fails if one is stale). **Run after changing a name the diagrams show**: a capability, topic, registry, decision point, shipped add-on or extension kind |
-| `scripts/check.sh` | fmt + diagrams + clippy + add-ons + nextest + doctests + docs, for the root workspace and the add-ons': exactly what CI runs |
+| `scripts/check.sh` | fmt + diagrams + the trusted base's budget + clippy + add-ons + nextest + doctests + docs, for the root workspace and the add-ons': exactly what CI runs |
 | `scripts/web.sh` | Build the harness for a web page into `web/dist/` (X40, a prototype): `corduroy-web` through wasm-bindgen (the version `Cargo.lock` holds), the add-ons transpiled by jco, just-bash and WebLLM beside them; `--pack <dir>` writes `corduroy-web.tar.gz`. Then `cd web && npm test`. **Run after changing `crates/corduroy-web`, `web/`, `add-ons/` or `wit/`** when the web build matters; the `Web` workflow runs it on every change. |
-| `scripts/trusted-base.sh` | Measure the trusted base (lines and outside crates of the core, the add-on host, the loop and the world); `--budget` compares with `scripts/trusted-base.budget`. A prototype, not part of the check. |
+| `scripts/trusted-base.sh` | Measure the trusted base (lines and outside crates of the core, the add-on host, the loop and the world); `--budget` compares with `scripts/trusted-base.budget` and is part of the check. A change that needs more raises the figure with it and says why; one that takes code out lowers it. |
 
 If `cargo nextest` is missing: `cargo install cargo-nextest --locked` (slow, ~3 min).
 

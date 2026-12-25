@@ -60,7 +60,6 @@ remain opt-in even where the underlying mechanism now belongs to the harness.
 | | Question | What is built | Where |
 | --- | --- | --- | --- |
 | [X1](#x1-a-secret-lists-the-host-names-it-may-go-to) | [B9](open-questions.md#b9-how-does-a-secret-say-where-it-may-be-sent), with [T4](trials.md#t4-is-a-secrets-name-the-right-name-for-its-item) | A secret lists its host names, and a provider, an MCP server and an add-on's request are refused it for any other | `corduroy-backends` (`secret`), `corduroy-wasm`, `corduroy-std`, `corduroy-keyring`, `corduroy-providers`, `corduroy-mcp`, the command |
-| [X4](#x4-the-trusted-base-measured) | [A4](open-questions.md#a4-what-enforces-the-freeze) | A script that measures the trusted base and compares it with a budget | `scripts/trusted-base.sh` |
 | [X5](#x5-the-decision-point-before-a-session-starts) | [D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract) | `session/start` declared by the harness, and the gates asked before a child session starts | `src/children.rs` |
 | [X7](#x7-what-a-run-used-on-its-end) | [G17](open-questions.md#g17-where-is-usage-added-up) | A total of what a run's requests used, on its `run/end` | `src/session.rs` |
 | [X8](#x8-a-session-that-branches-from-another) | [C14](open-questions.md#c14-can-a-session-branch-from-an-earlier-point) | A session that begins where another stood at an event | `src/session.rs` |
@@ -267,49 +266,6 @@ sent. Whether a provider's refusal should be an event as an add-on's is.
 **Not built.** The shell's side (a kernel's filter and masked credentials wait on the
 confined kernel; tried in a web page's shell, [X40](#x40-the-harness-in-a-web-page)), host names for a `chatgpt` secret, `init` writing host names, and offering
 a refused host name to the person.
-
-## X4. The trusted base, measured
-
-*For:* [A4](open-questions.md#a4-what-enforces-the-freeze). Decided
-([What is safe by default](design.md#what-is-safe-by-default)): the trusted base is kept to
-a budget of lines and dependencies, the WebAssembly engine counted with them. Open: the
-figures, and the check that holds them.
-
-**The form tried.** `scripts/trusted-base.sh` counts lines of code (not blank, not a
-comment, not a file's unit tests) in the core, the add-on host, the loop and the
-add-on world, and the crates each needs. With `--budget` it compares them with
-`scripts/trusted-base.budget` and fails if one is over. It is not part of
-`scripts/check.sh`.
-
-```bash
-scripts/trusted-base.sh
-```
-
-**What it measured** (28 November 2026):
-
-| | Lines | | Crates from outside |
-| --- | --- | --- | --- |
-| The core | 3040 | The core | 0 |
-| The add-on host | 2188 | The loop without add-ons | 19 |
-| The loop | 5255 | The loop with add-ons | 110 |
-| The add-on world | 230 | | |
-| Together | 10 713 | | |
-
-**What it found.**
-
-1. *The engine is the budget.* Of 110 crates, 91 come with the WebAssembly engine. A
-   budget of dependencies is in practice a statement about wasmtime's tree, which moves
-   with each of its releases and is not ours to hold down.
-2. *The loop is the largest part,* at close to half the lines, and `src/session.rs` alone
-   is a sixth of the whole. What this page describes added to it: the three decided
-   items and the prototypes came to some 840 lines of the trusted base, of 9871 before.
-3. *What counts has to be said before a figure means anything.* The measure leaves out the
-   store (`corduroy-jsonl`), which keeps the record; the standard extensions, which hold
-   the host's authority; and the provider library. Each is arguably trusted.
-
-**Still to decide.** The figures: the budget file holds the day's measurements, which is
-not a decision. Whether dependencies are counted with the engine, without it, or both.
-Which crates are the trusted base. Whether going over fails the check or is only reported.
 
 ## X5. The decision point before a session starts
 

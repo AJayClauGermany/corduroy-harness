@@ -272,17 +272,12 @@ a fixture and loaded by every later add-on host
 `corduroy-harness`; a snapshot of `wit/corduroy.wit`'s exports, shared types and each
 interface's functions, so that a changed one fails and an added one is seen; a log file of
 every schema version from 1.0 on kept as a fixture and read back in a test. The same check
-can hold the list of places marked for growth, so that an addition anywhere else fails. The
-trusted base is kept to a budget ([What is safe by default](design.md#what-is-safe-by-default)):
-set its figures (lines, dependencies, the WebAssembly engine counted with them) and say
-which check fails when one is passed. For
+can hold the list of places marked for growth, so that an addition anywhere else fails. For
 the add-on fixtures, decide which guest languages are kept and where: a JavaScript or
 Python add-on is 12 to 19 MB, which is a lot to hold in the repository for every release.
 
-*Prototype.* [X4](prototypes.md#x4-the-trusted-base-measured): a script that measures the
-trusted base (10 713 lines; 19 crates from outside without the WebAssembly engine and 110
-with it) and compares it with a budget file. It only measures: the file holds the day's
-figures, and nothing fails on it.
+*Built.* The trusted base is held to its [budget](glossary/project.md#trusted-base) by
+`scripts/check.sh`.
 
 ### A5. What carries the version 1.0, and are the versions tied?
 
