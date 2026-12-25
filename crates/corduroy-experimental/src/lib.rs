@@ -8,7 +8,6 @@
 //!
 //! | Part | Question | What it is |
 //! | --- | --- | --- |
-//! | [`input`] | B25 | a step of the loop that refuses a tool call whose input does not fit the tool's schema, before the gates are asked |
 //! | [`shapers`] | G19 | two layers that change what the model is sent: old tool results sent as stubs, and tools described in a sentence |
 //! | [`go_on`] | G10 | a layer that asks the model to go on after an answer that was cut off |
 //! | [`fallback`] | G21 | a provider made of two: the second answers when the first cannot |
@@ -40,7 +39,6 @@
 pub mod ask_again;
 pub mod fallback;
 pub mod go_on;
-pub mod input;
 pub mod packages;
 pub mod prompt_order;
 pub mod scheduler;
@@ -57,9 +55,6 @@ use serde_json::Value;
 
 use corduroy_std::Places;
 use corduroy_std::{Asked, Built, Extensions};
-
-/// The extension kind of [`input::tool_input`].
-pub const TOOL_INPUT: &str = "x-tool-input";
 
 /// The extension kind of [`shapers::trim_results`].
 pub const TRIM_RESULTS: &str = "x-trim-results";
@@ -210,7 +205,6 @@ fn scheduler_in(asked: &Asked<'_>) -> Built {
 ///
 /// | Kind | Configuration | What it adds |
 /// | --- | --- | --- |
-/// | `x-tool-input` | none | [`input::tool_input`] |
 /// | `x-trim-results` | `keep` (4) | [`shapers::trim_results`] |
 /// | `x-short-tools` | none | [`shapers::short_descriptions`] |
 /// | `x-go-on` | `times` (2) | [`go_on::go_on`] |
@@ -226,10 +220,6 @@ fn scheduler_in(asked: &Asked<'_>) -> Built {
 #[must_use]
 pub fn kinds(kinds: Extensions) -> Extensions {
     kinds
-        .kind(TOOL_INPUT, |asked| -> Built {
-            asked.only(&[])?;
-            Ok(Box::new(input::tool_input(asked.name.to_owned())))
-        })
         .kind(TRIM_RESULTS, |asked| -> Built {
             asked.only(&["keep"])?;
             let keep = count(asked, "keep", shapers::KEEP)?;

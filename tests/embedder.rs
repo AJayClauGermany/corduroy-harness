@@ -873,9 +873,10 @@ async fn a_trace_is_built_from_the_events_alone() {
 // ---------------------------------------------------------------------------------------
 
 #[tokio::test]
-async fn as_it_stands_a_tools_input_is_not_held_to_its_schema() {
+async fn a_tools_input_is_its_own_to_check() {
     // The schema says `amount` is an integer. The model sends text, and the tool is run
-    // with it: checking is each tool's own (B25).
+    // with it: checking is each tool's own, as
+    // decided.
     let model = Desk::answering([
         ask_for("c1", "refund", &json!({"order": "A7", "amount": "a lot"})),
         say("Sorry."),

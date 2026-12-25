@@ -80,7 +80,6 @@ grants = { llm = "local/local" }
 # Prototypes, a key each. Nothing here is promised; see the top of this file.
 [experimental]
 tool_seconds = 300            # a tool call is given up on after five minutes (0: never)
-tool_input = true             # a call whose input does not fit its schema is refused, saying why
 trim_results = 4              # results older than the last 4 to 7 steps are sent as stubs (0: whole)
 tool_descriptions = "short"   # each tool described in a sentence ("full": as its add-on wrote it)
 go_on = 2                     # a cut-off answer is asked to go on, twice at most (0: the run ends)

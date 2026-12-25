@@ -119,7 +119,7 @@ fn the_switches_are_listed_and_an_agent_says_which_it_has_on() {
     agent(
         &workspace,
         address,
-        "[experimental]\ntool_seconds = 90\ntool_input = true\ntrim_results = 4\n\
+        "[experimental]\ntool_seconds = 90\ntrim_results = 4\n\
          tool_descriptions = \"short\"\ngo_on = 2\nqueue = \"steer\"\n",
     )
     .unwrap();
@@ -135,13 +135,12 @@ fn the_switches_are_listed_and_an_agent_says_which_it_has_on() {
     let check = run(&workspace, &["check"]);
     assert!(
         check.contains(
-            "layers    compaction-layer, go-on, short-tools, tool-input/check, trim-results"
+            "layers    compaction-layer, go-on, short-tools, trim-results"
         ),
         "{check}"
     );
     for trying in [
         "trying    tool_seconds = 90",
-        "trying    tool_input = true",
         "trying    trim_results = 4",
         "trying    tool_descriptions = \"short\"",
         "trying    go_on = 2",

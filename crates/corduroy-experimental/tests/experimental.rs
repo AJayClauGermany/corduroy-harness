@@ -7,8 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
 use corduroy_experimental::go_on::GO_ON as GO_ON_TEXT;
-use corduroy_experimental::input::INVALID;
-use corduroy_experimental::{FALLBACK, GO_ON, SHORT_TOOLS, TOOL_INPUT, TRIM_RESULTS};
+use corduroy_experimental::{FALLBACK, GO_ON, SHORT_TOOLS, TRIM_RESULTS};
 use corduroy_harness::core::{
     Message, ModelInfo, ModelReply, ModelRequest, Query, Role, StopReason, TOOLS, ToolSpec, Tools,
     Usage, plugin_fn, tool_fn,
@@ -80,41 +79,6 @@ fn results(outcome: &Outcome) -> Vec<(bool, String)> {
         .flat_map(Message::tool_results)
         .map(|result| (result.ok, result.output.to_text()))
         .collect()
-}
-
-// B25: a tool's input held to its schema by a step of the loop.
-#[tokio::test]
-async fn a_call_whose_input_does_not_fit_is_refused_before_the_tool_runs() {
-    let script = [
-        call("c1", "refund", &json!({"order": "A7", "amount": "a lot"})),
-        call("c2", "refund", &json!({"order": "A7", "amount": 500})),
-        say("Refunded."),
-    ];
-    let (harness, _model, ran) = desk(script).unwrap();
-    load(&harness, "tool-input", TOOL_INPUT, &json!({})).unwrap();
-
-    let outcome = harness.run("refund a lot").await.unwrap();
-
-    assert!(matches!(outcome.status, Status::Finished { .. }));
-    // The first call never reached the tool, and the model was told which parameter.
-    assert_eq!(ran.load(Ordering::Relaxed), 1);
-    let results = results(&outcome);
-    let (ok, said) = results.first().unwrap();
-    assert!(!ok && said.starts_with(INVALID), "{said}");
-    assert!(
-        said.contains(r#"`amount` must be integer, and is the text "a lot""#),
-        "{said}"
-    );
-    assert!(results[1].0);
-    // The refused call left no `tool/start`: the harness answered before the tools step.
-    let started = harness
-        .events()
-        .read(&Query::all())
-        .unwrap()
-        .into_iter()
-        .filter(|event| event.topic == "tool/start")
-        .count();
-    assert_eq!(started, 1);
 }
 
 /// A model whose replies say why they stopped.
@@ -394,5 +358,5 @@ fn an_entry_of_a_kind_says_what_is_wrong_with_it() {
     assert!(wrong(TRIM_RESULTS, json!({"keep": 0})).contains("1 or more"));
     assert!(wrong(GO_ON, json!({"time": 2})).contains("`time` is not a setting"));
     assert!(wrong(FALLBACK, json!({"first": "a"})).contains("`second` is required"));
-    assert!(wrong(TOOL_INPUT, json!({"strict": true})).contains("not a setting"));
+    assert!(wrong(SHORT_TOOLS, json!({"strict": true})).contains("not a setting"));
 }

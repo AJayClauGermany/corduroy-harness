@@ -124,7 +124,6 @@ grants = { llm = "chatgpt/gpt-6-luna" }
 # try it; docs/trials.md says what to look at.
 # [experimental]
 # tool_seconds = 300            # a tool call is given up on after five minutes
-# tool_input = true             # a call whose input does not fit its schema is refused, saying why
 # trim_results = 6              # results older than the last steps are sent as stubs
 # tool_descriptions = "short"   # each tool described in a sentence
 # go_on = 2                     # a cut-off answer is asked to go on, twice at most

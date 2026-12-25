@@ -68,12 +68,10 @@ outside it; most people will bring a model of their own, hosted or served nearby
 is no model the harness is tuned to. Nor is it tuned to one kind: a model that writes
 text, one that only turns what is asked into tool calls, and one that only decides are all
 models here ([What the core is made of](#what-the-core-is-made-of)). What makes up for a
-model that lacks something (an input held to its schema, results trimmed, an answer asked
-to go on) is an extension of the standard set which an agent file turns on, and never a
+model that lacks something (results trimmed, an answer asked to go on) is an extension of the standard set which an agent file turns on, and never a
 case in the loop, which stays ignorant of any model. A tool's input is the tool's own to
 check: the harness does not know what tools there are, which is what lets the agent build
-its own, so it does not hold an input to a schema on a tool's behalf. An extension that
-does so for a model that needs it is one of those an agent file may turn on.
+its own, so it does not hold an input to a schema on a tool's behalf.
 
 **A model is optional.** The same harness drives a run whether it asks a model at every
 step, occasionally or never. A workflow that needs no model must be able to run with
@@ -1157,7 +1155,7 @@ the standard step does.
 
 | Point | The step is about to | What ships there |
 | --- | --- | --- |
-| `Gate` | put the calls the model asked for to the gates | `nudges` (a call repeated for nothing), `x-tool-input` |
+| `Gate` | put the calls the model asked for to the gates | `nudges` (a call repeated for nothing) |
 | `Calls` | make them, the gates having let them through | `x-together` |
 | `Wait` | wait for a person or a signal | |
 | `End` | end the run | `nudges` (an empty answer), `x-go-on` |

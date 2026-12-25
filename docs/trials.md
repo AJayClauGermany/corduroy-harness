@@ -184,38 +184,6 @@ get cut short?
 
 > Found:
 
-## T10. Whose job is a tool's input?
-
-*Answers:* [B25](open-questions.md#b25-whose-job-is-a-tools-input), by
-[X15](prototypes.md#x15-a-tools-input-held-to-its-schema). Without the key each tool says
-what is wrong with its input in its own words; with it one step says it for every tool,
-before the gates are asked.
-
-Whose job it is has since been answered (2 December 2026): the tool's, and the loop holds
-no input to a schema. The trial stays for what is left, whether this extension is worth
-keeping as one an agent file turns on for a model that needs it.
-
-```toml
-[experimental]
-tool_input = true
-```
-
-```bash
-corduroy run 'Call the read tool on notes.txt and pass the limit parameter as the text "two". If the call is refused, fix it and try again.'
-```
-
-*Look at:* the result of the refused call, each way: ``invalid input: `limit` must be
-integer, and is the text "two"`` against the tool's own `invalid input: invalid type:
-string "two", expected usize`. Which does the model recover from in fewer requests? With `approval` in
-`smart` mode: are you still asked about a call that could never have run?
-
-> Seen when it was built (LFM3 1.7B, one run each way): the model sent the number 2 both
-> times, whatever it was asked, so nothing was refused either way. A wrong input has to be
-> found before this can be tried: a hosted model, or an MCP server's tools, is where to
-> look.
-
-> Found:
-
 ## T11. Are old tool results worth their room?
 
 *Answers:* [G19](open-questions.md#g19-who-decides-what-the-model-sees), by

@@ -69,7 +69,6 @@ remain opt-in even where the underlying mechanism now belongs to the harness.
 | [X12](#x12-checks-for-what-someone-else-implements) | [A12](open-questions.md#a12-is-there-a-conformance-kit) | Checks of a log store, an HTTP client and a kernel against their traits' rules | `crates/corduroy-conformance` |
 | [X13](#x13-a-bound-on-a-tool-call) | [G15](open-questions.md#g15-how-does-the-harness-bound-a-tool-call) | The harness stops waiting for a tool call that outlasts a bound, and tells the tool and the model | `src/tools.rs`, `src/stop.rs` |
 | [X14](#x14-a-message-for-a-session-that-is-working) | [G24](open-questions.md#g24-what-form-does-the-queue-take) | A message for a busy session kept in the log, said after the run or before the model's next request | `src/session.rs`, `src/outside.rs`, `src/harness.rs` |
-| [X15](#x15-a-tools-input-held-to-its-schema) | [B25](open-questions.md#b25-whose-job-is-a-tools-input) | A step of the loop that refuses a call whose input does not fit, before the gates are asked | `corduroy-experimental` (`input`) |
 | [X16](#x16-two-shapers-to-turn-on) | [G19](open-questions.md#g19-who-decides-what-the-model-sees) | Old tool results sent as stubs, and tools described in a sentence | `corduroy-experimental` (`shapers`) |
 | [X17](#x17-going-on-after-an-answer-that-was-cut-off) | [G10](open-questions.md#g10-why-did-the-model-stop-and-why-did-it-fail) | A step of the loop that asks a model to go on after a cut-off answer | `corduroy-experimental` (`go_on`) |
 | [X18](#x18-a-second-model-when-the-first-cannot-answer) | [G21](open-questions.md#g21-who-retries-and-who-falls-back) | A provider made of two, and a reply that names the model that wrote it | `corduroy-core` (`model`), `corduroy-experimental` (`fallback`) |
@@ -107,7 +106,6 @@ against a real model by using the agent. The `[experimental]` table of the
 ```toml
 [experimental]
 tool_seconds = 300            # X13: a tool call is given up on after five minutes
-tool_input = true             # X15: a call whose input does not fit its schema is refused
 trim_results = 4              # X16: tool results older than the last steps are sent as stubs
 tool_descriptions = "short"   # X16: each tool is described to the model in a sentence
 go_on = 2                     # X17: a cut-off answer is asked to go on, twice at most
@@ -623,8 +621,8 @@ marked "as it stands", which fails on the day the surface changes.
    (`Outside::say`), not kept for its next step. Design calls this the queue and says it
    is not built; nothing in the open questions asks for it.
 3. *A tool's input is not held to its schema.* The schema is sent to the model and to
-   nobody else: text where an integer was declared reaches the tool
-   ([B25](open-questions.md#b25-whose-job-is-a-tools-input)).
+   nobody else: text where an integer was declared reaches the tool. Decided since: the check
+   is the tool's own.
 4. *A loop cannot say something to the model as itself.* The desk's loop sends a vague
    answer back with a message, and it is recorded as the person's: same source, same role,
    nothing to tell them apart (that was B28, decided since: see above). The
@@ -1028,70 +1026,6 @@ model.
 What a stop does to what waits (3). The topic's name and the `message`'s `cause`. Whether
 `Harness::run_in` on a busy session queues as well, in place of failing.
 
-## X15. A tool's input held to its schema
-
-*For:* [B25](open-questions.md#b25-whose-job-is-a-tools-input), and line 7 of
-[What is missing](#what-is-missing). B25's direction: say it is the tool's, or have the
-loop refuse an input that does not fit the schema before the gates are asked. As it stands
-it is the tool's. This is the other answer.
-
-*Decided since (2 December 2026).* It is the tool's: the harness holds no input to a
-schema on a tool's behalf ([What it is for](design.md#what-it-is-for)). An extension that
-does so for a model that needs it is one an agent file may turn on, which is what this is.
-So the loop is as decided, and what is left is this extension's own standing: a kind of
-the standard set under a name of its own, or taken out.
-
-**The form tried.** An extension (`x-tool-input`, the switch `tool_input`) that registers
-one [layer](design.md#one-way-to-take-part-in-a-step), asked before the gates are. A pending call whose input does not fit its
-tool's `input_schema` is answered as failed, with a result that begins `invalid input:`
-and names the parameter and what it was: ``` `amount` must be integer, and is the text
-"a lot" ```. The tool is not run, the gates are not asked, and the model reads the result
-as any other failure.
-
-The check reads the part of JSON Schema the shipped tools use: `type`, `required`,
-`properties`, `additionalProperties: false`, `items`, `enum`, `anyOf`, `oneOf`, `allOf`.
-A keyword it does not know is not held against an input.
-
-**Try it.** `crates/corduroy-experimental/tests/experimental.rs`, or `tool_input`
-([T10](trials.md#t10-whose-job-is-a-tools-input)).
-
-**What building it answered.**
-
-- It is an extension, and needed nothing of the core or the loop: a layer is asked
-  before the gates are, and reads each tool's schema from `Tools`.
-- A person is no longer asked about a call that could never have run.
-- A call nobody registered a tool for is left to the tools step, which says so.
-
-**What it found.**
-
-1. *Each tool already says it its own way.* `pi-tools` reads its input with a typed
-   decoder and answers `invalid input: invalid type: string "5", expected usize`, with the
-   line and column of the input. That is correct and written for a programmer. What the check adds is one wording for
-   every tool, in words chosen for a model. Whether that is worth a second check is the
-   question a small model answers.
-2. *A schema is a promise the tool may not keep.* `edit` says only `path` is required, and
-   then needs `edits`, or `oldText` with `newText`. An input that fits the schema is still
-   refused by the tool. The check cannot know more than the schema says.
-3. *Refusing is not repairing.* A small model sends `"5"` for 5 and `"true"` for true. The
-   check could mend those and run the call, and that was left out on purpose: the harness
-   would then run a call the model did not write, and the record would hold one input and
-   the tool another. If mending is wanted it is a gate's rewrite or the tool's leniency.
-4. *It costs a parse of every schema at every step,* while calls are pending. Small, and
-   it could be kept by the tools' hash.
-5. *An MCP server's tools are checked too,* since they are tools like any other. Their
-   schemas are the least trusted and the most varied, so that is where an unknown keyword
-   will first be met.
-6. *A small model on this machine could not be made to send a wrong input.* Asked outright
-   to pass `limit` as the text "two", it sent the number 2, with the switch and without,
-   and said it had sent the text. Whether that is the model or its server holding a call
-   to the schema was not looked into. Either way the check had nothing to do there: the
-   inputs it is for have to be found first, and a hosted model or an MCP server is where
-   to look.
-
-**Still to decide.** Whose job it is. If the loop's, whether it is this extension, on in
-the default agent, or the harness's own. What subset of JSON Schema is read, since a
-keyword read later refuses calls that pass today.
-
 ## X16. Two shapers to turn on
 
 *For:* [G19](open-questions.md#g19-who-decides-what-the-model-sees), on a request shaped by
@@ -1294,7 +1228,7 @@ text), and for every prototype above that a person could not reach.
 - *One table.* `[experimental]` in the agent file, a key to a prototype, read by
   `corduroy-cli` (`experimental`). A key sets something on the harness (`tool_seconds`,
   `queue`, `loop`), swaps a part of the `Standard` (`store`), or loads an extension kind
-  whose name begins with `x-` (`tool_input`, `trim_results`, `tool_descriptions`, `go_on`,
+  whose name begins with `x-` (`trim_results`, `tool_descriptions`, `go_on`,
   `fallback`). A key the table does not have is an error, as everywhere in the file.
 - *One list.* `corduroy experiments` prints every switch with the question it is for,
   what it takes and what it does, and which are on. `corduroy check` and `report` say
@@ -3001,7 +2935,6 @@ what an embedder meets early, then what is only untidy.
 | 4 | **A working session cannot be told anything.** A message for a session with a run under way is refused, not kept for its next step (the queue). | `as_it_stands_a_working_session_cannot_be_told_anything` (`tests/embedder.rs`) | [G24](open-questions.md#g24-what-form-does-the-queue-take). *Tried:* the queue in the log, both ways ([X14](#x14-a-message-for-a-session-that-is-working)), off unless the host says |
 | 5 | **A session handed work is its parent again:** the same prompt, model and tools. A session started with its own is decided and not built. | `a_case_is_handed_to_a_session_of_its_own` | Decided, not built: [What an extension can reach](design.md#what-an-extension-can-reach), [What a session runs on](design.md#what-a-session-runs-on) |
 | 6 | **A loop cannot say something to the model as itself.** What it adds is recorded as the person's. Nor can it run a tool call of its own. | `a_loop_of_ones_own_sends_an_answer_back_before_the_run_ends` | Decided, not built: [Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks); [What waits on a decision](#what-waits-on-a-decision) |
-| 7 | **A tool's input is not held to its schema.** | `as_it_stands_a_tools_input_is_not_held_to_its_schema` | Decided: it is the tool's, and stays so in the loop ([B25](open-questions.md#b25-whose-job-is-a-tools-input)). An extension that holds it for a model that needs it can be turned on ([X15](#x15-a-tools-input-held-to-its-schema)), so the test stands and is no longer a gap to close |
 | 9 | **A person's message is text.** A picture reaches the model only through the journal and `take_on`. | `as_it_stands_a_picture_reaches_the_model_only_by_the_journal` | [G13](open-questions.md#g13-can-a-person-send-more-than-text). *Tried:* `Harness::run_message_in` and `corduroy run --attach` ([X19](#x19-prototypes-switched-on-from-the-agent-file)); the journal's route still works, so the test stands |
 | 11 | **A store has nowhere to refuse a session id** but in a commit, which closes the stream. | `a_sessions_file_is_named_so_that_any_id_is_a_safe_name` (`crates/corduroy-folder/tests/folder.rs`) | Decided, built: an id has a grammar, held to where a session is named ([What the record promises](design.md#what-the-record-promises)). Its length is left, so one too long for a file name still closes the stream ([C13](open-questions.md#c13-what-may-a-session-id-contain)) |
 | 12 | **A store has to know two of the loop's topics, and check who wrote an event,** to keep the list of sessions and finish a removal. | `removing_a_session_deletes_its_file_and_keeps_one_started_again` | [C8](open-questions.md#c8-who-may-emit-which-topics); decided: the topics a store may be written against are those marked as contract ([What the record promises](design.md#what-the-record-promises)) |
@@ -3044,7 +2977,8 @@ three places, each with its own copy of the payload, which the core now writes o
 (`corduroy_core::tool::result_payload`); 10, the loop's model, which was
 not one an extension could ask, and is now an entry of the one registry of models
 (`the_loops_model_is_one_an_extension_can_ask`); 32, a run's steps, which had no bound of their own and
-are held to one by the harness ([limits](glossary/runs.md#limits-of-a-run)); and 29, a tool called by
+are held to one by the harness ([limits](glossary/runs.md#limits-of-a-run)); 7, a tool's input, which is the
+tool's own to check; and 29, a tool called by
 another, whose wait took over the outer call and dropped its answer: a call inside a call
 now cannot wait (`call::nested`), and the question of what more it should be is
 [B30](open-questions.md#b30-is-a-call-made-inside-a-call-a-call-of-its-own). Where a line says *Tried*, a

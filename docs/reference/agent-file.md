@@ -383,7 +383,6 @@ line beginning `trying` for each that is.
 | Key | Type | Off | With it on |
 | --- | --- | --- | --- |
 | `tool_seconds` | integer | `0`, or left out | The harness waits this many seconds for a tool call and no longer: the tool is told to stop, as it is when you stop a run, and the call is answered as failed with a result that begins `timed out:`. The run goes on. A tool that does not look for a stop goes on where it runs, and what it returns then is dropped. A call that waits for a sub-agent is not held to it. ([X13](../prototypes.md#x13-a-bound-on-a-tool-call)) |
-| `tool_input` | boolean | `false`, or left out | A tool call whose input does not fit the tool's schema is answered as failed before the gates are asked, with a result that begins `invalid input:` and names the parameter. The tool is not run. Adds the [layer](../glossary/loop.md#layer) `tool-input/check`. ([X15](../prototypes.md#x15-a-tools-input-held-to-its-schema)) |
 | `trim_results` | integer | `0`, or left out | The tool results of the last this-many steps at least are sent to the model whole; an older result longer than 240 bytes is sent as its first line and a note of what was left out. The line between old and new moves that many steps at a time. The log keeps every result whole. Adds the [layer](../glossary/loop.md#layer) `trim-results`. ([X16](../prototypes.md#x16-two-shapers-to-turn-on)) |
 | `tool_descriptions` | string | `"full"`, or left out | `"short"`: each tool is described to the model by the first sentence of its description. Its parameters are sent as they are. Adds the layer `short-tools`. ([X16](../prototypes.md#x16-two-shapers-to-turn-on)) |
 | `go_on` | integer | `0`, or left out | A model whose answer was cut off at the most it may write is asked to go on from where it stopped, this many times in a row at most; the run then ends as `cut-off`, as it would have. Adds the layer `go-on`. ([X17](../prototypes.md#x17-going-on-after-an-answer-that-was-cut-off)) |
@@ -420,7 +419,6 @@ An entry of `harnesses` has these keys, and refuses any other:
 ```toml
 [experimental]
 tool_seconds = 300
-tool_input = true
 trim_results = 4
 ```
 

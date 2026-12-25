@@ -543,27 +543,6 @@ shape has nowhere to record which shape a log holds.
 *Direction.* Decide before the log freezes, since the answer is a field on `state/set` or a
 convention inside the value.
 
-### B25. Whose job is a tool's input?
-
-Neither the core nor the loop checks a call's input against the tool's schema. Each tool
-does, or does not. The size of a result is decided
-([Keeping within what the model holds](design.md#keeping-within-what-the-model-holds)): the
-tool says it, and the harness holds each call and each step to a share of the model's
-context.
-
-Whose job it is is decided (2 December 2026; [What it is for](design.md#what-it-is-for)):
-the tool's. The harness does not know what tools there are and holds no input to a schema
-on a tool's behalf; an extension that does so for a model that needs it is one an agent
-file may turn on.
-
-*Direction.* What is left is the standing of that extension: whether it becomes a kind of
-the standard set, and under which name, or is taken out.
-
-*Prototype.* [X15](prototypes.md#x15-a-tools-input-held-to-its-schema): such an
-extension, which registers a step ahead of the gates, switched on with `tool_input`. It
-found that each tool already says what is wrong in its own words, that a schema says less
-than its tool then asks for, and that refusing an input is not the same as mending one.
-
 ### B26. How are tool names kept apart?
 
 There is one flat set of names, and the second plugin to register a name is refused. The

@@ -7,7 +7,6 @@
 //! ```toml
 //! [experimental]
 //! tool_seconds = 120            # a tool call is given up on after two minutes
-//! tool_input = true             # a call whose input does not fit its schema is refused
 //! trim_results = 4              # tool results older than the last steps are sent as stubs
 //! tool_descriptions = "short"   # tools are described to the model in a sentence
 //! go_on = 2                     # a cut-off answer is asked to go on, twice at most
@@ -50,7 +49,7 @@ use corduroy_experimental::prompt_order::PROMPT_ORDER as PROMPT_ORDER_LAYER;
 use corduroy_experimental::together::TOGETHER;
 use corduroy_experimental::{
     ACP_AGENT, ACP_CLIENT, ADD_ON_SHAPING, ASK_AGAIN, CALLS_TOGETHER, FALLBACK, GO_ON, PACKAGES,
-    PROMPT_ORDER, SCHEDULER, SHORT_TOOLS, TOOL_INPUT, TRIM_RESULTS, page_json,
+    PROMPT_ORDER, SCHEDULER, SHORT_TOOLS, TRIM_RESULTS, page_json,
 };
 use corduroy_harness::core::LogError;
 use corduroy_harness::core::model::split_name;
@@ -69,10 +68,6 @@ pub struct Experimental {
     /// Seconds a tool call is waited for. 0, or left out, is until its tool returns.
     #[serde(default)]
     pub tool_seconds: Option<u64>,
-    /// Whether a tool call whose input does not fit its tool's schema is refused before
-    /// the gates are asked.
-    #[serde(default)]
-    pub tool_input: Option<bool>,
     /// How many steps' tool results are sent whole at the least; older ones are sent as
     /// stubs. 0, or left out, sends every result whole.
     #[serde(default)]
@@ -194,20 +189,13 @@ pub struct Switch {
 }
 
 /// Every switch, in the order `corduroy experiments` lists them.
-pub const SWITCHES: [Switch; 21] = [
+pub const SWITCHES: [Switch; 20] = [
     Switch {
         key: "tool_seconds",
         question: "G15",
         takes: "seconds; 0 is off",
         does: "the harness stops waiting for a tool call after this long: the tool is told \
                to stop, and the model that the call timed out",
-    },
-    Switch {
-        key: "tool_input",
-        question: "B25",
-        takes: "true or false",
-        does: "a tool call whose input does not fit the tool's schema is refused before \
-               the gates are asked, and the model is told which parameter is wrong",
     },
     Switch {
         key: "trim_results",
@@ -368,7 +356,7 @@ pub const SWITCHES: [Switch; 21] = [
 
 /// The switches there were, each with what became of it: a file that still has one is told
 /// so where it is read, and not only that no such key exists.
-const RETIRED: [(&str, &str); 2] = [
+const RETIRED: [(&str, &str); 3] = [
     (
         "step_limit",
         "every run is held to 1000 steps in a row that ask the model nothing",
@@ -377,6 +365,10 @@ const RETIRED: [(&str, &str); 2] = [
         "js_add_ons",
         "the command loads WebAssembly add-ons, and one in JavaScript is built into a \
          component with corduroy-js",
+    ),
+    (
+        "tool_input",
+        "each tool says itself what is wrong with its input",
     ),
 ];
 
@@ -470,7 +462,6 @@ impl Experimental {
         };
         let values = [
             count(self.tool_seconds),
-            self.tool_input.filter(|on| *on).map(|on| on.to_string()),
             count(self.trim_results),
             word(&self.tool_descriptions, "full"),
             count(self.go_on),
@@ -677,9 +668,6 @@ impl Experimental {
                 config,
             });
         };
-        if self.tool_input == Some(true) {
-            part("tool-input", TOOL_INPUT, json!({}));
-        }
         if let Some(keep) = self.trim_results.filter(|keep| *keep > 0) {
             part("trim-results", TRIM_RESULTS, json!({"keep": keep}));
         }
@@ -796,7 +784,7 @@ mod tests {
     fn every_key_is_a_switch_and_every_switch_a_key() {
         // Every switch turned on, by the key the table lists it under.
         let file = agent(
-            "[experimental]\ntool_seconds = 120\ntool_input = true\ntrim_results = 4\n\
+            "[experimental]\ntool_seconds = 120\ntrim_results = 4\n\
              tool_descriptions = \"short\"\ngo_on = 2\nfallback = \"other/small\"\n\
              queue = \"steer\"\nstore = \"folder\"\n\
              packages = true\nscheduler = true\nshaping = true\npage_json = true\n\
@@ -825,7 +813,6 @@ mod tests {
         assert_eq!(
             kinds,
             [
-                "x-tool-input",
                 "x-trim-results",
                 "x-short-tools",
                 "x-go-on",
@@ -880,7 +867,7 @@ mod tests {
     #[test]
     fn each_key_has_a_value_that_turns_it_off() {
         let file = agent(
-            "[experimental]\ntool_seconds = 0\ntool_input = false\ntrim_results = 0\n\
+            "[experimental]\ntool_seconds = 0\ntrim_results = 0\n\
              tool_descriptions = \"full\"\ngo_on = 0\nfallback = \"\"\nqueue = \"off\"\n\
              store = \"file\"\nloop = \"\"\nharnesses = {}\n\
              packages = false\nscheduler = false\nshaping = false\n\
@@ -929,7 +916,7 @@ mod tests {
             "{listed}"
         );
         assert!(
-            listed.contains("off  tool_input  (B25; true or false)"),
+            listed.contains("off  packages  ("),
             "{listed}"
         );
         for switch in SWITCHES {
