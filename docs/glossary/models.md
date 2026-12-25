@@ -66,7 +66,8 @@ a loop inside a plugin.
 ### scripted provider
 
 `ScriptedProvider`: a provider that answers with the messages it was given, in order. It is
-how tests drive the real loop with no network and no model.
+how tests drive the real loop with no network and no model. It is in a crate of its own,
+`corduroy-scripted`.
 
 ### oi-kit
 

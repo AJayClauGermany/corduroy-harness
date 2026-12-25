@@ -20,11 +20,6 @@
 //! hand work over: sessions, a prompt and its end, progress, a stop, and a question.
 //! What it leaves out is listed with each side.
 
-#![expect(
-    clippy::multiple_crate_versions,
-    reason = "`corduroy-harness`'s wasmtime dependency tree pulls several versions of shared crates"
-)]
-
 mod protocol;
 
 pub use protocol::{

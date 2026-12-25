@@ -12,9 +12,9 @@ use corduroy_experimental::together::TOGETHER;
 use corduroy_harness::core::{
     LogError, Message, Query, Scope, TOOLS, ToolCall, ToolSpec, Tools, plugin_fn, tool_fn,
 };
-use corduroy_harness::scripted::{ScriptedProvider, say};
-use corduroy_harness::wasm::WasmRuntime;
 use corduroy_harness::{Harness, Status};
+use corduroy_scripted::{ScriptedProvider, say};
+use corduroy_std::wasm::WasmRuntime;
 use corduroy_std::{Asked, Extensions, Places};
 use corduroy_test_support::{add_on, scratch};
 use serde_json::{Value, json};

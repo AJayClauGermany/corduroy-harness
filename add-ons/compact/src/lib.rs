@@ -161,7 +161,7 @@ impl AddOn for Compact {
                     }],
                 };
                 let summary = llm::complete(&config.model, &request)
-                    .map_err(|error| CallError::Failed(format!("{error:?}")))?;
+                    .map_err(|error| CallError::Failed(error.said().to_owned()))?;
                 Ok(json!({ "summary": summary }).to_string())
             }
             method => Err(CallError::Unknown(format!("method `{method}`"))),

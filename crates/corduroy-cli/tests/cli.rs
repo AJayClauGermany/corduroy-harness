@@ -432,7 +432,7 @@ fn the_providers_settings_reach_the_model() {
 }
 
 /// A prompt given with an id is run once: given again, by a program that sent it again
-/// after a timeout, it is not run and the command says so and succeeds. A prototype (G30).
+/// after a timeout, it is not run and the command says so and succeeds.
 #[test]
 fn a_prompt_given_again_with_its_id_is_not_run_again() {
     let workspace = scratch("cli-message-id");

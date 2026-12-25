@@ -82,9 +82,10 @@ The docs also call these a run's *budgets*.
   [restart limit](#restart-of-a-run), or the [stop reason](models.md#stop-reason) `limit`.
 - **Planned:** cost as a fourth, limits a session is started with, and a child's nested in
   its starter's.
-- **A prototype:** `step_limit`, the steps in a row that may ask the model nothing, which
-  ends the run as `failed`
-  ([X43](../prototypes.md#x43-a-bound-on-steps-that-ask-the-model-nothing)).
+- Beside them the harness holds every run, whatever its loop, to 1000 steps in a row that ask
+  the model nothing, and ends one past that as `failed`: none of the three above ends a run
+  that goes round without asking. A host that builds on the loop may say another figure or
+  none (`Harness::with_step_limit`); the agent file has no key for it.
 
 ## Waits
 
@@ -123,8 +124,9 @@ waits for the signal `<owner>/<call id>`, and the host lists the calls that wait
 page's promise, another thread, another process) and brings what it came to
 (`Harness::carry_out`). Each errand says whether its tool is `replay_safe`, which decides
 whether one found without its work (after a reload or a restart) is made again; one that is
-not is answered as interrupted (`errand::Undone::interrupted`). Built and decided (G29),
-from [X41](../prototypes.md#x41-errands-a-tools-work-done-by-the-host).
+not is answered as interrupted (`errand::Undone::interrupted`). A host with several
+plugins does all of theirs in one call, and `Errand::owner` says whose each is. Built and
+decided ([G29](../open-questions.md#g29-how-does-a-tool-do-work-that-outlasts-its-call)).
 
 - **Not** a [child session](sessions.md#child-session), which is an agent's work and not the host's.
 
@@ -137,8 +139,8 @@ It is recorded as `run/stop`, the running tool is told through the current call,
 yet begun are answered as not run, and the run ends as `stopped`.
 
 The running tool learns of it by looking (`call::stopping`), or, where it is blocked and
-cannot look, by being told (`call::on_stop`, a prototype:
-[X32](../prototypes.md#x32-told-of-a-stop-not-only-asking)).
+cannot look, by being told (`call::on_stop`). Both come from one thing, the `call::Stop` the
+call is served with, which only its `ask` sets.
 
 - **Not** a [stop reason](models.md#stop-reason), which is why a model stopped
   writing.

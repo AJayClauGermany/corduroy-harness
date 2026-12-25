@@ -126,8 +126,6 @@ pub const MESSAGE_WAITING: &str = "message/waiting";
 /// `via`. Its payload names the id, `via` (where it was given through a plugin) and `recorded`, the
 /// event the message was recorded as the first time, which is also its cause. Nothing acts
 /// on it by default; it is there so that something can tell the person later.
-///
-/// **A prototype** of what is decided (G30 in `docs/open-questions.md`).
 pub const MESSAGE_REPEATED: &str = "message/repeated";
 
 /// Topic of the event that ends a run.
@@ -145,6 +143,9 @@ pub fn ends_run(topic: &str) -> bool {
 
 /// Topic of the event that reports what a model request cost.
 const USAGE: &str = "usage";
+
+/// Topic of the event that records what a model a plugin asked answered, and what it cost.
+const LLM_RESPONSE: &str = "llm/response";
 
 /// Topic of the event that records a request going out to the model.
 pub const MODEL_REQUEST: &str = "model/request";
@@ -970,7 +971,13 @@ impl Sessions {
 #[derive(Debug, Clone)]
 pub struct Session {
     id: SessionId,
-    messages: Vec<Message>,
+    /// Shared with the journal until it adds to the conversation, so that a look at the
+    /// session, which a step takes several of, copies none of it.
+    #[expect(
+        clippy::rc_buffer,
+        reason = "the journal adds to it in place while no session holds it; a slice would be copied at every message"
+    )]
+    messages: Arc<Vec<Message>>,
     /// The summary that stands in for the messages before index `.1`, for the model.
     summary: Option<(String, usize)>,
     /// Why the model stopped the last time it answered, if its provider said.
@@ -1139,8 +1146,8 @@ const COUNTS: [&str; 5] = [
 /// over the requests whose provider gave it.
 ///
 /// A prototype of a total the harness keeps (G17 in `docs/open-questions.md`; see
-/// `docs/prototypes.md`). It counts the session's own requests: not those of a session it
-/// started, and not a model a plugin asked.
+/// `docs/prototypes.md`). It counts what was spent in the session, the requests plugins made
+/// for it included, and not what a session it started spent.
 #[derive(Debug, Clone, Copy)]
 struct Used {
     requests: u64,
@@ -1498,7 +1505,13 @@ pub(crate) enum Progress {
 }
 
 struct State {
-    messages: Vec<Message>,
+    /// Shared with every [`Session`] handed out: copied, once, by a change made while one is
+    /// still held.
+    #[expect(
+        clippy::rc_buffer,
+        reason = "the journal adds to it in place while no session holds it; a slice would be copied at every message"
+    )]
+    messages: Arc<Vec<Message>>,
     /// The `message` event each of `messages` came from, in the same order.
     message_ids: Vec<EventId>,
     /// The latest summary, and the first `message` event it does not stand for.
@@ -1518,6 +1531,8 @@ struct State {
     written: u64,
     /// What the model requests since a person last wrote used in all.
     used: Used,
+    /// The message the run began with, from which what plugins asked a model is counted.
+    run_from: Option<EventId>,
     /// The index of the message the current turn began with: the last person's message
     /// that began a run. See [`Session::turn`].
     turn_from: Option<usize>,
@@ -1712,9 +1727,9 @@ impl Batch {
 }
 
 impl State {
-    const fn new() -> Self {
+    fn new() -> Self {
         Self {
-            messages: Vec::new(),
+            messages: Arc::default(),
             message_ids: Vec::new(),
             compaction: None,
             input_tokens: 0,
@@ -1724,6 +1739,7 @@ impl State {
             stopped: None,
             written: 0,
             used: Used::NONE,
+            run_from: None,
             turn_from: None,
             asides: Vec::new(),
             notes: BTreeMap::new(),
@@ -1770,11 +1786,13 @@ impl State {
         if !resolved {
             return;
         }
-        let messages = core::mem::take(&mut self.messages);
-        self.messages = messages
-            .into_iter()
-            .map(|message| self.resolved(message))
-            .collect();
+        let messages = Arc::unwrap_or_clone(core::mem::take(&mut self.messages));
+        self.messages = Arc::new(
+            messages
+                .into_iter()
+                .map(|message| self.resolved(message))
+                .collect(),
+        );
     }
 
     /// `message` with the result of each call whose signal came in place of its placeholder.
@@ -1807,6 +1825,7 @@ impl State {
         if message.role == Role::User && !message.is_tool_results() && !self.unfinished {
             self.written = 0;
             self.used = Used::NONE;
+            self.run_from = Some(id);
             self.turn_from = Some(self.messages.len());
         }
         if message.role == Role::User && !message.is_tool_results() {
@@ -1822,7 +1841,7 @@ impl State {
         }
         let message = self.resolved(message);
         self.added = self.added.saturating_add(size(&message));
-        self.messages.push(message);
+        Arc::make_mut(&mut self.messages).push(message);
         self.message_ids.push(id);
         self.asides.clear();
         self.unfinished = true;
@@ -1881,7 +1900,7 @@ impl State {
             .map(|(summary, keep_from)| (summary.clone(), self.kept_from(*keep_from)));
         Session {
             id: id.clone(),
-            messages: self.messages.clone(),
+            messages: Arc::clone(&self.messages),
             summary,
             stopped: self.stopped,
             written: self.written,
@@ -1916,7 +1935,7 @@ impl State {
             }
             None => 0,
         };
-        for (id, message) in self.message_ids.iter().zip(&self.messages).skip(from) {
+        for (id, message) in self.message_ids.iter().zip(self.messages.iter()).skip(from) {
             view.push((Some(*id), message.clone()));
         }
         view
@@ -2228,7 +2247,7 @@ impl Journal {
     }
 
     /// As [`record_from`](Self::record_from), with the message id the message was given
-    /// with, if any: the event's payload holds it under `message_id`. A prototype: see
+    /// with, if any: the event's payload holds it under `message_id`. See
     /// [`said_as`](Self::said_as).
     pub(crate) fn record_given(
         &self,
@@ -2258,7 +2277,7 @@ impl Journal {
     /// The event a message given through `via` (`None` for the host itself) with the message
     /// id `id` was recorded as, if the session holds one: as said, or as waiting to be said.
     ///
-    /// **A prototype** of what is decided (G30 in `docs/open-questions.md`): an id is the
+    /// An id is the
     /// front end's, optional, and held within the plugin that gave it, so two front ends
     /// that both count from 1 do not refuse each other's messages. The whole session is
     /// searched, through an index gathered as the session is read from the stream, so ids
@@ -2771,24 +2790,6 @@ impl Journal {
         self.bring_output(name, brought, None, &ToolOutput::text(payload))
     }
 
-    /// [`bring`](Self::bring), with what the work the signal brings came to, as its tool
-    /// would say it ([`Returned`]): the `signal` and each `tool/result` record it as
-    /// `"returned"`.
-    ///
-    /// # Errors
-    ///
-    /// Fails if the signal cannot be stored.
-    pub fn bring_returned(
-        &self,
-        name: &str,
-        brought: Brought,
-        payload: &str,
-        returned: Option<Returned>,
-    ) -> Result<bool> {
-        let output = ToolOutput::text(payload).with_returned(returned.unwrap_or_default());
-        self.bring_output(name, brought, None, &output)
-    }
-
     /// [`bring`](Self::bring), with a whole result: its blocks (text and images, as a
     /// tool's result has them) and what it came to ([`ToolOutput::returned`]), and, where
     /// `brought` is not `ok`, why, as a word of the closed list ([`Failure`]; what
@@ -2983,9 +2984,8 @@ impl Journal {
     pub(crate) fn end_turn(&self, end: &End) -> Result<()> {
         let _settling = self.settling();
         let mut payload = end.payload();
-        // A prototype (G17): what the run's own model requests used, added up here.
-        let used = self.state(|state| state.used.total());
-        if let (Some(used), Some(fields)) = (used, payload.as_object_mut()) {
+        // A prototype (G17): what the run's model requests used, added up here.
+        if let (Some(used), Some(fields)) = (self.spent()?.total(), payload.as_object_mut()) {
             fields.insert("used".to_owned(), used);
         }
         let draft = Draft::new(Source::Harness, RUN_END)
@@ -2998,6 +2998,26 @@ impl Journal {
             state.ended = Some(end.clone());
         });
         Ok(())
+    }
+
+    /// What the run used so far: the session's own model requests, and those plugins made
+    /// for it, which are the plugins' events and so not in the session's account of itself.
+    fn spent(&self) -> Result<Used> {
+        let (mut used, from) = self.state(|state| (state.used, state.run_from));
+        let Some(from) = from else {
+            return Ok(used);
+        };
+        let made = Query::all()
+            .session(self.id.clone())
+            .topics(LLM_RESPONSE)
+            .after(from);
+        for event in self.events.read(&made)? {
+            let answer: Value = serde_json::from_str(&event.payload).unwrap_or(Value::Null);
+            if answer.get("ok") == Some(&Value::Bool(true)) {
+                used.add(&answer);
+            }
+        }
+        Ok(used)
     }
 
     /// Record that the unfinished run is being picked up again. Returns how many times that
@@ -3036,6 +3056,7 @@ impl State {
     fn begin_branch(&mut self) {
         (self.unfinished, self.restarts, self.ended) = (false, 0, None);
         (self.written, self.used, self.overflowed) = (0, Used::NONE, false);
+        self.run_from = None;
         // What waited to be said to the other session was not said to this one.
         self.queued.clear();
         self.asides.clear();
@@ -3465,17 +3486,30 @@ mod tests {
     }
 
     #[test]
+    fn a_look_at_a_session_copies_no_message_and_does_not_change_under_its_holder() {
+        let journal = Journal::new(SessionId::new("main"), Arc::default()).unwrap();
+        journal.record(&Message::user().text("one")).unwrap();
+        let (first, second) = (journal.session(), journal.session());
+        assert!(Arc::ptr_eq(&first.messages, &second.messages));
+
+        journal.record(&Message::assistant().text("two")).unwrap();
+
+        assert_eq!(first.conversation().len(), 1);
+        assert_eq!(journal.session().conversation().len(), 2);
+    }
+
+    #[test]
     fn the_model_sees_a_summary_and_alternating_roles() {
         let session = Session {
             id: SessionId::new("main"),
-            messages: vec![
+            messages: Arc::new(vec![
                 Message::user().text("old question"),
                 Message::assistant().text("old answer"),
                 Message::user().text("new question"),
                 Message::user().text("and another thing"),
                 Message::assistant().call(ToolCall::new("1", "read", "{}")),
                 Message::user().result(ToolResult::new("1", true, "text")),
-            ],
+            ]),
             summary: Some(("they talked".into(), 2)),
             stopped: None,
             written: 0,

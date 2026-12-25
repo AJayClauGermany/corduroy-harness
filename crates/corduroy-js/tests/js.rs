@@ -1,14 +1,13 @@
-//! The prototype add-on host that is not WebAssembly (F7; X36), held to the same checks
+//! The add-on host that is not WebAssembly, held to the same checks
 //! as the reference one, and to what a sandbox must take away.
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use corduroy_add_on::{AddOnHost, Load, RESTARTED, STOPPED, TRAPPED};
 use corduroy_conformance::add_on::{Probe, check};
-use corduroy_core::call::{self, Serve};
+use corduroy_core::call::{Serve, Stop};
 use corduroy_core::{
     App, EventStream, FiberState, GATES, Gates, Query, SessionId, TOOLS, ToolError, Tools,
 };
@@ -103,16 +102,16 @@ fn a_stop_ends_the_call_and_what_the_call_raised_belongs_to_its_session() {
     let host = JsHost::new(scratch("js-stop"));
     let (_app, tools, events, _state) = loaded(&host, "odd.js").unwrap();
     let spin = tools.get("odd__spin").unwrap();
-    let flag = Arc::new(AtomicBool::new(false));
-    let stopping = Arc::clone(&flag);
+    let stop = Stop::new();
+    let asking = stop.clone();
     let asks = std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(100));
-        call::stop(&stopping);
+        asking.ask();
     });
     let session = SessionId::new("s1");
     let (stopped, _waits) = Serve::session(session.clone())
         .call("c1")
-        .stopped_by(flag)
+        .stopped_by(stop)
         .run(|| spin.call("{}"));
     asks.join().unwrap();
     let stopped = stopped.unwrap_err().to_string();

@@ -22,7 +22,7 @@
 //!
 //! ```
 //! use std::sync::Arc;
-//! use corduroy_harness::scripted::{ScriptedProvider, say};
+//! use corduroy_scripted::{ScriptedProvider, say};
 //! use corduroy_harness::{End, Harness, HarnessError, Loop, Run, Status, Step};
 //!
 //! /// Ask the model once, without tools, and take what it says.
@@ -346,7 +346,7 @@ impl<'run> Run<'run> {
             return Ok(Err(not_given(&call.name)));
         }
         let reached = harness.reach().for_plugin(plugin);
-        let serve = self.journal.serve().stopped_by(self.stop.flag());
+        let serve = self.journal.serve().stopped_by(self.stop.told());
         // Whether the tool failed is in its `tool/result`, for whoever asked to read there.
         let made = blocking(move || {
             serve.run(|| drop(reached.call_tool_as(&call.id, &call.name, &call.input)))

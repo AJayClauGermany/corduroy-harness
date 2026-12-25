@@ -10,7 +10,8 @@ The crates are not on crates.io yet; depend on them by path (or by git):
 
 ```toml
 [dependencies]
-corduroy-harness = { path = "../corduroy-harness" }                       # the loop, the core, the add-on host
+corduroy-harness = { path = "../corduroy-harness" }                       # the loop and the core
+corduroy-wasm = { path = "../corduroy-harness/crates/corduroy-wasm" }           # the WebAssembly add-on host
 corduroy-providers = { path = "../corduroy-harness/crates/corduroy-providers" }  # real models
 corduroy-jsonl = { path = "../corduroy-harness/crates/corduroy-jsonl" }         # the log on disk
 corduroy-shell = { path = "../corduroy-harness/crates/corduroy-shell" }         # a shell kernel
@@ -25,7 +26,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use corduroy_harness::core::Scope;
-use corduroy_harness::wasm::WasmRuntime;
+use corduroy_wasm::WasmRuntime;
 use corduroy_harness::{Harness, Status};
 use corduroy_providers::ProviderSpec;
 use corduroy_shell::shell_kernel;
@@ -87,12 +88,13 @@ What to know:
 
 ## Test without a model
 
-`ScriptedProvider` answers with the messages you give it, in order, so a test drives the
+`ScriptedProvider`, in `corduroy-scripted`, answers with the messages you give it, in
+order, so a test drives the
 real loop, real plugins and real gates with no network:
 
 ```rust
 use corduroy_harness::Harness;
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
+use corduroy_scripted::{ScriptedProvider, call, say};
 use serde_json::json;
 
 let model = ScriptedProvider::new([

@@ -58,7 +58,6 @@ use std::sync::Arc;
 use add_on_host::MakeHost;
 pub use corduroy_chatgpt as chatgpt;
 use corduroy_harness::core::{Event, EventStream, LogError, SessionId};
-pub use corduroy_harness::wasm;
 pub use corduroy_http as http;
 pub use corduroy_jsonl as jsonl;
 pub use corduroy_keyring as keyring;
@@ -67,6 +66,7 @@ pub use corduroy_mcp as mcp;
 pub use corduroy_page as page;
 pub use corduroy_providers as providers;
 pub use corduroy_shell as shell;
+pub use corduroy_wasm as wasm;
 pub use extension::{
     Asked, Built, CHATGPT_SECRET, COMPACTION_LAYER, ENV_SECRET, Extensions, KEYRING_SECRET, MCP,
     NUDGES, OLD_KEYRING, PAGE, kernel_kind, secret_kind,

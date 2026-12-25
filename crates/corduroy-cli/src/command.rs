@@ -104,8 +104,7 @@ struct Options {
     progress_apart: Option<bool>,
     /// Pictures to send with the prompt of `run`. A prototype (G13).
     attach: Vec<PathBuf>,
-    /// The message id of the prompt of `run`, so that one given again is not run again. A
-    /// prototype (G30).
+    /// The message id of the prompt of `run`, so that one given again is not run again.
     id: Option<String>,
     version: bool,
     /// Whether `-h` or `--help` was given.

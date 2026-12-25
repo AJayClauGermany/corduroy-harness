@@ -29,7 +29,6 @@ corduroy-wasm = { path = "crates/corduroy-wasm", version = "0.1.0" }
 corduroy-jsonl = { path = "crates/corduroy-jsonl", version = "0.1.0" }
 corduroy-folder = { path = "crates/corduroy-folder", version = "0.1.0" }
 # A prototype: an add-on host that is not WebAssembly (F7).
-corduroy-js = { path = "crates/corduroy-js", version = "0.1.0" }
 corduroy-conformance = { path = "crates/corduroy-conformance", version = "0.1.0" }
 corduroy-shell = { path = "crates/corduroy-shell", version = "0.1.0" }
 corduroy-http = { path = "crates/corduroy-http", version = "0.1.0" }
@@ -42,6 +41,8 @@ corduroy-providers = { path = "crates/corduroy-providers", version = "0.1.0" }
 corduroy-std = { path = "crates/corduroy-std", version = "0.1.0" }
 corduroy-experimental = { path = "crates/corduroy-experimental", version = "0.1.0" }
 corduroy-test-support = { path = "crates/corduroy-test-support", version = "0.1.0" }
+# A model that replays a script, for tests and demos.
+corduroy-scripted = { path = "crates/corduroy-scripted", version = "0.1.0" }
 # The core's lock when it is built without the standard library: the device supplies it.
 critical-section = "1.2.0"
 # Synchronous embedding: no async runtime, and no WASI, so add-ons get no ambient authority.
@@ -97,7 +98,7 @@ categories.workspace = true
 workspace = true
 
 [features]
-default = ["tokio", "wasm"]
+default = ["tokio"]
 # The standard library. Without it the loop, like the core, needs only an allocator and
 # runs on a microcontroller, with `critical-section` for its locks.
 std = ["corduroy-core/std", "anyhow/std", "base64/std", "serde_json/std"]
@@ -107,14 +108,9 @@ std = ["corduroy-core/std", "anyhow/std", "base64/std", "serde_json/std"]
 tokio = ["std", "dep:tokio"]
 # The lock of a harness built without `std`, from whatever implementation the device provides.
 critical-section = ["corduroy-core/critical-section"]
-# Add-ons, through wasmtime (`corduroy_harness::wasm`). Without it the harness runs
-# extensions only and carries no WebAssembly runtime. Extensions themselves (the
-# shell kernel, the file log, providers) are not the loop's: `corduroy-std` gathers them.
-wasm = ["std", "dep:corduroy-wasm"]
 
 [dependencies]
 corduroy-core = { workspace = true }
-corduroy-wasm = { workspace = true, optional = true }
 base64 = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
@@ -124,68 +120,71 @@ tokio = { workspace = true, optional = true }
 [dev-dependencies]
 corduroy-add-on = { workspace = true, features = ["std"] }
 corduroy-backends = { workspace = true, features = ["std"] }
-# Extensions the demo and the tests plug in: a shell kernel and a log in a file.
+# Extensions the demo and the tests plug in: a shell kernel, a log in a file and the
+# WebAssembly add-on host.
 corduroy-jsonl = { workspace = true }
+corduroy-scripted = { workspace = true }
 corduroy-shell = { workspace = true }
 corduroy-test-support = { workspace = true }
+corduroy-wasm = { workspace = true }
 tokio = { workspace = true }
 
-# The demo and the tests that load add-ons.
+# The demo and the tests that load add-ons, which run on tokio.
 [[example]]
 name = "demo"
-required-features = ["wasm"]
+required-features = ["tokio"]
 
 [[test]]
 name = "pair"
-required-features = ["wasm"]
+required-features = ["tokio"]
 
 [[test]]
 name = "setup"
-required-features = ["wasm"]
+required-features = ["tokio"]
 
 [[test]]
 name = "add_ons"
-required-features = ["wasm"]
+required-features = ["tokio"]
 
 [[test]]
 name = "asks"
-required-features = ["wasm"]
+required-features = ["tokio"]
 
 [[test]]
 name = "baseline"
-required-features = ["wasm"]
+required-features = ["tokio"]
 
 [[test]]
 name = "plugin_depth"
-required-features = ["wasm"]
+required-features = ["tokio"]
 
 [[test]]
 name = "providers"
-required-features = ["wasm"]
+required-features = ["tokio"]
 
 [[test]]
 name = "replacement"
-required-features = ["wasm"]
+required-features = ["tokio"]
 
 [[test]]
 name = "review"
-required-features = ["wasm"]
+required-features = ["tokio"]
 
 [[test]]
 name = "subagents"
-required-features = ["wasm"]
+required-features = ["tokio"]
 
 [[test]]
 name = "tool_progress"
-required-features = ["wasm"]
+required-features = ["tokio"]
 
 [[test]]
 name = "viewer"
-required-features = ["wasm"]
+required-features = ["tokio"]
 
 [[test]]
 name = "workspace_add_ons"
-required-features = ["wasm"]
+required-features = ["tokio"]
 
 # A tool that blocks until it is stopped needs another thread to stop it from.
 [[test]]

@@ -272,17 +272,12 @@ a fixture and loaded by every later add-on host
 `corduroy-harness`; a snapshot of `wit/corduroy.wit`'s exports, shared types and each
 interface's functions, so that a changed one fails and an added one is seen; a log file of
 every schema version from 1.0 on kept as a fixture and read back in a test. The same check
-can hold the list of places marked for growth, so that an addition anywhere else fails. The
-trusted base is kept to a budget ([What is safe by default](design.md#what-is-safe-by-default)):
-set its figures (lines, dependencies, the WebAssembly engine counted with them) and say
-which check fails when one is passed. For
+can hold the list of places marked for growth, so that an addition anywhere else fails. For
 the add-on fixtures, decide which guest languages are kept and where: a JavaScript or
 Python add-on is 12 to 19 MB, which is a lot to hold in the repository for every release.
 
-*Prototype.* [X4](prototypes.md#x4-the-trusted-base-measured): a script that measures the
-trusted base (10 713 lines; 19 crates from outside without the WebAssembly engine and 110
-with it) and compares it with a budget file. It only measures: the file holds the day's
-figures, and nothing fails on it.
+*Built.* The trusted base is held to its [budget](glossary/project.md#trusted-base) by
+`scripts/check.sh`.
 
 ### A5. What carries the version 1.0, and are the versions tied?
 
@@ -347,12 +342,25 @@ is internal.
 
 *Direction.* A public test suite per trait an extension implements, in the stable set.
 
-*Prototype.* [X12](prototypes.md#x12-checks-for-what-someone-else-implements): a crate of
-checks for a store, an HTTP client and a kernel, which what ships passes and which catches
-a client that follows a redirect, a kernel deaf to a stop and a store that forgets where
-numbering carries on. It found that the rule that matters most (a batch whole or not at
-all) cannot be checked from outside a store, that stores share no way of being opened, and
-that a provider's rules are not a kit's to check.
+*Built.* `corduroy-conformance`: a function for each of four traits (`Log`, `HttpClient`,
+`Kernel`, `AddOnHost`), handed the implementation, which returns every rule it found broken.
+It holds what ships to its rules, here and in `corduroy-js`, and catches implementations that
+break one rule each. It has no test framework in it and needs nothing the core keeps to
+itself, so it could be published as it is. What it cannot do bears on whether it should be:
+
+- That a batch is stored whole or not at all is about what a crash leaves, and a check that
+  is handed a store cannot crash it. A store could offer a way to cut a write short, or the
+  rule is left to prose.
+- Stores share no way of being opened, so the store and how it is opened are checked
+  together.
+- That a process starts from an empty environment, and the cap on a cell's output, are not
+  checked.
+- A provider has no check: its rules need a fake of each API it speaks, which is its own
+  test.
+
+*Still to decide.* Whether it is published at 1.0 and for which traits, and whether its rules
+are the contract, so that passing is what "implements `Log`" means, or an aid beside the
+documentation.
 
 ## B. Core: types and traits
 
@@ -478,11 +486,12 @@ declarations are part of that prefix too, so a shaper that changes the tools
 ([B11](#b11-are-tools-one-flat-global-set)).
 
 *Prototype.* [X30](prototypes.md#x30-prompt-parts-that-vary-sent-last), behind the switch
-`prompt_order`: a native part says it varies (`PromptPart::varies`, a default of no), the
-harness also counts a part it saw change, and the parts that vary are sent after the rest.
-It found that what a part says is not enough, since an add-on cannot say it and the shipped
-parts that vary most (`memory`, `todo`) do not know that they do; and that a part which
-comes and goes moves what follows it just as one that changes does.
+`prompt_order`: a native part says it varies (`PromptPart::varies`, a default of no), a part
+seen to change counts as one too, and the parts that vary are sent after the conversation. It
+found that order inside the system prompt gains next to nothing (65 % of each request kept,
+against 66 %), since the conversation comes after the whole of it, and that sending what
+varies after the conversation keeps 91 %. So the question is less in what order the parts are
+than which of them belong in the system prompt at all.
 
 ### B11. Are tools one flat, global set?
 
@@ -539,50 +548,6 @@ settle on their own.
 connected harness used only the second: everything it records is recorded on a thread of
 its own, which serves nothing.
 
-### B17. Does the current call follow work to another thread?
-
-It is thread-local (`core/call.rs:56`). An extension that hands a tool call to another
-thread loses the session, the waits and the stop flag, and there is no way to carry them.
-
-It now loses more. The current call is to carry what the session is granted
-([What an extension can reach](design.md#what-an-extension-can-reach)), so work done on a
-thread without it is done under no session's limits at all.
-
-One part is decided ([What a session runs on](design.md#what-a-session-runs-on)): a host
-call made with no current call, from a thread that is not the host's own, is refused.
-
-*Direction.* A handle that captures the current call and enters it elsewhere, in the core
-before the freeze. An add-on is to have an instance for each session, so its own host calls
-keep their session whatever the thread; what loses it is native code that calls a tool or a
-kernel from a thread of its own. What is left is whether the prototype's handle is the one,
-and whether a wait said on the other thread reaches the call by itself.
-
-*Prototype.* [X6](prototypes.md#x6-the-current-call-carried-to-another-thread):
-`call::carry` and `Carried::enter`, an addition to the core's `call`. It found that a wait
-said on the other thread does not reach the call unless the tool says it again, and that
-nothing makes a tool carry its call.
-
-*Found by review.* A tool whose work is a future
-([G29](#g29-how-does-a-tool-do-work-that-outlasts-its-call)) is polled on whichever thread
-its executor chooses, so it has to enter the call around every poll and not once around the
-work. That is the case X6 lists as not tried, and the first a native tool on a runtime
-meets. Say whether the handle is meant for it.
-
-### B19. Is polling the only way to learn of a stop?
-
-`call::stopping()` is asked "now and then". Nothing wakes work that is blocked. A plugin
-whose call has returned, and which waits to raise a signal, hears of a stop as an event
-([What an extension can reach](design.md#what-an-extension-can-reach)).
-
-*Direction.* Confirm; a notification can be added.
-
-*Prototype.* [X32](prototypes.md#x32-told-of-a-stop-not-only-asking): `call::on_stop`, a
-notification given once, on the thread that asks to stop, to work that registered it
-while serving the call, and `call::stop`, which sets a stop flag and gives them. The
-harness sets its flags through it, and an MCP server's call that is not answered ends at
-a stop instead of at its timeout. It found that the notification can be added without
-changing the flag `Serve` is handed, and that whoever sets a flag has to say so.
-
 ### B22. Does a plugin, or its stored state, have a version?
 
 `Plugin` has a name and nothing else; the `state` store is keyed by that name. Design lists
@@ -591,27 +556,6 @@ shape has nowhere to record which shape a log holds.
 
 *Direction.* Decide before the log freezes, since the answer is a field on `state/set` or a
 convention inside the value.
-
-### B25. Whose job is a tool's input?
-
-Neither the core nor the loop checks a call's input against the tool's schema. Each tool
-does, or does not. The size of a result is decided
-([Keeping within what the model holds](design.md#keeping-within-what-the-model-holds)): the
-tool says it, and the harness holds each call and each step to a share of the model's
-context.
-
-Whose job it is is decided (2 December 2026; [What it is for](design.md#what-it-is-for)):
-the tool's. The harness does not know what tools there are and holds no input to a schema
-on a tool's behalf; an extension that does so for a model that needs it is one an agent
-file may turn on.
-
-*Direction.* What is left is the standing of that extension: whether it becomes a kind of
-the standard set, and under which name, or is taken out.
-
-*Prototype.* [X15](prototypes.md#x15-a-tools-input-held-to-its-schema): such an
-extension, which registers a step ahead of the gates, switched on with `tool_input`. It
-found that each tool already says what is wrong in its own words, that a schema says less
-than its tool then asks for, and that refusing an input is not the same as mending one.
 
 ### B26. How are tool names kept apart?
 
@@ -715,11 +659,11 @@ So what is confirmed is the cost, which a review of the core and the loop (1 Dec
 put together:
 
 - A call under way holds a thread for as long as it runs (`src/tools.rs:109`).
-- Nothing ends a call that does not look ([G15](#g15-how-does-the-harness-bound-a-tool-call),
-  [B19](#b19-is-polling-the-only-way-to-learn-of-a-stop)). Work that is a future can be
+- Nothing ends a call that neither looks nor asks to be told
+  ([G15](#g15-how-does-the-harness-bound-a-tool-call)). Work that is a future can be
   dropped where it waits; a call cannot.
-- What a call is served for rides on its thread
-  ([B17](#b17-does-the-current-call-follow-work-to-another-thread)).
+- What a call is served for rides on its thread, and work that moves to another has to
+  carry it there (`call::carry`).
 - On a device with one thread, a tool that waits for a network holds the loop, a stop
   included.
 
@@ -730,9 +674,8 @@ served for and does not read it from its thread. How far a stop reaches is decid
 it ([What an extension can reach](design.md#what-an-extension-can-reach)).
 
 *Direction.* What is left is the method's form: what it is handed (the session, the call,
-the stop, what bounds the result), whether the handle
-[X6](prototypes.md#x6-the-current-call-carried-to-another-thread) tried is that value, and
-that `PluginTools` calls it for every tool, so that the default is the only thing that
+the stop, what bounds the result), whether the handle that carries a call to another thread
+(`call::Carried`) is that value, and that `PluginTools` calls it for every tool, so that the default is the only thing that
 reads the thread. Work that outlasts its call says so with a wait
 ([G29](#g29-how-does-a-tool-do-work-that-outlasts-its-call)), and what a runtime gives is
 the loop's to ask the host for
@@ -818,10 +761,12 @@ the decision (`signal`, `run/stop`, `run/restart`, `session/removed`, `message/w
 `usage`) and mark each one way. Shape the new ones as they are built, under the rule that old logs still
 read: a `session/start` that says nothing runs as the agent is configured.
 
-*Prototype.* [X3](prototypes.md#x3-one-list-of-topics-checked): a test that holds the
-reference to the topics the code raises, read from the sources as text. It found the two
-topics named above, which are now in the reference. It checks names only: nothing of a
-payload, and nothing of which topics are contract.
+*Built.* The one list is the [events reference](reference/events.md), and
+`crates/corduroy-cli/tests/topics.rs` holds it to the topics the code raises, read from the
+sources as text. It checks names only: nothing of a payload, and nothing of which topics
+are contract. A table of topics in the code, each a constant with its source and whether it
+is contract, would let the test hold that too, and is where C8's reserved prefixes would be
+read from.
 
 ### C13. What may a session id contain?
 
@@ -1394,11 +1339,13 @@ Where the code stands. The order of work is done, as far as building it went:
    the add-on host's own form): what its code asks for, that one not granted it does not
    start, naming and bare names, a call within the grant, beyond it, and to a protected
    path.
-4. *An add-on host that is not WebAssembly* passes those checks, built from that crate and the core alone:
-   `corduroy-js`, JavaScript on QuickJS, behind the switch `js_add_ons`.
+4. *An add-on host that is not WebAssembly* passes those checks, built from that crate and
+   the core alone: `corduroy-js`, JavaScript on QuickJS, in about 800 lines. It is kept for
+   the tests and is in no command. It showed which of `Limits` every add-on host shares:
+   how long a call may run, how much memory an instance may hold, and how many times it is
+   started again.
 
-*Prototype.* [X36](prototypes.md#x36-an-add-on-host-that-is-not-webassembly) says what the
-second add-on host found. What does not match the decision yet:
+What does not match the decision yet:
 
 - *A load from an add-on stays with its loader's add-on host.* The add-on world's
   `load-request` has no `runtime`, so `add-ons.load` is handed to the loader's own
@@ -1411,6 +1358,10 @@ second add-on host found. What does not match the decision yet:
   its full one (`tool/named`), the `state` store rebuilt from `state/*` events, secrets as
   handles, and the queue that says `add-on/missed`. A second add-on host that offered those
   capabilities would write them again.
+- *What an engine gives for nothing is not checked.* QuickJS reaches no file, process or
+  network, but its `Date` reads the clock and its `Math.random` is randomness, both
+  capabilities, and `corduroy-js` takes them away by hand. `add_on::check` tries `fs-read`
+  alone, so it cannot see whether an add-on host did.
 - *Each capability is described once outside WIT* only by name: what each reaches and is
   scoped by is prose in [Sandboxing](design.md#sandboxing).
 
@@ -1671,8 +1622,7 @@ price; what is done with a cost a provider states in another currency than the b
 and whether `Outcome` carries the total.
 
 *Prototype.* [X7](prototypes.md#x7-what-a-run-used-on-its-end): a `run/end` holds `used`,
-the run's own requests added up. It does not yet count an add-on's model calls, which the
-decision asks for, and holds no cost.
+the run's own requests and those add-ons made for its session, added up. It holds no cost.
 
 *Found by use.* [X21](prototypes.md#x21-another-harness-connected-as-a-plugin): what a connected harness spent on a task is in its own log and
 nowhere in this one, so a reader's sum over everything a run started has nothing to add
@@ -1718,11 +1668,14 @@ every request whichever loop asks.
 - where a provider may cache, which a layer cannot mark: `ModelRequest` has no place for it
   ([G11](#g11-what-can-be-set-per-request)).
 
-[X16](prototypes.md#x16-two-shapers-to-turn-on) is the first real use: old
-tool results sent as stubs (`trim_results`) and tools described in a sentence
-(`tool_descriptions`). It found that a shaper which changes its mind at every request
-undoes a provider's cache, and that a shaper is handed a result without the tool that
-made it.
+Two shapers were the first real use, X16, and both are [deleted](settled.md): tools
+described in a sentence, with which a small model did worse if anything, and old tool
+results sent as stubs, where compaction keeps a conversation within the context already.
+The stubs found that a shaper which changes its mind at every request undoes a provider's
+cache (one request read 4,799 tokens in place of 6,499, but only 1,144 of them from the
+cache in place of 5,939); that a shaper is handed a result without the tool that made it,
+so it cannot keep the part of it that matters; and that a step may hold ten results, so
+what is kept is better counted in results or bytes than in steps.
 
 *Prototype.* [X28](prototypes.md#x28-an-add-on-that-shapes-what-the-model-is-sent): an add-on
 as a shaper, through a service the harness names (`shaping`), switched on with `shaping`;
@@ -1734,9 +1687,7 @@ conversation's shape.
 *Found by reading* a comparison of harnesses (4 December 2026). With
 [B10](#b10-in-what-order-are-prompt-parts-rendered): since a provider's cache holds a
 prefix, a shaper keeps it if it changes only what comes after a point that moves forward in
-steps. `trim_results`, which X16 found undoes the cache by sending one more result as a stub
-at each request, would stub results a block at a time, moving its point only when a block
-is full. Say whether that is a rule for every shaper or advice to shaper authors.
+steps. Say whether that is a rule for every shaper or advice to shaper authors.
 
 ### G21. Who retries, and who falls back?
 
@@ -1759,8 +1710,9 @@ and the `usage` event then names that model and not the one asked.
 
 *Prototype.* [X18](prototypes.md#x18-a-second-model-when-the-first-cannot-answer): falling
 back as a provider made of two, switched on with `fallback`. It found that it breaks "a
-request is made again by one layer" unless that rule gains a clause, and that the
-session's limits are still the first model's.
+request is made again by one layer" unless that rule gains a clause. The session's limits
+are the first model's, and a request the second cannot hold is not sent to it; nor is one
+the first refused for its key, which only the person can put right.
 
 ### G22. Is the event stream the only way to observe a run?
 
@@ -2067,9 +2019,10 @@ write side is closed, not after.
 
 *Prototype.* [X34](prototypes.md#x34-an-answer-looked-at-before-it-is-recorded): the answer is a
 point a layer is asked at before it is recorded (`Due::Keep`), and `Effect::aside` records one
-that is not kept as `model/aside`, with its cost. A layer (`x-ask-again`, the switch
-`ask_again`) sets aside an answer calling a tool the model was not offered, and the model is
-asked again.
+that is not kept as `model/aside`, with its cost. The one layer that used it, which asked
+again after a call to a tool the model was not offered, is gone (25 December 2026,
+[Settled](settled.md)): no small model tried made such a call. What is left to decide is the
+form alone.
 
 ### G29. How does a tool do work that outlasts its call?
 
@@ -2100,7 +2053,7 @@ and answered as interrupted otherwise. And whether the loop gives a host "stay w
 that waits for a signal", or each host writes it. A tool made of an asynchronous function
 is then a few lines of an extension, and need not be shipped.
 
-*Prototype.* [X41](prototypes.md#x41-errands-a-tools-work-done-by-the-host): the loop
+*Was a prototype* (X41, standard since 25 December 2026): the loop
 gives the host's side, for work the host does itself. A tool that only waits
 (`errand::tool`), the calls that wait so read from the log with what the model asked
 (`Harness::errands`), and `Harness::carry_out`, which does each with the host's function and
@@ -2219,38 +2172,6 @@ cannot, say so on `Step::Wait`, and leave the pause to a tool call.
 *Found by* `tests/composition.rs` (6 December 2026), which holds it down:
 `as_it_stands_a_layer_cannot_make_a_run_wait`.
 
-### G33. What bounds a run's steps?
-
-`max_turns` counts the model's answers, and `max_output_tokens` what it wrote, so a step that
-never asks the model is bounded by neither: a layer that does something on every step,
-or a loop that never asks, keeps a run going for as long as it chooses. `max_seconds` is
-looked at before every step, in the harness, so it ends such a run where it is set; it is
-not set by default.
-
-What must hold for every run is the harness's and not a loop's
-([The loop](design.md#the-loop)), so a bound that holds whatever the loop is belongs
-there.
-
-*Direction.* A bound on steps taken without a model turn, kept by the harness outside any
-loop, which ends the run as failed with a reason that names what stepped (the layer or
-the loop), with a default large enough that no ordinary step meets it. Decide whether it is
-an agent-file key or only the host's.
-
-*Found by* `tests/composition.rs` (6 December 2026), which holds it down:
-`as_it_stands_steps_that_never_ask_the_model_are_not_bounded_by_the_turn_limit`.
-`the_time_limit_ends_a_run_whose_steps_never_ask_the_model` holds the part that is built.
-
-*Prototype.* [X43](prototypes.md#x43-a-bound-on-steps-that-ask-the-model-nothing):
-`Harness::with_step_limit` (the switch `step_limit`) counts consecutive applied steps
-without a new model turn. The driver checks after each step, so the first step over the
-limit has already taken effect when the run ends as `failed`. Only the reason tells a
-reader which limit was reached. [X34](prototypes.md#x34-an-answer-looked-at-before-it-is-recorded)
-retries within one step and needs its own retry limit.
-
-*Try next.* Compare a session that formats, tests and finishes without another model
-turn with one where formatting keeps triggering itself. How much room does a useful
-sequence need, and should a limit stop the next action before it has effects?
-
 ### G35. Which of the loop's parts leave it for a plugin?
 
 The core and the loop provide registries and a loop, never a behaviour of their own, and
@@ -2264,9 +2185,7 @@ host wants and another does not:
   while the live channel itself is what a front end watches;
 - *asks put to a person outside a tool call* (`src/asks.rs`,
   [X9](prototypes.md#x9-an-ask-that-reaches-a-person-anywhere)), which only the gates at
-  `add-on/load` and `session/start` use;
-- *a model that replays a script* (`ScriptedProvider`), for tests and demos, in every
-  build of the loop.
+  `add-on/load` and `session/start` use.
 
 Moving one out is cheap before 1.0 and a change of the stable set after it
 ([G5](#g5-which-harness-types-are-in-the-stable-set)).
@@ -2287,8 +2206,23 @@ gets none by default.
 *Found by reading* the loop module by module (12 December 2026), when its prototypes were
 taken out of the standard set into a crate of their own (`corduroy-experimental`).
 
+*Read again* (25 December 2026), for what each part left would need:
+
+- *The checkpoints stay, as things are.* What a provider reports goes to one receiver, which
+  records retries, tells the live channel and writes `model/progress` and `model/partial`
+  from the same pieces (`Heard`). A plugin hears only the live channel, from a thread of its
+  own and without a promise of every piece, so it could not write the whole of what a
+  request that never answered had written; and the events would be a plugin's and not the
+  harness's, which changes the log. It would take a new kind of thing plugins contribute.
+- *The asks outside a tool call leave when C15 is built,* and not before: the code is the
+  form that lost ([X9](prototypes.md#x9-an-ask-that-reaches-a-person-anywhere)), and only
+  tests turn it on. It is the one part whose going takes something out of the core as well
+  (`Asks`, `Asked`).
+
 *Built so far.* Compaction left the loop for the standard set (`corduroy_std::compaction`), and
-the order of the prompt parts for `corduroy-experimental`, both as layers.
+the order of the prompt parts for `corduroy-experimental`, both as layers. The model that
+replays a script (`ScriptedProvider`) left for a crate of its own, `corduroy-scripted`, and
+the WebAssembly add-on host, which the loop re-exported, is reached through its own crate.
 
 ## H. The standard set, the command and the agent file
 

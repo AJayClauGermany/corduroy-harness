@@ -31,7 +31,7 @@
 //! The loop and its types are the harness's own: [`Message`](corduroy_core::Message) is what
 //! a conversation is made of, in the core, and a [`Provider`] answers a [`ModelRequest`] of
 //! them. Real providers, which convert to and from each model's API, are in
-//! `corduroy-providers`; [`scripted`] has one that replays a script, for tests. A run can be
+//! `corduroy-providers`; `corduroy-scripted` has one that replays a script, for tests. A run can be
 //! stopped from another task with [`Harness::stop`].
 //!
 //! # Without the standard library
@@ -41,16 +41,15 @@
 //! the locks. The loop needs no particular executor: it is plain `async`, and a stop wakes it
 //! through the waker it left. The `tokio` feature (on by default) runs each tool call on
 //! tokio's blocking pool when the loop runs on a tokio runtime; without it, or on another
-//! executor, a tool runs where the loop does. The add-on host (`wasm`) needs the standard
-//! library.
+//! executor, a tool runs where the loop does.
 //!
-//! This crate carries no extensions: kernels, log stores, HTTP clients and model providers
-//! are plugins and stores of their own crates, which `corduroy-std` gathers for an ordinary
-//! computer.
+//! This crate carries no extensions: kernels, log stores, HTTP clients, model providers and
+//! add-on hosts are plugins and stores of their own crates, which `corduroy-std` gathers for
+//! an ordinary computer.
 //!
 //! ```
 //! use std::sync::Arc;
-//! use corduroy_harness::scripted::{ScriptedProvider, call, say};
+//! use corduroy_scripted::{ScriptedProvider, call, say};
 //! use corduroy_harness::{Harness, Status};
 //! use corduroy_harness::core::{TOOLS, ToolSpec, Tools, plugin_fn, tool_fn};
 //! use serde_json::json;
@@ -80,11 +79,6 @@
 //! ```
 
 #![no_std]
-#![expect(
-    clippy::multiple_crate_versions,
-    reason = "the wasmtime dependency tree pulls several versions of shared crates"
-)]
-
 extern crate alloc;
 #[cfg(any(feature = "std", test))]
 extern crate std;
@@ -103,7 +97,6 @@ pub mod message;
 pub mod outside;
 pub mod provider;
 pub mod reach;
-pub mod scripted;
 pub mod service_loop;
 pub mod session;
 pub mod setup;
@@ -117,10 +110,8 @@ pub use asks::OpenAsk;
 pub use children::{SESSION_START, SESSIONS};
 pub use corduroy_core as core;
 pub use corduroy_core::{ModelInfo, ModelReply, ModelRequest, StopReason, Usage};
-#[cfg(feature = "wasm")]
-pub use corduroy_wasm as wasm;
 pub use errand::{Done, Errand, Undone};
-pub use harness::{Harness, HarnessError, Once, Outcome, Status, Stepped};
+pub use harness::{Harness, HarnessError, Once, Outcome, STEP_LIMIT, Status, Stepped};
 pub use hearing::{CHECKPOINT_TOKENS, Checkpoints};
 pub use layer::{Due, LAYERS, Layer, Layers, Taken};
 pub use live::{Live, Seen, Shown, Watch};

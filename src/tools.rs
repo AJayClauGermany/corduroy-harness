@@ -7,7 +7,6 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::sync::atomic::AtomicBool;
 use core::time::Duration;
 
 use anyhow::Result;
@@ -120,16 +119,16 @@ impl PluginTools {
         // Intent first: if this cannot be stored, the tool must not run.
         journal.start_call(&call.id)?;
         let tools = Arc::clone(&self.tools);
-        // What tells the tool to stop: the run's own flag, or, for a call that is held
-        // to a time, one of its own, set by a stop of the run and by the time being up.
+        // What tells the tool to stop: the run's own stop, or, for a call that is held
+        // to a time, one of its own, asked by a stop of the run and by the time being up.
         let ended = match self.limit {
-            Some(_) => Arc::new(AtomicBool::new(false)),
-            None => stop.flag(),
+            Some(_) => call::Stop::new(),
+            None => stop.told(),
         };
         let mut serve = journal
             .serve()
             .call(call.id.clone())
-            .stopped_by(Arc::clone(&ended));
+            .stopped_by(ended.clone());
         // What the call may return: its tool's own budget, held to the model's share.
         let declared = tools.get(&call.name).and_then(|tool| tool.spec().result);
         let budget = self.bounds.and_then(|bounds| bounds.call(declared));

@@ -208,8 +208,6 @@ pub struct Outcome {
 
 /// What became of a message the host was given with a message id. See
 /// [`Harness::run_message_with_id`].
-///
-/// **A prototype** of what is decided (G30 in `docs/open-questions.md`).
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub enum Once {
@@ -331,7 +329,7 @@ struct Budget {
     output: Option<u64>,
     /// How long the harness waits for one tool call. See [`Harness::with_tool_limit`].
     tool: Option<Duration>,
-    /// How many steps in a row may ask the model nothing. A prototype: see
+    /// How many steps in a row may ask the model nothing. See
     /// [`Harness::with_step_limit`].
     steps: Option<u32>,
 }
@@ -343,15 +341,15 @@ impl Budget {
             time: None,
             output: None,
             tool: None,
-            steps: None,
+            steps: Some(STEP_LIMIT),
         }
     }
 }
 
 /// The steps in a row of one run that asked the model nothing, held to a bound
-/// ([`Harness::with_step_limit`], a prototype: G33). Counted only where the host set one.
+/// ([`Harness::with_step_limit`]).
 struct Idle {
-    /// The bound, if there is one.
+    /// The bound, unless the host took it away.
     limit: Option<u32>,
     /// The session's model turns when the count last began again, and the answers set aside
     /// since the last of them.
@@ -396,6 +394,12 @@ impl Idle {
         )))
     }
 }
+
+/// How many steps in a row may ask the model nothing, unless the host says.
+///
+/// Far more than any loop that means to end takes between two of the model's answers (the
+/// standard one takes two or three), and few enough that a run going round is over in seconds.
+pub const STEP_LIMIT: u32 = 1000;
 
 /// How many times in a row a run is stepped again because what it waited for came while
 /// the step that found it waiting was returning.
@@ -714,20 +718,17 @@ impl Harness {
         self.budget.tool
     }
 
-    /// End a run as failed once this many steps in a row have asked the model nothing: an
-    /// layer, the gates, the tools or a loop that never asks did something, and did it
-    /// again, with no model turn between. The reason names what took the last step. 0 is
-    /// no bound, as when it is not set.
+    /// End a run as failed once more than this many steps in a row have asked the model
+    /// nothing: a layer, the gates, the tools or a loop that never asks did something, and
+    /// did it again, with no model turn between. The reason names what took the last step.
+    /// [`STEP_LIMIT`] unless this says; 0 is no bound, for a host whose own loop does long
+    /// work without a model.
     ///
     /// `max_turns` counts the model's answers and `max_output_tokens` what it wrote, so a
     /// step that never asks the model is bounded by neither, and without a time limit a
     /// run of such steps goes on for ever. This is kept by the harness, outside any loop,
     /// since it must hold whichever loop takes the steps. A step that says a queued message
     /// begins the run's next part starts the count again, as a model turn does.
-    ///
-    /// **A prototype** of one answer to G33 in `docs/open-questions.md` (what bounds a
-    /// run's steps?): nothing here is promised, and `docs/prototypes.md` (X43) says what it
-    /// found. Without it a run's steps are bounded only by its time.
     #[must_use]
     pub const fn with_step_limit(mut self, steps: u32) -> Self {
         self.budget.steps = if steps == 0 { None } else { Some(steps) };
@@ -1036,21 +1037,7 @@ impl Harness {
         session: &SessionId,
         message: Message,
     ) -> Result<Outcome, HarnessError> {
-        if !said_by_a_person(&message) {
-            return Err(HarnessError::Run(
-                "a run begins with what a person says: text and images, and at least one"
-                    .to_owned(),
-            ));
-        }
-        let journal = self.journal(session)?;
-        if !journal.waiting().is_empty() || !journal.awaiting().is_empty() {
-            return Err(HarnessError::Waiting(session.clone()));
-        }
-        if journal.unfinished() {
-            return Err(HarnessError::Unfinished(session.clone()));
-        }
-        journal.record(&message)?;
-        self.drive(&journal, &self.stop_now()).await
+        self.begin_with(session, &message, None).await
     }
 
     /// As [`run_message_in`](Self::run_message_in), for a message the host was given with
@@ -1058,7 +1045,7 @@ impl Harness {
     /// that id, nothing is run and nothing recorded but a `message/repeated`, and what is
     /// returned names the message recorded before. `corduroy run --id` is this.
     ///
-    /// **A prototype** of what is decided (G30 in `docs/open-questions.md`). An id given
+    /// An id given
     /// here is the host's own, apart from any a front end gives ([`Outside::say_once`]).
     ///
     /// # Errors
@@ -1073,7 +1060,19 @@ impl Harness {
         if let Some(recorded) = self.repeated(session, id)? {
             return Ok(Once::Repeated(recorded));
         }
-        if !said_by_a_person(&message) {
+        let outcome = self.begin_with(session, &message, Some(id)).await?;
+        Ok(Once::Ran(outcome))
+    }
+
+    /// Record `message`, given to the host with the message id `id` if it had one, and drive
+    /// the run it begins, if `session` is free to begin one.
+    async fn begin_with(
+        &self,
+        session: &SessionId,
+        message: &Message,
+        id: Option<&str>,
+    ) -> Result<Outcome, HarnessError> {
+        if !said_by_a_person(message) {
             return Err(HarnessError::Run(
                 "a run begins with what a person says: text and images, and at least one"
                     .to_owned(),
@@ -1086,8 +1085,8 @@ impl Harness {
         if journal.unfinished() {
             return Err(HarnessError::Unfinished(session.clone()));
         }
-        journal.record_given(&message, None, Some(id))?;
-        Ok(Once::Ran(self.drive(&journal, &self.stop_now()).await?))
+        journal.record_given(message, None, id)?;
+        self.drive(&journal, &self.stop_now()).await
     }
 
     /// Whether `session` already holds a message the host was given with the message id
@@ -1339,25 +1338,6 @@ impl Harness {
         self.bring(session, name, &came).await
     }
 
-    /// [`signal`](Self::signal), with what the work the signal brings came to, as its tool
-    /// would say it ([`Returned`](corduroy_core::Returned)): the `signal` and each call's
-    /// `tool/result` record it as `"returned"`.
-    ///
-    /// # Errors
-    ///
-    /// As [`signal`](Self::signal).
-    pub async fn signal_returned(
-        &self,
-        session: &SessionId,
-        name: &str,
-        payload: &str,
-        returned: Option<corduroy_core::Returned>,
-    ) -> Result<Outcome, HarnessError> {
-        let mut done = Done::new(payload);
-        done.returned = returned;
-        self.signal_done(session, name, done).await
-    }
-
     /// Say to the calls of `session` waiting for the signal `name` that what they waited for
     /// failed, for the reason `reason`, and take the run on. Each call's result is an error,
     /// which the model is told as it is of any tool that failed.
@@ -1495,7 +1475,7 @@ impl Harness {
         let running = self.running_as(journal.id(), stop);
         // How many times in a row a step found the run waiting and, here, nothing waited.
         let mut overtaken = 0_u8;
-        // Steps in a row that asked the model nothing, where that is bounded.
+        // Steps in a row that asked the model nothing.
         let mut idle = Idle::new(self.budget.steps, journal);
         loop {
             let taken = idle.bounded(self.step_once(journal, stop).await?, journal);

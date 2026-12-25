@@ -68,12 +68,10 @@ outside it; most people will bring a model of their own, hosted or served nearby
 is no model the harness is tuned to. Nor is it tuned to one kind: a model that writes
 text, one that only turns what is asked into tool calls, and one that only decides are all
 models here ([What the core is made of](#what-the-core-is-made-of)). What makes up for a
-model that lacks something (an input held to its schema, results trimmed, an answer asked
-to go on) is an extension of the standard set which an agent file turns on, and never a
+model that lacks something (results trimmed, an answer asked to go on) is an extension of the standard set which an agent file turns on, and never a
 case in the loop, which stays ignorant of any model. A tool's input is the tool's own to
 check: the harness does not know what tools there are, which is what lets the agent build
-its own, so it does not hold an input to a schema on a tool's behalf. An extension that
-does so for a model that needs it is one of those an agent file may turn on.
+its own, so it does not hold an input to a schema on a tool's behalf.
 
 **A model is optional.** The same harness drives a run whether it asks a model at every
 step, occasionally or never. A workflow that needs no model must be able to run with
@@ -154,7 +152,7 @@ the agent builds takes the place of model calls it used to make.
 work chosen is the standing account of where this project is: what is open, what is a
 prototype, what is decided and not built, and what is built, checked against the code and
 ending in what can be worked on next. It recurs with every change, and its first piece was
-done by hand: a [test](prototypes.md#x3-one-list-of-topics-checked) now holds the events
+done by hand: a test (`crates/corduroy-cli/tests/topics.rs`) now holds the events
 reference to the topics the code raises, where a person used to read both.
 
 - *How it should go.* At the start a model reads the pages and the code each time. As it
@@ -620,7 +618,7 @@ tracks the parts of the loop still to sort out.
 | --- | --- | --- |
 | Plugin tree (`App`, `Context`, effects, `inject`) | built | A name belongs to one plugin at a time, and never to another event source (`harness`, `agent`, `user`, `environment`, and `host`, which older logs have for `harness`). Built for add-ons: a call that traps kills the instance, and the next call makes a new one and activates it again, keeping the add-on's registrations; after `Limits::restarts` restarts (default 3) the next trap stops the add-on until it is reloaded (`add-on/trapped`, `add-on/restarted`, `add-on/stopped`). Still to do: the same limit in the plugin tree itself, so a stopped add-on shows as suspended in `App` rather than only refusing calls. |
 | Event log | built | A fallible `Log` trait. A step's events are one atomic commit, stored before any listener or the model sees them, and stamped with the time it was stored: one reading of the clock per commit, never earlier than the commit before. The core has the trait and the in-memory stream; stores are separate crates. |
-| Sessions | built | Many sessions, each with an id and an optional parent. Every event of a run names its session; events about the plugin tree name none. Whatever is done for a session (a tool call, rendering a prompt part, asking a gate, delivering an event of the session) is done as the current call of its thread (`corduroy_core::call`, whose type is `Current`: *scope* is a capability's word alone), so the events a plugin raises then carry the session, and a plugin can ask which session it serves (the `session` capability) and keep something per session: `todo` keeps a list for each, so a sub-agent's plan does not overwrite its parent's. A session may be started by another for a task (a child), and nests at most `MAX_DEPTH` deep. *Planned:* a session started with a model, a loop, instructions, grants and limits of its own, which whatever it starts cannot exceed ([What an extension can reach](#what-an-extension-can-reach)). |
+| Sessions | built | Many sessions, each with an id and an optional parent. Every event of a run names its session; events about the plugin tree name none. Whatever is done for a session (a tool call, rendering a prompt part, asking a gate, delivering an event of the session) is done as the current call of its thread (`corduroy_core::call`, whose type is `Current`: *scope* is a capability's word alone), so the events a plugin raises then carry the session, and a plugin can ask which session it serves (the `session` capability) and keep something per session: `todo` keeps a list for each, so a sub-agent's plan does not overwrite its parent's. A session may be started by another for a task (a child), and nests at most `MAX_DEPTH` deep. It may be started with a loop, instructions, grants and turns of its own (`Setup`), which whatever it starts cannot exceed. *Planned:* a model, and the other limits ([What an extension can reach](#what-an-extension-can-reach)). |
 | Tool lifecycle | built | `tool/call`, `tool/start` and `tool/result` are each committed as they happen, per call; `ToolSpec::replay_safe` says whether a call that was running at a crash may be repeated, and `read_only` whether it changes anything. A run can be stopped (`Harness::stop`): a running tool learns it from the current call (`call::stopping`, the `session` capability's `stopping`), the calls not yet begun are answered as not run, and the run ends as stopped. A run that ends any other way with calls unanswered (an operation stopped it, a loop ended it, it was given up) answers them the same way before its `run/end`. A result is a list of content blocks, text or images (`ToolOutput`, `content` in the WIT), which reach the model as they are; `tool/result` records the result's text as `output` and, when it is anything but one block of text, the blocks as `content`, so a finished result is handed over from the log after a crash. Still to do: progress and cancellation, which need no change to this contract (see [Open questions](#open-questions)). |
 | Gates | built | A fourth registry. A gate is asked at a named decision point before something happens and answers allow, deny or ask; the strictest answer wins and is recorded. Reachable from WebAssembly through the `gate` export. Decision points are declared: the core declares `tool/call`, the add-on hosts share `add-on/load` and `tool/name`, an extension declares the points it asks at, and asking at an undeclared point is denied. Still to do: letting a person answer an ask at `add-on/load`. See [Events, gates and hooks](#events-gates-and-hooks). |
 | Waits and signals | built | A run whose tool call a gate asked about waits for `Harness::answer`. In general, a tool call may wait for a named signal: whatever serves it says so through `corduroy_core::call::wait_for`, the call gets a placeholder and a `tool/wait`, the loop stops the run before the model is asked again, and a `signal` event (`Harness::signal`) brings the result. A child session's end is such a signal, which the harness raises itself. All of it is in the log, so a wait survives a restart. A plugin raises a signal of its own through `Outside` or the `sessions` service, saying what it brought (`ok`, `failed`; the harness alone says `lost`), and the host's driver takes the run on; a timer is then an extension ([What an extension can reach](#what-an-extension-can-reach)). |
@@ -1097,10 +1095,10 @@ of machine changes the parts that do not fit and keeps the rest; one for a devic
 `corduroy-std` out and brings its own over the same core and loop: a log on flash, an HTTP
 client over its network stack. It has no kernel, since kernels need an operating system
 ([What a session runs on](#what-a-session-runs-on)). The harness
-itself carries none of these: its one optional part is `wasm` (on by default), the core
-tier's add-on host, and without it the agent has no add-ons. A build that wants the
-shell kernel or the file log depends on `corduroy-shell` or `corduroy-jsonl` (or on
-`corduroy-std`), not on a feature of the loop.
+itself carries none of these, the add-on host included (since 25 December 2026; the feature
+`wasm`, which re-exported it, is gone): an add-on host is an extension like the rest. A
+build that wants the shell kernel, the file log or add-ons depends on `corduroy-shell`,
+`corduroy-jsonl` or `corduroy-wasm` (or on `corduroy-std`), not on a feature of the loop.
 
 **On Windows** the kernel is PowerShell, which every Windows has: `[kernels.<name>]` with
 `kind = "powershell"` (`ShellKernel::powershell`), and the default agent's kernel there, with
@@ -1126,7 +1124,9 @@ registers `StandardLoop`, the order described under
 The line between the harness and a loop is what must hold for every run, whichever loop takes
 it. The harness applies the changes plugins asked for before each step, ends a run asked to
 stop, keeps a run that waits for a person or a signal waiting in the log, runs the child
-sessions a run waits for, and records how the run ended; `continue_run`, `answer` and
+sessions a run waits for, ends as failed a run that takes a thousand steps in a row without
+asking the model (a host says another figure, or none, for a loop whose long work needs no
+model), and records how the run ended; `continue_run`, `answer` and
 `signal` work the same for any loop. A loop decides what each step does, from the parts
 `Run` offers: the session, `ask_gates`, `call_tools` (with each
 call's trail in the log), the standard `request` and `ask_model`. Everything those parts do is
@@ -1155,13 +1155,13 @@ the standard step does.
 
 | Point | The step is about to | What ships there |
 | --- | --- | --- |
-| `Gate` | put the calls the model asked for to the gates | `nudges` (a call repeated for nothing), `x-tool-input` |
+| `Gate` | put the calls the model asked for to the gates | `nudges` (a call repeated for nothing) |
 | `Calls` | make them, the gates having let them through | `x-together` |
 | `Wait` | wait for a person or a signal | |
 | `End` | end the run | `nudges` (an empty answer), `x-go-on` |
-| `Shape` | settle what the model is sent | `compaction-layer`, `x-prompt-order`, `x-trim-results`, `x-short-tools`, `x-add-on-shaping`, `x-ask-again` |
+| `Shape` | settle what the model is sent | `compaction-layer`, `x-prompt-order`, `x-add-on-shaping` |
 | `Ask` | send it | |
-| `Keep` | keep the model's answer | `x-ask-again` |
+| `Keep` | keep the model's answer | |
 
 It took the place of three: an `Operation`, which said what to record at the start of a step;
 a `Shape`, which changed a request; and a loop that took one part of the standard step. Each
@@ -1349,9 +1349,8 @@ which files, which host names, which models, which tools. It is the
   serves. It is to say what that session is granted as well, so the add-on host and a kernel
   read the grants where they already read the session. That is in the core, and is marked
   before the freeze. Work handed to another thread has to take the current call with it, or
-  it is done under no session's limits at all (B17 in [Open questions](open-questions.md);
-  one form of the handle is a
-  [prototype](prototypes.md#x6-the-current-call-carried-to-another-thread)).
+  it is done under no session's limits at all: `call::carry` takes it and `Carried::enter`
+  serves it there.
 - *It is the fourth guarantee, one step further.* The
   [six](#what-is-safe-by-default) gain no seventh: the fourth is read as covering a session
   started as well as an add-on loaded, and its test covers both.
@@ -1568,8 +1567,9 @@ the turn built, the part an extension uses not yet):
   what the model asked and whether its tool is `replay_safe`, and `Harness::carry_out` does
   each with the host's function, one at a time in the order asked, brings what it came to
   and takes the run on until none waits. The trail, a failure as an error and the result's
-  bound are the harness's; a host found the same driver to write twice
-  ([X41](prototypes.md#x41-errands-a-tools-work-done-by-the-host)) and now writes none. An
+  bound are the harness's; two hosts had each written the same driver, and now write none.
+  Several plugins' errands are done by one call, in the order the model asked whosever each
+  is ([Settled](settled.md)). An
   errand found after its process went is made again only if its tool is `replay_safe`, and
   answered as interrupted otherwise (decided 11 December 2026): the host's work gives an
   `errand::Undone::interrupted` with the reason, and the call's `tool/result` says
@@ -2013,8 +2013,8 @@ count on, so the promise is the least there can be.
 - *A call an add-on makes leaves the whole trail,* in the session it was made for, and
   passes that session's `tools` grant.
 - *A host call with no current call, from a thread that is not the host's own, is refused.*
-  Work handed to another thread takes the current call with it
-  ([one form of the handle](prototypes.md#x6-the-current-call-carried-to-another-thread)).
+  Work handed to another thread takes the current call with it (`call::carry`), and a wait
+  said there is the call's while the call has not returned.
 - *A guard kept in memory fails closed.* `write` and `edit` refuse a file that changed
   since it was read. An instance that was let go has seen nothing, so a write to a file
   that exists and was not read since is refused with "read it first". Today it refuses
@@ -3396,9 +3396,11 @@ is supported are still open (A11).
 **The trusted base has a budget; a review from outside comes after 1.0.** That the core is
 small, fixed and still enforcing the same rules whatever the plugins become is the offer,
 so its size is kept to a budget and not left to chance: lines, dependencies, and the
-WebAssembly engine counted with them. The figures, and the check that holds them, are set
-with the rest of what enforces the freeze (A4); a script measures them meanwhile
-([Prototypes](prototypes.md#x4-the-trusted-base-measured)). The six guarantees are tested by us. A
+WebAssembly engine counted with them. The figures are in `scripts/trusted-base.budget`,
+`scripts/check.sh` fails when one is passed, and a change that needs more raises the figure
+with it, so that growth is said and not found out. The store that keeps the record, the
+standard extensions and the provider library are not counted, though each holds something a
+person relies on. The six guarantees are tested by us. A
 review of them by someone else is wanted and is not a condition of 1.0: it is taken up
 afterwards, once it is clear what such a review should cover and who would make it.
 
@@ -3978,8 +3980,7 @@ the step it waits on is done.
     refusing a file they have not seen; a child started without holding its starter;
     `Kernel` taking `&self` and told when a session is over, with `Cell` and `Spawn` able to
     grow and a spawned process given a narrower reach; the add-on host's bound on a cell's
-    time; budgets that nest, with depth among them; a run's end counting the model calls
-    add-ons made for its session; cost, in millionths of a currency, priced from the agent
+    time; budgets that nest, with depth among them; cost, in millionths of a currency, priced from the agent
     file where a provider states none. To spike: code in a kernel calling the agent's tools
     through the kernel.
 20. The rest of this round. *Decided, not built:* in [what the record

@@ -10,9 +10,9 @@ use std::sync::Arc;
 
 use corduroy_harness::Harness;
 use corduroy_harness::core::{Query, Scope};
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
-use corduroy_harness::wasm::WasmRuntime;
+use corduroy_scripted::{ScriptedProvider, call, say};
 use corduroy_shell::shell_kernel;
+use corduroy_wasm::WasmRuntime;
 use serde_json::json;
 
 const ADD_ONS: &str = "add-ons/target/wasm32-unknown-unknown/release";

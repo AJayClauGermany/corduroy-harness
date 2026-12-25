@@ -4,10 +4,10 @@
 use std::sync::Arc;
 
 use corduroy_harness::core::{Message, Part, Query, plugin_fn};
-use corduroy_harness::scripted::{ScriptedProvider, say};
 use corduroy_harness::{
     End, Harness, HarnessError, LAYERS, Layer, Layers, Loop, MAIN, Run, Status, Step, shape_fn,
 };
+use corduroy_scripted::{ScriptedProvider, say};
 use serde_json::Value;
 
 /// Sends the last `keep` messages only.

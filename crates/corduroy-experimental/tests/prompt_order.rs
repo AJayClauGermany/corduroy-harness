@@ -1,9 +1,9 @@
 //! A prototype (B10 in `docs/open-questions.md`; X30 in `docs/prototypes.md`): the prompt
-//! parts that stay the same are sent before those that vary, so that more of each request
-//! is what the request before began with, which is what a provider's cache holds.
+//! parts that vary are sent after the conversation, so that each request begins with what the
+//! request before it held, which is what a model's cache holds.
 //!
-//! Each test measures the same agent both ways: how many characters of the system prompt
-//! each request shares with the one before it.
+//! Each test measures the same agent both ways: how many characters each request shares with
+//! the one before it.
 
 use std::error::Error;
 use std::sync::Arc;
@@ -16,7 +16,7 @@ use corduroy_harness::core::{
     Context, Message, PROMPTS, PluginError, PromptPart, Prompts, TOOLS, ToolSpec, Tools, plugin_fn,
     tool_fn,
 };
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
+use corduroy_scripted::{ScriptedProvider, call, say};
 use corduroy_std::{Asked, Extensions, Places};
 use serde_json::json;
 
@@ -71,9 +71,9 @@ fn parts(ctx: &mut Context<'_>) -> Result<(), PluginError> {
     Ok(())
 }
 
-/// The system prompt of each request of the agent, in one session and then in another, with
-/// the parts that vary sent last or not.
-async fn prompts_sent(steady_first: bool) -> Result<Vec<String>, Box<dyn Error>> {
+/// Each request of the agent, in one session and then in another, with the parts that vary
+/// sent last or not: its system prompt, and the text of its messages.
+async fn sent(varying_last: bool) -> Result<Vec<(String, Vec<String>)>, Box<dyn Error>> {
     let replies: Vec<Message> = vec![
         call("1", "save", &json!({})),
         say("looked"),
@@ -85,7 +85,7 @@ async fn prompts_sent(steady_first: bool) -> Result<Vec<String>, Box<dyn Error>>
     let harness = Harness::new(Arc::<ScriptedProvider>::clone(&model))?
         .with_system_prompt("You are a careful agent.");
     harness.plugin(plugin_fn("parts", &[PROMPTS, TOOLS], parts));
-    if steady_first {
+    if varying_last {
         let places = Places::new(std::env::temp_dir(), None);
         let asked = Asked {
             name: LAYER,
@@ -104,58 +104,66 @@ async fn prompts_sent(steady_first: bool) -> Result<Vec<String>, Box<dyn Error>>
     Ok(model
         .requests()
         .into_iter()
-        .map(|request| request.system)
+        .map(|request| {
+            let messages = request.conversation.iter().map(|said| format!("{said:?}"));
+            (request.system, messages.collect())
+        })
         .collect())
 }
 
-/// How many characters each request's system prompt shares with the request before it.
-fn shared(sent: &[String]) -> Vec<usize> {
-    sent.windows(2)
-        .filter_map(|pair| {
-            let [before, after] = pair else { return None };
-            Some(
-                before
-                    .chars()
-                    .zip(after.chars())
-                    .take_while(|(a, b)| a == b)
-                    .count(),
-            )
-        })
-        .collect()
+/// How many characters each request but the first begins with that the one before it held,
+/// and how many it is, in the session the first requests are of.
+fn kept(sent: &[(String, Vec<String>)]) -> (usize, usize) {
+    let whole: Vec<String> = sent
+        .iter()
+        .take(4)
+        .map(|(system, messages)| format!("{system}{}", messages.concat()))
+        .collect();
+    whole.windows(2).fold((0, 0), |(kept, all), pair| {
+        let [before, after] = pair else {
+            return (kept, all);
+        };
+        let same = before
+            .chars()
+            .zip(after.chars())
+            .take_while(|(a, b)| a == b)
+            .count();
+        (kept + same, all + after.chars().count())
+    })
 }
 
 #[tokio::test]
-async fn steady_parts_first_keep_more_of_each_prompt_the_same() {
-    let by_name = shared(&prompts_sent(false).await.unwrap());
-    let steady_first = shared(&prompts_sent(true).await.unwrap());
+async fn parts_that_vary_sent_after_the_conversation_keep_the_rest_the_same() {
+    // By name, the clock changes every request just after the host's text, and nothing
+    // after it is ever kept.
+    let (same, all) = kept(&sent(false).await.unwrap());
+    assert!(same * 10 < all, "{same} of {all}");
 
-    // By name, the clock changes every request just after the host's text: nothing of the
-    // guide or the skills is ever the same prefix.
-    let host = "You are a careful agent.\n\n".len();
-    assert!(
-        by_name
-            .iter()
-            .all(|&kept| kept < host + "It is tick ".len() + 1)
-    );
-    // Steady first, the guide and the skills are kept on every request.
-    assert!(steady_first.iter().all(|&kept| kept > 1_000));
-    assert!(steady_first.iter().sum::<usize>() > 10 * by_name.iter().sum::<usize>());
+    // Sent last, what is not kept is what is new, and what varies.
+    let (same, all) = kept(&sent(true).await.unwrap());
+    assert!(same * 10 > all * 8, "{same} of {all}");
 }
 
 #[tokio::test]
-async fn a_part_seen_to_change_is_sent_after_the_steady_ones() {
-    let sent = prompts_sent(true).await.unwrap();
+async fn a_part_seen_to_change_leaves_the_system_prompt() {
+    let sent = sent(true).await.unwrap();
 
-    // The notes said nothing at first, then something: seen to change, they follow the
-    // skills, and so does the clock. What was seen in one session holds in the next, from
-    // its first request.
-    let last = sent.last().unwrap();
-    let skills = last.find("You know these skills").unwrap();
-    let notes = last.find("notes saved").unwrap();
-    let clock = last.find("It is tick").unwrap();
-    assert!(skills < clock && clock < notes);
-    // By name the notes come before the skills.
-    let by_name = prompts_sent(false).await.unwrap();
-    let last = by_name.last().unwrap();
-    assert!(last.find("notes saved").unwrap() < last.find("You know these skills").unwrap());
+    // The clock says it varies, so it is never in the system prompt. The notes said nothing
+    // at first, then something: seen to change, they are never in it either.
+    for (system, messages) in &sent {
+        assert!(system.contains("You know these skills"), "{system}");
+        assert!(!system.contains("It is tick") && !system.contains("notes saved"));
+        let last = messages.last().unwrap();
+        assert!(
+            last.contains("Not from the person") && last.contains("It is tick"),
+            "{last}"
+        );
+    }
+    // What was seen in one session holds in the next, from its first request.
+    let last = sent.last().unwrap().1.last().unwrap();
+    assert!(last.contains("2 notes saved."), "{last}");
+    // The message is the request's alone: one of them, at the end.
+    let (_, messages) = &sent[3];
+    let notes = messages.iter().filter(|text| text.contains("It is tick"));
+    assert_eq!(notes.count(), 1);
 }

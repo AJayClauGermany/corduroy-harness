@@ -11,9 +11,9 @@ use std::time::Duration;
 use corduroy_backends::{Backends, HttpClient, HttpRequest, HttpResponse};
 use corduroy_harness::Harness;
 use corduroy_harness::core::{Keep, Message, Query, Scope};
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
-use corduroy_harness::wasm::{WasmAddOn, WasmRuntime};
+use corduroy_scripted::{ScriptedProvider, call, say};
 use corduroy_test_support::{add_on, bare_names, scratch};
+use corduroy_wasm::{WasmAddOn, WasmRuntime};
 use serde_json::{Value, json};
 
 /// A harness and the scripted model it asks.

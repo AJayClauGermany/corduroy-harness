@@ -440,11 +440,7 @@ fn serve(
     };
     for job in jobs {
         let answer = match &job.serving {
-            Some(serving) => {
-                serving
-                    .enter(|| engine.call(setup, &job.tool, &job.input))
-                    .0
-            }
+            Some(serving) => serving.enter(|| engine.call(setup, &job.tool, &job.input)),
             None => engine.call(setup, &job.tool, &job.input),
         };
         drop(job.answer.send(answer));

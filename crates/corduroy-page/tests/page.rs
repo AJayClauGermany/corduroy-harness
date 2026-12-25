@@ -13,9 +13,9 @@ use corduroy_harness::core::{
     ToolSpec, Tools, Verdict, plugin_fn, tool_fn,
 };
 use corduroy_harness::provider::Piece;
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Harness, MAIN, Queueing, Status};
 use corduroy_page::{Config, page};
+use corduroy_scripted::{ScriptedProvider, call, say};
 use serde_json::{Value, json};
 
 /// `poke`, which changes things and counts the times it ran, behind a gate that asks.

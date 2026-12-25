@@ -5,10 +5,9 @@
 
 use std::error::Error;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use corduroy_backends::{HTTP, HttpClients, KERNELS, Kernels, SECRETS, Secrets};
-use corduroy_core::call::{Serve, within};
+use corduroy_core::call::{Serve, Stop, within};
 use corduroy_core::{
     App, Draft, EventStream, GATES, Gates, MODELS, Models, PROMPTS, Prompts, Query, SERVICES,
     Scope, Services, SessionId, Source, TOOLS, Tools,
@@ -122,15 +121,15 @@ fn an_add_on_learns_that_the_run_it_serves_is_stopping() {
     let mut host = host().unwrap();
     host.app
         .plugin(load("testbed", &[("session", Scope::any())]).unwrap());
-    let stop = Arc::new(AtomicBool::new(false));
+    let stop = Stop::new();
     let serve = || {
         Serve::session(SessionId::new("main"))
             .call("1")
-            .stopped_by(Arc::clone(&stop))
+            .stopped_by(stop.clone())
     };
 
     let (before, _) = serve().run(|| asked(&host));
-    stop.store(true, Ordering::SeqCst);
+    stop.ask();
     let (after, _) = serve().run(|| asked(&host));
 
     assert_eq!(before.unwrap()["stopping"], false);

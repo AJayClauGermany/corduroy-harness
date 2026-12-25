@@ -9,11 +9,11 @@ use corduroy_harness::core::{
     CallError, EventStream, Message, ModelInfo, ModelReply, ModelRequest, Query, Scope, Service,
     SessionId, StopReason, TOOLS, ToolSpec, Tools, Usage, plugin_fn, tool_fn,
 };
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
-use corduroy_harness::wasm::WasmRuntime;
 use corduroy_harness::{COMPACTION, Harness, MAIN, Provider, ProviderError, Status, provider};
+use corduroy_scripted::{ScriptedProvider, call, say};
 use corduroy_std::compaction::compaction;
 use corduroy_test_support::add_on;
+use corduroy_wasm::WasmRuntime;
 use serde_json::{Value, json};
 
 /// What a helper gives, or why it could not.

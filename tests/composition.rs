@@ -20,12 +20,12 @@ use corduroy_harness::core::{
     PluginError, Prompts, Query, SERVICE_CALL, Service, Services, SessionId, TOOL_CALL, TOOLS,
     ToolError, ToolSpec, Tools, UNDECLARED, Verdict, plugin_fn, tool_fn,
 };
-use corduroy_harness::scripted::{ScriptedProvider, call as ask_call, say};
 use corduroy_harness::{
     Answer, DEFAULT_PROVIDER, Due, Effect, End, Harness, HarnessError, LAYERS, LOOPS, Layer,
-    Layers, Loops, MAIN, OUTSIDE, Outside, Provider, Queueing, REACH, Reach, Reached, Run, Status,
-    Step, Taken, as_model, shape_fn,
+    Layers, Loops, MAIN, OUTSIDE, Outside, Provider, Queueing, REACH, Reach, Reached, Run,
+    STEP_LIMIT, Status, Step, Taken, as_model, shape_fn,
 };
+use corduroy_scripted::{ScriptedProvider, call as ask_call, say};
 use serde_json::{Value, json};
 
 const ANY: &str = r#"{"type":"object"}"#;
@@ -1148,33 +1148,57 @@ async fn as_it_stands_a_layer_cannot_make_a_run_wait() {
     assert_eq!(harness.journal(&main_session()).unwrap().waiting().len(), 0);
 }
 
-/// A layer that does something on every step keeps a run going without asking the
-/// model, and `max_turns` counts the model's turns, so it does not end such a run: only
-/// the layer's own count does, or a time limit where one is set. A run's steps have no
-/// bound of their own. Gap 32; G33.
+/// A layer that does something on every step keeps a run going without asking the model, and
+/// `max_turns` counts the model's turns, so it does not end such a run. The harness's own
+/// bound on steps does, with nothing said by the host, and names the layer.
 #[tokio::test]
-async fn as_it_stands_steps_that_never_ask_the_model_are_not_bounded_by_the_turn_limit() {
-    let model = scripted([say("Finally.")]);
-    let harness = Harness::new(model).unwrap().with_max_turns(2);
+async fn a_run_whose_steps_never_ask_the_model_is_ended_with_nothing_said_by_the_host() {
+    let model = scripted([say("Never asked.")]);
+    let harness = Harness::new(Arc::<ScriptedProvider>::clone(&model)).unwrap();
     harness
         .layers()
-        .insert("busy", repeating(500, || Taken::Record(Vec::new())))
+        .insert("busy", repeating(usize::MAX, || Taken::Record(Vec::new())))
         .unwrap();
 
-    // The layer gives up after its 500th step.
     let outcome = harness.run("go").await.unwrap();
 
-    // Five hundred steps under a limit of two turns, and the run finished all the same.
+    let Status::Failed { reason } = &outcome.status else {
+        panic!("{:?}", outcome.status);
+    };
     assert!(
-        matches!(outcome.status, Status::Finished { .. }),
-        "{:?}",
-        outcome.status
+        reason.contains(&format!("{STEP_LIMIT} steps")) && reason.contains("`busy`"),
+        "{reason}"
     );
+    assert_eq!(model.requests().len(), 0);
 }
 
-/// A prototype of one answer to G33 (`docs/prototypes.md`, X43): a bound the harness keeps
-/// on steps in a row that ask the model nothing ends the same run as failed, naming the
-/// layer that took the last step, and the model is never asked.
+/// Work done with no model at all is not cut short by the bound: hundreds of steps, each of
+/// which records something, on a harness with no provider. A host whose loop takes more than
+/// the bound in one run says 0.
+#[tokio::test]
+async fn long_work_without_a_model_runs_to_its_end() {
+    for (steps, limit) in [(500, None), (3000, Some(0))] {
+        let harness = Harness::open(Arc::default()).unwrap();
+        let harness = match limit {
+            Some(limit) => harness.with_step_limit(limit),
+            None => harness,
+        };
+        let layers = harness.layers();
+        layers
+            .insert("a-work", repeating(steps, || Taken::Record(Vec::new())))
+            .unwrap();
+        layers
+            .insert("b-end", Arc::new(Finish(Arc::default(), "done")))
+            .unwrap();
+
+        let outcome = harness.run("work through the list").await.unwrap();
+
+        assert_eq!(outcome.status, Status::Yielded, "after {steps} steps");
+    }
+}
+
+/// A host says another bound: the run is ended at it, the model never asked, and the session
+/// is left with no run under way.
 #[tokio::test]
 async fn a_step_limit_ends_a_run_whose_steps_never_ask_the_model() {
     let model = scripted([say("Never asked.")]);

@@ -8,10 +8,10 @@ use corduroy_harness::core::{
     CallError, EventStream, Keep, Message, ModelInfo, ModelReply, ModelRequest, Part, Query,
     Service, SessionId, TOOLS, ToolCall, ToolSpec, Tools, Usage, plugin_fn, tool_fn,
 };
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{
     COMPACTION, Harness, MAIN, Provider, ProviderError, ProviderErrorKind, Status,
 };
+use corduroy_scripted::{ScriptedProvider, call, say};
 use corduroy_std::compaction::compaction;
 use serde_json::{Value, json};
 

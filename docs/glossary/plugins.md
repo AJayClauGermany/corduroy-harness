@@ -233,7 +233,7 @@ The system prompt is the agent file's `system`, then the parts, in name order.
 
 A native part may say that it *varies*, that its text may differ from one request to the
 next (`PromptPart::varies`, a default of no), and the switch `prompt_order` sends the parts
-that vary after the rest. An add-on's part cannot say so. A prototype
+that vary after the conversation, and not in the system prompt. An add-on's part cannot say so. A prototype
 ([X30](../prototypes.md#x30-prompt-parts-that-vary-sent-last)).
 
 - **Not** a [part of a message](sessions.md#part-of-a-message).

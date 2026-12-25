@@ -7,10 +7,10 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use corduroy_harness::core::{EventStream, Message, Query, SessionId, plugin_fn};
-use corduroy_harness::scripted::{ScriptedProvider, say};
 use corduroy_harness::{
     Delivery, Harness, MAIN, MESSAGE_REPEATED, OUTSIDE, Once, Outside, Queueing, Status,
 };
+use corduroy_scripted::{ScriptedProvider, say};
 use serde_json::Value;
 
 type Failure = Box<dyn std::error::Error>;

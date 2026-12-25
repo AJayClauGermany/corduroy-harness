@@ -1,7 +1,7 @@
 //! Errands: tool calls whose work the host does, outside the loop.
 //!
 //! The loop gives a host this, and each host does not write it again (decided 12 December
-//! 2026: G29, from X41 in `docs/prototypes.md`, which two web pages drove their tools
+//! 2026: G29 in `docs/open-questions.md`, from a prototype two web pages drove their tools
 //! through).
 //!
 //! A host whose tools answer later (a web page's promise, a worker on another thread, a
@@ -54,6 +54,9 @@ pub struct Errand {
     pub input: String,
     /// The signal the call waits for: `<owner>/<call id>`.
     pub signal: String,
+    /// The plugin whose errand it is, as [`tool`] was given it: which of a host's several
+    /// is to do the work.
+    pub owner: String,
     /// Whether the tool says calling it twice is calling it once
     /// ([`ToolSpec::replay_safe`]), as it is plugged in now.
     ///
@@ -246,21 +249,24 @@ impl Tool for ErrandTool {
 }
 
 impl Harness {
-    /// The errands of the plugin `owner` that `outcome` waits for, in the order the model
-    /// asked for them: none unless it is [waiting](Status::Waiting).
+    /// The errands of the plugins `owners` that `outcome` waits for, in the order the model
+    /// asked for them, whosever each is: none unless it is [waiting](Status::Waiting).
     ///
     /// # Errors
     ///
     /// Returns [`HarnessError::Run`] if a waiting call's session cannot be read.
-    pub fn errands(&self, owner: &str, outcome: &Outcome) -> Result<Vec<Errand>, HarnessError> {
+    pub fn errands(&self, owners: &[&str], outcome: &Outcome) -> Result<Vec<Errand>, HarnessError> {
         let Status::Waiting { waits, .. } = &outcome.status else {
             return Ok(Vec::new());
         };
         let mut found = Vec::new();
         for wait in waits {
-            if wait.signal != signal(owner, &wait.call) {
+            let Some(owner) = owners
+                .iter()
+                .find(|owner| wait.signal == signal(owner, &wait.call))
+            else {
                 continue;
-            }
+            };
             let session = self.journal(&wait.session)?.session();
             let Some((place, input)) = asked(session.conversation(), &wait.call) else {
                 continue;
@@ -273,6 +279,7 @@ impl Harness {
                     tool: wait.tool.clone(),
                     input,
                     signal: wait.signal.clone(),
+                    owner: (*owner).to_owned(),
                     replay_safe: self.replay_safe(&wait.tool),
                 },
             ));
@@ -281,8 +288,8 @@ impl Harness {
         Ok(found.into_iter().map(|(_, errand)| errand).collect())
     }
 
-    /// Do each errand of the plugin `owner` that `outcome` waits for with `work`, bring what
-    /// it came to as the call's signal, and take the run on, until it waits for none of
+    /// Do each errand of the plugins `owners` that `outcome` waits for with `work` (which
+    /// reads whose it is from [`Errand::owner`]), bring what it came to as the call's signal, and take the run on, until it waits for none of
     /// them. `work` gives the call's result as text (or as a [`Done`], which may hold blocks
     /// and say what the result came to), or why it did not come to one (as text, or as an
     /// [`Undone`], which may say the work was interrupted), which the model is told as an
@@ -298,7 +305,7 @@ impl Harness {
     /// no longer waits for an errand's signal (it was stopped meanwhile).
     pub async fn carry_out<F, W, D, U>(
         &self,
-        owner: &str,
+        owners: &[&str],
         mut outcome: Outcome,
         mut work: F,
     ) -> Result<Outcome, HarnessError>
@@ -309,7 +316,7 @@ impl Harness {
         U: Into<Undone>,
     {
         loop {
-            let Some(errand) = self.errands(owner, &outcome)?.into_iter().next() else {
+            let Some(errand) = self.errands(owners, &outcome)?.into_iter().next() else {
                 return Ok(outcome);
             };
             let (session, name) = (errand.session.clone(), errand.signal.clone());

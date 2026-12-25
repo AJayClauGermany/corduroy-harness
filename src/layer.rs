@@ -49,7 +49,7 @@
 //! ```
 //! use std::sync::Arc;
 //! use corduroy_harness::core::Message;
-//! use corduroy_harness::scripted::{ScriptedProvider, say};
+//! use corduroy_scripted::{ScriptedProvider, say};
 //! use corduroy_harness::{Due, Effect, Harness, HarnessError, Layer, Run, Taken};
 //!
 //! /// Ask for the tests to be run once, before the run may end.

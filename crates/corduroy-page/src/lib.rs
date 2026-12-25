@@ -31,11 +31,6 @@
 //! the log in pages (`events.json`), the questions that wait (`asks.json`) and what each
 //! model is writing (`live.json`). `docs/reference/page.md` lists all of it.
 
-#![expect(
-    clippy::multiple_crate_versions,
-    reason = "`corduroy-harness`'s wasmtime dependency tree pulls several versions of shared crates"
-)]
-
 mod server;
 
 pub use server::{Config, PagePlugin, page};

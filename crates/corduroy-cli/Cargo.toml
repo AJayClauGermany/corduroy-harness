@@ -23,7 +23,7 @@ corduroy-add-on = { workspace = true, features = ["std"] }
 corduroy-backends = { workspace = true, features = ["std"] }
 # The standard extensions; the harness with every part the command uses.
 corduroy-std = { workspace = true }
-corduroy-harness = { workspace = true, features = ["tokio", "wasm"] }
+corduroy-harness = { workspace = true, features = ["tokio"] }
 corduroy-providers = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["std"] }
@@ -36,8 +36,7 @@ rpassword = "7.5.5"
 corduroy-experimental = { workspace = true }
 # A prototype: the log as a folder, which `[experimental] store = "folder"` turns on.
 corduroy-folder = { workspace = true }
-# A prototype: add-ons in JavaScript, which `[experimental] js_add_ons = true` turns on.
-corduroy-js = { workspace = true }
 
 [dev-dependencies]
+corduroy-scripted = { workspace = true }
 corduroy-test-support = { workspace = true }

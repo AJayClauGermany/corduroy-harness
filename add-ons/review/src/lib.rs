@@ -7,7 +7,8 @@
 //!
 //! The reviewer is asked once and has no tools: it sees what it is sent. A reviewer that
 //! explores the workspace on its own is a session of its own, which needs the model a session
-//! runs on to be chosen per session (`docs/open-questions.md`, G12).
+//! runs on to be chosen per session (decided and not built: "What a session runs on" in
+//! `docs/design.md`).
 //!
 //! Configuration: `model`, the model to ask, as `<provider>/<model>`, which the `llm` grant
 //! must reach; `kernel`, the kernel `git` runs in (`shell` by default); `dir`, the repository

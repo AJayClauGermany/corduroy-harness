@@ -72,16 +72,16 @@ use corduroy_experimental::packages;
 use corduroy_harness::core::{
     FiberId, FiberState, Grants, ModelInfo, Pattern, Plugin, Scope, capability,
 };
-use corduroy_harness::wasm::WORLD;
 use corduroy_harness::{Harness, ProcessInfo, provider};
 use corduroy_providers::ProviderSpec;
 use corduroy_std::add_on_host::{self, Setup};
+use corduroy_std::wasm::WORLD;
 pub use corduroy_std::{DATA_DIR, Places};
 use corduroy_std::{KEYRING_SECRET, MCP, OLD_KEYRING, Standard, kernel_kind, secret_kind};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::experimental::Experimental;
+use crate::experimental::{Experimental, retired};
 use crate::extension::{Asked, Extensions};
 
 /// The file an agent is read from when none is named.
@@ -409,8 +409,11 @@ impl AgentFile {
     ///
     /// Returns what is wrong with the text, with its line.
     pub fn parse(text: &str) -> Result<Self, AgentError> {
-        let file: Self = toml::from_str(text)
-            .map_err(|error| AgentError::new(format!("agent file: {error}")))?;
+        let file: Self = toml::from_str(text).map_err(|error| {
+            let error = error.to_string();
+            let became = retired(&error).unwrap_or_default();
+            AgentError::new(format!("agent file: {error}{became}"))
+        })?;
         file.check()?;
         Ok(file)
     }
@@ -1287,9 +1290,6 @@ grants = { fs-read = ["{data}/add-ons/**"], add-ons = "*", state = "*", session 
 # you take the # off. `corduroy experiments` lists them and says which are on.
 # [experimental]
 # tool_seconds = 300            # a tool call is given up on after five minutes
-# tool_input = true             # a call whose input does not fit its schema is refused, saying why
-# trim_results = 4              # tool results older than the last steps are sent as stubs
-# tool_descriptions = "short"   # each tool is described to the model in a sentence
 # go_on = 2                     # a cut-off answer is asked to go on, twice at most
 # queue = "after"               # what is typed on the page while a run is under way waits
 # store = "folder"              # the log as a folder, a file for each session
@@ -2679,8 +2679,8 @@ mod tests {
             "extension `box`: this command has no extension kind `docker-kernel` (it has: \
              chatgpt-secret, compaction-layer, confined-kernel, env-secret, http-client, keyring-secret, mcp, nudges, \
              page, powershell-kernel, shell-kernel, x-acp-agent, x-acp-client, \
-             x-add-on-shaping, x-ask-again, x-fallback, x-go-on, x-packages, x-prompt-order, \
-             x-scheduler, x-short-tools, x-together, x-tool-input, x-trim-results)"
+             x-add-on-shaping, x-fallback, x-go-on, x-packages, x-prompt-order, \
+             x-scheduler, x-together)"
         );
 
         let refusing = Extensions::none().kind("picky", |_| Err("`image` is required".into()));

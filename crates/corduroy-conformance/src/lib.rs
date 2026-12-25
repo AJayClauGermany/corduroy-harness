@@ -1,13 +1,13 @@
 //! Checks for what someone else writes against the core's traits.
 //!
-//! **A prototype** (A12 in `docs/open-questions.md`; `docs/prototypes.md`, X12, says what it
-//! found). A store for the log, an HTTP client, a kernel and an add-on host each have rules
+//! For the tests of this project; whether it is published for others is A12 in
+//! `docs/open-questions.md`. A store for the log, an HTTP client, a kernel and an add-on host each have rules
 //! to keep, which the traits' documentation states and nothing checks: a store reads back
 //! what was committed and numbers on from it, a client follows no redirect, a kernel ends
 //! its cell when the run is stopped, an add-on host refuses a call beyond the grant. The
-//! check of an add-on host is F7's, decided: it comes before a second add-on host. This crate is one form of the checks: a function for each
-//! trait, handed the implementation, which returns every rule it found [`Broken`]. Nothing
-//! here is promised: not the names, not the rules' wording, not which traits have a check.
+//! check of an add-on host is F7's, decided: it comes before a second add-on host. Here is a
+//! function for each trait, handed the implementation, which returns every rule it found
+//! [`Broken`].
 //!
 //! | Trait | Check | Handed |
 //! | --- | --- | --- |

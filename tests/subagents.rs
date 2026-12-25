@@ -8,10 +8,10 @@ use corduroy_harness::core::{
     Draft, EventStream, Gate, Query, Scope, SessionId, Source, TOOLS, ToolError, ToolSpec, Tools,
     Verdict, plugin_fn, tool_fn,
 };
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
-use corduroy_harness::wasm::WasmRuntime;
 use corduroy_harness::{Answer, Harness, MAIN, SIGNAL, Status};
+use corduroy_scripted::{ScriptedProvider, call, say};
 use corduroy_test_support::{add_on, bare_names};
+use corduroy_wasm::WasmRuntime;
 use serde_json::json;
 
 fn spec(name: &str) -> ToolSpec {
@@ -253,33 +253,30 @@ async fn sub_agents_nest_only_so_deep() {
 }
 
 /// The tool `fan`: it does its work on a thread of its own, taking the current call there
-/// (`call::carry`, a prototype), and says what the thread saw. The waits said on that
-/// thread are said again here, where the call is served, unless the input says `forget`.
-fn fan(input: &str) -> Result<String, ToolError> {
+/// (`call::carry`), where it says the call waits, and tells what the thread saw.
+fn fan(_: &str) -> Result<String, ToolError> {
     use corduroy_harness::core::call;
 
     let carried = call::carry().ok_or_else(|| ToolError::Failed("not in a call".into()))?;
     let work = move || carried.enter(|| (call::wait_for("ci/done"), call::current()));
-    let ((waited, served), waits) = std::thread::spawn(work)
+    let (waited, served) = std::thread::spawn(work)
         .join()
         .map_err(|_| ToolError::Failed("the thread panicked".into()))?;
-    let said = input.contains("forget") || waits.iter().all(|signal| call::wait_for(signal));
-    let served = served.map(|scope| (scope.session.as_str().to_owned(), scope.call));
-    if said {
-        Ok(format!("{waited} {served:?} {waits:?}"))
+    let served = served.map(|now| (now.session.as_str().to_owned(), now.call));
+    if waited && served == Some((MAIN.to_owned(), Some("f1".to_owned()))) {
+        Ok("waiting".to_owned())
     } else {
-        Err(ToolError::Failed("the call cannot wait".into()))
+        Err(ToolError::Failed(format!("{waited} {served:?}")))
     }
 }
 
 /// A tool that does its work on a thread of its own takes the current call with it: what
-/// runs there serves the same session and call. A wait said there reaches the run only
-/// once the tool says it again where it was called.
+/// runs there serves the same session and call, and a wait said there holds the run as one
+/// said on the call's own thread does.
 #[tokio::test]
 async fn a_tool_that_works_on_another_thread_carries_its_call_there() {
     let model = Arc::new(ScriptedProvider::new([
         call("f1", "fan", &json!({})),
-        call("f2", "fan", &json!({"forget": true})),
         say("done"),
     ]));
     let harness = harness(&model, Arc::new(EventStream::new()));
@@ -290,13 +287,11 @@ async fn a_tool_that_works_on_another_thread_carries_its_call_there() {
     }));
     let main = SessionId::new(MAIN);
 
-    // Said again, the wait holds the run, as a wait said on the call's own thread does.
     let waiting = harness.run("fan out").await.unwrap();
     let Status::Waiting { waits, .. } = waiting.status else {
         panic!("expected to wait, got {:?}", waiting.status);
     };
     assert_eq!(waits[0].signal, "ci/done");
-    // Not said again, it is lost: the call returns at once with what the thread saw.
     let done = harness.signal(&main, "ci/done", "green").await.unwrap();
     assert_eq!(
         done.status,
@@ -304,10 +299,7 @@ async fn a_tool_that_works_on_another_thread_carries_its_call_there() {
             answer: "done".into()
         }
     );
-    assert_eq!(
-        results(&harness, MAIN),
-        ["green", r#"true Some(("main", Some("f2"))) ["ci/done"]"#]
-    );
+    assert_eq!(results(&harness, MAIN), ["green"]);
 }
 
 /// What a gate was asked, in order.

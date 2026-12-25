@@ -10,8 +10,8 @@ use std::thread::{self, Thread};
 
 use async_trait::async_trait;
 use corduroy_harness::core::{Message, SessionId, TOOLS, ToolSpec, Tools, plugin_fn, tool_fn};
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Harness, MAIN, ModelReply, ModelRequest, Provider, ProviderError, Status};
+use corduroy_scripted::{ScriptedProvider, call, say};
 use serde_json::json;
 
 /// Wakes the thread that is waiting in [`block_on`].

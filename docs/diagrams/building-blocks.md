@@ -42,10 +42,8 @@ flowchart TB
     direction LR
     corduroy_acp["corduroy-acp"]
     corduroy_cabi["corduroy-cabi"]
-    corduroy_conformance["corduroy-conformance"]
     corduroy_experimental["corduroy-experimental"]
     corduroy_folder["corduroy-folder"]
-    corduroy_js["corduroy-js"]
     corduroy_web["corduroy-web"]
   end
   subgraph addons["Shipped add-ons: WebAssembly components, granted capabilities"]
@@ -88,17 +86,18 @@ flowchart TB
 | `corduroy-cabi` | prototype | A prototype: extensions for the corduroy harness written against a C interface. |
 | `corduroy-chatgpt` | extension | Sign in with ChatGPT for the corduroy harness: a ChatGPT plan as a secret a provider sends, signed in to through the browser and renewed as it runs out. |
 | `corduroy-cli` | host | The corduroy command: an agent described by a file, run in a terminal. |
-| `corduroy-conformance` | prototype | A prototype: checks that a log store, an HTTP client, a kernel and an add-on host written by someone else keep the rules of the traits corduroy gives them. |
+| `corduroy-conformance` | support | Checks that a log store, an HTTP client, a kernel and an add-on host written by someone else keep the rules of the traits corduroy gives them. |
 | `corduroy-core` | core | Dependency-free core of the corduroy harness: plugin contexts, capabilities, the event stream and the registries plugins contribute to. |
 | `corduroy-experimental` | prototype | A prototype: the prototypes a person switches on from an agent file's [experimental] table, each an extension kind beginning with x-, promised to nobody. |
 | `corduroy-folder` | prototype | A prototype: a folder with a file for each session as the durable log behind a corduroy event stream. |
 | `corduroy-http` | extension | An HTTP client for the corduroy http capability: one request, no redirects. |
-| `corduroy-js` | prototype | A prototype: an add-on host that is not WebAssembly, running JavaScript add-ons on QuickJS, built from the core's add-on contract alone. |
+| `corduroy-js` | support | For the tests: an add-on host that is not WebAssembly (JavaScript on QuickJS), built from the add-on contract alone, which holds that contract whole. |
 | `corduroy-jsonl` | extension | An append-only JSON Lines file as the durable log behind a corduroy event stream. |
 | `corduroy-keyring` | extension | The operating system's keyring for the corduroy harness: a secret kept in the macOS Keychain, the Windows Credential Manager or the Secret Service, and never in a file or the environment. |
 | `corduroy-mcp` | extension | MCP servers as corduroy plugins: each server's tools in the Tools registry, its process started through a kernel. |
 | `corduroy-page` | extension | The corduroy agent as a page in a browser, served on this machine: the log as it grows, and a gate's question answered there. |
 | `corduroy-providers` | extension | Model providers for the corduroy harness, from oi-kit-providers: Anthropic, OpenAI, Ollama and the providers Goose knows. |
+| `corduroy-scripted` | support | A model that replays a script, for tests and demos of a corduroy harness. |
 | `corduroy-shell` | extension | A persistent POSIX shell as a corduroy kernel. |
 | `corduroy-std` | extension | The standard extensions of the corduroy harness: what the shipped command carries over the core and the loop, for an ordinary computer. |
 | `corduroy-test-support` | support | Test helpers for the corduroy workspace: locating built add-ons and making scratch directories. |
@@ -321,13 +320,9 @@ mindmap
       keyring-secret
       chatgpt-secret
     experimental
-      x-tool-input
-      x-trim-results
-      x-short-tools
       x-go-on
       x-acp-agent
       x-together
-      x-ask-again
       x-prompt-order
       x-acp-client
       x-packages

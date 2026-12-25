@@ -7,8 +7,8 @@ use std::sync::Arc;
 use corduroy_harness::core::{
     EventId, EventStream, Message, Query, SessionId, TOOLS, ToolSpec, Tools, plugin_fn, tool_fn,
 };
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Harness, HarnessError, MAIN, Status, removal};
+use corduroy_scripted::{ScriptedProvider, call, say};
 use serde_json::json;
 
 /// The text of each message of `session`, oldest first.

@@ -8,8 +8,8 @@ use corduroy_harness::core::{
     Content, Context, Message, PluginError, Query, TOOLS, ToolCall, ToolError, ToolOutput,
     ToolSpec, Tools, plugin_fn, tool_fn,
 };
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Harness, HarnessError, Session, Status};
+use corduroy_scripted::{ScriptedProvider, call, say};
 use serde_json::{Value, json};
 
 /// The eight bytes every PNG file starts with. Not text, and not valid UTF-8.

@@ -8,8 +8,6 @@
 //!
 //! | Part | Question | What it is |
 //! | --- | --- | --- |
-//! | [`input`] | B25 | a step of the loop that refuses a tool call whose input does not fit the tool's schema, before the gates are asked |
-//! | [`shapers`] | G19 | two layers that change what the model is sent: old tool results sent as stubs, and tools described in a sentence |
 //! | [`go_on`] | G10 | a layer that asks the model to go on after an answer that was cut off |
 //! | [`fallback`] | G21 | a provider made of two: the second answers when the first cannot |
 //! | [`corduroy_acp::agent()`] | H16 | the agent as something a program drives over the Agent Client Protocol, on standard input and output |
@@ -18,8 +16,7 @@
 //! | [`shaping`] | G19 | an add-on shapes what the model is sent, through the service `shaping` |
 //! | [`packages`] | I6, E16 | add-ons the agent writes as packages, which the person allows and which come back at every start |
 //! | [`together`] | G25 | a layer that makes the read-only calls of a step side by side, and records their results in the model's order |
-//! | [`ask_again`] | G28 | a layer that looks at the model's answer before it is recorded, and asks again where it calls a tool it was not offered |
-//! | [`prompt_order`] | B10 | a layer that sends the prompt parts that stay the same before those that vary |
+//! | [`prompt_order`] | B10 | a layer that sends the prompt parts that vary after the conversation |
 //! | [`page_json`] | P14 | the `page` kind, built with what the page reads served as JSON as well, for another front end |
 //!
 //! Each is an extension like any other (a plugin compiled in, registered through its
@@ -37,14 +34,11 @@
     reason = "the wasmtime and oi-kit dependency trees each pull several versions of shared crates"
 )]
 
-pub mod ask_again;
 pub mod fallback;
 pub mod go_on;
-pub mod input;
 pub mod packages;
 pub mod prompt_order;
 pub mod scheduler;
-pub mod shapers;
 pub mod shaping;
 pub mod together;
 
@@ -57,15 +51,6 @@ use serde_json::Value;
 
 use corduroy_std::Places;
 use corduroy_std::{Asked, Built, Extensions};
-
-/// The extension kind of [`input::tool_input`].
-pub const TOOL_INPUT: &str = "x-tool-input";
-
-/// The extension kind of [`shapers::trim_results`].
-pub const TRIM_RESULTS: &str = "x-trim-results";
-
-/// The extension kind of [`shapers::short_descriptions`].
-pub const SHORT_TOOLS: &str = "x-short-tools";
 
 /// The extension kind of [`go_on::go_on`].
 pub const GO_ON: &str = "x-go-on";
@@ -95,12 +80,8 @@ pub const SCHEDULER: &str = "x-scheduler";
 /// a step side by side.
 pub const CALLS_TOGETHER: &str = "x-together";
 
-/// The extension kind of [`ask_again::ask_again`]: a layer that asks the model again
-/// where its answer calls a tool it was not offered.
-pub const ASK_AGAIN: &str = "x-ask-again";
-
-/// The extension kind of [`prompt_order::steady_first`]: a layer that sends the prompt parts
-/// that vary last.
+/// The extension kind of [`prompt_order::varying_last`]: a layer that sends the prompt parts
+/// that vary after the conversation.
 pub const PROMPT_ORDER: &str = "x-prompt-order";
 
 /// The page, with what it reads served as JSON as well.
@@ -210,9 +191,6 @@ fn scheduler_in(asked: &Asked<'_>) -> Built {
 ///
 /// | Kind | Configuration | What it adds |
 /// | --- | --- | --- |
-/// | `x-tool-input` | none | [`input::tool_input`] |
-/// | `x-trim-results` | `keep` (4) | [`shapers::trim_results`] |
-/// | `x-short-tools` | none | [`shapers::short_descriptions`] |
 /// | `x-go-on` | `times` (2) | [`go_on::go_on`] |
 /// | `x-fallback` | `first`, `second` (providers), `model` (the second's) | [`fallback::fallback`] |
 /// | `x-acp-agent` | none | [`corduroy_acp::agent()`], for the agent's workspace |
@@ -220,25 +198,11 @@ fn scheduler_in(asked: &Asked<'_>) -> Built {
 /// | `x-add-on-shaping` | none | [`shaping::add_on_shaping`], under the entry's name |
 /// | `x-scheduler` | `most_seconds` (3600) | [`scheduler::scheduler`], under the entry's name |
 /// | `x-together` | none | [`together::together`], a layer registered under the entry's name |
-/// | `x-ask-again` | `times` (1) | [`ask_again::ask_again`], a layer registered under the entry's name |
-/// | `x-prompt-order` | none | [`prompt_order::steady_first`], a layer registered under the entry's name |
+/// | `x-prompt-order` | none | [`prompt_order::varying_last`], a layer registered under the entry's name |
 /// | `x-acp-client` | `command`, `args`, `env`, `kernel` (`shell`), `cwd` (`{workspace}`), `permissions` (`gated` or `allowed`), `timeout_seconds` (60), `purpose` | [`corduroy_acp::connected()`], under the entry's name |
 #[must_use]
 pub fn kinds(kinds: Extensions) -> Extensions {
     kinds
-        .kind(TOOL_INPUT, |asked| -> Built {
-            asked.only(&[])?;
-            Ok(Box::new(input::tool_input(asked.name.to_owned())))
-        })
-        .kind(TRIM_RESULTS, |asked| -> Built {
-            asked.only(&["keep"])?;
-            let keep = count(asked, "keep", shapers::KEEP)?;
-            Ok(Box::new(shapers::trim_results(asked.name.to_owned(), keep)))
-        })
-        .kind(SHORT_TOOLS, |asked| -> Built {
-            asked.only(&[])?;
-            Ok(Box::new(shapers::short_descriptions(asked.name.to_owned())))
-        })
         .kind(GO_ON, |asked| -> Built {
             asked.only(&["times"])?;
             let times = count(asked, "times", go_on::TIMES)?;
@@ -253,14 +217,9 @@ pub fn kinds(kinds: Extensions) -> Extensions {
             asked.only(&[])?;
             Ok(Box::new(together::together(asked.name)))
         })
-        .kind(ASK_AGAIN, |asked| -> Built {
-            asked.only(&["times"])?;
-            let times = count(asked, "times", ask_again::TIMES)?;
-            Ok(Box::new(ask_again::ask_again(asked.name, times)))
-        })
         .kind(PROMPT_ORDER, |asked| -> Built {
             asked.only(&[])?;
-            Ok(Box::new(prompt_order::steady_first(asked.name)))
+            Ok(Box::new(prompt_order::varying_last(asked.name)))
         })
         .kind(ACP_CLIENT, connected_in)
         .kind(PACKAGES, packages_in)

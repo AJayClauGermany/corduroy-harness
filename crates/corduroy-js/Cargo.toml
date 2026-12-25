@@ -1,6 +1,6 @@
 [package]
 name = "corduroy-js"
-description = "A prototype: an add-on host that is not WebAssembly, running JavaScript add-ons on QuickJS, built from the core's add-on contract alone."
+description = "For the tests: an add-on host that is not WebAssembly (JavaScript on QuickJS), built from the add-on contract alone, which holds that contract whole."
 publish = false
 version.workspace = true
 edition.workspace = true

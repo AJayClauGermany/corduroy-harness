@@ -1,6 +1,6 @@
 [package]
 name = "corduroy-conformance"
-description = "A prototype: checks that a log store, an HTTP client, a kernel and an add-on host written by someone else keep the rules of the traits corduroy gives them."
+description = "Checks that a log store, an HTTP client, a kernel and an add-on host written by someone else keep the rules of the traits corduroy gives them."
 publish = false
 version.workspace = true
 edition.workspace = true

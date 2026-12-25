@@ -7,19 +7,15 @@
 //! ```toml
 //! [experimental]
 //! tool_seconds = 120            # a tool call is given up on after two minutes
-//! tool_input = true             # a call whose input does not fit its schema is refused
-//! trim_results = 4              # tool results older than the last steps are sent as stubs
-//! tool_descriptions = "short"   # tools are described to the model in a sentence
 //! go_on = 2                     # a cut-off answer is asked to go on, twice at most
 //! fallback = "other/model"      # another provider's model answers when the loop's cannot
 //! queue = "after"               # a message for a working session waits: "after" or "steer"
 //! store = "folder"              # the log as a folder, a file for each session
 //! loop = "default"              # the loop that takes each step, by name
 //! page_json = true              # the page serves what it reads as JSON, for another front end
-//! prompt_order = "steady-first" # prompt parts that vary are sent after those that do not
+//! prompt_order = "varying-last" # prompt parts that vary are sent after the conversation
 //! calls = "together"            # a step's read-only tool calls are made side by side
 //! tool_progress = true          # a running tool's progress is shown and checkpointed
-//! ask_again = 1                 # an answer calling a tool not offered is set aside, once
 //!
 //! [experimental.harnesses.other]    # another harness, handed tasks over the Agent Client Protocol
 //! command = "corduroy"
@@ -29,11 +25,9 @@
 //! packages = true               # add-ons the agent writes, as packages the person allows
 //! scheduler = true              # a tool call, the model's or an add-on's, waits for a time
 //! shaping = true                # the add-on that provides `shaping` shapes each request
-//! js_add_ons = true             # add-ons in JavaScript, by `runtime = "x-js"`
 //! hearing = "granted"           # an add-on hears only what its `log-read` grant reaches
 //! guards = "declared"           # an add-on gates only the points its entry lists in `gates`
 //! replace_add_ons = true        # an add-on whose code changed is replaced before the next run
-//! step_limit = 200              # a run ends after this many steps in a row ask the model nothing
 //! ```
 //!
 //! **Nothing in the table is promised.** A key may change or go, and each is listed in
@@ -46,13 +40,12 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use corduroy_experimental::ask_again::ASK_AGAIN as ASK_AGAIN_LAYER;
 use corduroy_experimental::kinds as experimental_kinds;
 use corduroy_experimental::prompt_order::PROMPT_ORDER as PROMPT_ORDER_LAYER;
 use corduroy_experimental::together::TOGETHER;
 use corduroy_experimental::{
-    ACP_AGENT, ACP_CLIENT, ADD_ON_SHAPING, ASK_AGAIN, CALLS_TOGETHER, FALLBACK, GO_ON, PACKAGES,
-    PROMPT_ORDER, SCHEDULER, SHORT_TOOLS, TOOL_INPUT, TRIM_RESULTS, page_json,
+    ACP_AGENT, ACP_CLIENT, ADD_ON_SHAPING, CALLS_TOGETHER, FALLBACK, GO_ON, PACKAGES, PROMPT_ORDER,
+    SCHEDULER, page_json,
 };
 use corduroy_harness::core::LogError;
 use corduroy_harness::core::model::split_name;
@@ -71,18 +64,6 @@ pub struct Experimental {
     /// Seconds a tool call is waited for. 0, or left out, is until its tool returns.
     #[serde(default)]
     pub tool_seconds: Option<u64>,
-    /// Whether a tool call whose input does not fit its tool's schema is refused before
-    /// the gates are asked.
-    #[serde(default)]
-    pub tool_input: Option<bool>,
-    /// How many steps' tool results are sent whole at the least; older ones are sent as
-    /// stubs. 0, or left out, sends every result whole.
-    #[serde(default)]
-    pub trim_results: Option<u64>,
-    /// `short` to describe each tool to the model in a sentence, `full` (or left out) to
-    /// send each description as its tool gave it.
-    #[serde(default)]
-    pub tool_descriptions: Option<String>,
     /// How many times in a row a model is asked to go on after an answer that was cut
     /// off. 0, or left out, ends the run there.
     #[serde(default)]
@@ -120,8 +101,8 @@ pub struct Experimental {
     /// the page. Left out, it does not.
     #[serde(default)]
     pub page_json: Option<bool>,
-    /// `steady-first` to send the prompt parts that vary after those that stay the same,
-    /// `names` (or left out) to send them in name order.
+    /// `varying-last` to send the prompt parts that vary after the conversation, `names` (or
+    /// left out) to send every part in the system prompt, in name order.
     #[serde(default)]
     pub prompt_order: Option<String>,
     /// `together` to make the read-only tool calls of a step side by side, `in-order` (or
@@ -132,14 +113,6 @@ pub struct Experimental {
     /// checkpointed. Left out, it goes nowhere.
     #[serde(default)]
     pub tool_progress: Option<bool>,
-    /// How many times in a row the model is asked again when its answer calls a tool
-    /// it was not offered, the answer set aside. 0, or left out, keeps every answer.
-    #[serde(default)]
-    pub ask_again: Option<u64>,
-    /// Whether an `[[add-ons]]` entry can name the add-on host for JavaScript,
-    /// `runtime = "x-js"`.
-    #[serde(default)]
-    pub js_add_ons: Option<bool>,
     /// `granted` to hold what each add-on hears to its `log-read` grant, `open` (or left
     /// out) for it to hear whatever it subscribes to.
     #[serde(default)]
@@ -154,10 +127,6 @@ pub struct Experimental {
     /// not start.
     #[serde(default)]
     pub replace_add_ons: Option<bool>,
-    /// How many steps in a row may ask the model nothing before the run is ended as
-    /// failed. 0, or left out, bounds them only by the run's time.
-    #[serde(default)]
-    pub step_limit: Option<u32>,
 }
 
 /// One `[experimental.harnesses.<name>]` entry: another harness this agent hands tasks to.
@@ -204,33 +173,13 @@ pub struct Switch {
 }
 
 /// Every switch, in the order `corduroy experiments` lists them.
-pub const SWITCHES: [Switch; 23] = [
+pub const SWITCHES: [Switch; 17] = [
     Switch {
         key: "tool_seconds",
         question: "G15",
         takes: "seconds; 0 is off",
         does: "the harness stops waiting for a tool call after this long: the tool is told \
                to stop, and the model that the call timed out",
-    },
-    Switch {
-        key: "tool_input",
-        question: "B25",
-        takes: "true or false",
-        does: "a tool call whose input does not fit the tool's schema is refused before \
-               the gates are asked, and the model is told which parameter is wrong",
-    },
-    Switch {
-        key: "trim_results",
-        question: "G19",
-        takes: "steps kept whole; 0 is off",
-        does: "tool results older than the last steps are sent to the model as a first \
-               line and a note; the log keeps them whole",
-    },
-    Switch {
-        key: "tool_descriptions",
-        question: "G19",
-        takes: "\"short\" or \"full\"",
-        does: "each tool is described to the model by the first sentence of its description",
     },
     Switch {
         key: "go_on",
@@ -266,9 +215,8 @@ pub const SWITCHES: [Switch; 23] = [
         takes: "the name of a loop",
         does: "each step is taken by the loop registered under that name, which an \
                extension brings; \"default\" is the standard loop. The switches that take part \
-               in a step (trim_results, tool_descriptions, go_on, prompt_order, calls, \
-               ask_again) do so where the loop is the standard one or takes its steps with \
-               it",
+               in a step (go_on, prompt_order, calls) \
+               do so where the loop is the standard one or takes its steps with it",
     },
     Switch {
         key: "harnesses",
@@ -317,10 +265,10 @@ pub const SWITCHES: [Switch; 23] = [
     Switch {
         key: "prompt_order",
         question: "B10",
-        takes: "\"steady-first\" or \"names\" (off)",
-        does: "the prompt parts that stay the same are sent first and those that vary \
-               after them (a part that says so, or one seen to change in a session), so \
-               that a provider's cache holds more of each request",
+        takes: "\"varying-last\" or \"names\" (off)",
+        does: "the prompt parts that vary (a part that says so, or one seen to change in a \
+               session) are sent after the conversation and not in the system prompt, so \
+               that the model's cache holds the conversation when one changes",
     },
     Switch {
         key: "calls",
@@ -337,23 +285,6 @@ pub const SWITCHES: [Switch; 23] = [
         does: "what a running tool call reports of how far it has got (each line a shell \
                command writes, say) is shown while it runs and checkpointed in the log as \
                tool/progress; the model is still shown only the result",
-    },
-    Switch {
-        key: "ask_again",
-        question: "G28",
-        takes: "a number of times, or 0 (off)",
-        does: "an answer that calls a tool the model was not offered, or with an input that \
-               is not a JSON object, is set aside (model/aside, outside the conversation) and \
-               the model asked again with a note, up to that many times in a row; the \
-               last answer is kept whatever it holds",
-    },
-    Switch {
-        key: "js_add_ons",
-        question: "F7",
-        takes: "true or false",
-        does: "an [[add-ons]] entry with runtime = \"x-js\" is a JavaScript add-on, run on \
-               QuickJS by an add-on host built from the core's contract alone; it may ask for \
-               fs-read and nothing else yet",
     },
     Switch {
         key: "hearing",
@@ -382,15 +313,50 @@ pub const SWITCHES: [Switch; 23] = [
                its state read back from the log. Where the new code does not start, the old \
                goes on and the command says why",
     },
-    Switch {
-        key: "step_limit",
-        question: "G33",
-        takes: "steps in a row; 0 is off",
-        does: "a run ends as failed once this many steps in a row have asked the model \
-               nothing (an operation, the gates, the tools or a loop that never asks), with \
-               a reason that names what took the last step; a model turn counts again",
-    },
 ];
+
+/// The switches there were, each with what became of it: a file that still has one is told
+/// so where it is read, and not only that no such key exists.
+const RETIRED: [(&str, &str); 6] = [
+    (
+        "step_limit",
+        "every run is held to 1000 steps in a row that ask the model nothing",
+    ),
+    (
+        "js_add_ons",
+        "the command loads WebAssembly add-ons, and one in JavaScript is built into a \
+         component with corduroy-js",
+    ),
+    (
+        "tool_input",
+        "each tool says itself what is wrong with its input",
+    ),
+    (
+        "ask_again",
+        "no answer is asked for again: a call to a tool that is not there fails, and the model is told",
+    ),
+    (
+        "trim_results",
+        "old results are sent whole, and compaction keeps a long conversation within the context",
+    ),
+    (
+        "tool_descriptions",
+        "each tool is described to the model as its tool gives it",
+    ),
+];
+
+/// What became of the switch that `error`, met reading an agent file, says is not there.
+pub(crate) fn retired(error: &str) -> Option<String> {
+    RETIRED
+        .iter()
+        .find(|(key, _)| error.contains(&format!("unknown field `{key}`")))
+        .map(|(key, became)| {
+            format!(
+                "`{key}` was a switch of [experimental] and is one no longer: {became}. Take \
+                 the line out."
+            )
+        })
+}
 
 /// The name of the front end `corduroy acp` loads, where the agent file has none of its
 /// kind.
@@ -433,26 +399,6 @@ pub(crate) fn acp_front(file: &mut AgentFile) -> Result<(), AgentError> {
     Ok(())
 }
 
-/// The kind of the add-on host for JavaScript, which `js_add_ons` adds: what an
-/// `[[add-ons]]` entry's `runtime` names. A prototype (F7 in `docs/open-questions.md`;
-/// X36 in `docs/prototypes.md`).
-pub const JS: &str = "x-js";
-
-/// The add-on host for JavaScript, made as `setup` says.
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "an add-on host is made as a `MakeHost`, which may fail"
-)]
-fn js_host(setup: &Setup) -> Made {
-    let host = setup
-        .protected
-        .iter()
-        .fold(corduroy_js::JsHost::new(&setup.root), |host, path| {
-            host.protect(path)
-        });
-    Ok(Arc::new(host))
-}
-
 /// The reference add-on host, made as `setup` says, holding what each add-on hears to its
 /// `log-read` grant where `hearing`, and what it gates to the points it was declared to
 /// guard where `guards`. Prototypes (D13 and H19 in `docs/open-questions.md`; X37 and X39 in
@@ -489,9 +435,6 @@ impl Experimental {
         };
         let values = [
             count(self.tool_seconds),
-            self.tool_input.filter(|on| *on).map(|on| on.to_string()),
-            count(self.trim_results),
-            word(&self.tool_descriptions, "full"),
             count(self.go_on),
             word(&self.fallback, ""),
             // `after` is what an agent does without the switch, as decided.
@@ -512,14 +455,11 @@ impl Experimental {
             word(&self.prompt_order, "names"),
             word(&self.calls, "in-order"),
             self.tool_progress.filter(|on| *on).map(|on| on.to_string()),
-            count(self.ask_again),
-            self.js_add_ons.filter(|on| *on).map(|on| on.to_string()),
             word(&self.hearing, "open"),
             word(&self.guards, "open"),
             self.replace_add_ons
                 .filter(|on| *on)
                 .map(|on| on.to_string()),
-            count(self.step_limit.map(u64::from)),
         ];
         SWITCHES
             .iter()
@@ -594,17 +534,12 @@ impl Experimental {
             ))),
             _ => Ok(()),
         };
-        word(
-            "tool_descriptions",
-            &self.tool_descriptions,
-            &["short", "full"],
-        )?;
         word("queue", &self.queue, &["after", "steer", "off"])?;
         word("store", &self.store, &["folder", "file"])?;
         word(
             "prompt_order",
             &self.prompt_order,
-            &["steady-first", "names"],
+            &["varying-last", "names"],
         )?;
         word("calls", &self.calls, &["together", "in-order"])?;
         word("hearing", &self.hearing, &["granted", "open"])?;
@@ -632,10 +567,8 @@ impl Experimental {
 
     /// `standard`, with the prototypes' kinds (`corduroy-experimental`'s, each beginning
     /// with `x-`), and as the table says: keeping the log as it does, or as a folder with a
-    /// file for each session (`corduroy-folder`, a prototype); building the page as it
-    /// does, or serving what it reads as JSON as well (`page_json`, a prototype); and with
-    /// the add-on host for JavaScript as the kind [`JS`] (`js_add_ons`, a prototype), where
-    /// it has add-ons at all.
+    /// file for each session (`corduroy-folder`, a prototype); and building the page as
+    /// it does, or serving what it reads as JSON as well (`page_json`, a prototype).
     #[must_use]
     pub fn standard(&self, standard: &Standard) -> Standard {
         // The prototypes' kinds, each beginning with `x-`, are there for every agent, as
@@ -648,9 +581,6 @@ impl Experimental {
         } else {
             standard
         };
-        if self.js_add_ons == Some(true) && standard.add_ons() {
-            standard = standard.with_add_on_host(JS, js_host);
-        }
         let (hearing, guards) = (self.granted_hearing(), self.declared_guards());
         if (hearing || guards) && standard.add_on_hosts().contains(&add_on_host::WASM) {
             standard = standard.with_add_on_host(add_on_host::WASM, move |setup: &Setup| {
@@ -690,9 +620,6 @@ impl Experimental {
         if self.tool_progress == Some(true) {
             harness = harness.with_tool_progress(true);
         }
-        if let Some(steps) = self.step_limit.filter(|steps| *steps > 0) {
-            harness = harness.with_step_limit(steps);
-        }
         harness
     }
 
@@ -706,15 +633,6 @@ impl Experimental {
                 config,
             });
         };
-        if self.tool_input == Some(true) {
-            part("tool-input", TOOL_INPUT, json!({}));
-        }
-        if let Some(keep) = self.trim_results.filter(|keep| *keep > 0) {
-            part("trim-results", TRIM_RESULTS, json!({"keep": keep}));
-        }
-        if self.tool_descriptions.as_deref() == Some("short") {
-            part("short-tools", SHORT_TOOLS, json!({}));
-        }
         if let Some(times) = self.go_on.filter(|times| *times > 0) {
             part("go-on", GO_ON, json!({"times": times}));
         }
@@ -725,10 +643,7 @@ impl Experimental {
         if self.together() {
             part(TOGETHER, CALLS_TOGETHER, json!({}));
         }
-        if let Some(times) = self.ask_again.filter(|times| *times > 0) {
-            part(ASK_AGAIN_LAYER, ASK_AGAIN, json!({"times": times}));
-        }
-        if self.prompt_order.as_deref() == Some("steady-first") {
+        if self.prompt_order.as_deref() == Some("varying-last") {
             part(PROMPT_ORDER_LAYER, PROMPT_ORDER, json!({}));
         }
         if self.scheduler == Some(true) {
@@ -825,13 +740,13 @@ mod tests {
     fn every_key_is_a_switch_and_every_switch_a_key() {
         // Every switch turned on, by the key the table lists it under.
         let file = agent(
-            "[experimental]\ntool_seconds = 120\ntool_input = true\ntrim_results = 4\n\
-             tool_descriptions = \"short\"\ngo_on = 2\nfallback = \"other/small\"\n\
+            "[experimental]\ntool_seconds = 120\n\
+             go_on = 2\nfallback = \"other/small\"\n\
              queue = \"steer\"\nstore = \"folder\"\n\
              packages = true\nscheduler = true\nshaping = true\npage_json = true\n\
-             prompt_order = \"steady-first\"\ncalls = \"together\"\ntool_progress = true\n\
-             ask_again = 1\njs_add_ons = true\nloop = \"default\"\nhearing = \"granted\"\n\
-             guards = \"declared\"\nreplace_add_ons = true\nstep_limit = 200\n\
+             prompt_order = \"varying-last\"\ncalls = \"together\"\ntool_progress = true\n\
+             loop = \"default\"\nhearing = \"granted\"\n\
+             guards = \"declared\"\nreplace_add_ons = true\n\
              [experimental.harnesses.other]\ncommand = \"corduroy\"\nargs = [\"acp\"]\n",
         )
         .unwrap();
@@ -854,13 +769,9 @@ mod tests {
         assert_eq!(
             kinds,
             [
-                "x-tool-input",
-                "x-trim-results",
-                "x-short-tools",
                 "x-go-on",
                 "x-fallback",
                 "x-together",
-                "x-ask-again",
                 "x-prompt-order",
                 "x-scheduler",
                 "x-add-on-shaping",
@@ -880,30 +791,40 @@ mod tests {
     }
 
     #[test]
+    fn a_switch_that_went_says_what_became_of_it() {
+        for (key, became) in RETIRED {
+            assert!(SWITCHES.iter().all(|switch| switch.key != key), "{key}");
+            let error = agent(&format!("[experimental]\n{key} = 1\n"))
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains(became), "{error}");
+        }
+    }
+
+    #[test]
     fn a_switch_is_on_alone_as_the_part_it_loads() {
         let looping = agent("[experimental]\nloop = \"default\"\n").unwrap();
         assert_eq!(
             looping.experimental.on(),
             [("loop", "\"default\"".to_owned())]
         );
-        let again = agent("[experimental]\nask_again = 2\n").unwrap();
-        assert_eq!(again.experimental.on(), [("ask_again", "2".to_owned())]);
-        let part = again.experimental.parts(&again).pop().unwrap();
+        let going = agent("[experimental]\ngo_on = 2\n").unwrap();
+        assert_eq!(going.experimental.on(), [("go_on", "2".to_owned())]);
+        let part = going.experimental.parts(&going).pop().unwrap();
         assert_eq!(
             (part.name.as_str(), part.kind, part.config),
-            ("ask-again", "x-ask-again", json!({"times": 2}))
+            ("go-on", "x-go-on", json!({"times": 2}))
         );
     }
 
     #[test]
     fn each_key_has_a_value_that_turns_it_off() {
         let file = agent(
-            "[experimental]\ntool_seconds = 0\ntool_input = false\ntrim_results = 0\n\
-             tool_descriptions = \"full\"\ngo_on = 0\nfallback = \"\"\nqueue = \"off\"\n\
+            "[experimental]\ntool_seconds = 0\n\
+             go_on = 0\nfallback = \"\"\nqueue = \"off\"\n\
              store = \"file\"\nloop = \"\"\nharnesses = {}\n\
              packages = false\nscheduler = false\nshaping = false\n\
-             prompt_order = \"names\"\ncalls = \"in-order\"\ntool_progress = false\n\
-             ask_again = 0\njs_add_ons = false\nstep_limit = 0\n",
+             prompt_order = \"names\"\ncalls = \"in-order\"\ntool_progress = false\n",
         )
         .unwrap();
 
@@ -938,46 +859,6 @@ mod tests {
     }
 
     #[test]
-    fn javascript_add_ons_are_loaded_where_the_switch_is_on() {
-        let workspace = corduroy_test_support::scratch("cli-js-add-ons");
-        std::fs::write(
-            workspace.join("hello.js"),
-            "var addOn = { requires: [], activate() { return { tools: [{ name: \"hi\", \
-             description: \"Says hi.\", inputSchema: { type: \"object\" } }] }; }, \
-             callTool(name, input) { return \"hi from \" + name; } };",
-        )
-        .unwrap();
-        let places = crate::agent::Places::new(workspace, None);
-        let entry = format!(
-            "[[add-ons]]\nname = \"hello\"\npath = \"{{workspace}}/hello.js\"\n\
-             runtime = \"{JS}\"\n"
-        );
-
-        // Off, the command has no add-on host of that kind.
-        let off = agent(&entry).unwrap();
-        let error = crate::agent::assemble(&off, &places)
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains("(it has: wasm)"), "{error}");
-
-        // On, the entry is loaded by it, and its tool answers.
-        let on = agent(&format!("{entry}[experimental]\njs_add_ons = true\n")).unwrap();
-        assert_eq!(
-            on.experimental.standard(&Standard::new()).add_on_hosts(),
-            ["wasm", JS]
-        );
-        let assembled = crate::agent::assemble(&on, &places).unwrap();
-        let said = assembled
-            .harness
-            .tools()
-            .get("hello__hi")
-            .unwrap()
-            .call("{}")
-            .unwrap();
-        assert_eq!(said.to_text(), "hi from hi");
-    }
-
-    #[test]
     fn the_list_says_which_switches_this_agent_has_on() {
         let file = agent("[experimental]\ntool_seconds = 90\n").unwrap();
 
@@ -986,10 +867,7 @@ mod tests {
             listed.contains("on   tool_seconds = 90  (G15; seconds; 0 is off)"),
             "{listed}"
         );
-        assert!(
-            listed.contains("off  tool_input  (B25; true or false)"),
-            "{listed}"
-        );
+        assert!(listed.contains("off  packages  ("), "{listed}");
         for switch in SWITCHES {
             assert!(listed.contains(switch.key) && listed.contains(switch.does));
         }

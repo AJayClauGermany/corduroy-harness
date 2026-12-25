@@ -19,7 +19,7 @@ corduroy-add-on = { workspace = true, features = ["std"] }
 corduroy-backends = { workspace = true, features = ["std"] }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
-corduroy-harness = { workspace = true, features = ["tokio", "wasm"] }
+corduroy-harness = { workspace = true, features = ["tokio"] }
 corduroy-http = { workspace = true }
 corduroy-chatgpt = { workspace = true }
 corduroy-keyring = { workspace = true }
@@ -28,9 +28,12 @@ corduroy-shell = { workspace = true }
 corduroy-mcp = { workspace = true }
 corduroy-page = { workspace = true }
 corduroy-providers = { workspace = true }
+# The WebAssembly add-on host, an extension like the rest.
+corduroy-wasm = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
+corduroy-scripted = { workspace = true }
 tokio = { workspace = true }
 corduroy-test-support = { workspace = true }

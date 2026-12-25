@@ -8,11 +8,11 @@ use corduroy_harness::core::{
     Context, Draft, EventStream, Message, PluginError, Query, SessionId, Source, TOOLS, ToolError,
     ToolResult, ToolSpec, Tools, plugin_fn, tool_fn,
 };
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{
     Due, Effect, Harness, HarnessError, LAYERS, Layer, Layers, MAIN, Run, SessionInfo, Setup,
     Status, Stepped, Taken,
 };
+use corduroy_scripted::{ScriptedProvider, call, say};
 use serde_json::json;
 
 /// An extension contributing `add`, which sums the numbers in `{"terms": [...]}`.

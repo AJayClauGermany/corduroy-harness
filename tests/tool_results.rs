@@ -11,8 +11,8 @@ use corduroy_harness::core::{
 };
 use corduroy_harness::errand::{self, Done};
 use corduroy_harness::message::decode;
-use corduroy_harness::scripted::{ScriptedProvider, say};
 use corduroy_harness::{Harness, Status};
+use corduroy_scripted::{ScriptedProvider, say};
 use serde_json::{Value, json};
 
 /// A reply in which the model asks for each of `calls` (id, tool) at once, with no input.
@@ -138,7 +138,7 @@ async fn an_errand_brings_what_its_work_came_to_with_its_result() {
     let waiting = harness.run("run it").await.unwrap();
 
     let outcome = harness
-        .carry_out("ws", waiting, |_| async {
+        .carry_out(&["ws"], waiting, |_| async {
             Ok::<_, String>(Done::new("no such file").with_returned(Returned::new().with_code(2)))
         })
         .await

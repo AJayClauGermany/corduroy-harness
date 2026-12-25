@@ -4,8 +4,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use corduroy_harness::core::{Message, Role, TOOLS, ToolSpec, Tools, plugin_fn, tool_fn};
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Harness, HarnessError, Outcome, Status};
+use corduroy_scripted::{ScriptedProvider, call, say};
 use corduroy_std::nudges::{Config, EMPTY_ANSWER, REPEATED, nudges};
 use corduroy_std::{Asked, Extensions, NUDGES, Places};
 use serde_json::json;

@@ -16,8 +16,8 @@ use corduroy_cabi::{CExtension, LoadError};
 use corduroy_core::{
     CallError, Draft, FiberState, PROMPTS, Prompts, Query, Source, TOOL_CALL, ToolError, Verdict,
 };
-use corduroy_harness::scripted::ScriptedProvider;
 use corduroy_harness::{Harness, HarnessError, Status};
+use corduroy_scripted::ScriptedProvider;
 
 // SAFETY: both are defined in `examples/c/notes.c` with this signature.
 unsafe extern "C" {

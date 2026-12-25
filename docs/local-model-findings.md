@@ -133,7 +133,7 @@ Seen in `many_reads` (3 of 3), and once each in `log_pipeline`, `makefile_tabs`,
   fitted; a web server's log at 50 KB was 33 000 and did not. One `cat` of a compiled
   binary (`makefile_tabs`) did the same. The agent file states the model's
   `context_tokens`, but only `compact` reads it
-  (B25, since decided in the same place).
+  (since decided in the same place).
 - Eight `read` calls in one message (the model does call tools in parallel, and it works)
   made a 26 000-token request in a single step. Nothing looks at the size of a step's
   results before they are sent.
@@ -248,7 +248,7 @@ diagnoses: nothing was changed or tried there.
 | Finding | Look at | First thing to settle |
 | --- | --- | --- |
 | 1. The session is dead after an overflow | `compactable` in `src/session.rs` (what may be cut, and `input_tokens`, which a failed request does not update), `src/compact.rs`, `due` in `add-ons/compact/src/lib.rs` | Whether a failed request should count as over the limit, and whether the cut may fall inside a turn (G14) |
-| 1. Results larger than the context | `MAX_LINES` and `MAX_BYTES` in `add-ons/pi-tools/src/lib.rs`; `context_tokens` reaches only `compact` today | Whose job the bound is: each tool's, or the loop's for a whole step (B25) |
+| 1. Results larger than the context | `MAX_LINES` and `MAX_BYTES` in `add-ons/pi-tools/src/lib.rs`; `context_tokens` reaches only `compact` today | Whose job the bound is: each tool's, or the loop's for a whole step |
 | 2. The timeout | `timeout_seconds` is handed to oi-kit as it is (`crates/corduroy-providers/src/lib.rs`) | What oi-kit bounds with it while streaming; then whether the bound is ours to keep |
 | 2. No `max_tokens` | `with_default_max_tokens` and `catalog_max_tokens` in `crates/corduroy-providers/src/adapter.rs` | Whether the reference or the code is wrong about 4096 for an unknown model |
 | 2. Thinking without end | `thinking` in the agent file; `examples/local-model/corduroy.toml` sets none | Whether llama.cpp's server honours it for this model: one run of `expression_evaluator` says |

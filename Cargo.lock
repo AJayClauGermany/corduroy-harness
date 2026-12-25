@@ -460,6 +460,7 @@ dependencies = [
  "base64 0.23.1",
  "corduroy-backends",
  "corduroy-harness",
+ "corduroy-scripted",
  "serde_json",
  "tokio",
 ]
@@ -488,6 +489,7 @@ dependencies = [
  "corduroy-backends",
  "corduroy-core",
  "corduroy-harness",
+ "corduroy-scripted",
  "libloading",
  "serde_json",
  "tokio",
@@ -516,8 +518,8 @@ dependencies = [
  "corduroy-experimental",
  "corduroy-folder",
  "corduroy-harness",
- "corduroy-js",
  "corduroy-providers",
+ "corduroy-scripted",
  "corduroy-std",
  "corduroy-test-support",
  "rpassword",
@@ -559,6 +561,7 @@ dependencies = [
  "corduroy-backends",
  "corduroy-harness",
  "corduroy-page",
+ "corduroy-scripted",
  "corduroy-std",
  "corduroy-test-support",
  "serde",
@@ -575,6 +578,7 @@ dependencies = [
  "corduroy-core",
  "corduroy-harness",
  "corduroy-jsonl",
+ "corduroy-scripted",
  "corduroy-test-support",
  "serde_json",
  "tokio",
@@ -591,6 +595,7 @@ dependencies = [
  "corduroy-backends",
  "corduroy-core",
  "corduroy-jsonl",
+ "corduroy-scripted",
  "corduroy-shell",
  "corduroy-test-support",
  "corduroy-wasm",
@@ -662,6 +667,7 @@ version = "0.1.0"
 dependencies = [
  "corduroy-backends",
  "corduroy-harness",
+ "corduroy-scripted",
  "getrandom 0.3.4",
  "serde_json",
  "tokio",
@@ -685,6 +691,16 @@ dependencies = [
  "tokio",
  "toml",
  "tracing-core",
+]
+
+[[package]]
+name = "corduroy-scripted"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "corduroy-core",
+ "corduroy-harness",
+ "serde_json",
 ]
 
 [[package]]
@@ -713,8 +729,10 @@ dependencies = [
  "corduroy-mcp",
  "corduroy-page",
  "corduroy-providers",
+ "corduroy-scripted",
  "corduroy-shell",
  "corduroy-test-support",
+ "corduroy-wasm",
  "serde",
  "serde_json",
  "tokio",

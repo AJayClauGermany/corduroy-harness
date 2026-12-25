@@ -805,8 +805,7 @@ pub async fn prompt_with(
 /// As [`prompt_with`], for a prompt given with the message id `id` (`corduroy run --id`).
 ///
 /// If the session already holds a prompt given with that id, it is not run again, the
-/// command says which event holds it, and `None` is returned. A prototype, as
-/// [`Harness::run_message_with_id`] is (G30 in `docs/open-questions.md`).
+/// command says which event holds it, and `None` is returned ([`Harness::run_message_with_id`]).
 ///
 /// # Errors
 ///
@@ -1211,7 +1210,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_answer_shown_as_it_is_written_is_not_said_again() {
-        use corduroy_harness::scripted::{ScriptedProvider, call, say as answer};
+        use corduroy_scripted::{ScriptedProvider, call, say as answer};
         let mut first = answer("Looking at it.");
         first
             .parts
@@ -1245,7 +1244,7 @@ mod tests {
     #[tokio::test]
     async fn what_a_running_tool_reports_is_shown_under_its_call() {
         use corduroy_harness::core::{TOOLS, ToolError, ToolSpec, Tools, plugin_fn, tool_fn};
-        use corduroy_harness::scripted::{ScriptedProvider, call, say as answer};
+        use corduroy_scripted::{ScriptedProvider, call, say as answer};
         let model = ScriptedProvider::new([
             call("c1", "count", &serde_json::json!({})),
             answer("Counted."),
@@ -1292,7 +1291,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_run_ended_while_the_model_writes_ends_its_line() {
-        use corduroy_harness::scripted::ScriptedProvider;
+        use corduroy_scripted::ScriptedProvider;
         let pieces = [
             Piece::Thinking("hm".to_owned()),
             Piece::Thinking("mm".to_owned()),

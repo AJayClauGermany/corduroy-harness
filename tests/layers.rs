@@ -2,18 +2,20 @@
 //! cannot do there, and how a layer lets other plugins take part in what it does without
 //! knowing them.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
 use corduroy_harness::core::{
-    CallError, EventStream, GATES, Gates, Message, PROMPTS, Plugin, Prompts, Query, SERVICES,
-    Service, Services, SessionId, TOOLS, ToolResult, ToolSpec, Tools, Verdict, plugin_fn, tool_fn,
+    CallError, EventStream, GATES, Gates, Message, ModelReply, ModelRequest, PROMPTS, Plugin,
+    Prompts, Query, SERVICES, Service, Services, SessionId, TOOLS, ToolResult, ToolSpec, Tools,
+    Usage, Verdict, plugin_fn, tool_fn,
 };
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{
-    Due, Effect, Harness, HarnessError, LAYERS, Layer, Layers, Loop, MAIN, Run, StandardLoop,
-    Status, Step, Taken,
+    Due, Effect, Harness, HarnessError, LAYERS, Layer, Layers, Loop, MAIN, Provider, ProviderError,
+    Run, StandardLoop, Status, Step, Taken,
 };
+use corduroy_scripted::{ScriptedProvider, call, say};
 use serde_json::{Value, json};
 
 type Trace = Arc<Mutex<Vec<String>>>;
@@ -242,6 +244,44 @@ async fn a_run_cut_short_after_an_answer_was_set_aside_goes_on_knowing_why() {
     assert_eq!(model.requests()[0].messages, 2);
 }
 
+/// A model that always says the word no layer lets it say, at a cost of ten tokens written.
+#[derive(Default)]
+struct Costly {
+    asked: AtomicUsize,
+}
+
+#[async_trait]
+impl Provider for Costly {
+    async fn complete(&self, _request: &ModelRequest) -> Result<ModelReply, ProviderError> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        Ok(ModelReply::new(
+            say("a cat"),
+            Usage::new(Some(10), Some(10)),
+        ))
+    }
+}
+
+#[tokio::test]
+async fn what_an_answer_set_aside_wrote_counts_toward_what_the_model_may_write() {
+    let model = Arc::new(Costly::default());
+    let harness = Harness::new(Arc::<Costly>::clone(&model))
+        .unwrap()
+        .with_output_limit(15);
+    harness
+        .layers()
+        .insert("no-cats", Arc::new(never_says("no-cats", "cat")))
+        .unwrap();
+
+    let outcome = harness.run("name an animal").await.unwrap();
+
+    // Two answers set aside wrote twenty tokens, past the fifteen the run may write: the
+    // run ends there, and the model is not asked a third time.
+    assert_eq!(outcome.status, Status::OutputLimitReached);
+    assert_eq!(recorded(&harness, "model/aside").len(), 2);
+    assert_eq!(model.asked.load(Ordering::SeqCst), 2);
+    assert_eq!(outcome.session.conversation().len(), 1);
+}
+
 /// Breaks the run at the first request after an answer was set aside.
 struct Crashes;
 
@@ -455,7 +495,7 @@ async fn others_take_part_in_what_a_layer_does_without_it_knowing_them() {
         Ok(())
     }));
     let model = Arc::new(ScriptedProvider::new(replies()));
-    let provider: Arc<dyn corduroy_harness::Provider> = model;
+    let provider: Arc<dyn Provider> = model;
     harness
         .models()
         .insert("again", corduroy_harness::as_model(provider))
@@ -480,7 +520,7 @@ async fn others_take_part_in_what_a_layer_does_without_it_knowing_them() {
         )?;
         Ok(())
     }));
-    let model: Arc<dyn corduroy_harness::Provider> = Arc::new(ScriptedProvider::new(replies()));
+    let model: Arc<dyn Provider> = Arc::new(ScriptedProvider::new(replies()));
     harness
         .models()
         .insert("third", corduroy_harness::as_model(model))
@@ -489,4 +529,43 @@ async fn others_take_part_in_what_a_layer_does_without_it_knowing_them() {
     let outcome = harness.run("once more").await.unwrap();
     assert_eq!(outcome.status, finished("Done"));
     assert_eq!(noted(&heard).len(), 2);
+}
+
+/// Sends the request itself, where the step would.
+struct Asks;
+
+#[async_trait]
+impl Layer for Asks {
+    async fn take(&self, run: &Run<'_>, due: &Due) -> Result<Taken, HarnessError> {
+        match due {
+            Due::Ask(shaped) => Ok(Taken::Step(run.ask_shaped(shaped).await?)),
+            _ => Ok(Taken::Left),
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_layer_that_asks_the_model_itself_is_not_asked_about_its_own_request() {
+    let trace: Trace = Arc::default();
+    let model = Arc::new(ScriptedProvider::new([say("Done.")]));
+    let harness = Harness::new(Arc::<ScriptedProvider>::clone(&model)).unwrap();
+    // Asked before the other, by name, so it hears of every point the step comes to.
+    let seen = Arc::clone(&trace);
+    let watches = At(move |_: &Run<'_>, due: &Due| {
+        note(&seen, point(due));
+        Taken::Left
+    });
+    harness
+        .layers()
+        .insert("a-watches", Arc::new(watches))
+        .unwrap();
+    harness.layers().insert("b-asks", Arc::new(Asks)).unwrap();
+
+    let outcome = harness.run("do it").await.unwrap();
+
+    assert_eq!(outcome.status, finished("Done."));
+    // The model is asked once, the answer is kept, and no layer is offered it a second time.
+    assert_eq!(model.requests().len(), 1);
+    assert_eq!(noted(&trace), ["Shape", "Ask", "End"]);
+    assert_eq!(recorded(&harness, "model/request").len(), 1);
 }

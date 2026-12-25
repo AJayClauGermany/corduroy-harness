@@ -8,11 +8,11 @@ use std::time::Duration;
 use async_trait::async_trait;
 use corduroy_harness::core::{EventStream, Message, Query, SessionId};
 use corduroy_harness::live::WATCH_BYTES;
-use corduroy_harness::scripted::{ScriptedProvider, say};
 use corduroy_harness::{
     CallPiece, Checkpoints, Harness, MAIN, ModelReply, ModelRequest, Piece, Provider,
     ProviderError, ProviderErrorKind, Reports, Retry, Seen, Shown, Status, Usage,
 };
+use corduroy_scripted::{ScriptedProvider, say};
 use serde_json::Value;
 
 /// A harness over `events` that asks `model`, checkpointing as `checkpoints` says.

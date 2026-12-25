@@ -11,9 +11,9 @@ use corduroy_harness::core::{
     TOOL_CALL, TOOLS, ToolSpec, Tools, Verdict, plugin_fn, tool_fn,
 };
 use corduroy_harness::core::{Message, Role, ToolCall};
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Answer, FRONTS, Harness, HarnessError, MAIN, OUTSIDE, Outside, Status};
 use corduroy_jsonl as jsonl;
+use corduroy_scripted::{ScriptedProvider, call, say};
 use corduroy_test_support::scratch;
 use serde_json::{Value, json};
 

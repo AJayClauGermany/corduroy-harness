@@ -22,5 +22,6 @@ getrandom = { workspace = true }
 serde_json = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
+corduroy-scripted = { workspace = true }
 corduroy-harness = { workspace = true, features = ["std", "tokio"] }
 tokio = { workspace = true }

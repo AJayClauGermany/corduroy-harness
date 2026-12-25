@@ -38,10 +38,9 @@ add-on calls through (`corduroy_guest::host`).
 - Another (another WebAssembly engine, or QuickJS, V8 or RustPython for one language alone)
   is a part a command of one's own swaps or adds. An `[[add-ons]]` entry names the one it is
   loaded by with the key `runtime` (`"wasm"` when left out), which is not `host` because a
-  `host` key holds host names. A prototype that is not WebAssembly, `corduroy-js`
-  (JavaScript on QuickJS, the kind `x-js`), is behind a switch
-  ([X36](../prototypes.md#x36-an-add-on-host-that-is-not-webassembly)). What does not
-  match the decision yet is listed in F7.
+  `host` key holds host names. One that is not WebAssembly, `corduroy-js` (JavaScript on
+  QuickJS), is kept for the tests, as the proof that the contract is whole outside
+  `corduroy-wasm`; it is in no command. What does not match the decision yet is listed in F7.
 - Not a [kernel](../../GLOSSARY.md#what-plugins-contribute), which runs what the model or a
   tool asks for: an add-on host runs an add-on's own code.
 

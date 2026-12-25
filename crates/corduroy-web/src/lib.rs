@@ -25,11 +25,6 @@
 
 // The duplicates are wasmtime's: the root workspace resolves the loop with its add-on host,
 // though this crate builds it without.
-#![expect(
-    clippy::multiple_crate_versions,
-    reason = "duplicates in wasmtime's tree, resolved across the root workspace"
-)]
-
 pub mod agent;
 pub mod bridge;
 pub mod chat;

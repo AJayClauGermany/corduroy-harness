@@ -184,89 +184,6 @@ get cut short?
 
 > Found:
 
-## T10. Whose job is a tool's input?
-
-*Answers:* [B25](open-questions.md#b25-whose-job-is-a-tools-input), by
-[X15](prototypes.md#x15-a-tools-input-held-to-its-schema). Without the key each tool says
-what is wrong with its input in its own words; with it one step says it for every tool,
-before the gates are asked.
-
-Whose job it is has since been answered (2 December 2026): the tool's, and the loop holds
-no input to a schema. The trial stays for what is left, whether this extension is worth
-keeping as one an agent file turns on for a model that needs it.
-
-```toml
-[experimental]
-tool_input = true
-```
-
-```bash
-corduroy run 'Call the read tool on notes.txt and pass the limit parameter as the text "two". If the call is refused, fix it and try again.'
-```
-
-*Look at:* the result of the refused call, each way: ``invalid input: `limit` must be
-integer, and is the text "two"`` against the tool's own `invalid input: invalid type:
-string "two", expected usize`. Which does the model recover from in fewer requests? With `approval` in
-`smart` mode: are you still asked about a call that could never have run?
-
-> Seen when it was built (LFM3 1.7B, one run each way): the model sent the number 2 both
-> times, whatever it was asked, so nothing was refused either way. A wrong input has to be
-> found before this can be tried: a hosted model, or an MCP server's tools, is where to
-> look.
-
-> Found:
-
-## T11. Are old tool results worth their room?
-
-*Answers:* [G19](open-questions.md#g19-who-decides-what-the-model-sees), by
-[X16](prototypes.md#x16-two-shapers-to-turn-on). With the key, a tool result older than the
-last few steps is sent as its first line and a note. The log keeps it whole either way.
-
-```toml
-[experimental]
-trim_results = 2
-```
-
-Give it something that takes many steps: read ten files one at a time and add up a number
-from each, or a change across several files.
-
-*Look at:* in `corduroy report`, the tokens each request read (`in`), which without the key
-grow with every step; whether the model asks for a file again after its result became a
-stub, and whether that costs more than it saved; whether a run that used to end in
-`context-overflow`, or in a compaction, now gets through. On a model served on this
-machine, the `cache read` figure: it should stay high between the steps where the line
-moves.
-
-> Seen when it was built (LFM3 1.7B, ten files of forty lines, one run each way): the
-> answer was right both ways and the model asked for nothing again. The last request read
-> 4799 tokens with the key and 6499 without, but only 1144 of them from the server's cache
-> against 5939: where the line moves, everything after it is read again. The model asked
-> for all ten files in one step, so "the last 2 steps" kept twenty results whole.
-
-> Found:
-
-## T12. How much does a model need to be told about a tool?
-
-*Answers:* [G19](open-questions.md#g19-who-decides-what-the-model-sees), by
-[X16](prototypes.md#x16-two-shapers-to-turn-on). With the key each tool is described by the
-first sentence of its description; its parameters are sent as they are.
-
-```toml
-[experimental]
-tool_descriptions = "short"
-```
-
-*Look at:* the `in` of a run's first request, each way; and then whether the model uses
-`edit` (whose second sentence says how its two forms of input differ) and `bash` as well as
-it did.
-
-> Seen when it was built (LFM3 1.7B): a first request of 1166 tokens became 996 with the
-> seven tools of the lean agent, and 1889 became 1603 with the seventeen of the whole one.
-> A sentence saves about a seventh: most of what a tool costs is its parameters, not its
-> description. Whether the model used a tool worse for it was not tried.
-
-> Found:
-
 ## T13. Should a cut-off answer be asked to go on?
 
 *Answers:* [G10](open-questions.md#g10-why-did-the-model-stop-and-why-did-it-fail), by
@@ -320,8 +237,8 @@ and run a prompt.
 
 *Look at:* the run goes through; `corduroy log` has a `model/retry` whose `by` names the
 fallback, and a `usage` that names the model that answered. Then the other side: is it
-what you want when the first model's key is wrong, or its account is out of credit? Did
-you notice that another model answered?
+what you want when the first model's account is out of credit? (A key that is refused ends
+the run.) Did you notice that another model answered?
 
 > Found:
 
@@ -627,12 +544,12 @@ any `plugin/log` line of `add-on-shaping`, which says why a request went unshape
 
 *Answers:* [B10](open-questions.md#b10-in-what-order-are-prompt-parts-rendered), by
 [X30](prototypes.md#x30-prompt-parts-that-vary-sent-last). Without the key the prompt parts
-are sent by name. With it the parts that stay the same are sent first and those that vary
-after them.
+are all sent in the system prompt, by name. With it those that vary are sent after the
+conversation.
 
 ```toml
 [experimental]
-prompt_order = "steady-first"
+prompt_order = "varying-last"
 ```
 
 The prompt needs the `memory` and `todo` add-ons, which the agent `init` writes leaves off:
@@ -647,8 +564,8 @@ corduroy report
 ```
 
 *Look at:* with a hosted model that reports cached tokens, how many of each request's input
-tokens were read from the cache, with the key and without it. Is the difference worth a
-method on every part, or is it only the conversation's cache that counts (finding 3)?
+tokens were read from the cache, with the key and without it; and whether the model takes
+the message at the end for something you said (does it answer it, or thank you for it?).
 
 > Found:
 
@@ -702,88 +619,6 @@ grep tool/progress .corduroy/log.jsonl
 answer; how many `tool/progress` a long build leaves, and whether that grain is the one
 to keep; and whether anything else (a download, an MCP server's call) has progress worth
 reporting.
-
-> Found:
-
-## T28. An answer looked at before it is recorded
-
-*Answers:* [G28](open-questions.md#g28-can-a-loop-ask-the-model-and-look-before-the-answer-is-recorded),
-by [X34](prototypes.md#x34-an-answer-looked-at-before-it-is-recorded). Without the key an
-answer that calls a tool the model was not offered is recorded, the call fails, and the
-model is shown the failure at every later request. With it, the answer is set aside and
-the model asked again, once.
-
-```toml
-[experimental]
-ask_again = 1
-```
-
-Try it with a small model, which is the one that calls tools that are not there
-(`examples/small-model/corduroy.toml`, with the line added). With `calls = "together"`
-added too, both take part in the step
-(each is a [layer](design.md#one-way-to-take-part-in-a-step)): try it both ways.
-
-```bash
-corduroy run "list the files here, then say how many there are"
-```
-
-```bash
-grep -c model/aside .corduroy/log.jsonl
-```
-
-```bash
-corduroy report
-```
-
-*Look at:* how often a small model's answer is set aside at all; whether the answer asked
-for again is right, or the same mistake again; what each request set aside cost; and
-whether the runs that set an answer aside end better than those, with the key left out,
-that carried the failed call in the conversation.
-
-> Found:
-
-## T29. An add-on in JavaScript
-
-*Answers:* [F7](open-questions.md#f7-is-the-contract-of-every-add-on-host-written-in-the-core),
-by [X36](prototypes.md#x36-an-add-on-host-that-is-not-webassembly). Without the key an
-`[[add-ons]]` entry is a WebAssembly component, and one with `runtime = "x-js"` is an error
-that names the add-on host the command has. With it, the entry is a script run on QuickJS.
-
-```toml
-[experimental]
-js_add_ons = true
-
-[[add-ons]]
-name = "notes"
-path = "{workspace}/notes.js"
-runtime = "x-js"
-grants = { fs-read = "{workspace}/**" }
-```
-
-with `notes.js` beside it:
-
-```js
-var addOn = {
-  requires: ["fs-read"],
-  activate(config) {
-    return { tools: [{ name: "read", description: "Read a file of the workspace.",
-                       inputSchema: { type: "object", properties: { path: { type: "string" } } } }] };
-  },
-  callTool(name, input) { return host.fsRead.read(input.path); },
-};
-```
-
-```bash
-corduroy check
-```
-
-```bash
-corduroy run "read notes.js with notes__read and say what it requires"
-```
-
-*Look at:* whether writing an add-on as a script, with no build, is worth a second add-on
-host; what you reach for that is not there (only `fs-read` is built); and whether a call
-outside the grant is refused as it is for a component.
 
 > Found:
 
@@ -861,42 +696,5 @@ does not start.
 *Look at* whether the refusal identifies the add-on, the decision point and the entry
 that needs changing. This trial checks declarations. [Operator approval for a new
 guard](design.md#who-asks-who-answers-and-who-speaks) still needs to be built.
-
-> Found:
-
-## T33. A bound on steps that ask the model nothing
-
-*Answers:* [G33](open-questions.md#g33-what-bounds-a-runs-steps), by
-[X43](prototypes.md#x43-a-bound-on-steps-that-ask-the-model-nothing). Without the key a run
-whose steps never ask the model (an operation that always has something to do, a loop
-that never asks) can go on until `max_seconds`, or for ever. With the key, the harness
-ends the run as failed after the first step over the limit and names what took that step.
-The step has already run, so its effects remain.
-
-```toml
-[experimental]
-step_limit = 20
-```
-
-```bash
-corduroy run "list the files here, then read the largest"
-```
-
-For a repeatable comparison without a model server, run the two cases in
-[`tests/composition.rs`](../tests/composition.rs).
-
-```bash
-cargo test -p corduroy-harness --test composition a_step_limit_
-```
-
-The `busy` operation repeats until it exceeds a limit of 50 without asking the model.
-The other run completes three tool calls under a limit of one because each new model
-turn resets the count. Retries in [X34](prototypes.md#x34-an-answer-looked-at-before-it-is-recorded)
-all happen inside a single step, so increasing `ask_again` cannot simulate a repeating
-operation.
-
-*Look at:* whether a step limit is a figure you would ever set, or only the harness's;
-whether a run ended so should be `failed` or a status of its own, as `turn-limit` is; and
-what figure never stops a run you meant to go on.
 
 > Found:
