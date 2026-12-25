@@ -134,9 +134,7 @@ fn the_switches_are_listed_and_an_agent_says_which_it_has_on() {
     // `check` shows the layers the switches added, and each switch that is on.
     let check = run(&workspace, &["check"]);
     assert!(
-        check.contains(
-            "layers    compaction-layer, go-on, short-tools, trim-results"
-        ),
+        check.contains("layers    compaction-layer, go-on, short-tools, trim-results"),
         "{check}"
     );
     for trying in [
