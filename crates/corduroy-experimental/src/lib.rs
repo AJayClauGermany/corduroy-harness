@@ -17,7 +17,7 @@
 //! | [`shaping`] | G19 | an add-on shapes what the model is sent, through the service `shaping` |
 //! | [`packages`] | I6, E16 | add-ons the agent writes as packages, which the person allows and which come back at every start |
 //! | [`together`] | G25 | a layer that makes the read-only calls of a step side by side, and records their results in the model's order |
-//! | [`prompt_order`] | B10 | a layer that sends the prompt parts that stay the same before those that vary |
+//! | [`prompt_order`] | B10 | a layer that sends the prompt parts that vary after the conversation |
 //! | [`page_json`] | P14 | the `page` kind, built with what the page reads served as JSON as well, for another front end |
 //!
 //! Each is an extension like any other (a plugin compiled in, registered through its
@@ -88,8 +88,8 @@ pub const SCHEDULER: &str = "x-scheduler";
 /// a step side by side.
 pub const CALLS_TOGETHER: &str = "x-together";
 
-/// The extension kind of [`prompt_order::steady_first`]: a layer that sends the prompt parts
-/// that vary last.
+/// The extension kind of [`prompt_order::varying_last`]: a layer that sends the prompt parts
+/// that vary after the conversation.
 pub const PROMPT_ORDER: &str = "x-prompt-order";
 
 /// The page, with what it reads served as JSON as well.
@@ -208,7 +208,7 @@ fn scheduler_in(asked: &Asked<'_>) -> Built {
 /// | `x-add-on-shaping` | none | [`shaping::add_on_shaping`], under the entry's name |
 /// | `x-scheduler` | `most_seconds` (3600) | [`scheduler::scheduler`], under the entry's name |
 /// | `x-together` | none | [`together::together`], a layer registered under the entry's name |
-/// | `x-prompt-order` | none | [`prompt_order::steady_first`], a layer registered under the entry's name |
+/// | `x-prompt-order` | none | [`prompt_order::varying_last`], a layer registered under the entry's name |
 /// | `x-acp-client` | `command`, `args`, `env`, `kernel` (`shell`), `cwd` (`{workspace}`), `permissions` (`gated` or `allowed`), `timeout_seconds` (60), `purpose` | [`corduroy_acp::connected()`], under the entry's name |
 #[must_use]
 pub fn kinds(kinds: Extensions) -> Extensions {
@@ -238,7 +238,7 @@ pub fn kinds(kinds: Extensions) -> Extensions {
         })
         .kind(PROMPT_ORDER, |asked| -> Built {
             asked.only(&[])?;
-            Ok(Box::new(prompt_order::steady_first(asked.name)))
+            Ok(Box::new(prompt_order::varying_last(asked.name)))
         })
         .kind(ACP_CLIENT, connected_in)
         .kind(PACKAGES, packages_in)

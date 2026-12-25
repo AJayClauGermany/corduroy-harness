@@ -595,12 +595,12 @@ any `plugin/log` line of `add-on-shaping`, which says why a request went unshape
 
 *Answers:* [B10](open-questions.md#b10-in-what-order-are-prompt-parts-rendered), by
 [X30](prototypes.md#x30-prompt-parts-that-vary-sent-last). Without the key the prompt parts
-are sent by name. With it the parts that stay the same are sent first and those that vary
-after them.
+are all sent in the system prompt, by name. With it those that vary are sent after the
+conversation.
 
 ```toml
 [experimental]
-prompt_order = "steady-first"
+prompt_order = "varying-last"
 ```
 
 The prompt needs the `memory` and `todo` add-ons, which the agent `init` writes leaves off:
@@ -615,8 +615,8 @@ corduroy report
 ```
 
 *Look at:* with a hosted model that reports cached tokens, how many of each request's input
-tokens were read from the cache, with the key and without it. Is the difference worth a
-method on every part, or is it only the conversation's cache that counts (finding 3)?
+tokens were read from the cache, with the key and without it; and whether the model takes
+the message at the end for something you said (does it answer it, or thank you for it?).
 
 > Found:
 

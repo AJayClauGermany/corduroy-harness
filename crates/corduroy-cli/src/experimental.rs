@@ -15,7 +15,7 @@
 //! store = "folder"              # the log as a folder, a file for each session
 //! loop = "default"              # the loop that takes each step, by name
 //! page_json = true              # the page serves what it reads as JSON, for another front end
-//! prompt_order = "steady-first" # prompt parts that vary are sent after those that do not
+//! prompt_order = "varying-last" # prompt parts that vary are sent after the conversation
 //! calls = "together"            # a step's read-only tool calls are made side by side
 //! tool_progress = true          # a running tool's progress is shown and checkpointed
 //!
@@ -111,8 +111,8 @@ pub struct Experimental {
     /// the page. Left out, it does not.
     #[serde(default)]
     pub page_json: Option<bool>,
-    /// `steady-first` to send the prompt parts that vary after those that stay the same,
-    /// `names` (or left out) to send them in name order.
+    /// `varying-last` to send the prompt parts that vary after the conversation, `names` (or
+    /// left out) to send every part in the system prompt, in name order.
     #[serde(default)]
     pub prompt_order: Option<String>,
     /// `together` to make the read-only tool calls of a step side by side, `in-order` (or
@@ -288,10 +288,10 @@ pub const SWITCHES: [Switch; 19] = [
     Switch {
         key: "prompt_order",
         question: "B10",
-        takes: "\"steady-first\" or \"names\" (off)",
-        does: "the prompt parts that stay the same are sent first and those that vary \
-               after them (a part that says so, or one seen to change in a session), so \
-               that a provider's cache holds more of each request",
+        takes: "\"varying-last\" or \"names\" (off)",
+        does: "the prompt parts that vary (a part that says so, or one seen to change in a \
+               session) are sent after the conversation and not in the system prompt, so \
+               that the model's cache holds the conversation when one changes",
     },
     Switch {
         key: "calls",
@@ -561,7 +561,7 @@ impl Experimental {
         word(
             "prompt_order",
             &self.prompt_order,
-            &["steady-first", "names"],
+            &["varying-last", "names"],
         )?;
         word("calls", &self.calls, &["together", "in-order"])?;
         word("hearing", &self.hearing, &["granted", "open"])?;
@@ -671,7 +671,7 @@ impl Experimental {
         if self.together() {
             part(TOGETHER, CALLS_TOGETHER, json!({}));
         }
-        if self.prompt_order.as_deref() == Some("steady-first") {
+        if self.prompt_order.as_deref() == Some("varying-last") {
             part(PROMPT_ORDER_LAYER, PROMPT_ORDER, json!({}));
         }
         if self.scheduler == Some(true) {
@@ -772,7 +772,7 @@ mod tests {
              tool_descriptions = \"short\"\ngo_on = 2\nfallback = \"other/small\"\n\
              queue = \"steer\"\nstore = \"folder\"\n\
              packages = true\nscheduler = true\nshaping = true\npage_json = true\n\
-             prompt_order = \"steady-first\"\ncalls = \"together\"\ntool_progress = true\n\
+             prompt_order = \"varying-last\"\ncalls = \"together\"\ntool_progress = true\n\
              loop = \"default\"\nhearing = \"granted\"\n\
              guards = \"declared\"\nreplace_add_ons = true\n\
              [experimental.harnesses.other]\ncommand = \"corduroy\"\nargs = [\"acp\"]\n",

@@ -473,11 +473,12 @@ declarations are part of that prefix too, so a shaper that changes the tools
 ([B11](#b11-are-tools-one-flat-global-set)).
 
 *Prototype.* [X30](prototypes.md#x30-prompt-parts-that-vary-sent-last), behind the switch
-`prompt_order`: a native part says it varies (`PromptPart::varies`, a default of no), the
-harness also counts a part it saw change, and the parts that vary are sent after the rest.
-It found that what a part says is not enough, since an add-on cannot say it and the shipped
-parts that vary most (`memory`, `todo`) do not know that they do; and that a part which
-comes and goes moves what follows it just as one that changes does.
+`prompt_order`: a native part says it varies (`PromptPart::varies`, a default of no), a part
+seen to change counts as one too, and the parts that vary are sent after the conversation. It
+found that order inside the system prompt gains next to nothing (65 % of each request kept,
+against 66 %), since the conversation comes after the whole of it, and that sending what
+varies after the conversation keeps 91 %. So the question is less in what order the parts are
+than which of them belong in the system prompt at all.
 
 ### B11. Are tools one flat, global set?
 

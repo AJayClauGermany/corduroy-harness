@@ -82,7 +82,7 @@ remain opt-in even where the underlying mechanism now belongs to the harness.
 | [X27](#x27-a-tool-call-that-waits-for-a-time) | [I6](open-questions.md#i6-what-does-the-agent-extends-itself-need-at-10), [E6](open-questions.md#e6-can-an-add-ons-tool-call-wait-for-a-signal), [G29](open-questions.md#g29-how-does-a-tool-do-work-that-outlasts-its-call) | A tool call, the model's or an add-on's through a service, that waits for a time, armed again by a later process from the log | `corduroy-experimental` (`scheduler`) |
 | [X28](#x28-an-add-on-that-shapes-what-the-model-is-sent) | [G19](open-questions.md#g19-who-decides-what-the-model-sees) | A shaper that asks the plugin providing the service `shaping`, so that an add-on, one the agent wrote among them, shapes each request | `corduroy-experimental` (`shaping`) |
 | [X29](#x29-the-confined-shell) | The proof [the freeze waits on](design.md#what-the-freeze-waits-on), [H10](open-questions.md#h10-which-platforms-does-10-promise) | The confined shell: Landlock on Linux, Seatbelt on macOS, host names through a proxy of its own, and what it does not hold said at every start | `corduroy-shell` (`confine`), `corduroy-core` (`Kernel::unheld`), `corduroy-std` (`confined-kernel`), `corduroy-cli` (`agent`, `command`) |
-| [X30](#x30-prompt-parts-that-vary-sent-last) | [B10](open-questions.md#b10-in-what-order-are-prompt-parts-rendered), [G35](open-questions.md#g35-which-of-the-loops-parts-leave-it-for-a-plugin) | Keep stable prompt parts first | `corduroy-experimental` (`prompt_order`) |
+| [X30](#x30-prompt-parts-that-vary-sent-last) | [B10](open-questions.md#b10-in-what-order-are-prompt-parts-rendered), [G35](open-questions.md#g35-which-of-the-loops-parts-leave-it-for-a-plugin) | Send prompt parts that vary after the conversation | `corduroy-experimental` (`prompt_order`) |
 | [X31](#x31-read-only-calls-side-by-side) | [G25](open-questions.md#g25-may-a-loop-run-the-calls-of-one-step-side-by-side) | Schedule adjacent read-only calls together | `corduroy-experimental` (`together`) |
 | [X33](#x33-a-tool-call-that-reports-how-far-it-has-got) | [E14](open-questions.md#e14-can-a-running-tool-report-progress) | Report progress through the live channel and checkpoints | `src/tool_progress.rs` |
 | [X34](#x34-an-answer-looked-at-before-it-is-recorded) | [G28](open-questions.md#g28-can-a-loop-ask-the-model-and-look-before-the-answer-is-recorded) | Inspect a reply before keeping it | `src/layer.rs` (`Due::Keep`), `src/session.rs` (`Effect::aside`), `tests/layers.rs` |
@@ -123,7 +123,7 @@ cwd = "/other/work"
 packages = true               # X26: the agent writes add-ons of its own, which you allow
 scheduler = true              # X27: a tool call, the model's or an add-on's, waits for a time
 shaping = true                # X28: the add-on that provides `shaping` shapes each request
-prompt_order = "steady-first" # X30: prompt parts that vary are sent after those that do not
+prompt_order = "varying-last" # X30: prompt parts that vary are sent after the conversation
 calls = "together"            # X31: a step's read-only tool calls are made side by side
 tool_progress = true          # X33: a running tool's reports are shown and checkpointed
 hearing = "granted"           # X37: an add-on hears only what its `log-read` grant reaches
@@ -2259,57 +2259,69 @@ right list on each system.
 *For:* [B10](open-questions.md#b10-in-what-order-are-prompt-parts-rendered). Decided: name
 order stays, and a part may say where it belongs, by a method with a default. Open: what a
 part may say. Tried because the comparison of harnesses put a prefix that stays the same
-first among the ways to keep a context within budget, and a provider's cache is the
-measure of it.
+first among the ways to keep a context within budget, and a model's cache is the measure
+of it.
 
 **The form tried.** A method of the core's `PromptPart`, `varies` (a default of no): its
-text may differ from one request to the next. The layer `x-prompt-order`
-(a [layer](design.md#one-way-to-take-part-in-a-step); part of the loop itself until then), loaded by the
-switch `prompt_order = "steady-first"`: after the host's text, the parts that stay the same
-by name, then those that vary by name. A part varies if it says so, or once the harness has
-seen it change between two requests of one session, its text or whether it says anything;
-once seen it is sent last from then on, in every session. What was seen is kept in memory,
-not on the stream.
+text may differ from one request to the next. The [layer](design.md#one-way-to-take-part-in-a-step)
+`x-prompt-order`, loaded by the switch `prompt_order = "varying-last"`, takes the parts that
+vary out of the system prompt and sends them after the conversation, in one message that
+begins by saying it is not from the person. A part varies if it says so, or once the layer
+has seen it change between two requests of one session, its text or whether it says
+anything; once seen it is sent last from then on, in every session. What was seen is kept in
+memory, not on the stream. The record is as for any shaped request: `model/request` names
+the layer under `shaped`, and the conversation in the log is untouched.
+
+*It was first tried* (`"steady-first"`, until 25 December 2026) as another order inside the
+system prompt: the parts that stay the same, then those that vary. That is gone, for the
+reason below.
 
 **Try it.** [T25](trials.md#t25-prompt-parts-that-vary-sent-last). The tests are in
-`crates/corduroy-experimental/tests/prompt_order.rs`: one agent, with a clock that says it varies early in the
-alphabet, a long guide, notes that appear when the model saves one, and skills, run both
-ways. The measure is how many characters of each request's system prompt are what the
-request before began with.
-
-**What building it answered.**
-
-- *The method can be added with a default,* and the core and every part that exists
-  stay as they were; it is one way to settle what B10 leaves.
-- *By name, a part that varies early takes everything after it:* 37 characters of about
-  1,500 were kept from one request to the next, the host's text and the clock's first
-  words. Steady first, 1,461 were, on every request.
+`crates/corduroy-experimental/tests/prompt_order.rs`: one agent, with a clock that says it
+varies, a long guide, notes that appear when the model saves one, and skills, run both ways.
 
 **What it found.**
 
-1. *What a part says is not enough.* An add-on cannot say it (the world has no word for
+1. *Order inside the system prompt is worth next to nothing.* The shipped agent
+   (`examples/local-model/`, with `today`) was run against a scripted endpoint that saves a
+   memory and then does three steps, writing its list after each: ten requests. In name
+   order 65 % of what each request held was what the one before began with, and with the
+   steady parts first 66 %. The parts that vary (`memory`, `skills`, `today`, `todo`) are
+   last by name as it is.
+2. *What a change costs is the conversation.* It is sent after the system prompt, so every
+   change of the list sends the model back to read all of it again. With the parts that
+   vary after the conversation, 91 % was kept: 11,900 characters read again over the run in
+   place of 46,700, and the difference grows with the conversation.
+3. *What a part says is not enough.* An add-on cannot say it (the world has no word for
    it, and a prototype does not change the world), and the shipped parts that vary most
    do not know it: `memory` changes when the agent saves something, `todo` when it writes
    its list, `skills` when a skill is saved, `today` once a day. Seeing a part change is
-   what moved them, and it costs the cache once, at the move.
-2. *A part that comes and goes moves what follows it* as much as one that changes: `todo`
-   says nothing until there is a list. The harness counts both as change.
-3. *The system prompt is not the end of the prefix.* A provider caches tools, then the
-   system prompt, then the messages, so any part that changes loses the whole
-   conversation's cache, wherever it is in the system prompt. Steady first keeps the
-   steady parts only. What would keep the conversation is sending what varies after it,
-   as a note at the end of the request, which is a shaper's work
-   ([G19](open-questions.md#g19-who-decides-what-the-model-sees)) and a question of what
-   is recorded. Found by reading the providers' rules; not measured against one.
-4. *What was seen is the harness's memory, kept per session and never let go.* A host
-   that restarts sees each part change again, and a host with many sessions keeps each
-   one's last parts. Neither matters to a prototype; a decided form would keep a part's
-   word, not the harness's guess.
+   what moves them, and the move costs no more than the change itself would have.
+4. *A part that comes and goes* moves what follows it as much as one that changes: `todo`
+   says nothing until there is a list. The layer counts both as change.
+5. *What was seen is lost with the process.* `corduroy run` is a process to a message, so
+   each begins with every part in the system prompt and moves it at its first change: once
+   a run in place of once a change. A decided form would keep a part's word, or read what
+   changed from the log.
+6. *A small model on this machine read a third of the tokens.* LFM3 1.7B was asked to save a
+   memory, write a list of three small files and mark each done as it made it, twice each
+   way. All four runs did the work and ended with the list right. Over the eight requests
+   after the first it read 18,200 tokens that were not in its cache in name order, 5,300
+   with what varies sent last; at 130 tokens a second that is a minute and a half.
+7. *What the message says matters.* It first ended "Go on with the work above", and a model
+   whose work was done then went on in three replays of six, where it stopped in six of six
+   with the parts in the system prompt. It now says there is nothing to answer, and it
+   stopped in seven of eight. In the middle of the work it carried on in ten of ten.
+8. *Anthropic's cache should hold it too,* by reading and not by trying: the provider's
+   library marks the last two messages of the person's side, and the one before the note
+   is the tool results, so the conversation up to there is kept.
 
-**Still to decide.** Whether `varies` is the word, or a part says where it belongs
-instead (first, last); whether an add-on can say it (a function under its `prompt` grant,
-or a field of what it exports, which the world does not have); whether what varies moves
-out of the system prompt altogether (3).
+**What ends it.** It passes, and is what the loop does for every agent, if on a hosted model
+three things hold over a day of ordinary work with `todo` and `memory` on: the tokens read
+again fall by half or more (`corduroy report`, the cache's figures), no answer speaks to the
+note, and no run goes on after its work is done that did not without it. `PromptPart::varies`
+is then how a part says it from the start. It fails if a model answers the note: then a part
+that varies stays in the system prompt, and the switch and the method go.
 
 ## X31. Read-only calls side by side
 
