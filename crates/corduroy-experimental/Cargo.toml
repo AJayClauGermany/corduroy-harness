@@ -18,7 +18,7 @@ workspace = true
 corduroy-backends = { workspace = true, features = ["std"] }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
-corduroy-harness = { workspace = true, features = ["tokio", "wasm"] }
+corduroy-harness = { workspace = true, features = ["tokio"] }
 corduroy-std = { workspace = true }
 corduroy-page = { workspace = true }
 # The Agent Client Protocol, spoken as the agent and as the client.

@@ -72,10 +72,10 @@ use corduroy_experimental::packages;
 use corduroy_harness::core::{
     FiberId, FiberState, Grants, ModelInfo, Pattern, Plugin, Scope, capability,
 };
-use corduroy_harness::wasm::WORLD;
 use corduroy_harness::{Harness, ProcessInfo, provider};
 use corduroy_providers::ProviderSpec;
 use corduroy_std::add_on_host::{self, Setup};
+use corduroy_std::wasm::WORLD;
 pub use corduroy_std::{DATA_DIR, Places};
 use corduroy_std::{KEYRING_SECRET, MCP, OLD_KEYRING, Standard, kernel_kind, secret_kind};
 use serde::{Deserialize, Serialize};

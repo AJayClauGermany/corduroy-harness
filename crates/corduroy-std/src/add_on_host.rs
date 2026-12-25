@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use corduroy_add_on::AddOnHost;
-use corduroy_harness::wasm::WasmRuntime;
+use corduroy_wasm::WasmRuntime;
 
 /// The kind of the reference add-on host, and the `runtime` of an entry that names none.
 pub const WASM: &str = "wasm";

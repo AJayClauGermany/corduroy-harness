@@ -10,7 +10,8 @@ The crates are not on crates.io yet; depend on them by path (or by git):
 
 ```toml
 [dependencies]
-corduroy-harness = { path = "../corduroy-harness" }                       # the loop, the core, the add-on host
+corduroy-harness = { path = "../corduroy-harness" }                       # the loop and the core
+corduroy-wasm = { path = "../corduroy-harness/crates/corduroy-wasm" }           # the WebAssembly add-on host
 corduroy-providers = { path = "../corduroy-harness/crates/corduroy-providers" }  # real models
 corduroy-jsonl = { path = "../corduroy-harness/crates/corduroy-jsonl" }         # the log on disk
 corduroy-shell = { path = "../corduroy-harness/crates/corduroy-shell" }         # a shell kernel
@@ -25,7 +26,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use corduroy_harness::core::Scope;
-use corduroy_harness::wasm::WasmRuntime;
+use corduroy_wasm::WasmRuntime;
 use corduroy_harness::{Harness, Status};
 use corduroy_providers::ProviderSpec;
 use corduroy_shell::shell_kernel;

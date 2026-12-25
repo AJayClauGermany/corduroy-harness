@@ -17,11 +17,11 @@ use corduroy_harness::core::{
     FiberId, Message, Query, Scope, SessionId, TOOLS, ToolSpec, Tools, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
-use corduroy_harness::wasm::WasmAddOn;
-use corduroy_harness::wasm::WasmRuntime;
 use corduroy_harness::{Answer, Harness, MAIN, Status};
 use corduroy_shell::shell_kernel;
 use corduroy_test_support::{add_on, scratch};
+use corduroy_wasm::WasmAddOn;
+use corduroy_wasm::WasmRuntime;
 use serde_json::{Value, json};
 
 /// Which add-on offers `bash`.

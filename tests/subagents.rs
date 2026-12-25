@@ -9,9 +9,9 @@ use corduroy_harness::core::{
     Verdict, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
-use corduroy_harness::wasm::WasmRuntime;
 use corduroy_harness::{Answer, Harness, MAIN, SIGNAL, Status};
 use corduroy_test_support::{add_on, bare_names};
+use corduroy_wasm::WasmRuntime;
 use serde_json::json;
 
 fn spec(name: &str) -> ToolSpec {

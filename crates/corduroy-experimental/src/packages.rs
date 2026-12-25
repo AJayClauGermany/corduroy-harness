@@ -63,8 +63,8 @@ use corduroy_harness::core::{
     Requests, SERVICES, Scope, Service, Services, TOOL_CALL, TOOLS, Tool, ToolError, ToolOutput,
     ToolSpec, Tools, Verdict,
 };
-use corduroy_harness::wasm::{WasmAddOn, WasmRuntime};
 use corduroy_harness::{LAYERS, Layers};
+use corduroy_std::wasm::{WasmAddOn, WasmRuntime};
 use serde_json::{Value, json};
 
 pub use manifest::MANIFESTS;

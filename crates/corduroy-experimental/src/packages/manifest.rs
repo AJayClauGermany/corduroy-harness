@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use corduroy_harness::core::{Pattern, capability};
-use corduroy_harness::wasm::CAPABILITIES;
+use corduroy_std::wasm::CAPABILITIES;
 use serde::Deserialize;
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};

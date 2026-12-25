@@ -149,9 +149,9 @@ fn shell_agent(
     command: &str,
 ) -> Result<Harness, Box<dyn std::error::Error>> {
     use corduroy_harness::core::Scope;
-    use corduroy_harness::wasm::WasmRuntime;
     use corduroy_shell::shell_kernel;
     use corduroy_test_support::add_on;
+    use corduroy_wasm::WasmRuntime;
 
     let model = Arc::new(ScriptedProvider::new([
         ask("b1", "pi-tools__bash", &json!({"command": command})),

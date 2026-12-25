@@ -9,9 +9,9 @@ use corduroy_harness::core::{
     EventStream, Message, ModelError, ModelInfo, ModelRequest, Query, Scope,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
-use corduroy_harness::wasm::WasmRuntime;
 use corduroy_harness::{Harness, Provider, Status, provider};
 use corduroy_test_support::add_on;
+use corduroy_wasm::WasmRuntime;
 use serde_json::json;
 
 /// A request to the model `scripted/small`.

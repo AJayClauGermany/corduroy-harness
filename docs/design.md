@@ -1097,10 +1097,10 @@ of machine changes the parts that do not fit and keeps the rest; one for a devic
 `corduroy-std` out and brings its own over the same core and loop: a log on flash, an HTTP
 client over its network stack. It has no kernel, since kernels need an operating system
 ([What a session runs on](#what-a-session-runs-on)). The harness
-itself carries none of these: its one optional part is `wasm` (on by default), the core
-tier's add-on host, and without it the agent has no add-ons. A build that wants the
-shell kernel or the file log depends on `corduroy-shell` or `corduroy-jsonl` (or on
-`corduroy-std`), not on a feature of the loop.
+itself carries none of these, the add-on host included (since 25 December 2026; the feature
+`wasm`, which re-exported it, is gone): an add-on host is an extension like the rest. A
+build that wants the shell kernel, the file log or add-ons depends on `corduroy-shell`,
+`corduroy-jsonl` or `corduroy-wasm` (or on `corduroy-std`), not on a feature of the loop.
 
 **On Windows** the kernel is PowerShell, which every Windows has: `[kernels.<name>]` with
 `kind = "powershell"` (`ShellKernel::powershell`), and the default agent's kernel there, with

@@ -715,6 +715,7 @@ dependencies = [
  "corduroy-providers",
  "corduroy-shell",
  "corduroy-test-support",
+ "corduroy-wasm",
  "serde",
  "serde_json",
  "tokio",

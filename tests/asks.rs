@@ -9,9 +9,9 @@ use std::sync::Arc;
 
 use corduroy_harness::core::{Draft, EventStream, Gate, Query, Scope, SessionId, Source, Verdict};
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
-use corduroy_harness::wasm::WasmRuntime;
 use corduroy_harness::{Answer, Harness, MAIN, Status};
 use corduroy_test_support::{add_on, bare_names, scratch};
+use corduroy_wasm::WasmRuntime;
 use serde_json::{Value, json};
 
 /// A harness on `events` whose model gives `replies`, with `delegate` (the `subagents`
