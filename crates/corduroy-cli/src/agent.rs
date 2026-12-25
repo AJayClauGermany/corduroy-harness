@@ -739,6 +739,9 @@ pub struct Served {
     pub url: String,
     /// The model's name there.
     pub model: String,
+    /// How many tokens it holds at once, as it is served, if that is known. Without it a
+    /// long conversation is not summarised before a small model can read no more of it.
+    pub context: Option<u64>,
     /// Where its key comes from, if it needs one.
     pub key: Option<KeyFrom>,
 }
@@ -818,11 +821,18 @@ impl Served {
             ),
         };
         let reached = format!("base_url = \"{}\"\n{credential}", self.url);
+        let (stated, tokens) = self.context.map_or(("# ", 16384), |tokens| ("", tokens));
+        let holds = format!(
+            "\n# What the model holds at once, as it is served. A long conversation is summarised, \
+             and\n# what tools return is cut, to stay within it; not said, neither is.\n\
+             {stated}[providers.main.models.\"{}\"]\n{stated}context_tokens = {tokens}\n",
+            self.model
+        );
         let (shell, said) = shell_of_this_system();
         DEFAULT
             .replace("{{reviewer}}", "")
             .replace("{{review_off}}", REVIEW_OFF)
-            .replace("{{secrets}}", &secrets)
+            .replace("{{secrets}}", &format!("{holds}{secrets}"))
             .replace("{{credential}}", &reached)
             .replace(
                 "{{review_said}}",
@@ -2521,6 +2531,7 @@ mod tests {
             kind: "openai-compatible".to_owned(),
             url: "http://127.0.0.1:8080/v1".to_owned(),
             model: "lfm3-1.7b".to_owned(),
+            context: None,
             key,
         };
         // One command's worth: nothing left to change by hand, and it reads as an agent.
@@ -2540,6 +2551,15 @@ mod tests {
         let text = local.text();
         assert!(!text.contains("qwen3") && !text.contains("{{"), "{text}");
         assert_eq!(text.matches("main/lfm3-1.7b").count(), 6, "{text}");
+
+        // What it holds is written where it is known, and is a line to fill in where not.
+        assert!(file.providers["main"].models.is_empty());
+        assert!(text.contains("# context_tokens = 16384"), "{text}");
+        let mut sized = served(None);
+        sized.context = Some(32768);
+        let file = AgentFile::parse(&sized.text()).unwrap();
+        let model = &file.providers["main"].models["lfm3-1.7b"];
+        assert_eq!(model.context_tokens, Some(32768));
 
         let kept = served(Some(KeyFrom::Environment("GATEWAY_KEY".to_owned())));
         let file = AgentFile::parse(&kept.text()).unwrap();

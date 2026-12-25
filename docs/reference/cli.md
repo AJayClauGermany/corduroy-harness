@@ -15,7 +15,7 @@ corduroy [options] doctor          try the agent for real: its secrets, kernels 
 corduroy [options] acp             be driven over the Agent Client Protocol (a prototype)
 corduroy init [vendor] [--secrets keyring|env]
                                    write the default agent file to edit
-corduroy init --url URL --model NAME [--kind KIND] [--key-env VAR | --key keyring]
+corduroy init --url URL --model NAME [--context N] [--kind KIND] [--key-env VAR | --key keyring]
                                    write it for a model served at URL (a prototype)
 corduroy [options] secrets         list the agent's secrets and how each stands
 corduroy [options] secrets set [name] [--hosts a,b]
@@ -268,12 +268,16 @@ a ChatGPT plan's is followed by what to do about it, as after a run.
 there (`corduroy secrets set anthropic`, or `corduroy login chatgpt`) and, when the vendor's
 variable is set where you ran it, a line that copies it in.
 
-**`init --url URL --model NAME [--kind KIND] [--key-env VAR | --key keyring]`** Write the
+**`init --url URL --model NAME [--context N] [--kind KIND] [--key-env VAR | --key keyring]`** Write the
 default agent for a model `init` is told of: one served at `URL` (the provider's
 `base_url`, such as `http://127.0.0.1:8080/v1`) under the name `NAME`. `KIND` is the
 provider kind, `openai-compatible` unless said, or `anthropic-compatible`, `openai`,
 `anthropic` or `ollama`. `NAME` is written everywhere the agent names a model, so nothing
-is left to change by hand. A key is read from the variable `VAR` or, with
+is left to change by hand. `N` is how many tokens the server gives the model at once
+(llama.cpp's `--ctx-size`), written as its
+[`context_tokens`](agent-file.md#providersnamemodelsmodel): a long conversation is
+summarised, and what tools return is cut, to stay within it. Left out, `init` says so and
+leaves the line to fill in. A key is read from the variable `VAR` or, with
 `--key keyring`, from the keyring as the secret `main` (`corduroy secrets set main` puts
 it there); with neither, the server is asked without one. Not together with a vendor's
 word. A [prototype](../prototypes.md#x22-an-agent-written-for-a-model-init-is-told-of): the

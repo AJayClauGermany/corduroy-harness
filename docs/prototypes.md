@@ -1803,7 +1803,7 @@ hand, in seven places, with `doctor` unable to catch one it missed.
 corduroy init --url http://127.0.0.1:8080/v1 --model lfm3-1.7b
 ```
 
-- *Four things said,* which is what whoever sets it up already knows: where the model is
+- *Four things said,* and a fifth where it is known (`--context`), which is what whoever sets it up already knows: where the model is
   served (`--url`, the provider's `base_url`), what it is called there (`--model`), which
   API it speaks (`--kind`, one of the five promised kinds, `openai-compatible` unless
   said) and where its key comes from (`--key-env VAR`, or `--key keyring`; neither, and
@@ -1811,6 +1811,10 @@ corduroy init --url http://127.0.0.1:8080/v1 --model lfm3-1.7b
 - *The default agent, with that model everywhere a model is named:* the loop's, and each
   add-on that asks one, in its configuration and its grant. No reviewer of another
   vendor, and no secret but the one said.
+- *How much the model holds,* since used for real (25 December 2026): the agent it wrote
+  for a model of 16k tokens did not know that, so its conversation was to be summarised at
+  100000, and a run ended at 19559 with "Context length exceeded". `--context N` writes
+  `context_tokens`; without it `init` says what is missing, and leaves the line in the file.
 - *Refused before a file is written:* a kind that is none, half of it, a vendor's word
   beside it, and a value that would not stay inside the quotes it is written in.
 

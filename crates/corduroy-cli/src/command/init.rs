@@ -20,11 +20,12 @@ struct Wanted {
 }
 
 /// What `init` is told of a model served somewhere: the options `--url`, `--model`,
-/// `--kind`, `--key-env` and `--key`. A prototype (H18 in `docs/open-questions.md`).
+/// `--context`, `--kind`, `--key-env` and `--key`. A prototype (H18 in `docs/open-questions.md`).
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Told {
     url: Option<String>,
     model: Option<String>,
+    context: Option<u64>,
     kind: Option<String>,
     key: Option<KeyFrom>,
 }
@@ -40,6 +41,11 @@ impl Told {
         match word {
             "--url" => self.url = Some(said()?),
             "--model" => self.model = Some(said()?),
+            "--context" => {
+                let tokens = said()?.parse().ok().filter(|tokens| *tokens > 0);
+                let tokens = tokens.ok_or("--context takes a number of tokens, such as 32768")?;
+                self.context = Some(tokens);
+            }
             "--kind" => self.kind = Some(said()?),
             "--key-env" => self.key = Some(KeyFrom::Environment(said()?)),
             "--key" if value == Some("keyring") => self.key = Some(KeyFrom::Keyring),
@@ -58,10 +64,12 @@ impl Told {
         let Self {
             url,
             model,
+            context,
             kind,
             key,
         } = self;
-        let any = url.is_some() || model.is_some() || kind.is_some() || key.is_some();
+        let more = context.is_some() || kind.is_some() || key.is_some();
+        let any = url.is_some() || model.is_some() || more;
         match (url, model) {
             _ if !any => Ok(None),
             (Some(_), Some(_)) if vendor.is_some() => Err(
@@ -75,13 +83,15 @@ impl Told {
                     kind,
                     url,
                     model,
+                    context,
                     key,
                 };
                 served.check().map(|()| Some(served))
             }
             _ => Err(
                 "a model init is told of takes --url (where it is served) and --model (its \
-                 name there); --kind and --key-env or --key say what else is known of it"
+                 name there); --context, --kind and --key-env or --key say what else is known \
+                 of it"
                     .to_owned(),
             ),
         }
@@ -135,6 +145,13 @@ fn init_told(served: &Served, path: &Path, standard: &Standard, out: &Out) -> Do
             served.url
         ),
     );
+    if served.context.is_none() {
+        say(
+            out,
+            "it does not say how much the model holds, so a long conversation can outgrow it \
+             before it is summarised: fill in `context_tokens` there (--context N writes it)",
+        );
+    }
     let name = Served::SECRET;
     match &served.key {
         Some(KeyFrom::Environment(variable)) => {
@@ -298,9 +315,16 @@ mod tests {
                 kind: "openai-compatible".to_owned(),
                 url: url.to_owned(),
                 model: "lfm3".to_owned(),
+                context: None,
                 key: None,
             }
         );
+        let sized = told(&["--url", url, "--model", "lfm3", "--context", "32768"]).unwrap();
+        assert_eq!(sized.unwrap().context, Some(32768));
+        for odd in ["0", "lots", "-1"] {
+            let why = told(&["--url", url, "--model", "m", "--context", odd]).unwrap_err();
+            assert!(why.contains("a number of tokens"), "{why}");
+        }
         let kept = told(&[
             "--model",
             "m",

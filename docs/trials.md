@@ -483,11 +483,12 @@ corduroy init ollama
 ```
 
 ```bash
-corduroy init --url http://127.0.0.1:8080/v1 --model lfm3-1.7b
+corduroy init --url http://127.0.0.1:8080/v1 --model lfm3-1.7b --context 16384
 ```
 
 With `scripts/local-model.sh start` running, the second is a working agent as it stands:
-`corduroy doctor` says so. `--key-env VAR` or `--key keyring` says where a key comes
+`corduroy doctor` says so. `--context` is what the script's server gives the model
+(`CORDUROY_LOCAL_MODEL_CTX` changes it: give both the same number). `--key-env VAR` or `--key keyring` says where a key comes
 from, and `--kind` which API the server speaks, where it is not OpenAI's.
 
 *Look at:* whether what it wrote is the agent you wanted, or one with too much in it for
