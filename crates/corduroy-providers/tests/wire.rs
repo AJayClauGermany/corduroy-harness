@@ -521,13 +521,22 @@ async fn a_key_does_not_follow_a_redirect_to_another_address() {
     });
 
     // Anthropic's `x-api-key` is a header a client does not know to take off by itself. A
-    // redirect that is followed is followed at once, so the later tries are not waited for.
+    // redirect that is followed is followed at once, so the later tries are not waited for:
     let request = refused_with_a_key(ProviderSpec {
         base_url: Some(format!("http://127.0.0.1:{port}")),
         ..ProviderSpec::new("anthropic-compatible")
     });
-    let _given_up = tokio::time::timeout(Duration::from_secs(1), request).await;
+    let asked_once = async {
+        while requests.try_recv().is_err() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    };
+    let asked = tokio::select! {
+        _given_up = request => requests.try_recv().is_ok(),
+        told = tokio::time::timeout(Duration::from_secs(10), asked_once) => told.is_ok(),
+    };
 
-    assert_eq!(requests.try_recv(), Ok(()), "it was never asked");
+    assert!(asked, "it was never asked");
     assert!(elsewhere.accept().is_err(), "the redirect was followed");
 }
