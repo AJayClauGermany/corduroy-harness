@@ -139,8 +139,8 @@ It is recorded as `run/stop`, the running tool is told through the current call,
 yet begun are answered as not run, and the run ends as `stopped`.
 
 The running tool learns of it by looking (`call::stopping`), or, where it is blocked and
-cannot look, by being told (`call::on_stop`, a prototype:
-[X32](../prototypes.md#x32-told-of-a-stop-not-only-asking)).
+cannot look, by being told (`call::on_stop`). Both come from one thing, the `call::Stop` the
+call is served with, which only its `ask` sets.
 
 - **Not** a [stop reason](models.md#stop-reason), which is why a model stopped
   writing.

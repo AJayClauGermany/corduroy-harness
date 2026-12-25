@@ -48,7 +48,7 @@ use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::any::Any;
-use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::capability::{Denied, SessionGrants};
 use crate::event::SessionId;
@@ -97,7 +97,7 @@ impl Waits {
 struct Serving {
     current: Current,
     waits: Waits,
-    stop: Option<Arc<AtomicBool>>,
+    stop: Option<Stop>,
     budget: Option<u32>,
     grants: Option<Arc<SessionGrants>>,
     lent: Vec<Lent>,
@@ -142,7 +142,7 @@ fn serving<R>(work: impl FnOnce(&mut Vec<Serving>) -> R) -> R {
 #[derive(Debug, Clone)]
 pub struct Serve {
     current: Current,
-    stop: Option<Arc<AtomicBool>>,
+    stop: Option<Stop>,
     budget: Option<u32>,
     grants: Option<Arc<SessionGrants>>,
     lent: Vec<Lent>,
@@ -193,11 +193,11 @@ impl Serve {
         self
     }
 
-    /// Let the work find out, through [`stopping`], when `flag` is set: the run it is for
-    /// was asked to stop.
+    /// Let the work find out, through [`stopping`] and [`on_stop`], when `stop` is asked for:
+    /// the run it is for is to stop.
     #[must_use]
-    pub fn stopped_by(mut self, flag: Arc<AtomicBool>) -> Self {
-        self.stop = Some(flag);
+    pub fn stopped_by(mut self, stop: Stop) -> Self {
+        self.stop = Some(stop);
         self
     }
 
@@ -417,7 +417,7 @@ pub fn current() -> Option<Current> {
 pub struct Served {
     current: Current,
     /// The stop of this call and of every call it was made inside.
-    stops: Vec<Arc<AtomicBool>>,
+    stops: Vec<Stop>,
     budget: Option<u32>,
 }
 
@@ -443,7 +443,7 @@ impl Served {
     /// Whether the run this call works for was asked to stop: as [`stopping`].
     #[must_use]
     pub fn stopping(&self) -> bool {
-        self.stops.iter().any(|flag| flag.load(Ordering::SeqCst))
+        self.stops.iter().any(Stop::asked)
     }
 
     /// The most the result should take, in tokens: as [`budget`].
@@ -529,12 +529,9 @@ pub fn wait_for(signal: &str) -> bool {
 pub fn stopping() -> bool {
     serving(|serving| {
         // A call made for an outer call stops with it.
-        serving.iter().any(|served| {
-            served
-                .stop
-                .as_ref()
-                .is_some_and(|flag| flag.load(Ordering::SeqCst))
-        })
+        serving
+            .iter()
+            .any(|served| served.stop.as_ref().is_some_and(Stop::asked))
     })
 }
 
@@ -553,78 +550,82 @@ pub fn stopping() -> bool {
 /// `notify` runs on whatever thread asks the run to stop, which may be the loop's own: it
 /// must not block, and should only tell (a channel, a waker, a flag of the work's own).
 ///
-/// **A prototype** (B19 in `docs/open-questions.md`; X32 in `docs/prototypes.md`): one form
-/// of the notification polling could be joined by. Whoever sets a stop flag says so with
-/// [`stop`], or nobody is told.
-///
 /// ```
-/// use std::sync::Arc;
-/// use std::sync::atomic::AtomicBool;
 /// use std::sync::mpsc;
 /// use corduroy_core::SessionId;
-/// use corduroy_core::call::{self, Serve};
+/// use corduroy_core::call::{Serve, Stop, on_stop};
 ///
-/// let flag = Arc::new(AtomicBool::new(false));
+/// let stop = Stop::new();
 /// let (told, heard) = mpsc::channel();
-/// let (_told, _waits) = Serve::session(SessionId::new("main"))
-///     .stopped_by(Arc::clone(&flag))
-///     .run(|| call::on_stop(move || told.send(()).unwrap_or_default()));
-/// call::stop(&flag);
+/// let (_kept, _waits) = Serve::session(SessionId::new("main"))
+///     .stopped_by(stop.clone())
+///     .run(|| on_stop(move || told.send(()).unwrap_or_default()));
+/// stop.ask();
 /// assert!(heard.try_recv().is_ok());
 /// ```
 #[must_use = "the notification is taken back when what this returns is dropped"]
 pub fn on_stop(notify: impl FnOnce() + Send + 'static) -> Option<OnStop> {
-    let flags: Vec<usize> = serving(|serving| {
+    let stops: Vec<Stop> = serving(|serving| {
         serving
             .iter()
-            .filter_map(|served| served.stop.as_ref().map(address))
+            .filter_map(|served| served.stop.clone())
             .collect()
     });
-    if flags.is_empty() {
+    if stops.is_empty() {
         return None;
     }
-    if stopping() {
-        notify();
-        return Some(OnStop { id: 0 });
+    let notify = Notify(Arc::new(Lock::new(Some(Box::new(notify)))));
+    for stop in &stops {
+        stop.0.told.with(|told| told.push(notify.clone()));
     }
-    let id = NEXT_LISTENER.fetch_add(1, Ordering::Relaxed).max(1);
-    let notify: Notify = Arc::new(Lock::new(Some(Box::new(notify))));
-    LISTENERS.with(|listeners| {
-        listeners.extend(flags.into_iter().map(|flag| Listener {
-            flag,
-            id,
-            notify: Arc::clone(&notify),
-        }));
-    });
-    // Asked between the first look and the listener being kept: tell it now.
-    if stopping() {
-        tell(&notify);
+    // Asked before it was kept, or while it was: tell it now.
+    if stops.iter().any(Stop::asked) {
+        notify.give();
     }
-    Some(OnStop { id })
+    Some(OnStop { stops, notify })
 }
 
-/// Set `flag`, the stop a call is [stopped by](Serve::stopped_by), and tell everything
-/// waiting on it through [`on_stop`], on this thread. Whoever stops a run calls this rather
-/// than setting the flag itself.
+/// Asks the work it is handed to ([`Serve::stopped_by`]) to stop. Clones are the same stop.
 ///
-/// A prototype (B19; X32): see [`on_stop`].
-pub fn stop(flag: &AtomicBool) {
-    flag.store(true, Ordering::SeqCst);
-    let key = core::ptr::from_ref(flag).addr();
-    let told: Vec<Notify> = LISTENERS.with(|listeners| {
-        let mut told = Vec::new();
-        listeners.retain(|listener| {
-            let asked = listener.flag == key;
-            if asked {
-                told.push(Arc::clone(&listener.notify));
-            }
-            !asked
-        });
-        told
-    });
-    // Told outside the lock: a notification may look at the stop again, or ask for another.
-    for notify in told {
-        tell(&notify);
+/// Work that looks finds out through [`stopping`], and work that is blocked is told through
+/// [`on_stop`]; [`ask`](Self::ask) does both, and nothing else asks. Once asked, it stays
+/// asked.
+#[derive(Clone, Default)]
+pub struct Stop(Arc<Asked>);
+
+/// Whether a stop was asked for, and who is to be told when it is.
+#[derive(Default)]
+struct Asked {
+    asked: AtomicBool,
+    told: Lock<Vec<Notify>>,
+}
+
+impl Stop {
+    /// A stop nobody has asked for.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Ask for it, and tell everything waiting to be told ([`on_stop`]), on this thread.
+    pub fn ask(&self) {
+        self.0.asked.store(true, Ordering::SeqCst);
+        // Told outside the lock: a notification may look at the stop again, or be taken back.
+        for notify in self.0.told.with(core::mem::take) {
+            notify.give();
+        }
+    }
+
+    /// Whether it was asked for.
+    #[must_use]
+    pub fn asked(&self) -> bool {
+        self.0.asked.load(Ordering::SeqCst)
+    }
+}
+
+impl core::fmt::Debug for Stop {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_tuple("Stop").field(&self.asked()).finish()
     }
 }
 
@@ -633,45 +634,39 @@ pub fn stop(flag: &AtomicBool) {
 #[derive(Debug)]
 #[must_use = "the notification is taken back when this is dropped"]
 pub struct OnStop {
-    /// `0` for a notification already given.
-    id: u32,
+    stops: Vec<Stop>,
+    notify: Notify,
 }
 
 impl Drop for OnStop {
     fn drop(&mut self) {
-        if self.id != 0 {
-            let id = self.id;
-            LISTENERS.with(|listeners| listeners.retain(|listener| listener.id != id));
+        for stop in &self.stops {
+            stop.0
+                .told
+                .with(|told| told.retain(|notify| !Arc::ptr_eq(&notify.0, &self.notify.0)));
         }
     }
 }
 
-/// A notification, given at most once whichever of its flags is set first.
-type Notify = Arc<Lock<Option<Box<dyn FnOnce() + Send>>>>;
+/// A notification, given at most once whichever of its stops is asked for first.
+#[derive(Clone)]
+struct Notify(Arc<Lock<Option<Told>>>);
 
-/// One flag a notification waits on.
-struct Listener {
-    /// The flag's address: whoever sets it names it by reference.
-    flag: usize,
-    id: u32,
-    notify: Notify,
+/// What is called when a stop is asked for.
+type Told = Box<dyn FnOnce() + Send>;
+
+impl Notify {
+    /// Give it, unless it was given already.
+    fn give(&self) {
+        if let Some(notify) = self.0.with(Option::take) {
+            notify();
+        }
+    }
 }
 
-/// The notifications waiting for a stop, across every thread.
-static LISTENERS: Lock<Vec<Listener>> = Lock::new(Vec::new());
-
-/// The id of the next notification. Never 0.
-static NEXT_LISTENER: AtomicU32 = AtomicU32::new(1);
-
-/// The address `flag` is known by.
-fn address(flag: &Arc<AtomicBool>) -> usize {
-    Arc::as_ptr(flag).addr()
-}
-
-/// Give `notify`, unless it was given already.
-fn tell(notify: &Notify) {
-    if let Some(notify) = notify.with(Option::take) {
-        notify();
+impl core::fmt::Debug for Notify {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("Notify")
     }
 }
 
@@ -724,6 +719,7 @@ pub fn budget() -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use core::pin::Pin;
+    use core::sync::atomic::AtomicU32;
     use core::task::{Context, Poll, Waker};
 
     use super::*;
@@ -777,10 +773,10 @@ mod tests {
     #[test]
     fn what_is_served_is_handed_over_as_a_value_with_the_outer_calls_stop() {
         assert!(served().is_none());
-        let flag = Arc::new(AtomicBool::new(false));
+        let flag = Stop::new();
         let outer = Serve::session(SessionId::new("main"))
             .call("c1")
-            .stopped_by(Arc::clone(&flag))
+            .stopped_by(flag.clone())
             .budget(7);
         let (inner, _) = outer.run(|| tool(|| tool(served)));
         let inner = inner.expect("a session is served");
@@ -789,7 +785,7 @@ mod tests {
         assert_eq!(inner.budget(), None);
         assert!(!inner.stopping());
         // Kept past the call, it still learns of the stop of the call it was made inside.
-        flag.store(true, Ordering::SeqCst);
+        flag.ask();
         assert!(inner.stopping());
 
         let (outer, _) = within(SessionId::new("main"), "c2".into(), served);
@@ -827,7 +823,8 @@ mod tests {
 
     #[test]
     fn a_call_inside_a_call_keeps_its_session_and_its_stop() {
-        let flag = Arc::new(AtomicBool::new(true));
+        let flag = Stop::new();
+        flag.ask();
         let outer = Serve::session(SessionId::new("main"))
             .call("c1")
             .stopped_by(flag);
@@ -841,11 +838,11 @@ mod tests {
 
     #[test]
     fn a_call_is_told_of_a_stop_once_and_not_after_it_is_done() {
-        let flag = Arc::new(AtomicBool::new(false));
+        let flag = Stop::new();
         let told = Arc::new(AtomicU32::new(0));
         let serve = Serve::session(SessionId::new("main"))
             .call("1")
-            .stopped_by(Arc::clone(&flag));
+            .stopped_by(flag.clone());
         let count = |told: &Arc<AtomicU32>| {
             let told = Arc::clone(told);
             move || {
@@ -858,8 +855,8 @@ mod tests {
             (kept, taken_back)
         });
         drop(taken_back);
-        stop(&flag);
-        stop(&flag);
+        flag.ask();
+        flag.ask();
         assert_eq!(told.load(Ordering::SeqCst), 1);
         drop(kept);
         // Already asked: told at once.
@@ -877,8 +874,8 @@ mod tests {
 
     #[test]
     fn a_nested_call_is_told_when_the_outer_one_stops() {
-        let outer = Arc::new(AtomicBool::new(false));
-        let inner = Arc::new(AtomicBool::new(false));
+        let outer = Stop::new();
+        let inner = Stop::new();
         let told = Arc::new(AtomicU32::new(0));
         let counted = Arc::clone(&told);
         let listen = move || {
@@ -888,12 +885,12 @@ mod tests {
         };
         let nested = Serve::session(SessionId::new("main"))
             .call("2")
-            .stopped_by(Arc::clone(&inner));
+            .stopped_by(inner.clone());
         let (kept, _waits) = Serve::session(SessionId::new("main"))
-            .stopped_by(Arc::clone(&outer))
+            .stopped_by(outer.clone())
             .run(|| nested.run(listen).0);
-        stop(&outer);
-        stop(&inner);
+        outer.ask();
+        inner.ask();
         assert_eq!(told.load(Ordering::SeqCst), 1);
         drop(kept);
     }
@@ -978,14 +975,14 @@ mod tests {
     #[test]
     fn work_learns_that_its_run_was_asked_to_stop() {
         assert!(!stopping());
-        let flag = Arc::new(AtomicBool::new(false));
+        let flag = Stop::new();
         let serve = Serve::session(SessionId::new("main"))
             .call("1")
-            .stopped_by(Arc::clone(&flag));
+            .stopped_by(flag.clone());
 
         let ((before, after, nested), _waits) = serve.run(|| {
             let before = stopping();
-            flag.store(true, Ordering::SeqCst);
+            flag.ask();
             // A call made for this one, with no flag of its own, stops with it.
             let (nested, _) = within(SessionId::new("main"), "2".into(), stopping);
             (before, stopping(), nested)
@@ -1018,15 +1015,15 @@ mod tests {
     #[test]
     fn work_on_another_thread_serves_what_was_carried_to_it() {
         assert!(carry().is_none());
-        let flag = Arc::new(AtomicBool::new(false));
+        let flag = Stop::new();
         let serve = Serve::session(SessionId::new("main"))
             .call("1")
             .budget(64)
-            .stopped_by(Arc::clone(&flag));
+            .stopped_by(flag.clone());
 
         let ((kept, (bare, inside, waited)), waits) = serve.run(|| {
             let carried = carry().unwrap();
-            flag.store(true, Ordering::SeqCst);
+            flag.ask();
             (carried.clone(), elsewhere(carried))
         });
 
@@ -1092,7 +1089,8 @@ mod tests {
 
     #[test]
     fn a_stop_of_an_outer_call_is_carried_with_the_inner_one() {
-        let flag = Arc::new(AtomicBool::new(true));
+        let flag = Stop::new();
+        flag.ask();
         let outer = Serve::session(SessionId::new("main"))
             .call("1")
             .stopped_by(flag);

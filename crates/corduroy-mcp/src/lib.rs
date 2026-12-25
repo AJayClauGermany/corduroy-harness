@@ -283,7 +283,7 @@ impl Client {
     fn call(&self, tool: &str, arguments: Option<JsonObject>) -> Result<CallToolResult, ToolError> {
         let (reply, answered) = sync_mpsc::channel();
         // A stop of the run this call is for ends the wait at once, rather than at the
-        // timeout. A prototype (B19; X32): the server is not told, and answers to nobody.
+        // timeout. The server is not told, and answers to nobody.
         let stopped = reply.clone();
         let _told = corduroy_core::call::on_stop(move || {
             let _sent = stopped.send(Err(STOPPED.to_owned()));

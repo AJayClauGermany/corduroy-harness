@@ -172,13 +172,13 @@ then has no `std`-only field left in `Harness`.
 `Model` stays in the core. The loop asks it on every request (constraint 7 bounds it), so it
 is a harness noun, not only a backend.
 
-### 3. The current call's prototypes stay (found on trying, 20 December 2026)
+### 3. Progress and the stop's notification stay (found on trying, 20 December 2026)
 
 The current call was closed on 7 December: the session, the call, the waits, the stop and
 the bound, with everything more lent through `Serve::lend`, "whose contents the core gives
-no meaning". Two prototypes still sit in `call.rs` as named functions: `Progress`,
-`call::progress` and `Serve::progress` (X33), and `call::on_stop`, `call::stop` and `OnStop`
-(X32). The proposal was to move both into the loop.
+no meaning". Two more sit in `call.rs` as named functions: `Progress`, `call::progress` and
+`Serve::progress` (a prototype, X33), and `call::Stop`, `call::on_stop` and `OnStop`. The
+proposal was to move both into the loop.
 
 That does not hold. On each side of these two there is a crate written against the core
 alone. The side that reports is `corduroy-shell`, which tells progress line by line, and
@@ -189,12 +189,9 @@ for the same reason `Message` does.
 
 What `lend` was meant to buy, they already have. Progress is a lent value, and no frame of
 the current call holds a field for it. What is left in the core is the agreement itself:
-one trait and one function for progress, and one function and one guard for a stop. One
-thing could still be made smaller. `on_stop` keeps a table for the whole process, keyed by
-the address of the stop flag, and anything that sets a flag must call `call::stop`, or the
-work waiting on the stop is never told. If the flag were a type of the core that holds its
-own notifications, the table would go, and a stop that tells nobody could not be written.
-That changes `Serve::stopped_by` and is a decision for X32, not a move.
+one trait and one function for progress, and one type, one function and one guard for a stop.
+The stop holds its own notifications (since 25 December 2026), so there is no table for the
+whole process, and a stop that tells nobody cannot be written.
 
 ### 4. Asking a person leaves `Gates` (C15, already decided; about 60 lines in the core)
 
@@ -327,5 +324,3 @@ harness from scratch (bring your own everything) is
 4. **The standard set as kinds only**, providers and the log store first.
 5. **Background tool calls** as a plugin over errands and `say`, and `Run::call_tool` /
    `record_results` as decided.
-
-Whether the stop flag becomes a type of the core that tells its own listeners is for X32.

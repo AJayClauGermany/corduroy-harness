@@ -4,12 +4,11 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use corduroy_backends::{KERNELS, Kernels, Spawn};
-use corduroy_core::call::{self, Serve};
+use corduroy_core::call::{Serve, Stop};
 use corduroy_core::{App, Content, FiberState, SessionId, TOOLS, ToolError, ToolOutput, Tools};
 use corduroy_mcp::{Transport, mcp_server};
 use corduroy_shell::shell_kernel;
@@ -156,7 +155,7 @@ fn a_server_that_does_not_start_fails_the_plugin() {
     );
 }
 
-/// A prototype (B19; X32 in `docs/prototypes.md`): a call the server never answers ends as
+/// A call the server never answers ends as
 /// soon as the run it is for is asked to stop, and not at the timeout.
 #[test]
 fn a_call_the_server_does_not_answer_ends_when_the_run_is_stopped() {
@@ -164,16 +163,16 @@ fn a_call_the_server_does_not_answer_ends_when_the_run_is_stopped() {
     let mut host = host(&dir).unwrap();
     host.app
         .plugin(mcp_server("fixture", fixture()).with_timeout(Duration::from_secs(10)));
-    let flag = Arc::new(AtomicBool::new(false));
+    let stop = Stop::new();
     let serve = Serve::session(SessionId::new("main"))
         .call("1")
-        .stopped_by(Arc::clone(&flag));
+        .stopped_by(stop.clone());
     let tools = Arc::clone(&host.tools);
     let calling = thread::spawn(move || serve.run(|| tools.call("fixture__hang", "{}")).0);
 
     thread::sleep(Duration::from_millis(300));
     let asked = Instant::now();
-    call::stop(&flag);
+    stop.ask();
     let answer = calling.join().unwrap();
 
     assert!(

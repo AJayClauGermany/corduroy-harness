@@ -1,10 +1,10 @@
-//! Asking a run to stop: the flag a run, its sub-agents and its tools share. See
+//! Asking a run to stop: the stop a run, its sub-agents and its tools share. See
 //! [`Harness::stop`](crate::Harness::stop).
 //!
 //! Waiting for a stop needs no particular executor: whoever waits leaves its waker, and
 //! asking wakes them all.
 //!
-//! The same flag knows since when the run has been driven, which is what a run's time limit
+//! The same stop knows since when the run has been driven, which is what a run's time limit
 //! is held against ([`Harness::with_time_limit`](crate::Harness::with_time_limit)): by the
 //! system's clock with the `std` feature, and without it by the event stream's
 //! ([`EventStream::now`](corduroy_core::EventStream::now)), the clock a host hands in. Only
@@ -16,6 +16,7 @@ use alloc::vec::Vec;
 use core::future::poll_fn;
 use core::mem;
 use core::pin::pin;
+#[cfg(feature = "std")]
 use core::sync::atomic::{AtomicBool, Ordering};
 use core::task::{Poll, Waker};
 use core::time::Duration;
@@ -24,6 +25,7 @@ use std::thread::{self, JoinHandle};
 #[cfg(feature = "std")]
 use std::time::Instant;
 
+use corduroy_core::call;
 use corduroy_core::sync::Lock;
 
 use crate::timer::{Bell, Timer};
@@ -33,7 +35,8 @@ use crate::timer::{Bell, Timer};
 #[derive(Debug, Clone)]
 #[cfg_attr(not(feature = "std"), derive(Default))]
 pub(crate) struct Stop {
-    flag: Arc<AtomicBool>,
+    /// What tools are told by.
+    told: call::Stop,
     /// The tasks waiting in [`asked_now`](Self::asked_now), to wake when the run is asked.
     waiting: Arc<Lock<Vec<Waker>>>,
     /// When whoever drives the run took it on.
@@ -49,7 +52,7 @@ pub(crate) struct Stop {
 impl Default for Stop {
     fn default() -> Self {
         Self {
-            flag: Arc::default(),
+            told: call::Stop::new(),
             waiting: Arc::default(),
             began: Instant::now(),
         }
@@ -76,9 +79,7 @@ impl Stop {
 
     /// Ask the run to stop. Whatever waits in [`asked_now`](Self::asked_now) wakes.
     pub(crate) fn ask(&self) {
-        // Through the core, so that work told of a stop ([`corduroy_core::call::on_stop`],
-        // a prototype: X32) hears of it now.
-        corduroy_core::call::stop(&self.flag);
+        self.told.ask();
         // Woken outside the lock: a waker may run code that looks at this stop again.
         for waker in self.waiting.with(mem::take) {
             waker.wake();
@@ -87,13 +88,13 @@ impl Stop {
 
     /// Whether the run was asked to stop.
     pub(crate) fn asked(&self) -> bool {
-        self.flag.load(Ordering::SeqCst)
+        self.told.asked()
     }
 
-    /// The flag tools are given, through their current call
+    /// The stop tools are given, through their current call
     /// ([`corduroy_core::call::stopping`]).
-    pub(crate) fn flag(&self) -> Arc<AtomicBool> {
-        Arc::clone(&self.flag)
+    pub(crate) fn told(&self) -> call::Stop {
+        self.told.clone()
     }
 
     /// Wait until the run is asked to stop; at once if it already was.
@@ -236,7 +237,7 @@ fn past(began: u64, now: u64, limit: Duration) -> bool {
 impl Stop {
     /// Wait for `work`, a tool call, for at most `limit`: `None` once the time is up, and
     /// `work` is then dropped where it stood. `ended` is what the call is told to stop by,
-    /// and it is set as soon as the run is asked to stop or the time is up, whichever
+    /// and it is asked as soon as the run is asked to stop or the time is up, whichever
     /// comes first, so a tool that looks ends early either way. Without a clock the work
     /// is simply waited for.
     ///
@@ -244,7 +245,7 @@ impl Stop {
     pub(crate) async fn call_within<T>(
         &self,
         limit: Duration,
-        ended: &AtomicBool,
+        ended: &call::Stop,
         work: impl Future<Output = T>,
     ) -> Option<T> {
         #[cfg(feature = "std")]
@@ -261,7 +262,7 @@ impl Stop {
         let mut told = false;
         poll_fn(|cx| {
             if !told && asked.as_mut().poll(cx).is_ready() {
-                corduroy_core::call::stop(ended);
+                ended.ask();
                 told = true;
             }
             // Work that is done in time counts, even if the time is up as it is looked at.
@@ -269,7 +270,7 @@ impl Stop {
                 return Poll::Ready(Some(done));
             }
             if rang.as_mut().poll(cx).is_ready() {
-                corduroy_core::call::stop(ended);
+                ended.ask();
                 return Poll::Ready(None);
             }
             Poll::Pending
@@ -384,7 +385,7 @@ mod tests {
     #[tokio::test]
     async fn a_call_that_outlasts_its_bound_is_dropped_and_told_to_stop() {
         let stop = Stop::default();
-        let ended = AtomicBool::new(false);
+        let ended = call::Stop::new();
         let limit = Duration::from_millis(20);
 
         let never = stop
@@ -392,25 +393,25 @@ mod tests {
             .await;
 
         assert_eq!(never, None);
-        assert!(ended.load(Ordering::SeqCst));
+        assert!(ended.asked());
         // The run itself was not asked to stop: only the call was.
         assert!(!stop.asked());
         // A call done in time is waited for and told nothing.
-        let ended = AtomicBool::new(false);
+        let ended = call::Stop::new();
         let hour = Duration::from_secs(3600);
         assert_eq!(stop.call_within(hour, &ended, async { 1 }).await, Some(1));
-        assert!(!ended.load(Ordering::SeqCst));
+        assert!(!ended.asked());
     }
 
     #[tokio::test]
     async fn a_stop_of_the_run_reaches_a_bounded_call() {
         let stop = Stop::default();
-        let ended = Arc::new(AtomicBool::new(false));
-        let (asker, flag) = (stop.clone(), Arc::clone(&ended));
-        // Work that ends only once its own flag is set, as a tool that looks does.
+        let ended = call::Stop::new();
+        let (asker, flag) = (stop.clone(), ended.clone());
+        // Work that ends only once its own stop is asked, as a tool that looks does.
         let work = poll_fn(move |cx| {
             cx.waker().wake_by_ref();
-            let told = flag.load(Ordering::SeqCst);
+            let told = flag.asked();
             told.then_some(7).map_or(Poll::Pending, Poll::Ready)
         });
         let hour = Duration::from_secs(3600);

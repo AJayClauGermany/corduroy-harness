@@ -926,19 +926,17 @@ mod tests {
 
     #[test]
     fn a_cell_ends_when_the_run_it_is_for_is_stopped() {
-        use std::sync::atomic::{AtomicBool, Ordering};
-
         use corduroy_core::SessionId;
-        use corduroy_core::call::Serve;
+        use corduroy_core::call::{Serve, Stop};
 
         let mut kernel = ShellKernel::new();
         run(&mut kernel, "lost=yes");
-        let stop = Arc::new(AtomicBool::new(false));
-        let asker = Arc::clone(&stop);
+        let stop = Stop::new();
+        let asker = stop.clone();
         let started = Instant::now();
         thread::spawn(move || {
             thread::sleep(Duration::from_millis(300));
-            asker.store(true, Ordering::SeqCst);
+            asker.ask();
         });
 
         let serve = Serve::session(SessionId::new("main"))

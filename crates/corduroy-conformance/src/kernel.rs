@@ -3,14 +3,12 @@
 //! A kernel's cells are in its own language, so whoever checks one hands over the cells:
 //! [`Cells`].
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use corduroy_backends::{Kernel, KernelError};
 use corduroy_core::SessionId;
-use corduroy_core::call::Serve;
+use corduroy_core::call::{Serve, Stop};
 
 use crate::{Broken, hold, note};
 
@@ -124,11 +122,11 @@ fn timeout(kernel: &mut dyn Kernel, cells: &Cells) -> Result<(), String> {
 }
 
 fn stop(kernel: &mut dyn Kernel, cells: &Cells) -> Result<(), String> {
-    let asked = Arc::new(AtomicBool::new(false));
-    let asking = Arc::clone(&asked);
+    let asked = Stop::new();
+    let asking = asked.clone();
     let later = thread::spawn(move || {
         thread::sleep(Duration::from_millis(300));
-        asking.store(true, Ordering::SeqCst);
+        asking.ask();
     });
     // As the loop serves a tool call: the cell's thread can tell the run is to stop.
     let serve = Serve::session(SessionId::new("conformance")).stopped_by(asked);

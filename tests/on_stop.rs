@@ -1,5 +1,4 @@
-//! A prototype (B19 in `docs/open-questions.md`; X32 in `docs/prototypes.md`): work that is
-//! blocked, and so cannot look at `call::stopping`, is told of a stop through
+//! Work that is blocked, and so cannot look at `call::stopping`, is told of a stop through
 //! `call::on_stop`, and the run ends as soon as it is asked to.
 
 use std::sync::Arc;

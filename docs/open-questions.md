@@ -539,21 +539,6 @@ settle on their own.
 connected harness used only the second: everything it records is recorded on a thread of
 its own, which serves nothing.
 
-### B19. Is polling the only way to learn of a stop?
-
-`call::stopping()` is asked "now and then". Nothing wakes work that is blocked. A plugin
-whose call has returned, and which waits to raise a signal, hears of a stop as an event
-([What an extension can reach](design.md#what-an-extension-can-reach)).
-
-*Direction.* Confirm; a notification can be added.
-
-*Prototype.* [X32](prototypes.md#x32-told-of-a-stop-not-only-asking): `call::on_stop`, a
-notification given once, on the thread that asks to stop, to work that registered it
-while serving the call, and `call::stop`, which sets a stop flag and gives them. The
-harness sets its flags through it, and an MCP server's call that is not answered ends at
-a stop instead of at its timeout. It found that the notification can be added without
-changing the flag `Serve` is handed, and that whoever sets a flag has to say so.
-
 ### B22. Does a plugin, or its stored state, have a version?
 
 `Plugin` has a name and nothing else; the `state` store is keyed by that name. Design lists
@@ -686,8 +671,8 @@ So what is confirmed is the cost, which a review of the core and the loop (1 Dec
 put together:
 
 - A call under way holds a thread for as long as it runs (`src/tools.rs:109`).
-- Nothing ends a call that does not look ([G15](#g15-how-does-the-harness-bound-a-tool-call),
-  [B19](#b19-is-polling-the-only-way-to-learn-of-a-stop)). Work that is a future can be
+- Nothing ends a call that neither looks nor asks to be told
+  ([G15](#g15-how-does-the-harness-bound-a-tool-call)). Work that is a future can be
   dropped where it waits; a call cannot.
 - What a call is served for rides on its thread, and work that moves to another has to
   carry it there (`call::carry`).

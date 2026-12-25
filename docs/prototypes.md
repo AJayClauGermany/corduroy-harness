@@ -49,7 +49,7 @@ remain opt-in even where the underlying mechanism now belongs to the harness.
 
 | Prototypes | Decided | Built | Planned or still open |
 | --- | --- | --- | --- |
-| [X13](#x13-a-bound-on-a-tool-call), X32, X44 | The harness owns deadlines and requests cancellation. | A host can set a tool limit on Tokio. The log records a timeout. | Decide how limits combine and how hosts report whether work stopped. The notification and timer interfaces remain experimental. |
+| [X13](#x13-a-bound-on-a-tool-call), X44 | The harness owns deadlines and requests cancellation. | A host can set a tool limit on Tokio. The log records a timeout. | Decide how limits combine and how hosts report whether work stopped. The timer interface remains experimental. |
 | [X31](#x31-read-only-calls-side-by-side), [X34](#x34-an-answer-looked-at-before-it-is-recorded) | A [layer](design.md#one-way-to-take-part-in-a-step) is the one way to take part in a step. | Compaction, `nudges` and every prototype that adds to a step run on it; the ways it replaced are deleted. | Whether calls made side by side, and an answer set aside, are in 1.0 in their present form. |
 | [X5](#x5-the-decision-point-before-a-session-starts), X10, X19 | The same harness can run with no model. | Rust hosts can open the harness without a provider. | Represent an explicit choice of no model at session start and in the agent file. |
 | [X37](#x37-what-an-add-on-hears-held-to-its-grant), X39 | Contributions affecting other plugins or sessions need explicit authority. | Opt-in checks cover event delivery and declared gate points. | Specify shared prompt and service grants and narrow subscriptions per session. |
@@ -87,7 +87,6 @@ remain opt-in even where the underlying mechanism now belongs to the harness.
 | [X29](#x29-the-confined-shell) | The proof [the freeze waits on](design.md#what-the-freeze-waits-on), [H10](open-questions.md#h10-which-platforms-does-10-promise) | The confined shell: Landlock on Linux, Seatbelt on macOS, host names through a proxy of its own, and what it does not hold said at every start | `corduroy-shell` (`confine`), `corduroy-core` (`Kernel::unheld`), `corduroy-std` (`confined-kernel`), `corduroy-cli` (`agent`, `command`) |
 | [X30](#x30-prompt-parts-that-vary-sent-last) | [B10](open-questions.md#b10-in-what-order-are-prompt-parts-rendered), [G35](open-questions.md#g35-which-of-the-loops-parts-leave-it-for-a-plugin) | Keep stable prompt parts first | `corduroy-experimental` (`prompt_order`) |
 | [X31](#x31-read-only-calls-side-by-side) | [G25](open-questions.md#g25-may-a-loop-run-the-calls-of-one-step-side-by-side) | Schedule adjacent read-only calls together | `corduroy-experimental` (`together`) |
-| [X32](#x32-told-of-a-stop-not-only-asking) | [B19](open-questions.md#b19-is-polling-the-only-way-to-learn-of-a-stop) | Notify work of a stop | `corduroy-core` (`call`) |
 | [X33](#x33-a-tool-call-that-reports-how-far-it-has-got) | [E14](open-questions.md#e14-can-a-running-tool-report-progress) | Report progress through the live channel and checkpoints | `src/tool_progress.rs` |
 | [X34](#x34-an-answer-looked-at-before-it-is-recorded) | [G28](open-questions.md#g28-can-a-loop-ask-the-model-and-look-before-the-answer-is-recorded) | Inspect a reply before keeping it | `corduroy-experimental` (`ask_again`) |
 | [X37](#x37-what-an-add-on-hears-held-to-its-grant) | [D13](open-questions.md#d13-how-do-session-grants-narrow-event-delivery) | What a WebAssembly add-on hears held to its `log-read` grant: refused at start, filtered at delivery | `corduroy-wasm` (`add_on/hearing`, `WasmRuntime::with_granted_hearing`), `corduroy-cli` (`experimental`, the default agent) |
@@ -2509,73 +2508,6 @@ beside others, or beside itself); whether each `tool/start` stays a commit of it
 what two calls to one kernel do; and whether `Run::call_tool` and `Run::record_results`
 are the shape of the single call the decision asks for.
 
-## X32. Told of a stop, not only asking
-
-*For:* [B19](open-questions.md#b19-is-polling-the-only-way-to-learn-of-a-stop). Open:
-whether looking now and then (`call::stopping`) is the only way work learns of a stop.
-The direction is to confirm it, and that a notification can be added. Tried to show
-that it can, and what it costs.
-
-**The form tried.** Two functions of the core's `call` module, beside `stopping`:
-
-- `call::on_stop(notify)`: while serving a call that can be stopped, have `notify` called
-  once when the run is asked to stop, on the thread that asks; at once if it was asked
-  already. It returns an `OnStop`, which takes the notification back when dropped, so
-  work that finished first is not told. A call made for an outer call is told when
-  either is asked. `None` where nothing that can be stopped is served.
-- `call::stop(flag)`: set a stop flag and give every notification waiting on it.
-
-The notifications are kept in one table of the core's, by the flag's address, so
-`Serve::stopped_by` still takes the flag it took. The loop sets its flags through
-`call::stop`: a person's stop, and a tool call's time running out
-([X13](#x13-a-bound-on-a-tool-call)). No switch: nothing changes for work that does not
-ask.
-
-One user: an MCP server's tool call (`corduroy-mcp`) waited for its answer until the
-plugin's timeout whatever happened to the run. It now ends as soon as the run is stopped,
-answered `stopped: the run was asked to stop before the MCP server answered`.
-
-**Try it.** `tests/on_stop.rs`: a tool blocked on a read with no timeout is told, and the
-run ends at once; the same tool not told waits out its read before the run's end is seen.
-`a_call_the_server_does_not_answer_ends_when_the_run_is_stopped` in
-`crates/corduroy-mcp/tests/stdio.rs`, against the fixture's `hang`, which never answers.
-The core's own tests cover a notification taken back, given once for two stops, given at
-once after a stop, and given for an outer call's stop.
-
-**What building it answered.**
-
-- *A notification can be added without changing anything that exists:* two functions and
-  a type, and the flag `Serve` is handed stays an `AtomicBool`. Work that looks now and
-  then is as it was.
-- *It reaches work polling cannot:* a read with no timeout ended in under a second where
-  the same read not told ran its full two seconds, and an MCP call that would have waited
-  ten seconds ended at once.
-
-**What it found.**
-
-1. *Whoever sets a stop flag has to say so.* A flag set with `store` stops the work that
-   looks and tells nobody. The loop sets its two through `call::stop`; anything else that
-   makes a flag (a host of its own, a test) has to as well. A decided form would hand
-   `Serve` a stop of the core's own type, holding the flag and what waits on it, so that
-   there is no other way to set it; that changes `stopped_by`, so it is to be decided
-   before the freeze.
-2. *The notification runs on the thread that stops the run,* which may be the loop's or a
-   front end's: it must only tell (a channel, a waker), never wait. The MCP client sends
-   on the channel its call already waits on, which is the whole of what it needed.
-3. *Ending the wait is not ending the work.* The MCP server is not told: its answer, if it
-   comes, goes to nobody. MCP has a cancellation notice, and sending it is the client's
-   work, not the core's. The same holds for a shell cell: the shell kernel still looks
-   every 100 ms, and could be told instead, but ending the cell is still its own work.
-4. *A table by address can outlive its flag* only where an `OnStop` is leaked
-   (`mem::forget`): its entry stays, and a later flag at the same address would give it.
-   A stop type of its own (1) has no such table.
-
-**Still to decide.** Whether the notification is in 1.0, and as these functions or as a
-type `Serve` is handed (1); whether the shell kernel and an add-on's host calls (`http`,
-`llm`, which wait up to `Limits::outbound_wait`) are told rather than looking; whether an
-add-on can be told at all, which would be an event or a function on an interface it is
-granted (E14 has the same shape).
-
 ## X33. A tool call that reports how far it has got
 
 *For:* [E14](open-questions.md#e14-can-a-running-tool-report-progress). Open: the shape of
@@ -3096,7 +3028,7 @@ unless a host hands one in; not a switch, since the command has its thread.
    promise, and the workbench aborts the model's worker with an `AbortSignal` at the
    deadline; dropping the future the harness holds does neither. So a timer replaces the
    web page's own only where the provider hears that its request was dropped (as a stop
-   is heard through `call::on_stop`, [X32](#x32-told-of-a-stop-not-only-asking)). Read
+   is heard through `call::on_stop`). Read
    from the workbench and not tried: `corduroy-web` is left as it is.
 2. *A tool call's bound wants the other half.* `with_tool_limit` could race a call against
    the same timer, but without `std` a tool runs where the loop runs, synchronously, and
