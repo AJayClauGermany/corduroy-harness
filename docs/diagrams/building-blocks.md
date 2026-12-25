@@ -320,7 +320,6 @@ mindmap
       keyring-secret
       chatgpt-secret
     experimental
-      x-short-tools
       x-go-on
       x-acp-agent
       x-together

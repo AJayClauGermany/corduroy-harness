@@ -7,7 +7,6 @@
 //! ```toml
 //! [experimental]
 //! tool_seconds = 120            # a tool call is given up on after two minutes
-//! tool_descriptions = "short"   # tools are described to the model in a sentence
 //! go_on = 2                     # a cut-off answer is asked to go on, twice at most
 //! fallback = "other/model"      # another provider's model answers when the loop's cannot
 //! queue = "after"               # a message for a working session waits: "after" or "steer"
@@ -46,7 +45,7 @@ use corduroy_experimental::prompt_order::PROMPT_ORDER as PROMPT_ORDER_LAYER;
 use corduroy_experimental::together::TOGETHER;
 use corduroy_experimental::{
     ACP_AGENT, ACP_CLIENT, ADD_ON_SHAPING, CALLS_TOGETHER, FALLBACK, GO_ON, PACKAGES, PROMPT_ORDER,
-    SCHEDULER, SHORT_TOOLS, page_json,
+    SCHEDULER, page_json,
 };
 use corduroy_harness::core::LogError;
 use corduroy_harness::core::model::split_name;
@@ -65,10 +64,6 @@ pub struct Experimental {
     /// Seconds a tool call is waited for. 0, or left out, is until its tool returns.
     #[serde(default)]
     pub tool_seconds: Option<u64>,
-    /// `short` to describe each tool to the model in a sentence, `full` (or left out) to
-    /// send each description as its tool gave it.
-    #[serde(default)]
-    pub tool_descriptions: Option<String>,
     /// How many times in a row a model is asked to go on after an answer that was cut
     /// off. 0, or left out, ends the run there.
     #[serde(default)]
@@ -178,19 +173,13 @@ pub struct Switch {
 }
 
 /// Every switch, in the order `corduroy experiments` lists them.
-pub const SWITCHES: [Switch; 18] = [
+pub const SWITCHES: [Switch; 17] = [
     Switch {
         key: "tool_seconds",
         question: "G15",
         takes: "seconds; 0 is off",
         does: "the harness stops waiting for a tool call after this long: the tool is told \
                to stop, and the model that the call timed out",
-    },
-    Switch {
-        key: "tool_descriptions",
-        question: "G19",
-        takes: "\"short\" or \"full\"",
-        does: "each tool is described to the model by the first sentence of its description",
     },
     Switch {
         key: "go_on",
@@ -226,7 +215,7 @@ pub const SWITCHES: [Switch; 18] = [
         takes: "the name of a loop",
         does: "each step is taken by the loop registered under that name, which an \
                extension brings; \"default\" is the standard loop. The switches that take part \
-               in a step (tool_descriptions, go_on, prompt_order, calls) \
+               in a step (go_on, prompt_order, calls) \
                do so where the loop is the standard one or takes its steps with it",
     },
     Switch {
@@ -328,7 +317,7 @@ pub const SWITCHES: [Switch; 18] = [
 
 /// The switches there were, each with what became of it: a file that still has one is told
 /// so where it is read, and not only that no such key exists.
-const RETIRED: [(&str, &str); 5] = [
+const RETIRED: [(&str, &str); 6] = [
     (
         "step_limit",
         "every run is held to 1000 steps in a row that ask the model nothing",
@@ -349,6 +338,10 @@ const RETIRED: [(&str, &str); 5] = [
     (
         "trim_results",
         "old results are sent whole, and compaction keeps a long conversation within the context",
+    ),
+    (
+        "tool_descriptions",
+        "each tool is described to the model as its tool gives it",
     ),
 ];
 
@@ -442,7 +435,6 @@ impl Experimental {
         };
         let values = [
             count(self.tool_seconds),
-            word(&self.tool_descriptions, "full"),
             count(self.go_on),
             word(&self.fallback, ""),
             // `after` is what an agent does without the switch, as decided.
@@ -542,11 +534,6 @@ impl Experimental {
             ))),
             _ => Ok(()),
         };
-        word(
-            "tool_descriptions",
-            &self.tool_descriptions,
-            &["short", "full"],
-        )?;
         word("queue", &self.queue, &["after", "steer", "off"])?;
         word("store", &self.store, &["folder", "file"])?;
         word(
@@ -646,9 +633,6 @@ impl Experimental {
                 config,
             });
         };
-        if self.tool_descriptions.as_deref() == Some("short") {
-            part("short-tools", SHORT_TOOLS, json!({}));
-        }
         if let Some(times) = self.go_on.filter(|times| *times > 0) {
             part("go-on", GO_ON, json!({"times": times}));
         }
@@ -757,7 +741,7 @@ mod tests {
         // Every switch turned on, by the key the table lists it under.
         let file = agent(
             "[experimental]\ntool_seconds = 120\n\
-             tool_descriptions = \"short\"\ngo_on = 2\nfallback = \"other/small\"\n\
+             go_on = 2\nfallback = \"other/small\"\n\
              queue = \"steer\"\nstore = \"folder\"\n\
              packages = true\nscheduler = true\nshaping = true\npage_json = true\n\
              prompt_order = \"varying-last\"\ncalls = \"together\"\ntool_progress = true\n\
@@ -785,7 +769,6 @@ mod tests {
         assert_eq!(
             kinds,
             [
-                "x-short-tools",
                 "x-go-on",
                 "x-fallback",
                 "x-together",
@@ -838,7 +821,7 @@ mod tests {
     fn each_key_has_a_value_that_turns_it_off() {
         let file = agent(
             "[experimental]\ntool_seconds = 0\n\
-             tool_descriptions = \"full\"\ngo_on = 0\nfallback = \"\"\nqueue = \"off\"\n\
+             go_on = 0\nfallback = \"\"\nqueue = \"off\"\n\
              store = \"file\"\nloop = \"\"\nharnesses = {}\n\
              packages = false\nscheduler = false\nshaping = false\n\
              prompt_order = \"names\"\ncalls = \"in-order\"\ntool_progress = false\n",

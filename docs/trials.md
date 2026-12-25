@@ -184,28 +184,6 @@ get cut short?
 
 > Found:
 
-## T12. How much does a model need to be told about a tool?
-
-*Answers:* [G19](open-questions.md#g19-who-decides-what-the-model-sees), by
-[X16](prototypes.md#x16-two-shapers-to-turn-on). With the key each tool is described by the
-first sentence of its description; its parameters are sent as they are.
-
-```toml
-[experimental]
-tool_descriptions = "short"
-```
-
-*Look at:* the `in` of a run's first request, each way; and then whether the model uses
-`edit` (whose second sentence says how its two forms of input differ) and `bash` as well as
-it did.
-
-> Seen when it was built (LFM3 1.7B): a first request of 1166 tokens became 996 with the
-> seven tools of the lean agent, and 1889 became 1603 with the seventeen of the whole one.
-> A sentence saves about a seventh: most of what a tool costs is its parameters, not its
-> description. Whether the model used a tool worse for it was not tried.
-
-> Found:
-
 ## T13. Should a cut-off answer be asked to go on?
 
 *Answers:* [G10](open-questions.md#g10-why-did-the-model-stop-and-why-did-it-fail), by

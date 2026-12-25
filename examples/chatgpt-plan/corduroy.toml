@@ -124,7 +124,6 @@ grants = { llm = "chatgpt/gpt-6-luna" }
 # try it; docs/trials.md says what to look at.
 # [experimental]
 # tool_seconds = 300            # a tool call is given up on after five minutes
-# tool_descriptions = "short"   # each tool described in a sentence
 # go_on = 2                     # a cut-off answer is asked to go on, twice at most
 # queue = "after"               # a message for a working session waits: needs [extensions.page]
 # store = "folder"              # the log as a folder, a file for each session

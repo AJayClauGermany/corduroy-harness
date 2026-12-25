@@ -1668,9 +1668,9 @@ every request whichever loop asks.
 - where a provider may cache, which a layer cannot mark: `ModelRequest` has no place for it
   ([G11](#g11-what-can-be-set-per-request)).
 
-[X16](prototypes.md#x16-two-shapers-to-turn-on) was the first real use: tools described in
-a sentence (`tool_descriptions`), and old tool results sent as stubs, which is
-[deleted since](settled.md): compaction keeps a conversation within the context already.
+Two shapers were the first real use, X16, and both are [deleted](settled.md): tools
+described in a sentence, with which a small model did worse if anything, and old tool
+results sent as stubs, where compaction keeps a conversation within the context already.
 The stubs found that a shaper which changes its mind at every request undoes a provider's
 cache (one request read 4,799 tokens in place of 6,499, but only 1,144 of them from the
 cache in place of 5,939); that a shaper is handed a result without the tool that made it,

@@ -1159,7 +1159,7 @@ the standard step does.
 | `Calls` | make them, the gates having let them through | `x-together` |
 | `Wait` | wait for a person or a signal | |
 | `End` | end the run | `nudges` (an empty answer), `x-go-on` |
-| `Shape` | settle what the model is sent | `compaction-layer`, `x-prompt-order`, `x-short-tools`, `x-add-on-shaping` |
+| `Shape` | settle what the model is sent | `compaction-layer`, `x-prompt-order`, `x-add-on-shaping` |
 | `Ask` | send it | |
 | `Keep` | keep the model's answer | |
 

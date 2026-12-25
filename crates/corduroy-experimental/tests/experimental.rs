@@ -3,17 +3,15 @@
 //! network and no LLM.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
 use corduroy_experimental::go_on::GO_ON as GO_ON_TEXT;
-use corduroy_experimental::{FALLBACK, GO_ON, SHORT_TOOLS};
+use corduroy_experimental::{FALLBACK, GO_ON};
 use corduroy_harness::core::{
-    Message, ModelInfo, ModelReply, ModelRequest, Query, Role, StopReason, TOOLS, ToolSpec, Tools,
-    Usage, plugin_fn, tool_fn,
+    Message, ModelInfo, ModelReply, ModelRequest, Query, Role, StopReason, Usage,
 };
 use corduroy_harness::{
-    Harness, HarnessError, Outcome, Provider, ProviderError, ProviderErrorKind, Status, provider,
+    Harness, Outcome, Provider, ProviderError, ProviderErrorKind, Status, provider,
 };
 use corduroy_scripted::{ScriptedProvider, say};
 use corduroy_std::{Asked, Extensions, Places};
@@ -35,39 +33,6 @@ fn load(harness: &Harness, name: &str, kind: &str, config: &Value) -> Result<(),
         .ok_or_else(|| format!("no kind `{kind}`"))??;
     harness.plugin(plugin);
     Ok(())
-}
-
-/// A harness, the model it asks, and how often its one tool ran.
-type Fixture = (Harness, Arc<ScriptedProvider>, Arc<AtomicUsize>);
-
-/// A harness whose model says `replies`, with one tool, `refund`, which takes an order and
-/// a whole number and counts how often it ran.
-fn desk(replies: impl IntoIterator<Item = Message>) -> Result<Fixture, HarnessError> {
-    let model = Arc::new(ScriptedProvider::new(replies));
-    let harness = Harness::new(Arc::<ScriptedProvider>::clone(&model))?;
-    let ran = Arc::new(AtomicUsize::new(0));
-    let counted = Arc::clone(&ran);
-    harness.plugin(plugin_fn("desk", &[TOOLS], move |ctx| {
-        let counted = Arc::clone(&counted);
-        let schema = json!({
-            "type": "object",
-            "properties": {"order": {"type": "string"}, "amount": {"type": "integer"}},
-            "required": ["order", "amount"],
-        });
-        let spec = ToolSpec::new(
-            "refund",
-            "Refund an order. The amount is in cents.\n\nNever refund twice.",
-            schema.to_string(),
-        );
-        let refund = tool_fn(spec, move |input| {
-            counted.fetch_add(1, Ordering::Relaxed);
-            Ok(format!("refunded {input}\n{}", "x".repeat(600)))
-        });
-        ctx.injected::<Tools>(TOOLS)?
-            .register(ctx, "refund", Arc::new(refund))?;
-        Ok(())
-    }));
-    Ok((harness, model, ran))
 }
 
 /// A model whose replies say why they stopped.
@@ -135,37 +100,6 @@ async fn a_cut_off_answer_is_asked_to_go_on_and_only_so_often() {
         }
     );
     assert_eq!(asked(&outcome), 2);
-}
-
-// G19: a shaper a person can turn on.
-#[tokio::test]
-async fn tools_are_described_in_a_sentence() {
-    let (harness, _model, _ran) = desk([say("Hello.")]).unwrap();
-    load(&harness, "short-tools", SHORT_TOOLS, &json!({})).unwrap();
-
-    harness.run("hello").await.unwrap();
-
-    // What the model was shown is in the log, by hash: the description is its first
-    // sentence, and the schema is as the tool gave it.
-    let shown: Vec<String> = harness
-        .events()
-        .read(&Query::all())
-        .unwrap()
-        .into_iter()
-        .filter(|event| event.topic == "model/shown" && event.payload.contains("refund"))
-        .map(|event| event.payload)
-        .collect();
-    let [shown] = shown.as_slice() else {
-        panic!("expected one set of tool declarations, found {shown:?}");
-    };
-    assert!(
-        shown.contains(r#""description":"Refund an order.""#),
-        "{shown}"
-    );
-    assert!(
-        shown.contains(r#""required":["order","amount"]"#),
-        "{shown}"
-    );
 }
 
 /// A model that never answers, failing so.
@@ -302,5 +236,4 @@ fn an_entry_of_a_kind_says_what_is_wrong_with_it() {
     assert!(wrong(GO_ON, json!({"times": 0})).contains("1 or more"));
     assert!(wrong(GO_ON, json!({"time": 2})).contains("`time` is not a setting"));
     assert!(wrong(FALLBACK, json!({"first": "a"})).contains("`second` is required"));
-    assert!(wrong(SHORT_TOOLS, json!({"strict": true})).contains("not a setting"));
 }

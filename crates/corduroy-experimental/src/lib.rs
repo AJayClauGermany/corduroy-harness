@@ -8,7 +8,6 @@
 //!
 //! | Part | Question | What it is |
 //! | --- | --- | --- |
-//! | [`shapers`] | G19 | a layer that changes what the model is sent: tools described in a sentence |
 //! | [`go_on`] | G10 | a layer that asks the model to go on after an answer that was cut off |
 //! | [`fallback`] | G21 | a provider made of two: the second answers when the first cannot |
 //! | [`corduroy_acp::agent()`] | H16 | the agent as something a program drives over the Agent Client Protocol, on standard input and output |
@@ -40,7 +39,6 @@ pub mod go_on;
 pub mod packages;
 pub mod prompt_order;
 pub mod scheduler;
-pub mod shapers;
 pub mod shaping;
 pub mod together;
 
@@ -53,9 +51,6 @@ use serde_json::Value;
 
 use corduroy_std::Places;
 use corduroy_std::{Asked, Built, Extensions};
-
-/// The extension kind of [`shapers::short_descriptions`].
-pub const SHORT_TOOLS: &str = "x-short-tools";
 
 /// The extension kind of [`go_on::go_on`].
 pub const GO_ON: &str = "x-go-on";
@@ -196,7 +191,6 @@ fn scheduler_in(asked: &Asked<'_>) -> Built {
 ///
 /// | Kind | Configuration | What it adds |
 /// | --- | --- | --- |
-/// | `x-short-tools` | none | [`shapers::short_descriptions`] |
 /// | `x-go-on` | `times` (2) | [`go_on::go_on`] |
 /// | `x-fallback` | `first`, `second` (providers), `model` (the second's) | [`fallback::fallback`] |
 /// | `x-acp-agent` | none | [`corduroy_acp::agent()`], for the agent's workspace |
@@ -209,10 +203,6 @@ fn scheduler_in(asked: &Asked<'_>) -> Built {
 #[must_use]
 pub fn kinds(kinds: Extensions) -> Extensions {
     kinds
-        .kind(SHORT_TOOLS, |asked| -> Built {
-            asked.only(&[])?;
-            Ok(Box::new(shapers::short_descriptions(asked.name.to_owned())))
-        })
         .kind(GO_ON, |asked| -> Built {
             asked.only(&["times"])?;
             let times = count(asked, "times", go_on::TIMES)?;

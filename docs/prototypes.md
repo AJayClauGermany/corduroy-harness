@@ -68,7 +68,6 @@ remain opt-in even where the underlying mechanism now belongs to the harness.
 | [X11](#x11-the-log-as-a-folder) | [C21](open-questions.md#c21-what-does-the-stream-hold-once-a-store-keeps-part-of-the-log-back), [C13](open-questions.md#c13-what-may-a-session-id-contain) | The second store: a file for each session, read when asked for, and the command run over it | `crates/corduroy-folder`, `corduroy-jsonl` (`line`) |
 | [X13](#x13-a-bound-on-a-tool-call) | [G15](open-questions.md#g15-how-does-the-harness-bound-a-tool-call) | The harness stops waiting for a tool call that outlasts a bound, and tells the tool and the model | `src/tools.rs`, `src/stop.rs` |
 | [X14](#x14-a-message-for-a-session-that-is-working) | [G24](open-questions.md#g24-what-form-does-the-queue-take) | A message for a busy session kept in the log, said after the run or before the model's next request | `src/session.rs`, `src/outside.rs`, `src/harness.rs` |
-| [X16](#x16-two-shapers-to-turn-on) | [G19](open-questions.md#g19-who-decides-what-the-model-sees) | Old tool results sent as stubs, and tools described in a sentence | `corduroy-experimental` (`shapers`) |
 | [X17](#x17-going-on-after-an-answer-that-was-cut-off) | [G10](open-questions.md#g10-why-did-the-model-stop-and-why-did-it-fail) | A step of the loop that asks a model to go on after a cut-off answer | `corduroy-experimental` (`go_on`) |
 | [X18](#x18-a-second-model-when-the-first-cannot-answer) | [G21](open-questions.md#g21-who-retries-and-who-falls-back) | A provider made of two, and a reply that names the model that wrote it | `corduroy-core` (`model`), `corduroy-experimental` (`fallback`) |
 | [X19](#x19-prototypes-switched-on-from-the-agent-file) | [H3](open-questions.md#h3-what-of-the-harness-can-the-agent-file-set), [G13](open-questions.md#g13-can-a-person-send-more-than-text) | The `[experimental]` table, `corduroy experiments`, the loop and the folder store by a key, a branch by a command, a picture by an option | `corduroy-cli` (`experimental`, `command`) |
@@ -105,7 +104,6 @@ against a real model by using the agent. The `[experimental]` table of the
 ```toml
 [experimental]
 tool_seconds = 300            # X13: a tool call is given up on after five minutes
-tool_descriptions = "short"   # X16: each tool is described to the model in a sentence
 go_on = 2                     # X17: a cut-off answer is asked to go on, twice at most
 fallback = "other/model"      # X18: another provider's model answers when the loop's cannot
 queue = "steer"               # X14: a message for a working session is said before the next request
@@ -1013,87 +1011,6 @@ person's to decide*. It passes if, of twenty messages someone sent while a run w
 and none was taken for the answer to something else. It fails otherwise:
 `Queueing::NextRequest` and the switch go, and a message waits, as it does now.
 
-## X16. Two shapers to turn on
-
-*For:* [G19](open-questions.md#g19-who-decides-what-the-model-sees), on a request shaped by
-something a person can turn on. Both are for a model that holds little.
-
-**Decided since.** Old results as stubs are [deleted](settled.md); tools in a sentence stay.
-
-**The form tried.** Two [layers](design.md#one-way-to-take-part-in-a-step)
-that change the request where it is settled.
-
-- *Old results as stubs* (`x-trim-results`, the switch `trim_results = N`). The results of
-  the last N steps at least are sent whole. An older result longer than 240 bytes is sent
-  as its first line and a note of how many bytes were left out and that the tool can be
-  called again. The line between old and new moves N steps at a time and not at every
-  step, so between N and 2N−1 steps are whole, and what a request begins with is the same
-  for N requests running.
-- *Tools in a sentence* (`x-short-tools`, the switch `tool_descriptions = "short"`). Each
-  tool is described by the first sentence of its description. Parameters are untouched.
-
-Neither changes the record: the log holds each result whole and each description as its
-tool gave it, and the `model/request` of a request one of them changed names it under
-`shaped`.
-
-**Try it.** `crates/corduroy-experimental/tests/experimental.rs`, or the switch
-([T12](trials.md#t12-how-much-does-a-model-need-to-be-told-about-a-tool)).
-
-**What building it answered.**
-
-- A shaper worth having is a dozen lines, and a function of the request (`shape_fn`) was
-  enough for both.
-- The record already says what it should: `tools_hash` names the declarations as they were
-  sent, so the short ones are in a `model/shown` of their own, and a review can read what
-  the model was told about each tool.
-
-**What it found.**
-
-1. *A shaper that changes what was already sent undoes the cache.* A line that moved at
-   every step would make every request differ from the last somewhere near its start, and
-   a provider's prompt cache (and a local server's, which is most of its speed on a CPU)
-   would read the conversation again each time. So the line moves a block at a time, and
-   the cost was measured where it does move, on a model served on four cores: that request
-   read 4799 tokens in place of 6499, and only 1144 of them from the server's cache in
-   place of 5939. A quarter of the room saved, and three and a half thousand tokens read
-   over again. Where the limit is the context that is a good trade, and where it is time
-   it is a bad one. What a shaper is owed is then not only the request: it is some notion
-   of "what you sent before", which the trait does not carry.
-2. *A stub's first line is rarely what mattered.* For `read` it is the first line of the
-   file; for `bash` the first line of a build's output, where the error is the last.
-   The tool already says which part of a long result is worth keeping (`Keep`: head, tail,
-   ends), and the shaper is not handed the tool that made a result, only the result.
-3. *It is handed the conversation as the model sees it, without ids.* It cannot tell which
-   event a message came from, so the record cannot say which results were stubbed, only
-   that some were. `messages_hash` can be compared
-   with nothing, since the projection's own hash is not recorded.
-4. *Tool calls are as large as results.* A `write` of a whole file is in the model's own
-   message, and stays there in full. Trimming what the model said is a different thing
-   from trimming what a tool said, and was left alone.
-5. *This and compaction now do one job twice.* Compaction summarises the start of the
-   conversation once a request passes a share of the context; trimming keeps that from
-   happening for longer. They do not know of each other: compaction goes by the tokens of
-   the last request, which trimming has already made smaller, so it comes later. Which
-   one a small model is better served by is for use to say.
-6. *A sentence is too little for some tools.* `edit`'s description says how its two forms
-   of input differ, in its second sentence. Whether a model finds that out from the
-   parameters alone is exactly what the switch is for.
-7. *And it saves less than was thought.* A first request of 1166 tokens became 996 with
-   the seven tools of the lean agent, and 1889 became 1603 with the seventeen of the whole
-   one: about a seventh. Most of what a tool costs in a request is its parameters and
-   their own descriptions, which this leaves alone.
-8. *A step is not a call.* "The last N steps" was meant as "the last few results". A model
-   that asks for ten files at once puts ten results in one step, so `trim_results = 2`
-   kept twenty whole. The count wants to be of results, or of bytes.
-
-**Still to decide.** Whether a shaper is told what it sent
-before (1), and handed the tool that made each result (2).
-
-**What ends it.** Measured on a small model, both switches against neither, on the bench's
-tasks. `trim_results` passes if tasks that end at the context's limit without it end well
-with it, and the rest take no longer. `tool_descriptions = "short"` passes if as many tasks
-pass, for a tenth fewer input tokens. One that fails is deleted.
-
 ## X17. Going on after an answer that was cut off
 
 *For:* [G10](open-questions.md#g10-why-did-the-model-stop-and-why-did-it-fail). A run whose
@@ -1228,7 +1145,7 @@ text), and for every prototype above that a person could not reach.
 - *One table.* `[experimental]` in the agent file, a key to a prototype, read by
   `corduroy-cli` (`experimental`). A key sets something on the harness (`tool_seconds`,
   `queue`, `loop`), swaps a part of the `Standard` (`store`), or loads an extension kind
-  whose name begins with `x-` (`tool_descriptions`, `go_on`,
+  whose name begins with `x-` (`go_on`,
   `fallback`). A key the table does not have is an error, as everywhere in the file.
 - *One list.* `corduroy experiments` prints every switch with the question it is for,
   what it takes and what it does, and which are on. `corduroy check` and `report` say
@@ -2188,7 +2105,7 @@ and its next request carries the package's system prompt and leaves `bash` out, 
    "ends with the user, and roles alternate"; a provider refuses what does not.
 4. *One provider of `shaping`* at a time, as for `compaction`: a name in `Services` is one
    plugin's. Two policies are one add-on that calls another.
-5. *It cannot do what both shapers of [X16](#x16-two-shapers-to-turn-on) do.* Old results as
+5. *It could not do what both of two earlier shapers did* (X16, [deleted](settled.md)). Old results as
    stubs could be an add-on as this stands. Tools in a sentence could not: tools are handed
    over by name, and may be left out and not described otherwise. For either to stop being
    an extension, (4) has to be answered first, or turning on the one turns off whatever
