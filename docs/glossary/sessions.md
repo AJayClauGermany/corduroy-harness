@@ -97,7 +97,9 @@ events, and goes its own way from there. Its `session/start` names that event as
 The messages of one session, in order, rebuilt from its `message` events. It is a
 [projection](#projection) of the log and is kept nowhere else. What
 the *model is sent* is the conversation with a summary in place of whatever a
-[compaction](loop.md#compaction) hid.
+[compaction](loop.md#compaction) hid, and with a line of the harness's before two kinds of
+message: one [steered](runs.md#queue) into a run, and the first one said after a run was
+stopped. The conversation itself does not hold those lines, since nobody said them.
 
 ### message
 
