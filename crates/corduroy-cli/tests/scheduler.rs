@@ -135,8 +135,10 @@ fn the_model_and_an_add_on_each_wait_for_a_time_and_the_run_goes_on() {
 #[test]
 fn a_wait_an_earlier_process_left_is_over_when_a_later_one_takes_the_run_on() {
     let workspace = scratch("cli-scheduler-restart");
+    // Long enough that the first process is interrupted before it is over, on a machine
+    // that is busy too.
     let (address, seen) = model(vec![
-        tool_call("scheduler__wait", &json!({"seconds": 2})),
+        tool_call("scheduler__wait", &json!({"seconds": 4})),
         answer("Done after a restart."),
     ])
     .unwrap();
@@ -168,7 +170,7 @@ fn a_wait_an_earlier_process_left_is_over_when_a_later_one_takes_the_run_on() {
     assert_eq!(child.wait().unwrap().code(), Some(7), "{first:?}");
 
     // Its time passes with no process to raise it; the next one arms it, and it is over.
-    thread::sleep(Duration::from_millis(2500));
+    thread::sleep(Duration::from_millis(4500));
     let second = start(&workspace, &["continue"], "")
         .unwrap()
         .wait_with_output()
