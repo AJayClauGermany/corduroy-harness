@@ -321,13 +321,11 @@ mindmap
       keyring-secret
       chatgpt-secret
     experimental
-      x-tool-input
       x-trim-results
       x-short-tools
       x-go-on
       x-acp-agent
       x-together
-      x-ask-again
       x-prompt-order
       x-acp-client
       x-packages
