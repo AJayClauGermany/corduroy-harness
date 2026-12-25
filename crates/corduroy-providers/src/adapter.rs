@@ -376,7 +376,12 @@ impl Provider for Adapted {
         reports: &dyn Reports,
     ) -> Result<ModelReply, ProviderError> {
         let (config, system) = self.settings.asking(&request.model, &request.system);
-        let messages: Vec<OiKitMessage> = request.messages.iter().map(to_oi_kit).collect();
+        let messages: Vec<OiKitMessage> = request
+            .messages
+            .iter()
+            .flat_map(results_first)
+            .map(|message| to_oi_kit(&message))
+            .collect();
         let tools = request
             .tools
             .iter()
@@ -576,6 +581,33 @@ fn say_what_is_open(schema: &mut Value) {
         Value::Array(nodes) => nodes.iter_mut().for_each(say_what_is_open),
         _ => {}
     }
+}
+
+/// `message` as the messages it is sent as: the results of tool calls in one, and what the
+/// person said beside them in another that follows it.
+///
+/// The conversation puts what a person says after a step's results (a steered message, or
+/// the first after a stop) in one message with them. oi-kit writes a message's text before
+/// its results where the API has a message for each, which parts a call from its result and
+/// leaves the results as the last thing the model reads: it then goes on as if nobody had
+/// spoken.
+fn results_first(message: &Message) -> Vec<Message> {
+    let (results, said): (Vec<Part>, Vec<Part>) = message
+        .parts
+        .iter()
+        .cloned()
+        .partition(|part| matches!(part, Part::ToolResult(_)));
+    if results.is_empty() || said.is_empty() {
+        return vec![message.clone()];
+    }
+    [results, said]
+        .into_iter()
+        .map(|parts| {
+            let mut apart = message.clone();
+            apart.parts = parts;
+            apart
+        })
+        .collect()
 }
 
 /// The harness's `message` as oi-kit's.
