@@ -495,7 +495,7 @@ async fn others_take_part_in_what_a_layer_does_without_it_knowing_them() {
         Ok(())
     }));
     let model = Arc::new(ScriptedProvider::new(replies()));
-    let provider: Arc<dyn corduroy_harness::Provider> = model;
+    let provider: Arc<dyn Provider> = model;
     harness
         .models()
         .insert("again", corduroy_harness::as_model(provider))
@@ -520,7 +520,7 @@ async fn others_take_part_in_what_a_layer_does_without_it_knowing_them() {
         )?;
         Ok(())
     }));
-    let model: Arc<dyn corduroy_harness::Provider> = Arc::new(ScriptedProvider::new(replies()));
+    let model: Arc<dyn Provider> = Arc::new(ScriptedProvider::new(replies()));
     harness
         .models()
         .insert("third", corduroy_harness::as_model(model))
