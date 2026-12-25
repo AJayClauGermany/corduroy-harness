@@ -138,7 +138,7 @@ async fn an_errand_brings_what_its_work_came_to_with_its_result() {
     let waiting = harness.run("run it").await.unwrap();
 
     let outcome = harness
-        .carry_out("ws", waiting, |_| async {
+        .carry_out(&["ws"], waiting, |_| async {
             Ok::<_, String>(Done::new("no such file").with_returned(Returned::new().with_code(2)))
         })
         .await

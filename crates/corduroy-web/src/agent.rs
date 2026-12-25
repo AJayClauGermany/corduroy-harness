@@ -622,31 +622,26 @@ async fn settled(
     let failed = |error: HarnessError| JsValue::from(js_sys::Error::new(&error.to_string()));
     let mut outcome = outcome.map_err(failed)?;
     loop {
+        // Read again each time: an extension may be added while a run is under way.
         let extensions: BTreeSet<String> = tools
             .borrow()
             .values()
             .map(|writ| writ.extension.clone())
             .collect();
-        let mut carried = false;
-        for extension in &extensions {
-            if harness
-                .errands(extension, &outcome)
-                .map_err(failed)?
-                .is_empty()
-            {
-                continue;
-            }
-            carried = true;
-            outcome = harness
-                .carry_out(extension, outcome, |errand| {
-                    errand_done(agent, Rc::clone(tools), errand)
-                })
-                .await
-                .map_err(failed)?;
-        }
-        if !carried {
+        let extensions: Vec<&str> = extensions.iter().map(String::as_str).collect();
+        if harness
+            .errands(&extensions, &outcome)
+            .map_err(failed)?
+            .is_empty()
+        {
             return Ok(js_of(&record::outcome(&outcome)));
         }
+        outcome = harness
+            .carry_out(&extensions, outcome, |errand| {
+                errand_done(agent, Rc::clone(tools), errand)
+            })
+            .await
+            .map_err(failed)?;
     }
 }
 

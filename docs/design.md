@@ -1568,8 +1568,9 @@ the turn built, the part an extension uses not yet):
   what the model asked and whether its tool is `replay_safe`, and `Harness::carry_out` does
   each with the host's function, one at a time in the order asked, brings what it came to
   and takes the run on until none waits. The trail, a failure as an error and the result's
-  bound are the harness's; a host found the same driver to write twice
-  ([X41](prototypes.md#x41-errands-a-tools-work-done-by-the-host)) and now writes none. An
+  bound are the harness's; two hosts had each written the same driver, and now write none.
+  Several plugins' errands are done by one call, in the order the model asked whosever each
+  is ([Settled](settled.md)). An
   errand found after its process went is made again only if its tool is `replay_safe`, and
   answered as interrupted otherwise (decided 11 December 2026): the host's work gives an
   `errand::Undone::interrupted` with the reason, and the call's `tool/result` says

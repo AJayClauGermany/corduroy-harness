@@ -2100,7 +2100,7 @@ and answered as interrupted otherwise. And whether the loop gives a host "stay w
 that waits for a signal", or each host writes it. A tool made of an asynchronous function
 is then a few lines of an extension, and need not be shipped.
 
-*Prototype.* [X41](prototypes.md#x41-errands-a-tools-work-done-by-the-host): the loop
+*Was a prototype* (X41, standard since 25 December 2026): the loop
 gives the host's side, for work the host does itself. A tool that only waits
 (`errand::tool`), the calls that wait so read from the log with what the model asked
 (`Harness::errands`), and `Harness::carry_out`, which does each with the host's function and

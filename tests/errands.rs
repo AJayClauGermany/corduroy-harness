@@ -79,7 +79,7 @@ async fn the_host_does_each_errand_and_the_run_goes_on_with_what_it_brought() {
         .run("Read notes, then write the log.")
         .await
         .unwrap();
-    let errands = harness.errands("ws", &waiting).unwrap();
+    let errands = harness.errands(&["ws"], &waiting).unwrap();
     // In the order asked, each with the input the model gave, and none of another plugin.
     let asked: Vec<_> = errands
         .iter()
@@ -91,7 +91,7 @@ async fn the_host_does_each_errand_and_the_run_goes_on_with_what_it_brought() {
         ("2", "write")
     );
     assert_eq!(errands[0].input, json!({"path": "notes.md"}).to_string());
-    assert_eq!(harness.errands("other", &waiting).unwrap(), []);
+    assert_eq!(harness.errands(&["other"], &waiting).unwrap(), []);
     // The model was not asked again while the calls wait.
     assert_eq!(model.requests().len(), 1);
 
@@ -99,7 +99,7 @@ async fn the_host_does_each_errand_and_the_run_goes_on_with_what_it_brought() {
     let done = Rc::new(RefCell::new(Vec::new()));
     let seen = Rc::clone(&done);
     let outcome = harness
-        .carry_out("ws", waiting, move |errand| {
+        .carry_out(&["ws"], waiting, move |errand| {
             let seen = Rc::clone(&seen);
             async move {
                 seen.borrow_mut().push(errand.tool.clone());
@@ -137,6 +137,56 @@ async fn the_host_does_each_errand_and_the_run_goes_on_with_what_it_brought() {
 }
 
 #[tokio::test]
+async fn one_call_does_the_errands_of_several_owners_in_the_order_the_model_asked() {
+    // A host with a plugin for each of what it does: the model's calls go from one to the
+    // other and back, and what comes second may rest on what came first.
+    let model = Arc::new(ScriptedProvider::new([
+        calls(&[
+            ("1", "read", json!({"path": "notes.md"})),
+            ("2", "ask", json!({"about": "notes.md"})),
+            ("3", "read", json!({"path": "log.md"})),
+        ]),
+        calls(&[("4", "ask", json!({"about": "log.md"}))]),
+        say("Done."),
+    ]));
+    let harness = harness(&model, Arc::new(EventStream::new()));
+    harness.plugin(plugin_fn("desk", &[TOOLS], |ctx| {
+        let tools = ctx.injected::<Tools>(TOOLS)?;
+        let ask = ToolSpec::new("ask", "Ask the desk.", r#"{"type":"object"}"#);
+        tools.register(ctx, "ask", errand::tool(ask, "desk"))?;
+        Ok(())
+    }));
+
+    let waiting = harness.run("Read both and ask about each.").await.unwrap();
+    let whose: Vec<_> = harness
+        .errands(&["desk", "ws"], &waiting)
+        .unwrap()
+        .into_iter()
+        .map(|errand| (errand.owner, errand.call))
+        .collect();
+    let of = |owner: &str, call: &str| (owner.to_owned(), call.to_owned());
+    assert_eq!(whose, [of("ws", "1"), of("desk", "2"), of("ws", "3")]);
+
+    let done = Rc::new(RefCell::new(Vec::new()));
+    let seen = Rc::clone(&done);
+    let outcome = harness
+        .carry_out(&["desk", "ws"], waiting, move |errand| {
+            seen.borrow_mut().push(errand.signal.clone());
+            async move { Ok::<_, String>(format!("{} did it", errand.owner)) }
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(
+        outcome.status,
+        Status::Finished {
+            answer: "Done.".into()
+        }
+    );
+    assert_eq!(*done.borrow(), ["ws/1", "desk/2", "ws/3", "desk/4"]);
+}
+
+#[tokio::test]
 async fn a_result_an_errand_brings_is_held_to_its_tools_budget_and_the_log_rebuilds_it_so() {
     let model = Arc::new(ScriptedProvider::new([
         calls(&[("1", "read", json!({"path": "big.log"}))]),
@@ -149,7 +199,7 @@ async fn a_result_an_errand_brings_is_held_to_its_tools_budget_and_the_log_rebui
     let waiting = harness.run("Read the big log.").await.unwrap();
     let body = long.clone();
     harness
-        .carry_out("ws", waiting, move |_| {
+        .carry_out(&["ws"], waiting, move |_| {
             let body = body.clone();
             async move { Ok::<_, String>(body) }
         })
@@ -200,14 +250,14 @@ async fn errands_are_read_from_the_log_so_a_host_that_opens_it_again_finds_them_
     let events = Arc::new(EventStream::new());
     let first = harness(&model, Arc::clone(&events));
     let waiting = first.run("Write a.txt.").await.unwrap();
-    assert_eq!(first.errands("ws", &waiting).unwrap().len(), 1);
+    assert_eq!(first.errands(&["ws"], &waiting).unwrap().len(), 1);
     // The page is reloaded before the work is done: nothing was kept but the log.
     drop((first, waiting));
 
     let again = harness_over(&events, &model);
     let main = SessionId::new(MAIN);
     let waiting = again.continue_run(&main).await.unwrap();
-    let errands = again.errands("ws", &waiting).unwrap();
+    let errands = again.errands(&["ws"], &waiting).unwrap();
     assert_eq!(errands.len(), 1);
     assert_eq!(
         (errands[0].call.as_str(), errands[0].input.as_str()),
@@ -219,7 +269,7 @@ async fn errands_are_read_from_the_log_so_a_host_that_opens_it_again_finds_them_
         )
     );
     let outcome = again
-        .carry_out("ws", waiting, |_| async {
+        .carry_out(&["ws"], waiting, |_| async {
             Ok::<_, String>("wrote 2 bytes".to_owned())
         })
         .await
@@ -250,7 +300,7 @@ async fn an_errand_a_host_no_longer_has_is_answered_as_interrupted_and_the_log_s
     let main = SessionId::new(MAIN);
     let waiting = again.continue_run(&main).await.unwrap();
     let outcome = again
-        .carry_out("ws", waiting, |errand| async move {
+        .carry_out(&["ws"], waiting, |errand| async move {
             assert!(!errand.replay_safe);
             Err::<String, _>(Undone::interrupted("the page was loaded again first"))
         })
@@ -308,7 +358,7 @@ async fn an_errand_brings_blocks_and_what_its_work_came_to() {
     let harness = harness(&model, Arc::clone(&events));
     let waiting = harness.run("Draw the plot.").await.unwrap();
     harness
-        .carry_out("ws", waiting, |_| async {
+        .carry_out(&["ws"], waiting, |_| async {
             let blocks = ToolOutput::new(vec![
                 Content::text("drew it"),
                 Content::image("image/png", PNG),
