@@ -33,7 +33,6 @@
 //! hearing = "granted"           # an add-on hears only what its `log-read` grant reaches
 //! guards = "declared"           # an add-on gates only the points its entry lists in `gates`
 //! replace_add_ons = true        # an add-on whose code changed is replaced before the next run
-//! step_limit = 200              # a run ends after this many steps in a row ask the model nothing
 //! ```
 //!
 //! **Nothing in the table is promised.** A key may change or go, and each is listed in
@@ -154,10 +153,6 @@ pub struct Experimental {
     /// not start.
     #[serde(default)]
     pub replace_add_ons: Option<bool>,
-    /// How many steps in a row may ask the model nothing before the run is ended as
-    /// failed. 0, or left out, bounds them only by the run's time.
-    #[serde(default)]
-    pub step_limit: Option<u32>,
 }
 
 /// One `[experimental.harnesses.<name>]` entry: another harness this agent hands tasks to.
@@ -204,7 +199,7 @@ pub struct Switch {
 }
 
 /// Every switch, in the order `corduroy experiments` lists them.
-pub const SWITCHES: [Switch; 23] = [
+pub const SWITCHES: [Switch; 22] = [
     Switch {
         key: "tool_seconds",
         question: "G15",
@@ -382,15 +377,27 @@ pub const SWITCHES: [Switch; 23] = [
                its state read back from the log. Where the new code does not start, the old \
                goes on and the command says why",
     },
-    Switch {
-        key: "step_limit",
-        question: "G33",
-        takes: "steps in a row; 0 is off",
-        does: "a run ends as failed once this many steps in a row have asked the model \
-               nothing (an operation, the gates, the tools or a loop that never asks), with \
-               a reason that names what took the last step; a model turn counts again",
-    },
 ];
+
+/// The switches there were, each with what became of it: a file that still has one is told
+/// so where it is read, and not only that no such key exists.
+const RETIRED: [(&str, &str); 1] = [(
+    "step_limit",
+    "every run is held to 1000 steps in a row that ask the model nothing",
+)];
+
+/// What became of the switch that `error`, met reading an agent file, says is not there.
+pub(crate) fn retired(error: &str) -> Option<String> {
+    RETIRED
+        .iter()
+        .find(|(key, _)| error.contains(&format!("unknown field `{key}`")))
+        .map(|(key, became)| {
+            format!(
+                "`{key}` was a switch of [experimental] and is one no longer: {became}. Take \
+                 the line out."
+            )
+        })
+}
 
 /// The name of the front end `corduroy acp` loads, where the agent file has none of its
 /// kind.
@@ -519,7 +526,6 @@ impl Experimental {
             self.replace_add_ons
                 .filter(|on| *on)
                 .map(|on| on.to_string()),
-            count(self.step_limit.map(u64::from)),
         ];
         SWITCHES
             .iter()
@@ -690,9 +696,6 @@ impl Experimental {
         if self.tool_progress == Some(true) {
             harness = harness.with_tool_progress(true);
         }
-        if let Some(steps) = self.step_limit.filter(|steps| *steps > 0) {
-            harness = harness.with_step_limit(steps);
-        }
         harness
     }
 
@@ -831,7 +834,7 @@ mod tests {
              packages = true\nscheduler = true\nshaping = true\npage_json = true\n\
              prompt_order = \"steady-first\"\ncalls = \"together\"\ntool_progress = true\n\
              ask_again = 1\njs_add_ons = true\nloop = \"default\"\nhearing = \"granted\"\n\
-             guards = \"declared\"\nreplace_add_ons = true\nstep_limit = 200\n\
+             guards = \"declared\"\nreplace_add_ons = true\n\
              [experimental.harnesses.other]\ncommand = \"corduroy\"\nargs = [\"acp\"]\n",
         )
         .unwrap();
@@ -880,6 +883,17 @@ mod tests {
     }
 
     #[test]
+    fn a_switch_that_went_says_what_became_of_it() {
+        for (key, became) in RETIRED {
+            assert!(SWITCHES.iter().all(|switch| switch.key != key), "{key}");
+            let error = agent(&format!("[experimental]\n{key} = 1\n"))
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains(became), "{error}");
+        }
+    }
+
+    #[test]
     fn a_switch_is_on_alone_as_the_part_it_loads() {
         let looping = agent("[experimental]\nloop = \"default\"\n").unwrap();
         assert_eq!(
@@ -903,7 +917,7 @@ mod tests {
              store = \"file\"\nloop = \"\"\nharnesses = {}\n\
              packages = false\nscheduler = false\nshaping = false\n\
              prompt_order = \"names\"\ncalls = \"in-order\"\ntool_progress = false\n\
-             ask_again = 0\njs_add_ons = false\nstep_limit = 0\n",
+             ask_again = 0\njs_add_ons = false\n",
         )
         .unwrap();
 

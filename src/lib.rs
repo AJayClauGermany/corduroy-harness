@@ -111,7 +111,7 @@ pub use children::{SESSION_START, SESSIONS};
 pub use corduroy_core as core;
 pub use corduroy_core::{ModelInfo, ModelReply, ModelRequest, StopReason, Usage};
 pub use errand::{Done, Errand, Undone};
-pub use harness::{Harness, HarnessError, Once, Outcome, Status, Stepped};
+pub use harness::{Harness, HarnessError, Once, Outcome, STEP_LIMIT, Status, Stepped};
 pub use hearing::{CHECKPOINT_TOKENS, Checkpoints};
 pub use layer::{Due, LAYERS, Layer, Layers, Taken};
 pub use live::{Live, Seen, Shown, Watch};

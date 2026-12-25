@@ -1126,7 +1126,9 @@ registers `StandardLoop`, the order described under
 The line between the harness and a loop is what must hold for every run, whichever loop takes
 it. The harness applies the changes plugins asked for before each step, ends a run asked to
 stop, keeps a run that waits for a person or a signal waiting in the log, runs the child
-sessions a run waits for, and records how the run ended; `continue_run`, `answer` and
+sessions a run waits for, ends as failed a run that takes a thousand steps in a row without
+asking the model (a host says another figure, or none, for a loop whose long work needs no
+model), and records how the run ended; `continue_run`, `answer` and
 `signal` work the same for any loop. A loop decides what each step does, from the parts
 `Run` offers: the session, `ask_gates`, `call_tools` (with each
 call's trail in the log), the standard `request` and `ask_model`. Everything those parts do is

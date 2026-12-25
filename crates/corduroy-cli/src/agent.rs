@@ -81,7 +81,7 @@ use corduroy_std::{KEYRING_SECRET, MCP, OLD_KEYRING, Standard, kernel_kind, secr
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::experimental::Experimental;
+use crate::experimental::{Experimental, retired};
 use crate::extension::{Asked, Extensions};
 
 /// The file an agent is read from when none is named.
@@ -409,8 +409,11 @@ impl AgentFile {
     ///
     /// Returns what is wrong with the text, with its line.
     pub fn parse(text: &str) -> Result<Self, AgentError> {
-        let file: Self = toml::from_str(text)
-            .map_err(|error| AgentError::new(format!("agent file: {error}")))?;
+        let file: Self = toml::from_str(text).map_err(|error| {
+            let error = error.to_string();
+            let became = retired(&error).unwrap_or_default();
+            AgentError::new(format!("agent file: {error}{became}"))
+        })?;
         file.check()?;
         Ok(file)
     }

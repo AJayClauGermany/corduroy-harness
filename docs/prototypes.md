@@ -51,7 +51,7 @@ remain opt-in even where the underlying mechanism now belongs to the harness.
 | --- | --- | --- | --- |
 | [X13](#x13-a-bound-on-a-tool-call), X32, X44 | The harness owns deadlines and requests cancellation. | A host can set a tool limit on Tokio. The log records a timeout. | Decide how limits combine and how hosts report whether work stopped. The notification and timer interfaces remain experimental. |
 | [X31](#x31-read-only-calls-side-by-side), [X34](#x34-an-answer-looked-at-before-it-is-recorded) | A [layer](design.md#one-way-to-take-part-in-a-step) is the one way to take part in a step. | Compaction, `nudges` and every prototype that adds to a step run on it; the ways it replaced are deleted. | Whether calls made side by side, and an answer set aside, are in 1.0 in their present form. |
-| [X5](#x5-the-decision-point-before-a-session-starts), X10, X19, X43 | The same harness can run with no model. | Rust hosts can open the harness without a provider. | Represent an explicit choice of no model at session start and in the agent file. Test the step limit on a useful deterministic workflow. |
+| [X5](#x5-the-decision-point-before-a-session-starts), X10, X19 | The same harness can run with no model. | Rust hosts can open the harness without a provider. | Represent an explicit choice of no model at session start and in the agent file. |
 | [X37](#x37-what-an-add-on-hears-held-to-its-grant), X39 | Contributions affecting other plugins or sessions need explicit authority. | Opt-in checks cover event delivery and declared gate points. | Specify shared prompt and service grants and narrow subscriptions per session. |
 | [X26](#x26-packages-the-agent-writes), [X39](#x39-a-guard-declared-before-it-starts), X9 | The operator approves each mandatory rule before activation. | Package approval and guard declarations exist separately. | Connect them so the operator sees the proposed rule and scope. Automatic delegation remains a future option. |
 
@@ -96,7 +96,6 @@ remain opt-in even where the underlying mechanism now belongs to the harness.
 | [X38](#x38-an-add-on-replaced-while-the-agent-runs) | [F8](open-questions.md#f8-can-an-add-on-be-replaced-while-the-agent-runs) | `App::replace`, a plugin put in another's place in the tree, and the command replacing an add-on whose code changed before the next run | `corduroy-core` (`context`), `corduroy-cli` (`agent`, `command`, `experimental`) |
 | [X39](#x39-a-guard-declared-before-it-starts) | [D13](open-questions.md#d13-how-do-session-grants-narrow-event-delivery), [H19](open-questions.md#h19-may-a-run-go-on-without-a-part-that-did-not-start) | An add-on gates only the points its entry lists in `gates`, one an add-on loads only what its loader may; and every load shows the gates the loads that led to it | `corduroy-add-on` (`undeclared`, `Load`), `corduroy-wasm` (`WasmRuntime::with_declared_guards`), `corduroy-cli` (`experimental`, the default agent) |
 | [X40](#x40-the-harness-in-a-web-page) | [P14](open-questions.md#p14-how-does-it-reach-people), [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives), [F7](open-questions.md#f7-is-the-contract-of-every-add-on-host-written-in-the-core) | The core and the loop built for `wasm32-unknown-unknown` and bound to JavaScript, a web page as the host, and the shipped add-ons on the browser's own WebAssembly engine | `crates/corduroy-web`, `web/`, `scripts/web.sh`, `.github/workflows/web.yml` |
-| [X43](#x43-a-bound-on-steps-that-ask-the-model-nothing) | [G33](open-questions.md#g33-what-bounds-a-runs-steps) | The driver ends a run after it exceeds a limit on consecutive applied steps without a model turn | `src/harness.rs` (`Harness::with_step_limit`, `Idle`), `corduroy-cli` (`experimental`), `tests/composition.rs` |
 | [X44](#x44-a-timer-the-host-hands-in) | [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives) | The host's timer, handed to the harness, wakes a model request at the run's time limit, on any build | `src/timer.rs`, `src/stop.rs` (`within_timed`), `src/harness.rs` (`Harness::with_timer`), `tests/limits.rs` |
 
 [What is missing](#what-is-missing) gathers, in one list to work from, what X10 to X12,
@@ -139,7 +138,6 @@ js_add_ons = true             # X36: an add-on in JavaScript, by `runtime = "x-j
 hearing = "granted"           # X37: an add-on hears only what its `log-read` grant reaches
 replace_add_ons = true        # X38: an add-on whose code changed is replaced before the next run
 guards = "declared"           # X39: an add-on gates only the points its entry lists in `gates`
-step_limit = 200              # X43: fail after more than 200 applied steps without a model turn
 ```
 
 ```bash
@@ -3172,57 +3170,6 @@ headers stops an API people use.
 add-on host moves out from behind `std` (1); whether a kernel cell may wait (2); and the
 trait G26 asks for (3).
 
-## X43. A bound on steps that ask the model nothing
-
-*For:* [G33](open-questions.md#g33-what-bounds-a-runs-steps), and line 32 of
-[What is missing](#what-is-missing): `max_turns` counts the model's answers and
-`max_output_tokens` what it wrote, so a step that never asks the model is bounded by
-neither, and without `max_seconds` a run of them goes on for ever. G33's direction is a
-bound the harness keeps outside any loop. This is that.
-
-**The form tried.** `Harness::with_step_limit(steps)` (the switch `step_limit`), off unless
-the host sets it. The harness's driver (`drive_once`, `src/harness.rs`), which takes every
-step whichever loop it is, counts the steps in a row after which the session's model turns
-are what they were (`Idle`). One past the bound, the step's own result is replaced by the
-run's end, `End::Failed`, with a reason that names the bound and what took the last step
-(a layer's name, `tools`, or the loop's own word for its part). A model turn starts
-the count again, and so does a message that waited beginning the run's next part (`queue`).
-Nothing is counted, and no session is read, where the bound is not set.
-
-**Try it.** `tests/composition.rs`: `a_step_limit_ends_a_run_whose_steps_never_ask_the_model`
-(a layer that always records, ended after step 51 with a limit of 50) and
-`a_step_limit_counts_again_from_each_model_turn` (three answers that each call a tool, under
-a bound of one, run to the end). Or `step_limit`
-([T33](trials.md#t33-a-bound-on-steps-that-ask-the-model-nothing)).
-
-**What building it answered.**
-
-- *It is the harness's, and small.* Some fifty lines in the driver, no change to the core,
-  to `Loop` or to `Layer`: the driver already sees every step's result, and the run's
-  end is a result it already records.
-- *An ordinary run is far from any bound.* The standard loop takes one step between model
-  turns when nothing asks (the tools), two when a gate asks and is answered, three with a
-  compaction: the second test runs a whole run under a bound of one. A default in the
-  tens stops nothing meant, and the held-down test, with none set, still passes.
-
-**What it found.**
-
-1. *The driver counts completed steps.* It checks the session's model turns after
-   `Step::Applied`. [X34](#x34-an-answer-looked-at-before-it-is-recorded) can make several
-   requests inside one step. Its own `ask_again` limit bounds those retries. The driver
-   sees the kept answer and resets the count. A loop that returned an applied step after
-   each discarded answer would use up its step budget instead.
-2. *A run so ended is `failed`,* with a reason in words. A reader tells it from a model's
-   failure only by those words, where `turn-limit`, `time-limit` and `output-limit` are
-   ends of their own. A `step-limit` end would be a new word in `run/end` (an addition).
-3. *The count is a drive's.* A run that waits and is taken on again begins counting again,
-   which is right for a wait (something outside came) and means a run that waits on every
-   step is bounded by its waits, not by this.
-
-**Still to decide.** G33's questions: whether the bound is on by default, and at what
-figure; whether it is an agent-file key or only the host's; and whether its end is a
-status of its own.
-
 ## X44. A timer the host hands in
 
 *For:* [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives), whose
@@ -3324,7 +3271,6 @@ what an embedder meets early, then what is only untidy.
 | 28 | **What a call returns once it has said it waits is dropped, an error included,** and a second wait of one call is dropped without a word. | nothing | [E6](open-questions.md#e6-can-an-add-ons-tool-call-wait-for-a-signal) ([X27](#x27-a-tool-call-that-waits-for-a-time), 1) |
 | 30 | **A tool reached through another is asked of no gate and leaves no trail** when an extension makes the call through the `Tools` registry; through `Reach` it is asked and recorded, as an add-on's is (decided, built: [G31](open-questions.md#g31-can-a-plugin-make-a-tool-call-that-is-gated-and-recorded)) (the add-on host's `tools.call` asks the gates, with the session, and records `tool/call` and `tool/result`). So a gate is a choke point for the model's calls, not for what tools are made of. | `as_it_stands_a_nested_call_is_asked_of_no_gate_and_leaves_no_trail` (`tests/composition.rs`) | [G31](open-questions.md#g31-can-a-plugin-make-a-tool-call-that-is-gated-and-recorded) |
 | 31 | **A layer cannot make a run wait.** `Step::Wait` waits only where a call already waits, and no `Effect` records a wait, so a step cannot hold a run for a person's look at a plan, a rate limit or a time without a tool call to hang it on. | `as_it_stands_a_layer_cannot_make_a_run_wait` (same file) | [G32](open-questions.md#g32-can-a-step-make-a-run-wait) |
-| 32 | **A run's steps have no bound,** only its model turns and its time: a layer that does something on every step keeps a run going under any `max_turns`, and with no `max_seconds` for ever. | `as_it_stands_steps_that_never_ask_the_model_are_not_bounded_by_the_turn_limit` (same file) | [G33](open-questions.md#g33-what-bounds-a-runs-steps). *Tried:* a bound the harness keeps on steps in a row that ask the model nothing ([X43](#x43-a-bound-on-steps-that-ask-the-model-nothing)), off unless asked for |
 | 33 | **A kernel is one for the whole agent,** so two sessions that use it share its state, as one shell's working directory. | `as_it_stands_sessions_share_one_kernel_and_its_state` (same file) | Decided, not built: [a kernel serves sessions](design.md#what-an-extension-can-reach) |
 | 34 | **Guarding is not granted.** An add-on that may load one other and pass on nothing can load a gate over every tool call of the agent, in every session: what an add-on contributes (gates, prompt parts, services, subscriptions) is not held to its loader's grants, only what it reaches is, and nothing the gates are shown at `add-on/load` says the add-on will guard ([D14](open-questions.md#d14-how-are-shared-prompt-parts-and-service-names-authorized) for prompt parts and services). | `as_it_stands_an_add_on_holding_no_authority_can_load_a_guard_over_every_tool_call` (`tests/plugin_depth.rs`) | Decided, not built: a guard is said up front and one that answers for a point it did not list is refused ([Who asks, who answers and who speaks](design.md#who-asks-who-answers-and-who-speaks)); [D13](open-questions.md#d13-how-do-session-grants-narrow-event-delivery) for subscriptions. *Tried:* guards held to the entry's `gates` ([X39](#x39-a-guard-declared-before-it-starts)), off unless switched on; prompt parts and services are still not held |
 | 35 | **Nothing bounds how deep add-ons load add-ons** but the names an `add-ons` grant reaches: one granted `*` passes on `*`, and a chain twelve deep loads. A gate can bound it: every `add-on/load` request names the loads that led to it as `loaders` ([X39](#x39-a-guard-declared-before-it-starts)), and `a_gate_can_bound_how_deep_loads_go_from_the_loaders_it_is_shown` does. | `as_it_stands_nothing_but_the_names_granted_bounds_how_deep_loads_go` (same file) | [F9](open-questions.md#f9-is-how-deep-add-ons-load-add-ons-bounded) |
@@ -3335,7 +3281,7 @@ what an embedder meets early, then what is only untidy.
 | 40 | **Without the standard library no limit of time is kept but between steps,** by the event stream's clock (the one a host hands in, `EventStream::now`): a model's answer under way is not cut short, a tool call's bound is not kept, and work that blocks runs where the loop runs. | nothing | [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives) ([X40](#x40-the-harness-in-a-web-page)) *Tried:* a timer the host hands in, which cuts a model's answer at the run's time ([X44](#x44-a-timer-the-host-hands-in)); a tool call's bound is still not kept |
 
 One of these has no open question of its own (17) and is kept here until one is written
-or it is built. Lines 29 to 33 were found by `tests/composition.rs`,
+or it is built. Lines 30 to 33 were found by `tests/composition.rs`,
 which puts the primitives together two and three at a time with plugins written for the
 test; the seams it found to compose are held there too. Lines 34 to 37 were found by
 `tests/plugin_depth.rs`, which builds the plugin tree as deep as it goes (extensions on
@@ -3347,7 +3293,8 @@ not say which model wrote it, which it now may
 three places, each with its own copy of the payload, which the core now writes once
 (`corduroy_core::tool::result_payload`); 10, the loop's model, which was
 not one an extension could ask, and is now an entry of the one registry of models
-(`the_loops_model_is_one_an_extension_can_ask`); and 29, a tool called by
+(`the_loops_model_is_one_an_extension_can_ask`); 32, a run's steps, which had no bound of their own and
+are held to one by the harness ([limits](glossary/runs.md#limits-of-a-run)); and 29, a tool called by
 another, whose wait took over the outer call and dropped its answer: a call inside a call
 now cannot wait (`call::nested`), and the question of what more it should be is
 [B30](open-questions.md#b30-is-a-call-made-inside-a-call-a-call-of-its-own). Where a line says *Tried*, a

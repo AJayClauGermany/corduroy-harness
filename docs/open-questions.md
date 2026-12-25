@@ -2219,38 +2219,6 @@ cannot, say so on `Step::Wait`, and leave the pause to a tool call.
 *Found by* `tests/composition.rs` (6 December 2026), which holds it down:
 `as_it_stands_a_layer_cannot_make_a_run_wait`.
 
-### G33. What bounds a run's steps?
-
-`max_turns` counts the model's answers, and `max_output_tokens` what it wrote, so a step that
-never asks the model is bounded by neither: a layer that does something on every step,
-or a loop that never asks, keeps a run going for as long as it chooses. `max_seconds` is
-looked at before every step, in the harness, so it ends such a run where it is set; it is
-not set by default.
-
-What must hold for every run is the harness's and not a loop's
-([The loop](design.md#the-loop)), so a bound that holds whatever the loop is belongs
-there.
-
-*Direction.* A bound on steps taken without a model turn, kept by the harness outside any
-loop, which ends the run as failed with a reason that names what stepped (the layer or
-the loop), with a default large enough that no ordinary step meets it. Decide whether it is
-an agent-file key or only the host's.
-
-*Found by* `tests/composition.rs` (6 December 2026), which holds it down:
-`as_it_stands_steps_that_never_ask_the_model_are_not_bounded_by_the_turn_limit`.
-`the_time_limit_ends_a_run_whose_steps_never_ask_the_model` holds the part that is built.
-
-*Prototype.* [X43](prototypes.md#x43-a-bound-on-steps-that-ask-the-model-nothing):
-`Harness::with_step_limit` (the switch `step_limit`) counts consecutive applied steps
-without a new model turn. The driver checks after each step, so the first step over the
-limit has already taken effect when the run ends as `failed`. Only the reason tells a
-reader which limit was reached. [X34](prototypes.md#x34-an-answer-looked-at-before-it-is-recorded)
-retries within one step and needs its own retry limit.
-
-*Try next.* Compare a session that formats, tests and finishes without another model
-turn with one where formatting keeps triggering itself. How much room does a useful
-sequence need, and should a limit stop the next action before it has effects?
-
 ### G35. Which of the loop's parts leave it for a plugin?
 
 The core and the loop provide registries and a loop, never a behaviour of their own, and

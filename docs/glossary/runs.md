@@ -82,9 +82,10 @@ The docs also call these a run's *budgets*.
   [restart limit](#restart-of-a-run), or the [stop reason](models.md#stop-reason) `limit`.
 - **Planned:** cost as a fourth, limits a session is started with, and a child's nested in
   its starter's.
-- **A prototype:** `step_limit`, the steps in a row that may ask the model nothing, which
-  ends the run as `failed`
-  ([X43](../prototypes.md#x43-a-bound-on-steps-that-ask-the-model-nothing)).
+- Beside them the harness holds every run, whatever its loop, to 1000 steps in a row that ask
+  the model nothing, and ends one past that as `failed`: none of the three above ends a run
+  that goes round without asking. A host that builds on the loop may say another figure or
+  none (`Harness::with_step_limit`); the agent file has no key for it.
 
 ## Waits
 
