@@ -38,9 +38,9 @@
 //! **Work handed to another thread takes the current call with it.** A thread a tool starts
 //! serves nothing, so what it does there is done for no session: no stop reaches it, and what it
 //! calls is attributed to nobody. [`carry`] takes what this thread serves, and
-//! [`Carried::enter`] serves it on another. That such a handle belongs here is a direction
-//! and not a decision (B17 in `docs/open-questions.md`); this is a prototype of it, and
-//! `docs/prototypes.md` says what it found.
+//! [`Carried::enter`] serves it on another: the same session, held to the same grants, told
+//! of the same stop, and a wait said there is the call's. Work that is a future enters it
+//! around every poll, since an executor may poll it on any thread.
 
 use alloc::borrow::ToOwned;
 use alloc::boxed::Box;
@@ -48,7 +48,6 @@ use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::any::Any;
-use core::mem;
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use crate::capability::{Denied, SessionGrants};
@@ -67,9 +66,37 @@ pub struct Current {
     pub call: Option<String>,
 }
 
+/// The signals a call said it waits for, shared with wherever the call is [carried](carry).
+/// `None` once the call has returned: nothing said after that can hold it.
+#[derive(Debug, Clone)]
+struct Waits(Arc<Lock<Option<Vec<String>>>>);
+
+impl Waits {
+    /// A call just begun: it waits for nothing yet.
+    fn begun() -> Self {
+        Self(Arc::new(Lock::new(Some(Vec::new()))))
+    }
+
+    /// Add `signal`. Returns `false`, and adds nothing, once the call has returned.
+    fn add(&self, signal: &str) -> bool {
+        self.0.with(|waits| {
+            waits
+                .as_mut()
+                .map(|waits| waits.push(signal.to_owned()))
+                .is_some()
+        })
+    }
+
+    /// The call returns: what it waits for, and nothing more is added.
+    fn end(&self) -> Vec<String> {
+        self.0.with(Option::take).unwrap_or_default()
+    }
+}
+
+#[derive(Debug, Clone)]
 struct Serving {
     current: Current,
-    waits: Vec<String>,
+    waits: Waits,
     stop: Option<Arc<AtomicBool>>,
     budget: Option<u32>,
     grants: Option<Arc<SessionGrants>>,
@@ -210,11 +237,12 @@ impl Serve {
     /// Calls nest: work that serves another call inside this one serves the inner call
     /// until it returns, then this one again.
     pub fn run<R>(self, serve: impl FnOnce() -> R) -> (R, Vec<String>) {
+        let waits = Waits::begun();
         serving(|serving| {
             let outer = serving.last().and_then(|served| served.grants.clone());
             serving.push(Serving {
                 current: self.current,
-                waits: Vec::new(),
+                waits: waits.clone(),
                 stop: self.stop,
                 budget: self.budget,
                 grants: self.grants.or(outer),
@@ -225,19 +253,12 @@ impl Serve {
         // Popped even if `serve` panics, so a later call on this thread is not misattributed.
         let guard = Pop;
         let result = serve();
-        let waits = serving(|serving| {
-            serving
-                .last_mut()
-                .map(|served| mem::take(&mut served.waits))
-        });
         drop(guard);
-        (result, waits.unwrap_or_default())
+        (result, waits.end())
     }
 }
 
 /// What a thread was serving when [`carry`] was called, to serve it on another thread.
-///
-/// A prototype: see [the module](self).
 ///
 /// ```
 /// use corduroy_core::SessionId;
@@ -247,70 +268,44 @@ impl Serve {
 /// let (seen, _waits) = within(session.clone(), "call-1".into(), || {
 ///     let carried = carry().expect("a call is being served");
 ///     // The thread starts serving nothing, and serves the call inside `enter`.
-///     std::thread::spawn(move || carried.enter(current).0).join().ok().flatten()
+///     std::thread::spawn(move || carried.enter(current)).join().ok().flatten()
 /// });
 /// assert_eq!(seen.map(|now| now.session), Some(session));
 /// ```
 #[derive(Debug, Clone)]
 pub struct Carried {
     /// The calls that were being served, outermost first.
-    serving: Vec<Serve>,
+    serving: Vec<Serving>,
 }
 
-/// What this thread is serving, to hand to another thread: the session, the tool call, what
-/// stops the run and what bounds the call's result. `None` if it serves nothing.
+/// What this thread is serving, to hand to another thread. `None` if it serves nothing.
 ///
-/// The waits are not taken along: see [`Carried::enter`].
+/// That is the session and what it is held to, the tool call and what it waits for, what
+/// stops the run and what bounds the call's result.
 #[must_use]
 pub fn carry() -> Option<Carried> {
-    let carried = serving(|serving| {
-        serving
-            .iter()
-            .map(|served| Serve {
-                current: served.current.clone(),
-                stop: served.stop.clone(),
-                budget: served.budget,
-                grants: served.grants.clone(),
-                lent: served.lent.clone(),
-            })
-            .collect::<Vec<_>>()
-    });
+    let mut carried = serving(|serving| serving.clone());
+    // What is carried is the work of a tool already running: another tool called there is a
+    // call inside it.
+    for served in &mut carried {
+        served.running = true;
+    }
     (!carried.is_empty()).then_some(Carried { serving: carried })
 }
 
 impl Carried {
     /// Run `work` on this thread as what was [carried](carry) here: it serves the same
-    /// session and call, and learns of the same stop. Returns what `work` returned, and the
-    /// signals anything it called said the call waits for.
+    /// session and call, learns of the same stop, and a wait it says ([`wait_for`]) is the
+    /// call's, as one said on the thread the tool was called on.
     ///
-    /// Those waits belong to the call and reached only this thread. Whoever handed the
-    /// work over says them again where the call is served ([`wait_for`], on the thread the
-    /// tool was called on), or the run does not wait for them.
-    pub fn enter<R>(&self, work: impl FnOnce() -> R) -> (R, Vec<String>) {
+    /// The handle may outlive the call. Work entered after the call has returned is still
+    /// done for its session, and `wait_for` in it returns `false`: the call has answered.
+    pub fn enter<R>(&self, work: impl FnOnce() -> R) -> R {
         let depth = self.serving.len();
-        serving(|serving| {
-            // What was carried is the work of a tool already running: another tool called
-            // here is a call inside it.
-            serving.extend(self.serving.iter().cloned().map(|serve| Serving {
-                current: serve.current,
-                waits: Vec::new(),
-                stop: serve.stop,
-                budget: serve.budget,
-                grants: serve.grants,
-                lent: serve.lent,
-                running: true,
-            }));
-        });
+        serving(|serving| serving.extend(self.serving.iter().cloned()));
         // Popped even if `work` panics, as a call served here is.
-        let guard = PopAll(depth);
-        let result = work();
-        let waits = serving(|serving| {
-            serving
-                .last_mut()
-                .map(|served| mem::take(&mut served.waits))
-        });
-        drop(guard);
-        (result, waits.unwrap_or_default())
+        let _popped = PopAll(depth);
+        work()
     }
 }
 
@@ -511,19 +506,19 @@ pub fn lent<T: Any + Send + Sync>() -> Option<Arc<T>> {
 }
 
 /// Say that the tool call this thread is serving waits for `signal`: its result will be the
-/// signal's payload. Returns `false`, and does nothing, if no tool call is being served.
+/// signal's payload.
+///
+/// Returns `false`, and does nothing, if no tool call is being served, or
+/// the one that was [carried](carry) here has returned.
 #[must_use = "a call that cannot wait must answer now"]
 pub fn wait_for(signal: &str) -> bool {
-    serving(|serving| {
-        let Some(served) = serving
-            .last_mut()
+    let waits = serving(|serving| {
+        serving
+            .last()
             .filter(|served| served.current.call.is_some())
-        else {
-            return false;
-        };
-        served.waits.push(signal.to_owned());
-        true
-    })
+            .map(|served| served.waits.clone())
+    });
+    waits.is_some_and(|waits| waits.add(signal))
 }
 
 /// Whether the run this thread works for was asked to stop. Work that can take long should
@@ -728,6 +723,9 @@ pub fn budget() -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
+    use core::pin::Pin;
+    use core::task::{Context, Poll, Waker};
+
     use super::*;
 
     /// A tool that says it waits, and whether it could.
@@ -752,7 +750,7 @@ mod tests {
             ((nested, served), carry())
         });
         assert!(inside.0.is_err() && inside.1.is_err());
-        let (elsewhere, _) = carried.unwrap().enter(|| permits("fs-read", "/w/src/a.rs"));
+        let elsewhere = carried.unwrap().enter(|| permits("fs-read", "/w/src/a.rs"));
         assert!(elsewhere.is_err());
         // Nothing is served here, so nothing is narrowed.
         assert!(permits("fs-read", "/w/src/a.rs").is_ok() && grants().is_none());
@@ -1005,14 +1003,14 @@ mod tests {
         (current(), stopping(), budget())
     }
 
-    /// On a thread of its own: what it sees bare, what it sees inside `carried` (where it
-    /// also says the call waits for `ci/done`), and the waits `enter` hands back.
-    fn elsewhere(carried: Carried) -> (Seen, Seen, Vec<String>) {
+    /// On a thread of its own: what it sees bare, what it sees inside `carried`, and
+    /// whether the call could be said there to wait for `ci/done`.
+    fn elsewhere(carried: Carried) -> (Seen, Seen, bool) {
         let work = move || {
             let bare = seen();
-            let (inside, waits) = carried.enter(|| (wait_for("ci/done"), seen()).1);
+            let (inside, waited) = carried.enter(|| (seen(), wait_for("ci/done")));
             assert_eq!(current(), None);
-            (bare, inside, waits)
+            (bare, inside, waited)
         };
         std::thread::spawn(work).join().unwrap()
     }
@@ -1026,10 +1024,10 @@ mod tests {
             .budget(64)
             .stopped_by(Arc::clone(&flag));
 
-        let ((bare, inside, handed_back), said_here) = serve.run(|| {
+        let ((kept, (bare, inside, waited)), waits) = serve.run(|| {
             let carried = carry().unwrap();
             flag.store(true, Ordering::SeqCst);
-            elsewhere(carried)
+            (carried.clone(), elsewhere(carried))
         });
 
         // A thread of its own serves nothing until it enters what was carried.
@@ -1039,9 +1037,57 @@ mod tests {
             call: Some("1".to_owned()),
         };
         assert_eq!(inside, (Some(served), true, Some(64)));
-        // The wait was said on the other thread, and is not this one's until it is said here.
-        assert_eq!(handed_back, ["ci/done"]);
-        assert_eq!(said_here, Vec::<String>::new());
+        // A wait said on the other thread is the call's, until the call has returned.
+        assert!(waited);
+        assert_eq!(waits, ["ci/done"]);
+        assert!(!elsewhere(kept).2);
+    }
+
+    /// A future that enters `carried` around every poll, is pending once, and says what it
+    /// served each time.
+    struct Entered {
+        carried: Carried,
+        served: Vec<Option<Current>>,
+    }
+
+    impl Future for Entered {
+        type Output = Vec<Option<Current>>;
+
+        fn poll(mut self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Self::Output> {
+            let now = self.carried.enter(current);
+            self.served.push(now);
+            if self.served.len() == 1 {
+                Poll::Pending
+            } else {
+                Poll::Ready(core::mem::take(&mut self.served))
+            }
+        }
+    }
+
+    #[test]
+    fn a_future_that_moves_between_threads_serves_its_call_at_every_poll() {
+        fn poll(future: &mut Entered) -> Poll<Vec<Option<Current>>> {
+            Pin::new(future).poll(&mut Context::from_waker(Waker::noop()))
+        }
+        let (mut future, _) = within(SessionId::new("main"), "1".into(), || Entered {
+            carried: carry().unwrap(),
+            served: Vec::new(),
+        });
+
+        assert!(poll(&mut future).is_pending());
+        let Poll::Ready(served) = std::thread::spawn(move || poll(&mut future))
+            .join()
+            .unwrap()
+        else {
+            panic!("the second poll is its last");
+        };
+
+        assert_eq!(served.len(), 2);
+        assert!(
+            served
+                .iter()
+                .all(|served| { served.as_ref().and_then(|now| now.call.as_deref()) == Some("1") })
+        );
     }
 
     #[test]
@@ -1052,7 +1098,7 @@ mod tests {
             .stopped_by(flag);
 
         let (carried, _) = outer.run(|| within(SessionId::new("main"), "2".into(), carry).0);
-        let (stopped, _) = carried.unwrap().enter(stopping);
+        let stopped = carried.unwrap().enter(stopping);
 
         assert!(stopped);
         assert_eq!(current(), None);

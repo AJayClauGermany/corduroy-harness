@@ -1351,9 +1351,8 @@ which files, which host names, which models, which tools. It is the
   serves. It is to say what that session is granted as well, so the add-on host and a kernel
   read the grants where they already read the session. That is in the core, and is marked
   before the freeze. Work handed to another thread has to take the current call with it, or
-  it is done under no session's limits at all (B17 in [Open questions](open-questions.md);
-  one form of the handle is a
-  [prototype](prototypes.md#x6-the-current-call-carried-to-another-thread)).
+  it is done under no session's limits at all: `call::carry` takes it and `Carried::enter`
+  serves it there.
 - *It is the fourth guarantee, one step further.* The
   [six](#what-is-safe-by-default) gain no seventh: the fourth is read as covering a session
   started as well as an add-on loaded, and its test covers both.
@@ -2016,8 +2015,8 @@ count on, so the promise is the least there can be.
 - *A call an add-on makes leaves the whole trail,* in the session it was made for, and
   passes that session's `tools` grant.
 - *A host call with no current call, from a thread that is not the host's own, is refused.*
-  Work handed to another thread takes the current call with it
-  ([one form of the handle](prototypes.md#x6-the-current-call-carried-to-another-thread)).
+  Work handed to another thread takes the current call with it (`call::carry`), and a wait
+  said there is the call's while the call has not returned.
 - *A guard kept in memory fails closed.* `write` and `edit` refuse a file that changed
   since it was read. An instance that was let go has seen nothing, so a write to a file
   that exists and was not read since is refused with "read it first". Today it refuses

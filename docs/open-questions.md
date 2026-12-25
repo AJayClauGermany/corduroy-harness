@@ -539,35 +539,6 @@ settle on their own.
 connected harness used only the second: everything it records is recorded on a thread of
 its own, which serves nothing.
 
-### B17. Does the current call follow work to another thread?
-
-It is thread-local (`core/call.rs:56`). An extension that hands a tool call to another
-thread loses the session, the waits and the stop flag, and there is no way to carry them.
-
-It now loses more. The current call is to carry what the session is granted
-([What an extension can reach](design.md#what-an-extension-can-reach)), so work done on a
-thread without it is done under no session's limits at all.
-
-One part is decided ([What a session runs on](design.md#what-a-session-runs-on)): a host
-call made with no current call, from a thread that is not the host's own, is refused.
-
-*Direction.* A handle that captures the current call and enters it elsewhere, in the core
-before the freeze. An add-on is to have an instance for each session, so its own host calls
-keep their session whatever the thread; what loses it is native code that calls a tool or a
-kernel from a thread of its own. What is left is whether the prototype's handle is the one,
-and whether a wait said on the other thread reaches the call by itself.
-
-*Prototype.* [X6](prototypes.md#x6-the-current-call-carried-to-another-thread):
-`call::carry` and `Carried::enter`, an addition to the core's `call`. It found that a wait
-said on the other thread does not reach the call unless the tool says it again, and that
-nothing makes a tool carry its call.
-
-*Found by review.* A tool whose work is a future
-([G29](#g29-how-does-a-tool-do-work-that-outlasts-its-call)) is polled on whichever thread
-its executor chooses, so it has to enter the call around every poll and not once around the
-work. That is the case X6 lists as not tried, and the first a native tool on a runtime
-meets. Say whether the handle is meant for it.
-
 ### B19. Is polling the only way to learn of a stop?
 
 `call::stopping()` is asked "now and then". Nothing wakes work that is blocked. A plugin
@@ -718,8 +689,8 @@ put together:
 - Nothing ends a call that does not look ([G15](#g15-how-does-the-harness-bound-a-tool-call),
   [B19](#b19-is-polling-the-only-way-to-learn-of-a-stop)). Work that is a future can be
   dropped where it waits; a call cannot.
-- What a call is served for rides on its thread
-  ([B17](#b17-does-the-current-call-follow-work-to-another-thread)).
+- What a call is served for rides on its thread, and work that moves to another has to
+  carry it there (`call::carry`).
 - On a device with one thread, a tool that waits for a network holds the loop, a stop
   included.
 
@@ -730,9 +701,8 @@ served for and does not read it from its thread. How far a stop reaches is decid
 it ([What an extension can reach](design.md#what-an-extension-can-reach)).
 
 *Direction.* What is left is the method's form: what it is handed (the session, the call,
-the stop, what bounds the result), whether the handle
-[X6](prototypes.md#x6-the-current-call-carried-to-another-thread) tried is that value, and
-that `PluginTools` calls it for every tool, so that the default is the only thing that
+the stop, what bounds the result), whether the handle that carries a call to another thread
+(`call::Carried`) is that value, and that `PluginTools` calls it for every tool, so that the default is the only thing that
 reads the thread. Work that outlasts its call says so with a wait
 ([G29](#g29-how-does-a-tool-do-work-that-outlasts-its-call)), and what a runtime gives is
 the loop's to ask the host for

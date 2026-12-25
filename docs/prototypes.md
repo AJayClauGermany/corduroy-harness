@@ -63,7 +63,6 @@ remain opt-in even where the underlying mechanism now belongs to the harness.
 | [X3](#x3-one-list-of-topics-checked) | [C11](open-questions.md#c11-which-topics-and-payload-fields-are-frozen-and-where-is-the-one-list) | A test that holds the events reference to the topics the code raises | `crates/corduroy-cli/tests/topics.rs` |
 | [X4](#x4-the-trusted-base-measured) | [A4](open-questions.md#a4-what-enforces-the-freeze) | A script that measures the trusted base and compares it with a budget | `scripts/trusted-base.sh` |
 | [X5](#x5-the-decision-point-before-a-session-starts) | [D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract) | `session/start` declared by the harness, and the gates asked before a child session starts | `src/children.rs` |
-| [X6](#x6-the-current-call-carried-to-another-thread) | [B17](open-questions.md#b17-does-the-current-call-follow-work-to-another-thread) | A handle that takes what a thread serves to another thread | `corduroy-core` (`call`) |
 | [X7](#x7-what-a-run-used-on-its-end) | [G17](open-questions.md#g17-where-is-usage-added-up) | A total of what a run's requests used, on its `run/end` | `src/session.rs` |
 | [X8](#x8-a-session-that-branches-from-another) | [C14](open-questions.md#c14-can-a-session-branch-from-an-earlier-point) | A session that begins where another stood at an event | `src/session.rs` |
 | [X9](#x9-an-ask-that-reaches-a-person-anywhere) | [C15](open-questions.md#c15-can-a-person-answer-an-ask-at-add-onload), [E16](open-questions.md#e16-are-loads-by-an-add-on-durable) | An ask at `add-on/load` or `session/start` that is recorded, answered by a person, and found answered when the same is asked for again | `corduroy-core` (`gate`), `src/asks.rs`, `corduroy-wasm` |
@@ -403,53 +402,6 @@ no orchestrators", which the decision names as a gate's to say.
 
 **Still to decide.** The request's fields and their names, including how to distinguish
 inheriting a model from choosing none ([D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract)).
-
-## X6. The current call carried to another thread
-
-*For:* [B17](open-questions.md#b17-does-the-current-call-follow-work-to-another-thread). Its
-direction: a handle that captures the current call and enters it elsewhere, in the core
-before the freeze.
-
-*Decided since (28 November 2026).* A host call made with no current call, from a thread
-that is not the host's own, is refused ([What a session runs
-on](design.md#what-a-session-runs-on)). That is the rule finding 2 below asks for. Whether
-this is the handle is still open.
-
-**The form tried.** `call::carry()` takes what the thread serves (the session, the tool
-call, what stops the run, what bounds the result), and `Carried::enter(work)` serves it on
-whichever thread calls it, for as long as `work` runs. `enter` hands back the signals the
-work said the call waits for.
-
-**Try it.** `fan` in `tests/subagents.rs` is a tool that does its work on a thread of its
-own.
-
-**What building it answered.**
-
-- It is an addition to `call`: two functions and a type, nothing existing changed, and it
-  builds without the standard library.
-- A stop reaches the other thread, an outer call's included, because the flag is shared
-  and not copied.
-
-**What it found.**
-
-1. *Waits do not cross by themselves.* A wait said on the other thread is collected there.
-   The tool has to say it again on the thread it was called on, or the run does not wait:
-   the call returns at once and the signal, when it comes, answers nothing. The test shows
-   both. A handle that carried the waits back would need the two threads to share them,
-   which they do not today.
-2. *Nothing makes a tool carry its call.* A thread started without it serves no session,
-   in silence. Once the current call carries a session's grants, that is work done under no
-   limits, which is what B17 warns of. The host could refuse a host call made with no
-   current call from a thread that is not the host's own; that is a rule to decide, not a
-   mechanism to add.
-3. *The handle outlives the call.* It can be kept and entered after the call has returned,
-   and work done then is attributed to a call that is over.
-4. *Not tried:* an async tool whose work moves between an executor's threads, which is the
-   case a native tool on tokio would meet first.
-
-**Still to decide.** Whether this is the handle. Whether a wait said elsewhere reaches the
-call by itself. What a host call with no current call is served as. The names `carry`,
-`Carried` and `enter`.
 
 ## X7. What a run used, on its end
 
@@ -954,7 +906,7 @@ cargo nextest run -p corduroy-conformance
    a stop is said on `KernelError::Stopped`, and how a kernel learns of one
    (`call::stopping`, on the thread that called it) is said elsewhere. A kernel that runs
    its cell on another thread does not see the stop unless it carries the call there
-   ([X6](#x6-the-current-call-carried-to-another-thread)).
+   (`call::carry`).
 5. *What a kernel starts could not be checked.* That a process starts from an empty
    environment is a rule every kernel is held to, and checking it needs a program that
    prints its environment on every platform promised. Nor is the cap on a cell's output
@@ -2577,7 +2529,7 @@ The notifications are kept in one table of the core's, by the flag's address, so
 `Serve::stopped_by` still takes the flag it took. The loop sets its flags through
 `call::stop`: a person's stop, and a tool call's time running out
 ([X13](#x13-a-bound-on-a-tool-call)). No switch: nothing changes for work that does not
-ask, as with [B17's handle](open-questions.md#b17-does-the-current-call-follow-work-to-another-thread).
+ask.
 
 One user: an MCP server's tool call (`corduroy-mcp`) waited for its answer until the
 plugin's timeout whatever happened to the run. It now ends as soon as the run is stopped,

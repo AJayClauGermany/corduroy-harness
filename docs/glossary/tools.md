@@ -121,7 +121,10 @@ given as a value, `call::Served` (`call::served`), which is what `Tool::call_ser
 handed, so a tool need not read it from its thread.
 
 - **Not** a [scope](../../GLOSSARY.md#capabilities), which is what a grant reaches.
-- A thread a tool starts has no current call unless it is carried there (a prototype, X6).
+- A thread a tool starts has no current call unless it is carried there (`call::carry`,
+  `Carried::enter`). There it is the same call: the session, what the session is held to,
+  the stop, and a wait said on either thread. Once the call has returned, a wait said
+  through the handle is refused.
 - A tool that calls another through `Tools::call` makes a *call inside a call*
   (`call::nested`): the inner tool serves the same session and stops with the outer call,
   but it is no tool call of its own, so it cannot make the outer call wait. Whether it
