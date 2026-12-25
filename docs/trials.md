@@ -184,35 +184,6 @@ get cut short?
 
 > Found:
 
-## T11. Are old tool results worth their room?
-
-*Answers:* [G19](open-questions.md#g19-who-decides-what-the-model-sees), by
-[X16](prototypes.md#x16-two-shapers-to-turn-on). With the key, a tool result older than the
-last few steps is sent as its first line and a note. The log keeps it whole either way.
-
-```toml
-[experimental]
-trim_results = 2
-```
-
-Give it something that takes many steps: read ten files one at a time and add up a number
-from each, or a change across several files.
-
-*Look at:* in `corduroy report`, the tokens each request read (`in`), which without the key
-grow with every step; whether the model asks for a file again after its result became a
-stub, and whether that costs more than it saved; whether a run that used to end in
-`context-overflow`, or in a compaction, now gets through. On a model served on this
-machine, the `cache read` figure: it should stay high between the steps where the line
-moves.
-
-> Seen when it was built (LFM3 1.7B, ten files of forty lines, one run each way): the
-> answer was right both ways and the model asked for nothing again. The last request read
-> 4799 tokens with the key and 6499 without, but only 1144 of them from the server's cache
-> against 5939: where the line moves, everything after it is read again. The model asked
-> for all ten files in one step, so "the last 2 steps" kept twenty results whole.
-
-> Found:
-
 ## T12. How much does a model need to be told about a tool?
 
 *Answers:* [G19](open-questions.md#g19-who-decides-what-the-model-sees), by

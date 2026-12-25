@@ -90,8 +90,6 @@ grants = { llm = "main/claude-haiku-5-5" }
 [experimental]
 tool_seconds = 300            # a tool call is given up on after five minutes (0: never)
 go_on = 2                     # a cut-off answer is asked to go on, twice at most (0: the run ends)
-# trim_results = 6            # results older than the last steps are sent as stubs; a hosted
-#                             # model holds a great deal, so this is to save cost, not room
 # tool_descriptions = "short" # each tool described in a sentence
 # queue = "after"             # a message for a working session waits: needs [extensions.page]
 # store = "folder"            # the log as a folder, a file for each session

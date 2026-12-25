@@ -105,7 +105,6 @@ against a real model by using the agent. The `[experimental]` table of the
 ```toml
 [experimental]
 tool_seconds = 300            # X13: a tool call is given up on after five minutes
-trim_results = 4              # X16: tool results older than the last steps are sent as stubs
 tool_descriptions = "short"   # X16: each tool is described to the model in a sentence
 go_on = 2                     # X17: a cut-off answer is asked to go on, twice at most
 fallback = "other/model"      # X18: another provider's model answers when the loop's cannot
@@ -1019,6 +1018,8 @@ and none was taken for the answer to something else. It fails otherwise:
 *For:* [G19](open-questions.md#g19-who-decides-what-the-model-sees), on a request shaped by
 something a person can turn on. Both are for a model that holds little.
 
+**Decided since.** Old results as stubs are [deleted](settled.md); tools in a sentence stay.
+
 **The form tried.** Two [layers](design.md#one-way-to-take-part-in-a-step)
 that change the request where it is settled.
 
@@ -1035,9 +1036,8 @@ Neither changes the record: the log holds each result whole and each description
 tool gave it, and the `model/request` of a request one of them changed names it under
 `shaped`.
 
-**Try it.** `crates/corduroy-experimental/tests/experimental.rs`, or the two switches
-([T11](trials.md#t11-are-old-tool-results-worth-their-room),
-[T12](trials.md#t12-how-much-does-a-model-need-to-be-told-about-a-tool)).
+**Try it.** `crates/corduroy-experimental/tests/experimental.rs`, or the switch
+([T12](trials.md#t12-how-much-does-a-model-need-to-be-told-about-a-tool)).
 
 **What building it answered.**
 
@@ -1228,7 +1228,7 @@ text), and for every prototype above that a person could not reach.
 - *One table.* `[experimental]` in the agent file, a key to a prototype, read by
   `corduroy-cli` (`experimental`). A key sets something on the harness (`tool_seconds`,
   `queue`, `loop`), swaps a part of the `Standard` (`store`), or loads an extension kind
-  whose name begins with `x-` (`trim_results`, `tool_descriptions`, `go_on`,
+  whose name begins with `x-` (`tool_descriptions`, `go_on`,
   `fallback`). A key the table does not have is an error, as everywhere in the file.
 - *One list.* `corduroy experiments` prints every switch with the question it is for,
   what it takes and what it does, and which are on. `corduroy check` and `report` say
@@ -2179,7 +2179,7 @@ and its next request carries the package's system prompt and leaves `bash` out, 
    the session, and is parsed and written again by the add-on each time; the shaper is
    on the loop's own thread. *Measured since* (25 December 2026, on four cores of a cloud
    machine, the add-on host built without optimisation): an add-on in Rust with the policy
-   of `x-trim-results` took 5 ms at the median for a conversation of 50 steps and 220 KB,
+   of sending old results as stubs took 5 ms at the median for a conversation of 50 steps and 220 KB,
    14 ms for 870 KB and 47 ms for 3.4 MB. The crossing alone was 1 ms at most, and the
    rest is reading and writing JSON in the add-on. What the layer itself spends on writing
    the request and reading the answer is not in it. Beside a model request it is nothing, so

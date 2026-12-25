@@ -8,7 +8,7 @@
 //!
 //! | Part | Question | What it is |
 //! | --- | --- | --- |
-//! | [`shapers`] | G19 | two layers that change what the model is sent: old tool results sent as stubs, and tools described in a sentence |
+//! | [`shapers`] | G19 | a layer that changes what the model is sent: tools described in a sentence |
 //! | [`go_on`] | G10 | a layer that asks the model to go on after an answer that was cut off |
 //! | [`fallback`] | G21 | a provider made of two: the second answers when the first cannot |
 //! | [`corduroy_acp::agent()`] | H16 | the agent as something a program drives over the Agent Client Protocol, on standard input and output |
@@ -53,9 +53,6 @@ use serde_json::Value;
 
 use corduroy_std::Places;
 use corduroy_std::{Asked, Built, Extensions};
-
-/// The extension kind of [`shapers::trim_results`].
-pub const TRIM_RESULTS: &str = "x-trim-results";
 
 /// The extension kind of [`shapers::short_descriptions`].
 pub const SHORT_TOOLS: &str = "x-short-tools";
@@ -199,7 +196,6 @@ fn scheduler_in(asked: &Asked<'_>) -> Built {
 ///
 /// | Kind | Configuration | What it adds |
 /// | --- | --- | --- |
-/// | `x-trim-results` | `keep` (4) | [`shapers::trim_results`] |
 /// | `x-short-tools` | none | [`shapers::short_descriptions`] |
 /// | `x-go-on` | `times` (2) | [`go_on::go_on`] |
 /// | `x-fallback` | `first`, `second` (providers), `model` (the second's) | [`fallback::fallback`] |
@@ -213,11 +209,6 @@ fn scheduler_in(asked: &Asked<'_>) -> Built {
 #[must_use]
 pub fn kinds(kinds: Extensions) -> Extensions {
     kinds
-        .kind(TRIM_RESULTS, |asked| -> Built {
-            asked.only(&["keep"])?;
-            let keep = count(asked, "keep", shapers::KEEP)?;
-            Ok(Box::new(shapers::trim_results(asked.name.to_owned(), keep)))
-        })
         .kind(SHORT_TOOLS, |asked| -> Built {
             asked.only(&[])?;
             Ok(Box::new(shapers::short_descriptions(asked.name.to_owned())))

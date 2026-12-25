@@ -1290,7 +1290,6 @@ grants = { fs-read = ["{data}/add-ons/**"], add-ons = "*", state = "*", session 
 # you take the # off. `corduroy experiments` lists them and says which are on.
 # [experimental]
 # tool_seconds = 300            # a tool call is given up on after five minutes
-# trim_results = 4              # tool results older than the last steps are sent as stubs
 # tool_descriptions = "short"   # each tool is described to the model in a sentence
 # go_on = 2                     # a cut-off answer is asked to go on, twice at most
 # queue = "after"               # what is typed on the page while a run is under way waits
@@ -2682,7 +2681,7 @@ mod tests {
              chatgpt-secret, compaction-layer, confined-kernel, env-secret, http-client, keyring-secret, mcp, nudges, \
              page, powershell-kernel, shell-kernel, x-acp-agent, x-acp-client, \
              x-add-on-shaping, x-fallback, x-go-on, x-packages, x-prompt-order, \
-             x-scheduler, x-short-tools, x-together, x-trim-results)"
+             x-scheduler, x-short-tools, x-together)"
         );
 
         let refusing = Extensions::none().kind("picky", |_| Err("`image` is required".into()));

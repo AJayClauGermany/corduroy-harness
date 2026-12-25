@@ -7,7 +7,6 @@
 //! ```toml
 //! [experimental]
 //! tool_seconds = 120            # a tool call is given up on after two minutes
-//! trim_results = 4              # tool results older than the last steps are sent as stubs
 //! tool_descriptions = "short"   # tools are described to the model in a sentence
 //! go_on = 2                     # a cut-off answer is asked to go on, twice at most
 //! fallback = "other/model"      # another provider's model answers when the loop's cannot
@@ -47,7 +46,7 @@ use corduroy_experimental::prompt_order::PROMPT_ORDER as PROMPT_ORDER_LAYER;
 use corduroy_experimental::together::TOGETHER;
 use corduroy_experimental::{
     ACP_AGENT, ACP_CLIENT, ADD_ON_SHAPING, CALLS_TOGETHER, FALLBACK, GO_ON, PACKAGES, PROMPT_ORDER,
-    SCHEDULER, SHORT_TOOLS, TRIM_RESULTS, page_json,
+    SCHEDULER, SHORT_TOOLS, page_json,
 };
 use corduroy_harness::core::LogError;
 use corduroy_harness::core::model::split_name;
@@ -66,10 +65,6 @@ pub struct Experimental {
     /// Seconds a tool call is waited for. 0, or left out, is until its tool returns.
     #[serde(default)]
     pub tool_seconds: Option<u64>,
-    /// How many steps' tool results are sent whole at the least; older ones are sent as
-    /// stubs. 0, or left out, sends every result whole.
-    #[serde(default)]
-    pub trim_results: Option<u64>,
     /// `short` to describe each tool to the model in a sentence, `full` (or left out) to
     /// send each description as its tool gave it.
     #[serde(default)]
@@ -183,20 +178,13 @@ pub struct Switch {
 }
 
 /// Every switch, in the order `corduroy experiments` lists them.
-pub const SWITCHES: [Switch; 19] = [
+pub const SWITCHES: [Switch; 18] = [
     Switch {
         key: "tool_seconds",
         question: "G15",
         takes: "seconds; 0 is off",
         does: "the harness stops waiting for a tool call after this long: the tool is told \
                to stop, and the model that the call timed out",
-    },
-    Switch {
-        key: "trim_results",
-        question: "G19",
-        takes: "steps kept whole; 0 is off",
-        does: "tool results older than the last steps are sent to the model as a first \
-               line and a note; the log keeps them whole",
     },
     Switch {
         key: "tool_descriptions",
@@ -238,7 +226,7 @@ pub const SWITCHES: [Switch; 19] = [
         takes: "the name of a loop",
         does: "each step is taken by the loop registered under that name, which an \
                extension brings; \"default\" is the standard loop. The switches that take part \
-               in a step (trim_results, tool_descriptions, go_on, prompt_order, calls) \
+               in a step (tool_descriptions, go_on, prompt_order, calls) \
                do so where the loop is the standard one or takes its steps with it",
     },
     Switch {
@@ -340,7 +328,7 @@ pub const SWITCHES: [Switch; 19] = [
 
 /// The switches there were, each with what became of it: a file that still has one is told
 /// so where it is read, and not only that no such key exists.
-const RETIRED: [(&str, &str); 4] = [
+const RETIRED: [(&str, &str); 5] = [
     (
         "step_limit",
         "every run is held to 1000 steps in a row that ask the model nothing",
@@ -357,6 +345,10 @@ const RETIRED: [(&str, &str); 4] = [
     (
         "ask_again",
         "no answer is asked for again: a call to a tool that is not there fails, and the model is told",
+    ),
+    (
+        "trim_results",
+        "old results are sent whole, and compaction keeps a long conversation within the context",
     ),
 ];
 
@@ -450,7 +442,6 @@ impl Experimental {
         };
         let values = [
             count(self.tool_seconds),
-            count(self.trim_results),
             word(&self.tool_descriptions, "full"),
             count(self.go_on),
             word(&self.fallback, ""),
@@ -655,9 +646,6 @@ impl Experimental {
                 config,
             });
         };
-        if let Some(keep) = self.trim_results.filter(|keep| *keep > 0) {
-            part("trim-results", TRIM_RESULTS, json!({"keep": keep}));
-        }
         if self.tool_descriptions.as_deref() == Some("short") {
             part("short-tools", SHORT_TOOLS, json!({}));
         }
@@ -768,7 +756,7 @@ mod tests {
     fn every_key_is_a_switch_and_every_switch_a_key() {
         // Every switch turned on, by the key the table lists it under.
         let file = agent(
-            "[experimental]\ntool_seconds = 120\ntrim_results = 4\n\
+            "[experimental]\ntool_seconds = 120\n\
              tool_descriptions = \"short\"\ngo_on = 2\nfallback = \"other/small\"\n\
              queue = \"steer\"\nstore = \"folder\"\n\
              packages = true\nscheduler = true\nshaping = true\npage_json = true\n\
@@ -797,7 +785,6 @@ mod tests {
         assert_eq!(
             kinds,
             [
-                "x-trim-results",
                 "x-short-tools",
                 "x-go-on",
                 "x-fallback",
@@ -850,7 +837,7 @@ mod tests {
     #[test]
     fn each_key_has_a_value_that_turns_it_off() {
         let file = agent(
-            "[experimental]\ntool_seconds = 0\ntrim_results = 0\n\
+            "[experimental]\ntool_seconds = 0\n\
              tool_descriptions = \"full\"\ngo_on = 0\nfallback = \"\"\nqueue = \"off\"\n\
              store = \"file\"\nloop = \"\"\nharnesses = {}\n\
              packages = false\nscheduler = false\nshaping = false\n\

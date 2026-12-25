@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
 use corduroy_experimental::go_on::GO_ON as GO_ON_TEXT;
-use corduroy_experimental::{FALLBACK, GO_ON, SHORT_TOOLS, TRIM_RESULTS};
+use corduroy_experimental::{FALLBACK, GO_ON, SHORT_TOOLS};
 use corduroy_harness::core::{
     Message, ModelInfo, ModelReply, ModelRequest, Query, Role, StopReason, TOOLS, ToolSpec, Tools,
     Usage, plugin_fn, tool_fn,
@@ -15,7 +15,7 @@ use corduroy_harness::core::{
 use corduroy_harness::{
     Harness, HarnessError, Outcome, Provider, ProviderError, ProviderErrorKind, Status, provider,
 };
-use corduroy_scripted::{ScriptedProvider, call, say};
+use corduroy_scripted::{ScriptedProvider, say};
 use corduroy_std::{Asked, Extensions, Places};
 use serde_json::{Value, json};
 
@@ -68,17 +68,6 @@ fn desk(replies: impl IntoIterator<Item = Message>) -> Result<Fixture, HarnessEr
         Ok(())
     }));
     Ok((harness, model, ran))
-}
-
-/// What each tool call of the run was answered with, in order.
-fn results(outcome: &Outcome) -> Vec<(bool, String)> {
-    outcome
-        .session
-        .conversation()
-        .iter()
-        .flat_map(Message::tool_results)
-        .map(|result| (result.ok, result.output.to_text()))
-        .collect()
 }
 
 /// A model whose replies say why they stopped.
@@ -148,52 +137,7 @@ async fn a_cut_off_answer_is_asked_to_go_on_and_only_so_often() {
     assert_eq!(asked(&outcome), 2);
 }
 
-// G19: two shapers a person can turn on.
-#[tokio::test]
-async fn old_results_are_sent_as_stubs_and_the_record_keeps_them_whole() {
-    let refund = |id: &str| call(id, "refund", &json!({"order": id, "amount": 1}));
-    let script = [
-        refund("c1"),
-        refund("c2"),
-        refund("c3"),
-        refund("c4"),
-        say("All done."),
-    ];
-    let (harness, model, _ran) = desk(script).unwrap();
-    load(&harness, "trim-results", TRIM_RESULTS, &json!({"keep": 2})).unwrap();
-
-    let outcome = harness.run("refund four orders").await.unwrap();
-
-    assert!(matches!(outcome.status, Status::Finished { .. }));
-    // The last request carried four results: the two oldest as stubs, the two newest whole.
-    let requests = model.requests();
-    let last = requests.last().unwrap();
-    let sent: Vec<String> = last
-        .conversation
-        .iter()
-        .flat_map(Message::tool_results)
-        .map(|result| result.output.to_text())
-        .collect();
-    let stubs: Vec<bool> = sent
-        .iter()
-        .map(|text| text.contains("were left out"))
-        .collect();
-    assert_eq!(stubs, [true, true, false, false], "{sent:?}");
-    assert!(sent[0].starts_with("refunded "), "{}", sent[0]);
-    // The conversation in the log holds every result as its tool returned it.
-    assert!(results(&outcome).iter().all(|(_, text)| text.len() > 600));
-    // And the request's record names the shaper that changed it.
-    let shaped = harness
-        .events()
-        .read(&Query::all())
-        .unwrap()
-        .into_iter()
-        .filter(|event| event.topic == "model/request")
-        .filter(|event| event.payload.contains(r#""shaped":["trim-results"]"#))
-        .count();
-    assert_eq!(shaped, 1);
-}
-
+// G19: a shaper a person can turn on.
 #[tokio::test]
 async fn tools_are_described_in_a_sentence() {
     let (harness, _model, _ran) = desk([say("Hello.")]).unwrap();
@@ -355,7 +299,7 @@ fn an_entry_of_a_kind_says_what_is_wrong_with_it() {
         }
     };
 
-    assert!(wrong(TRIM_RESULTS, json!({"keep": 0})).contains("1 or more"));
+    assert!(wrong(GO_ON, json!({"times": 0})).contains("1 or more"));
     assert!(wrong(GO_ON, json!({"time": 2})).contains("`time` is not a setting"));
     assert!(wrong(FALLBACK, json!({"first": "a"})).contains("`second` is required"));
     assert!(wrong(SHORT_TOOLS, json!({"strict": true})).contains("not a setting"));

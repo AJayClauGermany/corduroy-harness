@@ -1668,11 +1668,14 @@ every request whichever loop asks.
 - where a provider may cache, which a layer cannot mark: `ModelRequest` has no place for it
   ([G11](#g11-what-can-be-set-per-request)).
 
-[X16](prototypes.md#x16-two-shapers-to-turn-on) is the first real use: old
-tool results sent as stubs (`trim_results`) and tools described in a sentence
-(`tool_descriptions`). It found that a shaper which changes its mind at every request
-undoes a provider's cache, and that a shaper is handed a result without the tool that
-made it.
+[X16](prototypes.md#x16-two-shapers-to-turn-on) was the first real use: tools described in
+a sentence (`tool_descriptions`), and old tool results sent as stubs, which is
+[deleted since](settled.md): compaction keeps a conversation within the context already.
+The stubs found that a shaper which changes its mind at every request undoes a provider's
+cache (one request read 4,799 tokens in place of 6,499, but only 1,144 of them from the
+cache in place of 5,939); that a shaper is handed a result without the tool that made it,
+so it cannot keep the part of it that matters; and that a step may hold ten results, so
+what is kept is better counted in results or bytes than in steps.
 
 *Prototype.* [X28](prototypes.md#x28-an-add-on-that-shapes-what-the-model-is-sent): an add-on
 as a shaper, through a service the harness names (`shaping`), switched on with `shaping`;
@@ -1684,9 +1687,7 @@ conversation's shape.
 *Found by reading* a comparison of harnesses (4 December 2026). With
 [B10](#b10-in-what-order-are-prompt-parts-rendered): since a provider's cache holds a
 prefix, a shaper keeps it if it changes only what comes after a point that moves forward in
-steps. `trim_results`, which X16 found undoes the cache by sending one more result as a stub
-at each request, would stub results a block at a time, moving its point only when a block
-is full. Say whether that is a rule for every shaper or advice to shaper authors.
+steps. Say whether that is a rule for every shaper or advice to shaper authors.
 
 ### G21. Who retries, and who falls back?
 
