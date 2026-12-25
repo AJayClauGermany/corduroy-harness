@@ -1159,9 +1159,9 @@ the standard step does.
 | `Calls` | make them, the gates having let them through | `x-together` |
 | `Wait` | wait for a person or a signal | |
 | `End` | end the run | `nudges` (an empty answer), `x-go-on` |
-| `Shape` | settle what the model is sent | `compaction-layer`, `x-prompt-order`, `x-trim-results`, `x-short-tools`, `x-add-on-shaping`, `x-ask-again` |
+| `Shape` | settle what the model is sent | `compaction-layer`, `x-prompt-order`, `x-trim-results`, `x-short-tools`, `x-add-on-shaping` |
 | `Ask` | send it | |
-| `Keep` | keep the model's answer | `x-ask-again` |
+| `Keep` | keep the model's answer | |
 
 It took the place of three: an `Operation`, which said what to record at the start of a step;
 a `Shape`, which changed a request; and a loop that took one part of the standard step. Each

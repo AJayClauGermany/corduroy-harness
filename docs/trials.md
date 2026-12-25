@@ -673,43 +673,6 @@ reporting.
 
 > Found:
 
-## T28. An answer looked at before it is recorded
-
-*Answers:* [G28](open-questions.md#g28-can-a-loop-ask-the-model-and-look-before-the-answer-is-recorded),
-by [X34](prototypes.md#x34-an-answer-looked-at-before-it-is-recorded). Without the key an
-answer that calls a tool the model was not offered is recorded, the call fails, and the
-model is shown the failure at every later request. With it, the answer is set aside and
-the model asked again, once.
-
-```toml
-[experimental]
-ask_again = 1
-```
-
-Try it with a small model, which is the one that calls tools that are not there
-(`examples/small-model/corduroy.toml`, with the line added). With `calls = "together"`
-added too, both take part in the step
-(each is a [layer](design.md#one-way-to-take-part-in-a-step)): try it both ways.
-
-```bash
-corduroy run "list the files here, then say how many there are"
-```
-
-```bash
-grep -c model/aside .corduroy/log.jsonl
-```
-
-```bash
-corduroy report
-```
-
-*Look at:* how often a small model's answer is set aside at all; whether the answer asked
-for again is right, or the same mistake again; what each request set aside cost; and
-whether the runs that set an answer aside end better than those, with the key left out,
-that carried the failed call in the conversation.
-
-> Found:
-
 ## T30. What an add-on hears
 
 *Answers:* [D13](open-questions.md#d13-how-do-session-grants-narrow-event-delivery), by

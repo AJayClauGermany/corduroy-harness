@@ -2,16 +2,18 @@
 //! cannot do there, and how a layer lets other plugins take part in what it does without
 //! knowing them.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
 use corduroy_harness::core::{
-    CallError, EventStream, GATES, Gates, Message, PROMPTS, Plugin, Prompts, Query, SERVICES,
-    Service, Services, SessionId, TOOLS, ToolResult, ToolSpec, Tools, Verdict, plugin_fn, tool_fn,
+    CallError, EventStream, GATES, Gates, Message, ModelReply, ModelRequest, PROMPTS, Plugin,
+    Prompts, Query, SERVICES, Service, Services, SessionId, TOOLS, ToolResult, ToolSpec, Tools,
+    Usage, Verdict, plugin_fn, tool_fn,
 };
 use corduroy_harness::{
-    Due, Effect, Harness, HarnessError, LAYERS, Layer, Layers, Loop, MAIN, Run, StandardLoop,
-    Status, Step, Taken,
+    Due, Effect, Harness, HarnessError, LAYERS, Layer, Layers, Loop, MAIN, Provider, ProviderError,
+    Run, StandardLoop, Status, Step, Taken,
 };
 use corduroy_scripted::{ScriptedProvider, call, say};
 use serde_json::{Value, json};
@@ -240,6 +242,44 @@ async fn a_run_cut_short_after_an_answer_was_set_aside_goes_on_knowing_why() {
     assert_eq!(outcome.status, finished("a bird"));
     // The note is there, though the layer that sends it is another one.
     assert_eq!(model.requests()[0].messages, 2);
+}
+
+/// A model that always says the word no layer lets it say, at a cost of ten tokens written.
+#[derive(Default)]
+struct Costly {
+    asked: AtomicUsize,
+}
+
+#[async_trait]
+impl Provider for Costly {
+    async fn complete(&self, _request: &ModelRequest) -> Result<ModelReply, ProviderError> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        Ok(ModelReply::new(
+            say("a cat"),
+            Usage::new(Some(10), Some(10)),
+        ))
+    }
+}
+
+#[tokio::test]
+async fn what_an_answer_set_aside_wrote_counts_toward_what_the_model_may_write() {
+    let model = Arc::new(Costly::default());
+    let harness = Harness::new(Arc::<Costly>::clone(&model))
+        .unwrap()
+        .with_output_limit(15);
+    harness
+        .layers()
+        .insert("no-cats", Arc::new(never_says("no-cats", "cat")))
+        .unwrap();
+
+    let outcome = harness.run("name an animal").await.unwrap();
+
+    // Two answers set aside wrote twenty tokens, past the fifteen the run may write: the
+    // run ends there, and the model is not asked a third time.
+    assert_eq!(outcome.status, Status::OutputLimitReached);
+    assert_eq!(recorded(&harness, "model/aside").len(), 2);
+    assert_eq!(model.asked.load(Ordering::SeqCst), 2);
+    assert_eq!(outcome.session.conversation().len(), 1);
 }
 
 /// Breaks the run at the first request after an answer was set aside.

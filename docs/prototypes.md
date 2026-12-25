@@ -85,7 +85,7 @@ remain opt-in even where the underlying mechanism now belongs to the harness.
 | [X30](#x30-prompt-parts-that-vary-sent-last) | [B10](open-questions.md#b10-in-what-order-are-prompt-parts-rendered), [G35](open-questions.md#g35-which-of-the-loops-parts-leave-it-for-a-plugin) | Keep stable prompt parts first | `corduroy-experimental` (`prompt_order`) |
 | [X31](#x31-read-only-calls-side-by-side) | [G25](open-questions.md#g25-may-a-loop-run-the-calls-of-one-step-side-by-side) | Schedule adjacent read-only calls together | `corduroy-experimental` (`together`) |
 | [X33](#x33-a-tool-call-that-reports-how-far-it-has-got) | [E14](open-questions.md#e14-can-a-running-tool-report-progress) | Report progress through the live channel and checkpoints | `src/tool_progress.rs` |
-| [X34](#x34-an-answer-looked-at-before-it-is-recorded) | [G28](open-questions.md#g28-can-a-loop-ask-the-model-and-look-before-the-answer-is-recorded) | Inspect a reply before keeping it | `corduroy-experimental` (`ask_again`) |
+| [X34](#x34-an-answer-looked-at-before-it-is-recorded) | [G28](open-questions.md#g28-can-a-loop-ask-the-model-and-look-before-the-answer-is-recorded) | Inspect a reply before keeping it | `src/layer.rs` (`Due::Keep`), `src/session.rs` (`Effect::aside`), `tests/layers.rs` |
 | [X37](#x37-what-an-add-on-hears-held-to-its-grant) | [D13](open-questions.md#d13-how-do-session-grants-narrow-event-delivery) | What a WebAssembly add-on hears held to its `log-read` grant: refused at start, filtered at delivery | `corduroy-wasm` (`add_on/hearing`, `WasmRuntime::with_granted_hearing`), `corduroy-cli` (`experimental`, the default agent) |
 | [X38](#x38-an-add-on-replaced-while-the-agent-runs) | [F8](open-questions.md#f8-can-an-add-on-be-replaced-while-the-agent-runs) | `App::replace`, a plugin put in another's place in the tree, and the command replacing an add-on whose code changed before the next run | `corduroy-core` (`context`), `corduroy-cli` (`agent`, `command`, `experimental`) |
 | [X39](#x39-a-guard-declared-before-it-starts) | [D13](open-questions.md#d13-how-do-session-grants-narrow-event-delivery), [H19](open-questions.md#h19-may-a-run-go-on-without-a-part-that-did-not-start) | An add-on gates only the points its entry lists in `gates`, one an add-on loads only what its loader may; and every load shows the gates the loads that led to it | `corduroy-add-on` (`undeclared`, `Load`), `corduroy-wasm` (`WasmRuntime::with_declared_guards`), `corduroy-cli` (`experimental`, the default agent) |
@@ -126,7 +126,6 @@ shaping = true                # X28: the add-on that provides `shaping` shapes e
 prompt_order = "steady-first" # X30: prompt parts that vary are sent after those that do not
 calls = "together"            # X31: a step's read-only tool calls are made side by side
 tool_progress = true          # X33: a running tool's reports are shown and checkpointed
-ask_again = 1                 # X34: an answer calling a tool not offered is set aside, once
 hearing = "granted"           # X37: an add-on hears only what its `log-read` grant reaches
 replace_add_ons = true        # X38: an add-on whose code changed is replaced before the next run
 guards = "declared"           # X39: an add-on gates only the points its entry lists in `gates`
@@ -2467,22 +2466,19 @@ event (the message as a `message` event holds it, `by`, the layer's name, and `w
 output limit and its totals. The next step asks again, and `Session::asides` says what was set
 aside since the last message.
 
-One layer uses it, `x-ask-again` (the switch `ask_again = <times>`): an answer that calls a
-tool the request did not offer, or with an input that is not a JSON object, is set aside, and
-the next request has a note after the conversation that says what was wrong (recorded as shaped
-by `ask-again`). The last answer it may ask for is kept whatever it holds.
+One layer used it, `x-ask-again` (the switch `ask_again`): an answer that called a tool the
+request did not offer, or with an input that is not a JSON object, was set aside and asked
+for again with a note that said what was wrong. *Decided since (25 December 2026):* that
+layer is deleted, for want of an answer it would have set aside
+([Settled](settled.md)). The point and what it records stay.
 
 *It was first tried* as three parts of `Run` (`ask_aside`, `keep`, `set_aside`) that a loop of
 its own called. They are gone: a loop held the answers it had set aside in memory, so a run cut
 short in between forgot them, and two loops could not both look at one answer.
 
-**Try it.** `crates/corduroy-experimental/tests/ask_again.rs`: a call to a tool not offered is set
-aside and the conversation holds only the kept answer, with three requests and three costs
-in the log; the last answer is kept when the times are used up; an input that is not an
-object is asked for again; two answers set aside use up an output limit and the model is
-not asked a third time. `tests/layers.rs`: two checks that do not know each other both look at
-every answer, and a run cut short after an answer was set aside goes on knowing why.
-[T28](trials.md#t28-an-answer-looked-at-before-it-is-recorded).
+**Try it.** `tests/layers.rs`: two checks that do not know each other both look at every
+answer, a run cut short after an answer was set aside goes on knowing why, and two answers
+set aside use up an output limit, so that the model is not asked a third time.
 
 **What building it answered.**
 
@@ -2507,10 +2503,15 @@ every answer, and a run cut short after an answer was set aside goes on knowing 
 4. *The note is a second message from the person after the conversation,* which can follow
    another (the prompt, or tool results). The scripted model takes it; a provider that
    wants turns to alternate is not tried.
-5. *Nothing yet measures what it is for:* whether a small model's runs end better when a
-   bad call never reaches the conversation. The evals can say, with the switch on and off.
+5. *What it was built for does not happen.* In the recorded trials of seven small models, of
+   306 calls none named a tool that was not offered.
 
-**Still to decide.** Whether an answer set aside is in 1.0 in this form.
+**What ends it.** The topic is part of the log's format, so its form is the person's to
+decide. It passes, and `model/aside` and `Due::Keep` are promised, if by 1.0 something that
+ships (a guard that reviews an answer, a second model that checks the first) looks at an
+answer before it is kept. It fails if nothing does: then `Due::Keep`, `Effect::aside`,
+`Session::asides` and the topic are deleted, and a log that holds one stays readable, since
+the topic is outside the conversation.
 
 ## X37. What an add-on hears, held to its grant
 

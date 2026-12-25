@@ -2005,9 +2005,10 @@ write side is closed, not after.
 
 *Prototype.* [X34](prototypes.md#x34-an-answer-looked-at-before-it-is-recorded): the answer is a
 point a layer is asked at before it is recorded (`Due::Keep`), and `Effect::aside` records one
-that is not kept as `model/aside`, with its cost. A layer (`x-ask-again`, the switch
-`ask_again`) sets aside an answer calling a tool the model was not offered, and the model is
-asked again.
+that is not kept as `model/aside`, with its cost. The one layer that used it, which asked
+again after a call to a tool the model was not offered, is gone (25 December 2026,
+[Settled](settled.md)): no small model tried made such a call. What is left to decide is the
+form alone.
 
 ### G29. How does a tool do work that outlasts its call?
 

@@ -17,7 +17,6 @@
 //! | [`shaping`] | G19 | an add-on shapes what the model is sent, through the service `shaping` |
 //! | [`packages`] | I6, E16 | add-ons the agent writes as packages, which the person allows and which come back at every start |
 //! | [`together`] | G25 | a layer that makes the read-only calls of a step side by side, and records their results in the model's order |
-//! | [`ask_again`] | G28 | a layer that looks at the model's answer before it is recorded, and asks again where it calls a tool it was not offered |
 //! | [`prompt_order`] | B10 | a layer that sends the prompt parts that stay the same before those that vary |
 //! | [`page_json`] | P14 | the `page` kind, built with what the page reads served as JSON as well, for another front end |
 //!
@@ -36,7 +35,6 @@
     reason = "the wasmtime and oi-kit dependency trees each pull several versions of shared crates"
 )]
 
-pub mod ask_again;
 pub mod fallback;
 pub mod go_on;
 pub mod packages;
@@ -89,10 +87,6 @@ pub const SCHEDULER: &str = "x-scheduler";
 /// The extension kind of [`together::together`]: a layer that makes the read-only calls of
 /// a step side by side.
 pub const CALLS_TOGETHER: &str = "x-together";
-
-/// The extension kind of [`ask_again::ask_again`]: a layer that asks the model again
-/// where its answer calls a tool it was not offered.
-pub const ASK_AGAIN: &str = "x-ask-again";
 
 /// The extension kind of [`prompt_order::steady_first`]: a layer that sends the prompt parts
 /// that vary last.
@@ -214,7 +208,6 @@ fn scheduler_in(asked: &Asked<'_>) -> Built {
 /// | `x-add-on-shaping` | none | [`shaping::add_on_shaping`], under the entry's name |
 /// | `x-scheduler` | `most_seconds` (3600) | [`scheduler::scheduler`], under the entry's name |
 /// | `x-together` | none | [`together::together`], a layer registered under the entry's name |
-/// | `x-ask-again` | `times` (1) | [`ask_again::ask_again`], a layer registered under the entry's name |
 /// | `x-prompt-order` | none | [`prompt_order::steady_first`], a layer registered under the entry's name |
 /// | `x-acp-client` | `command`, `args`, `env`, `kernel` (`shell`), `cwd` (`{workspace}`), `permissions` (`gated` or `allowed`), `timeout_seconds` (60), `purpose` | [`corduroy_acp::connected()`], under the entry's name |
 #[must_use]
@@ -242,11 +235,6 @@ pub fn kinds(kinds: Extensions) -> Extensions {
         .kind(CALLS_TOGETHER, |asked| -> Built {
             asked.only(&[])?;
             Ok(Box::new(together::together(asked.name)))
-        })
-        .kind(ASK_AGAIN, |asked| -> Built {
-            asked.only(&["times"])?;
-            let times = count(asked, "times", ask_again::TIMES)?;
-            Ok(Box::new(ask_again::ask_again(asked.name, times)))
         })
         .kind(PROMPT_ORDER, |asked| -> Built {
             asked.only(&[])?;

@@ -18,7 +18,6 @@
 //! prompt_order = "steady-first" # prompt parts that vary are sent after those that do not
 //! calls = "together"            # a step's read-only tool calls are made side by side
 //! tool_progress = true          # a running tool's progress is shown and checkpointed
-//! ask_again = 1                 # an answer calling a tool not offered is set aside, once
 //!
 //! [experimental.harnesses.other]    # another harness, handed tasks over the Agent Client Protocol
 //! command = "corduroy"
@@ -43,13 +42,12 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use corduroy_experimental::ask_again::ASK_AGAIN as ASK_AGAIN_LAYER;
 use corduroy_experimental::kinds as experimental_kinds;
 use corduroy_experimental::prompt_order::PROMPT_ORDER as PROMPT_ORDER_LAYER;
 use corduroy_experimental::together::TOGETHER;
 use corduroy_experimental::{
-    ACP_AGENT, ACP_CLIENT, ADD_ON_SHAPING, ASK_AGAIN, CALLS_TOGETHER, FALLBACK, GO_ON, PACKAGES,
-    PROMPT_ORDER, SCHEDULER, SHORT_TOOLS, TRIM_RESULTS, page_json,
+    ACP_AGENT, ACP_CLIENT, ADD_ON_SHAPING, CALLS_TOGETHER, FALLBACK, GO_ON, PACKAGES, PROMPT_ORDER,
+    SCHEDULER, SHORT_TOOLS, TRIM_RESULTS, page_json,
 };
 use corduroy_harness::core::LogError;
 use corduroy_harness::core::model::split_name;
@@ -125,10 +123,6 @@ pub struct Experimental {
     /// checkpointed. Left out, it goes nowhere.
     #[serde(default)]
     pub tool_progress: Option<bool>,
-    /// How many times in a row the model is asked again when its answer calls a tool
-    /// it was not offered, the answer set aside. 0, or left out, keeps every answer.
-    #[serde(default)]
-    pub ask_again: Option<u64>,
     /// `granted` to hold what each add-on hears to its `log-read` grant, `open` (or left
     /// out) for it to hear whatever it subscribes to.
     #[serde(default)]
@@ -189,7 +183,7 @@ pub struct Switch {
 }
 
 /// Every switch, in the order `corduroy experiments` lists them.
-pub const SWITCHES: [Switch; 20] = [
+pub const SWITCHES: [Switch; 19] = [
     Switch {
         key: "tool_seconds",
         question: "G15",
@@ -244,9 +238,8 @@ pub const SWITCHES: [Switch; 20] = [
         takes: "the name of a loop",
         does: "each step is taken by the loop registered under that name, which an \
                extension brings; \"default\" is the standard loop. The switches that take part \
-               in a step (trim_results, tool_descriptions, go_on, prompt_order, calls, \
-               ask_again) do so where the loop is the standard one or takes its steps with \
-               it",
+               in a step (trim_results, tool_descriptions, go_on, prompt_order, calls) \
+               do so where the loop is the standard one or takes its steps with it",
     },
     Switch {
         key: "harnesses",
@@ -317,15 +310,6 @@ pub const SWITCHES: [Switch; 20] = [
                tool/progress; the model is still shown only the result",
     },
     Switch {
-        key: "ask_again",
-        question: "G28",
-        takes: "a number of times, or 0 (off)",
-        does: "an answer that calls a tool the model was not offered, or with an input that \
-               is not a JSON object, is set aside (model/aside, outside the conversation) and \
-               the model asked again with a note, up to that many times in a row; the \
-               last answer is kept whatever it holds",
-    },
-    Switch {
         key: "hearing",
         question: "D13",
         takes: "\"granted\" or \"open\" (off)",
@@ -356,7 +340,7 @@ pub const SWITCHES: [Switch; 20] = [
 
 /// The switches there were, each with what became of it: a file that still has one is told
 /// so where it is read, and not only that no such key exists.
-const RETIRED: [(&str, &str); 3] = [
+const RETIRED: [(&str, &str); 4] = [
     (
         "step_limit",
         "every run is held to 1000 steps in a row that ask the model nothing",
@@ -369,6 +353,10 @@ const RETIRED: [(&str, &str); 3] = [
     (
         "tool_input",
         "each tool says itself what is wrong with its input",
+    ),
+    (
+        "ask_again",
+        "no answer is asked for again: a call to a tool that is not there fails, and the model is told",
     ),
 ];
 
@@ -484,7 +472,6 @@ impl Experimental {
             word(&self.prompt_order, "names"),
             word(&self.calls, "in-order"),
             self.tool_progress.filter(|on| *on).map(|on| on.to_string()),
-            count(self.ask_again),
             word(&self.hearing, "open"),
             word(&self.guards, "open"),
             self.replace_add_ons
@@ -684,9 +671,6 @@ impl Experimental {
         if self.together() {
             part(TOGETHER, CALLS_TOGETHER, json!({}));
         }
-        if let Some(times) = self.ask_again.filter(|times| *times > 0) {
-            part(ASK_AGAIN_LAYER, ASK_AGAIN, json!({"times": times}));
-        }
         if self.prompt_order.as_deref() == Some("steady-first") {
             part(PROMPT_ORDER_LAYER, PROMPT_ORDER, json!({}));
         }
@@ -789,7 +773,7 @@ mod tests {
              queue = \"steer\"\nstore = \"folder\"\n\
              packages = true\nscheduler = true\nshaping = true\npage_json = true\n\
              prompt_order = \"steady-first\"\ncalls = \"together\"\ntool_progress = true\n\
-             ask_again = 1\nloop = \"default\"\nhearing = \"granted\"\n\
+             loop = \"default\"\nhearing = \"granted\"\n\
              guards = \"declared\"\nreplace_add_ons = true\n\
              [experimental.harnesses.other]\ncommand = \"corduroy\"\nargs = [\"acp\"]\n",
         )
@@ -818,7 +802,6 @@ mod tests {
                 "x-go-on",
                 "x-fallback",
                 "x-together",
-                "x-ask-again",
                 "x-prompt-order",
                 "x-scheduler",
                 "x-add-on-shaping",
@@ -855,12 +838,12 @@ mod tests {
             looping.experimental.on(),
             [("loop", "\"default\"".to_owned())]
         );
-        let again = agent("[experimental]\nask_again = 2\n").unwrap();
-        assert_eq!(again.experimental.on(), [("ask_again", "2".to_owned())]);
-        let part = again.experimental.parts(&again).pop().unwrap();
+        let going = agent("[experimental]\ngo_on = 2\n").unwrap();
+        assert_eq!(going.experimental.on(), [("go_on", "2".to_owned())]);
+        let part = going.experimental.parts(&going).pop().unwrap();
         assert_eq!(
             (part.name.as_str(), part.kind, part.config),
-            ("ask-again", "x-ask-again", json!({"times": 2}))
+            ("go-on", "x-go-on", json!({"times": 2}))
         );
     }
 
@@ -871,8 +854,7 @@ mod tests {
              tool_descriptions = \"full\"\ngo_on = 0\nfallback = \"\"\nqueue = \"off\"\n\
              store = \"file\"\nloop = \"\"\nharnesses = {}\n\
              packages = false\nscheduler = false\nshaping = false\n\
-             prompt_order = \"names\"\ncalls = \"in-order\"\ntool_progress = false\n\
-             ask_again = 0\n",
+             prompt_order = \"names\"\ncalls = \"in-order\"\ntool_progress = false\n",
         )
         .unwrap();
 
@@ -915,10 +897,7 @@ mod tests {
             listed.contains("on   tool_seconds = 90  (G15; seconds; 0 is off)"),
             "{listed}"
         );
-        assert!(
-            listed.contains("off  packages  ("),
-            "{listed}"
-        );
+        assert!(listed.contains("off  packages  ("), "{listed}");
         for switch in SWITCHES {
             assert!(listed.contains(switch.key) && listed.contains(switch.does));
         }
