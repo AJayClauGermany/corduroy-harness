@@ -13,7 +13,7 @@ some [open questions](open-questions.md) and a list of defects, which that page 
 On 30 November 2026, against the tree at `d4e32e4`. The command and its add-ons were laid
 out as a downloaded build (`/opt/corduroy/corduroy`, with the add-ons beside it in
 `plugins/`, as that directory was then called), away from the checkout. The model was the
-local one (`scripts/local-model.sh start`: LFM3 1.7B, 4-bit, 16k context, on CPU).
+local one (`scripts/local-model.sh start`: LFM3 1.7B, 4-bit, 16k context as it then was, on CPU).
 
 The driver was a second Claude Code session, started in an empty directory with no project
 instructions (`claude -p … --setting-sources user`). It could not read under `/home`, where

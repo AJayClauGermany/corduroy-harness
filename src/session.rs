@@ -346,6 +346,17 @@ const SUMMARY_INTRO: &str = "The start of this conversation was condensed to sav
 /// The model's side of the summary, so the conversation still alternates.
 const SUMMARY_ACK: &str = "Understood. I will continue from that summary.";
 
+/// What the model is told before the first thing a person says after they stopped a run. The
+/// log says that it was stopped, and the conversation alone does not: a model that reads the
+/// new message as more of the old request goes on with what it was stopped from doing.
+const AFTER_STOP: &str = "[I stopped you there. Do not go on with what I asked before unless I \
+                          say so now.]";
+
+/// What the model is told before a message said while it was at work
+/// ([`Queueing::NextRequest`](crate::Queueing::NextRequest)).
+const MEANWHILE: &str = "[Said by the person while you were working. Do as it says, and answer \
+                         it: in your next reply, or at the latest with your final answer.]";
+
 /// Topic of the marker a session leaves when it is removed from the log.
 pub const SESSION_REMOVED: &str = "session/removed";
 
@@ -971,6 +982,8 @@ pub struct Session {
     turn_from: Option<usize>,
     /// The answers set aside since the last message.
     asides: Vec<Aside>,
+    /// What the model is told before a message, by the message's index: see [`State::notes`].
+    notes: BTreeMap<usize, &'static str>,
 }
 
 impl Session {
@@ -989,23 +1002,30 @@ impl Session {
 
     /// The conversation as the model is sent it: a summary in place of what it stands for,
     /// and messages of the same role one after another joined into one, so roles alternate.
+    /// A message said while the model was at work, or first after a stop, begins with a line
+    /// saying so, which [`conversation`](Self::conversation) does not hold: nobody said it.
     #[must_use]
     pub fn for_model(&self) -> Vec<Message> {
         let mut view: Vec<Message> = Vec::new();
-        let kept = match &self.summary {
-            Some((summary, from)) => {
-                view.push(summary_message(summary));
-                view.push(Message::assistant().text(SUMMARY_ACK));
-                self.messages.get(*from..).unwrap_or_default()
-            }
-            None => &self.messages,
-        };
-        for message in kept.iter().filter(|message| !message.is_empty()) {
+        let from = self.summary.as_ref().map_or(0, |(summary, from)| {
+            view.push(summary_message(summary));
+            view.push(Message::assistant().text(SUMMARY_ACK));
+            *from
+        });
+        let kept = self.messages.iter().enumerate().skip(from);
+        for (index, message) in kept.filter(|(_, message)| !message.is_empty()) {
+            let note = self.notes.get(&index);
+            let parts = note
+                .map(|note| Part::Text((*note).to_owned()))
+                .into_iter()
+                .chain(message.parts.iter().cloned());
             match view.last_mut() {
-                Some(last) if last.role == message.role => {
-                    last.parts.extend(message.parts.iter().cloned());
+                Some(last) if last.role == message.role => last.parts.extend(parts),
+                _ => {
+                    let mut joined = message.clone();
+                    joined.parts = parts.collect();
+                    view.push(joined);
                 }
-                _ => view.push(message.clone()),
             }
         }
         view
@@ -1503,6 +1523,10 @@ struct State {
     turn_from: Option<usize>,
     /// The answers set aside since the last message.
     asides: Vec<Aside>,
+    /// What the model is told before a message, by the message's index. Read from the log
+    /// like the rest: a message that waited and was said in a run under way, and the first
+    /// one after a run that was stopped.
+    notes: BTreeMap<usize, &'static str>,
     /// Tool calls that waited for a signal, by tool-call id, with the payload once it came.
     waits: BTreeMap<String, Waited>,
     /// The tool calls waiting for a response, by tool-call id.
@@ -1624,6 +1648,8 @@ struct Batch {
     asked: Option<Asked>,
     /// Answers set aside in this batch.
     asides: Vec<Aside>,
+    /// Whether its message is one that was kept for the session until now.
+    waited: bool,
 }
 
 /// What a model request came to.
@@ -1700,6 +1726,7 @@ impl State {
             used: Used::NONE,
             turn_from: None,
             asides: Vec::new(),
+            notes: BTreeMap::new(),
             waits: BTreeMap::new(),
             calls: BTreeMap::new(),
             unfinished: false,
@@ -1768,8 +1795,9 @@ impl State {
         message
     }
 
-    /// Add `message`, from the `message` event `id`, to the conversation.
-    fn push(&mut self, id: EventId, message: Message) {
+    /// Add `message`, from the `message` event `id`, to the conversation. `waited` says that
+    /// it was kept for the session before it was said.
+    fn push(&mut self, id: EventId, message: Message, waited: bool) {
         // A call is open until its response is in the conversation.
         for result in message.tool_results() {
             self.calls.remove(&result.id);
@@ -1781,12 +1809,36 @@ impl State {
             self.used = Used::NONE;
             self.turn_from = Some(self.messages.len());
         }
+        if message.role == Role::User && !message.is_tool_results() {
+            let note = match (self.unfinished, &self.ended) {
+                (true, _) => waited.then_some(MEANWHILE),
+                (false, Some(End::Stopped)) => Some(AFTER_STOP),
+                (false, _) => None,
+            };
+            if let Some(note) = note {
+                self.notes.insert(self.messages.len(), note);
+                self.added = self.added.saturating_add(note.len());
+            }
+        }
         let message = self.resolved(message);
         self.added = self.added.saturating_add(size(&message));
         self.messages.push(message);
         self.message_ids.push(id);
         self.asides.clear();
         self.unfinished = true;
+    }
+
+    /// What the person asked for in the current turn before the message `keep_from`: what
+    /// the turn began with, and what they said while it went on. `None` if that is nothing.
+    fn asked_before(&self, keep_from: EventId) -> Option<String> {
+        let start = self.turn_from?;
+        let turn = self.messages.iter().enumerate().skip(start);
+        let asked: Vec<String> = turn
+            .take(self.kept_from(keep_from).saturating_sub(start))
+            .filter(|(index, _)| *index == start || self.notes.contains_key(index))
+            .map(|(_, message)| message.text_content())
+            .collect();
+        (!asked.is_empty()).then(|| asked.join("\n\n"))
     }
 
     /// The index of the first message the latest summary does not stand for.
@@ -1835,6 +1887,7 @@ impl State {
             written: self.written,
             turn_from: self.turn_from,
             asides: self.asides.clone(),
+            notes: self.notes.clone(),
         }
     }
 
@@ -1943,7 +1996,7 @@ impl State {
             if let Some(waited) = event.cause {
                 self.queued.retain(|queued| queued.event != waited);
             }
-            self.push(event.id, message);
+            self.push(event.id, message, event.cause.is_some());
         } else if event.source == Source::User {
             // Only a person's waits: nothing else is said to a session from outside yet.
             self.queued.push(Queued {
@@ -2315,6 +2368,7 @@ impl Journal {
                 .payload(said(&next.message, next.via.as_deref(), next.id.as_deref()).to_string())
                 .cause(next.event);
         }
+        batch.waited = true;
         self.commit(batch)?;
         self.state(|state| state.queued.retain(|queued| queued.event != next.event));
         Ok(true)
@@ -2469,30 +2523,30 @@ impl Journal {
             let expected = state.expected(&view);
             (view, expected, state.overflowed, open)
         });
-        // The turn began with the last message a person wrote that the model still sees.
+        // The turn began with the last message a person wrote that the model still sees: none,
+        // where a summary made earlier in the turn took its place.
         let kickoff = view.iter().rposition(|(id, message)| {
             id.is_some() && message.role == Role::User && !message.is_tool_results()
-        })?;
+        });
         let answered = view
             .last()
             .is_some_and(|(_, message)| message.is_tool_results());
         let step = view
             .iter()
             .rposition(|(id, message)| id.is_some() && message.role == Role::Assistant)
-            .filter(|step| !open && answered && *step > kickoff);
-        let cut = step.unwrap_or(kickoff);
+            .filter(|step| !open && answered && kickoff.is_none_or(|kickoff| *step > kickoff));
+        let cut = step.or(kickoff)?;
         let earlier = view.get(..cut)?;
         // With nothing but an earlier summary before the cut, there is nothing new.
         let messages = earlier.iter().filter(|(id, _)| id.is_some()).count();
         if messages == 0 {
             return None;
         }
+        let keep_from = view.get(cut)?.0?;
         // A cut inside the turn hides what the person asked for, so it is kept in words.
-        let request = step
-            .and_then(|_| view.get(kickoff))
-            .map(|(_, message)| message.text_content());
+        let request = self.state(|state| state.asked_before(keep_from));
         Some(Cut {
-            keep_from: view.get(cut)?.0?,
+            keep_from,
             input_tokens: expected,
             messages,
             overflowed,
@@ -3005,7 +3059,7 @@ impl State {
     fn catch_up(&mut self, ids: &[EventId], batch: Batch) {
         for (position, message) in batch.messages {
             if let Some(id) = ids.get(position).copied() {
-                self.push(id, message);
+                self.push(id, message, batch.waited);
             }
         }
         self.asides.extend(batch.asides);
@@ -3427,6 +3481,7 @@ mod tests {
             written: 0,
             turn_from: None,
             asides: Vec::new(),
+            notes: BTreeMap::from([(3, MEANWHILE)]),
         };
 
         let view = session.for_model();
@@ -3442,7 +3497,9 @@ mod tests {
             ]
         );
         assert!(view[0].text_content().contains("they talked"));
-        assert_eq!(view[2].text_content(), "new question\nand another thing");
+        // What was said while the model worked comes with a line saying so.
+        let said = format!("new question\n{MEANWHILE}\nand another thing");
+        assert_eq!(view[2].text_content(), said);
         assert_eq!(session.turn().len(), 3);
         assert_eq!(session.model_turns(), 1);
         assert_eq!(session.pending_calls(), Vec::<ToolCall>::new());

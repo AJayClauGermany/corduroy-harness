@@ -101,9 +101,13 @@ impl Layer for Compact {
             "session": session.id().as_str(),
             "transcript": run.transcript(&cut),
         }));
+        // A summary may take a model minutes, and a person who stops the run does not wait
+        // for it: it is let go of, and the step finds the run stopped.
+        let writing = run.call_service(&self.name, COMPACTION, "summarize", &question);
         let answer = run
-            .call_service(&self.name, COMPACTION, "summarize", &question)
+            .unless_stopped(writing)
             .await
+            .and_then(Result::ok)
             .unwrap_or_default();
         let summary = answer.get("summary").and_then(Value::as_str);
         let Some(summary) = summary.filter(|summary| !summary.trim().is_empty()) else {

@@ -10,8 +10,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use corduroy_harness::core::{
-    Context, EventStream, PluginError, Query, Role, SessionId, TOOLS, ToolSpec, Tools, plugin_fn,
-    tool_fn,
+    Context, EventStream, Message, Part, PluginError, Query, Role, SessionId, TOOLS, ToolSpec,
+    Tools, plugin_fn, tool_fn,
 };
 use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Harness, HarnessError, MAIN, OUTSIDE, Outside, Queueing, Status};
@@ -117,7 +117,7 @@ fn heard(model: &ScriptedProvider) -> Vec<String> {
                 .conversation
                 .iter()
                 .filter(|message| message.role == Role::User)
-                .map(corduroy_harness::core::Message::text_content)
+                .map(Message::text_content)
                 .collect::<Vec<_>>()
                 .join("|")
         })
@@ -308,4 +308,84 @@ async fn unless_the_host_says_so_such_a_message_is_refused_as_before() {
     run.await.unwrap().unwrap();
 
     assert!(!topics(&desk.harness).contains(&"message/waiting".to_owned()));
+}
+
+/// What the last message of request `index` says, a part to an entry.
+fn last_said(model: &ScriptedProvider, index: usize) -> Vec<String> {
+    let requests = model.requests();
+    let last = requests
+        .get(index)
+        .and_then(|request| request.conversation.last());
+    last.map(|last| {
+        let texts = last.parts.iter().filter_map(|part| match part {
+            Part::Text(text) => Some(text.clone()),
+            _ => None,
+        });
+        texts.collect()
+    })
+    .unwrap_or_default()
+}
+
+/// A model that is told nothing of a stop reads what the person says next as more of the old
+/// request, and goes on with what it was stopped from doing.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_model_is_told_that_it_was_stopped_before_what_is_said_next() {
+    let script = [call("c1", "hold", &json!({})), say("Paris."), say("Hello.")];
+    let desk = desk(Arc::new(EventStream::new()), ScriptedProvider::new(script)).unwrap();
+    let running = Arc::clone(&desk.harness);
+    let run = tokio::spawn(async move { running.run("hold the line").await });
+    until_a_tool_runs(&desk.harness).await.unwrap();
+    desk.harness.stop(&main_session()).unwrap();
+    desk.release.store(true, Ordering::SeqCst);
+    assert_eq!(run.await.unwrap().unwrap().status, Status::Stopped);
+
+    desk.harness.run("the capital of France?").await.unwrap();
+    desk.harness.run("hello").await.unwrap();
+
+    let told = last_said(&desk.model, 1);
+    assert_eq!(told.len(), 2, "{told:?}");
+    assert!(told[0].starts_with("[I stopped you there."), "{told:?}");
+    assert_eq!(told[1], "the capital of France?");
+    // Only the first thing said after the stop, and nowhere but in what the model is sent.
+    assert_eq!(last_said(&desk.model, 2), ["hello"]);
+    let session = desk.harness.journal(&main_session()).unwrap().session();
+    let texts: Vec<String> = session
+        .conversation()
+        .iter()
+        .map(Message::text_content)
+        .collect();
+    assert!(
+        !texts.iter().any(|text| text.contains("I stopped you")),
+        "{texts:?}"
+    );
+    // Another process reads the same from the log.
+    let events = desk.harness.events().read(&Query::all()).unwrap();
+    let nothing: [Message; 0] = [];
+    let events = Arc::new(EventStream::load(events));
+    let later = self::desk(events, ScriptedProvider::new(nothing)).unwrap();
+    let reread = later.harness.journal(&main_session()).unwrap().session();
+    assert_eq!(reread.for_model(), session.for_model());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_steered_message_is_the_last_thing_read_and_said_to_be_new() {
+    let script = [call("c1", "hold", &json!({})), say("Both.")];
+    let desk = desk(Arc::new(EventStream::new()), ScriptedProvider::new(script)).unwrap();
+    desk.harness.queues_messages(Queueing::NextRequest);
+    let running = Arc::clone(&desk.harness);
+    let run = tokio::spawn(async move { running.run("hold the line").await });
+    until_a_tool_runs(&desk.harness).await.unwrap();
+    desk.outside
+        .say("front", &main_session(), "and this")
+        .unwrap();
+    desk.release.store(true, Ordering::SeqCst);
+    run.await.unwrap().unwrap();
+
+    let told = last_said(&desk.model, 1);
+    assert_eq!(told.len(), 2, "{told:?}");
+    assert!(
+        told[0].starts_with("[Said by the person while you were working."),
+        "{told:?}"
+    );
+    assert_eq!(told[1], "and this");
 }

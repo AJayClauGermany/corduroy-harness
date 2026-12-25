@@ -353,7 +353,10 @@ probably not what you meant.
 > `after` the model finished its five reads, answered, and then answered the message in a
 > second run; with `steer` it answered both in one reply.
 
-> Found:
+> Found: (25 December 2026, LFM3 1.7B on llama.cpp) neither worked: the terminal said the
+> message was kept, and the model never answered it. It was the harness's fault, in the
+> ways [X14](prototypes.md#x14-a-message-for-a-session-that-is-working) lists (8 to 11).
+> Both are to be tried again now that it is mended.
 
 ## T16. The log as one file, or as a folder?
 
@@ -483,11 +486,12 @@ corduroy init ollama
 ```
 
 ```bash
-corduroy init --url http://127.0.0.1:8080/v1 --model lfm3-1.7b
+corduroy init --url http://127.0.0.1:8080/v1 --model lfm3-1.7b --context 32768
 ```
 
 With `scripts/local-model.sh start` running, the second is a working agent as it stands:
-`corduroy doctor` says so. `--key-env VAR` or `--key keyring` says where a key comes
+`corduroy doctor` says so. `--context` is what the script's server gives the model
+(`CORDUROY_LOCAL_MODEL_CTX` changes it: give both the same number). `--key-env VAR` or `--key keyring` says where a key comes
 from, and `--kind` which API the server speaks, where it is not OpenAI's.
 
 *Look at:* whether what it wrote is the agent you wanted, or one with too much in it for

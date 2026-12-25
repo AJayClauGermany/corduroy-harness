@@ -25,7 +25,8 @@ base_url = "http://127.0.0.1:8080/v1/chat/completions"
 timeout_seconds = 300   # a long answer from a small model on a CPU takes a while
 
 # A model served on this machine reports nothing about itself, so what it holds is stated
-# here: the script's server has a 16k-token context.
+# here. The script's server gives it 32768; this agent keeps to half, which is what the
+# bench's results were measured at. Say 32768 for work of your own.
 [providers.local.models.local]
 context_tokens = 16384
 

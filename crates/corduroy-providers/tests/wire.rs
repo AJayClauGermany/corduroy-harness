@@ -11,7 +11,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use corduroy_backends::{Secret, Secrets};
-use corduroy_harness::core::{EventStream, Message, ModelInfo, ModelRequest, Query, SessionId};
+use corduroy_harness::core::{
+    EventStream, Message, ModelInfo, ModelRequest, Query, SessionId, ToolCall, ToolResult,
+};
 use corduroy_harness::{
     Checkpoints, Harness, MAIN, Piece, ProviderErrorKind, Seen, Status, provider,
 };
@@ -165,6 +167,43 @@ fn refusing_first(refused: usize) -> io::Result<(u16, Arc<AtomicUsize>)> {
 
 fn asking() -> ModelRequest {
     ModelRequest::new("local", "be brief", vec![Message::user().text("hi")])
+}
+
+/// What a person says once a step's calls are answered reaches the model after the results,
+/// as the last thing it reads: before them, it parts the call from its result, and the model
+/// goes on as if nobody had spoken.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_is_said_after_a_tool_result_is_sent_after_it() {
+    let (port, bodies) = answering().unwrap();
+    let conversation = vec![
+        Message::user().text("read a"),
+        Message::assistant()
+            .call(ToolCall::new("c1", "read", r#"{"path":"a"}"#))
+            .call(ToolCall::new("c2", "read", r#"{"path":"b"}"#)),
+        Message::user()
+            .result(ToolResult::new("c1", true, "one"))
+            .result(ToolResult::new("c2", true, "two"))
+            .text("not that, stop"),
+    ];
+    let model = build("local", &spec(port, false)).unwrap();
+    model
+        .complete(&ModelRequest::new("local", "be brief", conversation))
+        .await
+        .unwrap();
+
+    let body = bodies.recv_timeout(Duration::from_secs(5)).unwrap();
+    let sent = body["messages"].as_array().unwrap();
+    let roles: Vec<&str> = sent
+        .iter()
+        .filter_map(|said| said["role"].as_str())
+        .collect();
+    assert_eq!(
+        roles,
+        ["system", "user", "assistant", "tool", "tool", "user"]
+    );
+    assert_eq!(sent[3]["tool_call_id"], "c1");
+    assert_eq!(sent[4]["tool_call_id"], "c2");
+    assert!(sent[5]["content"].to_string().contains("not that, stop"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
