@@ -968,7 +968,13 @@ impl Sessions {
 #[derive(Debug, Clone)]
 pub struct Session {
     id: SessionId,
-    messages: Vec<Message>,
+    /// Shared with the journal until it adds to the conversation, so that a look at the
+    /// session, which a step takes several of, copies none of it.
+    #[expect(
+        clippy::rc_buffer,
+        reason = "the journal adds to it in place while no session holds it; a slice would be copied at every message"
+    )]
+    messages: Arc<Vec<Message>>,
     /// The summary that stands in for the messages before index `.1`, for the model.
     summary: Option<(String, usize)>,
     /// Why the model stopped the last time it answered, if its provider said.
@@ -1496,7 +1502,13 @@ pub(crate) enum Progress {
 }
 
 struct State {
-    messages: Vec<Message>,
+    /// Shared with every [`Session`] handed out: copied, once, by a change made while one is
+    /// still held.
+    #[expect(
+        clippy::rc_buffer,
+        reason = "the journal adds to it in place while no session holds it; a slice would be copied at every message"
+    )]
+    messages: Arc<Vec<Message>>,
     /// The `message` event each of `messages` came from, in the same order.
     message_ids: Vec<EventId>,
     /// The latest summary, and the first `message` event it does not stand for.
@@ -1710,9 +1722,9 @@ impl Batch {
 }
 
 impl State {
-    const fn new() -> Self {
+    fn new() -> Self {
         Self {
-            messages: Vec::new(),
+            messages: Arc::default(),
             message_ids: Vec::new(),
             compaction: None,
             input_tokens: 0,
@@ -1768,11 +1780,13 @@ impl State {
         if !resolved {
             return;
         }
-        let messages = core::mem::take(&mut self.messages);
-        self.messages = messages
-            .into_iter()
-            .map(|message| self.resolved(message))
-            .collect();
+        let messages = Arc::unwrap_or_clone(core::mem::take(&mut self.messages));
+        self.messages = Arc::new(
+            messages
+                .into_iter()
+                .map(|message| self.resolved(message))
+                .collect(),
+        );
     }
 
     /// `message` with the result of each call whose signal came in place of its placeholder.
@@ -1820,7 +1834,7 @@ impl State {
         }
         let message = self.resolved(message);
         self.added = self.added.saturating_add(size(&message));
-        self.messages.push(message);
+        Arc::make_mut(&mut self.messages).push(message);
         self.message_ids.push(id);
         self.asides.clear();
         self.unfinished = true;
@@ -1879,7 +1893,7 @@ impl State {
             .map(|(summary, keep_from)| (summary.clone(), self.kept_from(*keep_from)));
         Session {
             id: id.clone(),
-            messages: self.messages.clone(),
+            messages: Arc::clone(&self.messages),
             summary,
             stopped: self.stopped,
             written: self.written,
@@ -1914,7 +1928,7 @@ impl State {
             }
             None => 0,
         };
-        for (id, message) in self.message_ids.iter().zip(&self.messages).skip(from) {
+        for (id, message) in self.message_ids.iter().zip(self.messages.iter()).skip(from) {
             view.push((Some(*id), message.clone()));
         }
         view
@@ -3445,17 +3459,30 @@ mod tests {
     }
 
     #[test]
+    fn a_look_at_a_session_copies_no_message_and_does_not_change_under_its_holder() {
+        let journal = Journal::new(SessionId::new("main"), Arc::default()).unwrap();
+        journal.record(&Message::user().text("one")).unwrap();
+        let (first, second) = (journal.session(), journal.session());
+        assert!(Arc::ptr_eq(&first.messages, &second.messages));
+
+        journal.record(&Message::assistant().text("two")).unwrap();
+
+        assert_eq!(first.conversation().len(), 1);
+        assert_eq!(journal.session().conversation().len(), 2);
+    }
+
+    #[test]
     fn the_model_sees_a_summary_and_alternating_roles() {
         let session = Session {
             id: SessionId::new("main"),
-            messages: vec![
+            messages: Arc::new(vec![
                 Message::user().text("old question"),
                 Message::assistant().text("old answer"),
                 Message::user().text("new question"),
                 Message::user().text("and another thing"),
                 Message::assistant().call(ToolCall::new("1", "read", "{}")),
                 Message::user().result(ToolResult::new("1", true, "text")),
-            ],
+            ]),
             summary: Some(("they talked".into(), 2)),
             stopped: None,
             written: 0,
