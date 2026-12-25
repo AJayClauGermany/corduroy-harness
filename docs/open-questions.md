@@ -2285,6 +2285,19 @@ gets none by default.
 *Found by reading* the loop module by module (12 December 2026), when its prototypes were
 taken out of the standard set into a crate of their own (`corduroy-experimental`).
 
+*Read again* (25 December 2026), for what each part left would need:
+
+- *The checkpoints stay, as things are.* What a provider reports goes to one receiver, which
+  records retries, tells the live channel and writes `model/progress` and `model/partial`
+  from the same pieces (`Heard`). A plugin hears only the live channel, from a thread of its
+  own and without a promise of every piece, so it could not write the whole of what a
+  request that never answered had written; and the events would be a plugin's and not the
+  harness's, which changes the log. It would take a new kind of thing plugins contribute.
+- *The asks outside a tool call leave when C15 is built,* and not before: the code is the
+  form that lost ([X9](prototypes.md#x9-an-ask-that-reaches-a-person-anywhere)), and only
+  tests turn it on. It is the one part whose going takes something out of the core as well
+  (`Asks`, `Asked`).
+
 *Built so far.* Compaction left the loop for the standard set (`corduroy_std::compaction`), and
 the order of the prompt parts for `corduroy-experimental`, both as layers. The model that
 replays a script (`ScriptedProvider`) left for a crate of its own, `corduroy-scripted`, and

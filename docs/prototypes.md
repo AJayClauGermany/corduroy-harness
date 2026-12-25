@@ -2322,11 +2322,22 @@ and its next request carries the package's system prompt and leaves `bash` out, 
    A step the agent writes needs its failures where the agent can read them.
 2. *The whole conversation crosses the boundary at every request.* What is sent grows with
    the session, and is parsed and written again by the add-on each time; the shaper is
-   on the loop's own thread. Not measured.
+   on the loop's own thread. *Measured since* (25 December 2026, on four cores of a cloud
+   machine, the add-on host built without optimisation): an add-on in Rust with the policy
+   of `x-trim-results` took 5 ms at the median for a conversation of 50 steps and 220 KB,
+   14 ms for 870 KB and 47 ms for 3.4 MB. The crossing alone was 1 ms at most, and the
+   rest is reading and writing JSON in the add-on. What the layer itself spends on writing
+   the request and reading the answer is not in it. Beside a model request it is nothing, so
+   time is no reason to keep a shaper out of an add-on.
 3. *The add-on can break the conversation's shape.* Nothing holds what it answers to
    "ends with the user, and roles alternate"; a provider refuses what does not.
 4. *One provider of `shaping`* at a time, as for `compaction`: a name in `Services` is one
    plugin's. Two policies are one add-on that calls another.
+5. *It cannot do what both shapers of [X16](#x16-two-shapers-to-turn-on) do.* Old results as
+   stubs could be an add-on as this stands. Tools in a sentence could not: tools are handed
+   over by name, and may be left out and not described otherwise. For either to stop being
+   an extension, (4) has to be answered first, or turning on the one turns off whatever
+   else shapes.
 
 **Still to decide.** Everything G19 leaves; whether the harness names the service, and
 under what (E18); what of the session an add-on is handed beyond the request.
