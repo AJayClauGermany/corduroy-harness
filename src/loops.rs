@@ -163,6 +163,13 @@ impl<'run> Run<'run> {
         self.stop.asked()
     }
 
+    /// Wait for `work`, unless a person asks the run to stop first: then `None`, and `work`
+    /// is dropped where it stood. What a layer or a loop waits for longer than a person
+    /// would is waited for so.
+    pub async fn unless_stopped<T>(&self, work: impl Future<Output = T>) -> Option<T> {
+        self.stop.unless_asked(work).await
+    }
+
     /// How many times the model may answer in a run of this session: what the session was
     /// started with, and never more than the harness allows.
     #[must_use]

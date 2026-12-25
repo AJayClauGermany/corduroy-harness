@@ -377,3 +377,84 @@ async fn one_long_turn_is_summarised_while_it_runs() {
         session.for_model()
     );
 }
+
+/// A run that goes on for long is summarised as often as it needs, not once: after the first
+/// summary the person's own message is hidden, and the next has to find its place, and what
+/// they asked for, without it.
+#[tokio::test]
+async fn a_long_run_is_summarised_again_when_it_grows_again() {
+    let asked = Arc::default();
+    let steps = (0..9).map(|step| {
+        let input = json!({"bytes": 3000, "name": step.to_string()});
+        call(&format!("c{step}"), "big", &input)
+    });
+    let replies: Vec<Message> = steps.chain([say("done")]).collect();
+    let events = Arc::new(EventStream::new());
+    let (harness, model) = agent(6_000, replies, Arc::clone(&events)).unwrap();
+    let due = service(&asked, |asked| {
+        asked.get("input_tokens").and_then(Value::as_u64) > Some(3_000)
+    });
+    harness.services().insert(COMPACTION, due).unwrap();
+
+    let outcome = harness.run("read all nine").await.unwrap();
+
+    assert!(
+        matches!(outcome.status, Status::Finished { .. }),
+        "{:?}",
+        outcome.status
+    );
+    let summaries = payloads(&events, COMPACTION).unwrap();
+    assert!(summaries.len() > 1, "{summaries:?}");
+    for summary in summaries {
+        let text = summary["summary"].as_str().unwrap();
+        assert!(text.ends_with("read all nine"), "{text}");
+    }
+    let last = model.script.requests().pop().unwrap();
+    assert!(
+        last.conversation[0]
+            .text_content()
+            .contains("read all nine")
+    );
+}
+
+/// A summary can take a model minutes. A person who stops the run does not wait for it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stop_does_not_wait_for_a_summary() {
+    let replies = vec![call("1", "big", &json!({"bytes": 60})), say("done")];
+    let (harness, _) = agent(16_384, replies, Arc::new(EventStream::new())).unwrap();
+    let (began, summarising) = std::sync::mpsc::channel();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let (began, released) = (Mutex::new(began), Mutex::new(released));
+    let slow: Arc<dyn Service> = Arc::new(move |_caller: &str, method: &str, _payload: &str| {
+        if method == "due" {
+            return Ok(json!({"due": true}).to_string());
+        }
+        began
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .send(())
+            .map_err(|error| CallError::Failed(error.to_string()))?;
+        // Until the test has seen the run end.
+        let _released = released
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .recv_timeout(std::time::Duration::from_secs(10));
+        Ok(json!({"summary": "too late"}).to_string())
+    });
+    harness.services().insert(COMPACTION, slow).unwrap();
+    let harness = Arc::new(harness);
+    let running = Arc::clone(&harness);
+    let run = tokio::spawn(async move { running.run("count the lines").await });
+    tokio::task::spawn_blocking(move || summarising.recv())
+        .await
+        .unwrap()
+        .unwrap();
+
+    harness.stop(&SessionId::new(MAIN)).unwrap();
+    let within = std::time::Duration::from_secs(3);
+    let outcome = tokio::time::timeout(within, run).await;
+    release.send(()).unwrap();
+
+    assert_eq!(outcome.unwrap().unwrap().unwrap().status, Status::Stopped);
+    assert_eq!(payloads(harness.events(), COMPACTION).unwrap().len(), 0);
+}

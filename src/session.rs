@@ -1828,6 +1828,19 @@ impl State {
         self.unfinished = true;
     }
 
+    /// What the person asked for in the current turn before the message `keep_from`: what
+    /// the turn began with, and what they said while it went on. `None` if that is nothing.
+    fn asked_before(&self, keep_from: EventId) -> Option<String> {
+        let start = self.turn_from?;
+        let turn = self.messages.iter().enumerate().skip(start);
+        let asked: Vec<String> = turn
+            .take(self.kept_from(keep_from).saturating_sub(start))
+            .filter(|(index, _)| *index == start || self.notes.contains_key(index))
+            .map(|(_, message)| message.text_content())
+            .collect();
+        (!asked.is_empty()).then(|| asked.join("\n\n"))
+    }
+
     /// The index of the first message the latest summary does not stand for.
     fn kept_from(&self, keep_from: EventId) -> usize {
         self.message_ids
@@ -2510,30 +2523,30 @@ impl Journal {
             let expected = state.expected(&view);
             (view, expected, state.overflowed, open)
         });
-        // The turn began with the last message a person wrote that the model still sees.
+        // The turn began with the last message a person wrote that the model still sees: none,
+        // where a summary made earlier in the turn took its place.
         let kickoff = view.iter().rposition(|(id, message)| {
             id.is_some() && message.role == Role::User && !message.is_tool_results()
-        })?;
+        });
         let answered = view
             .last()
             .is_some_and(|(_, message)| message.is_tool_results());
         let step = view
             .iter()
             .rposition(|(id, message)| id.is_some() && message.role == Role::Assistant)
-            .filter(|step| !open && answered && *step > kickoff);
-        let cut = step.unwrap_or(kickoff);
+            .filter(|step| !open && answered && kickoff.is_none_or(|kickoff| *step > kickoff));
+        let cut = step.or(kickoff)?;
         let earlier = view.get(..cut)?;
         // With nothing but an earlier summary before the cut, there is nothing new.
         let messages = earlier.iter().filter(|(id, _)| id.is_some()).count();
         if messages == 0 {
             return None;
         }
+        let keep_from = view.get(cut)?.0?;
         // A cut inside the turn hides what the person asked for, so it is kept in words.
-        let request = step
-            .and_then(|_| view.get(kickoff))
-            .map(|(_, message)| message.text_content());
+        let request = self.state(|state| state.asked_before(keep_from));
         Some(Cut {
-            keep_from: view.get(cut)?.0?,
+            keep_from,
             input_tokens: expected,
             messages,
             overflowed,

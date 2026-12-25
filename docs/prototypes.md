@@ -1132,6 +1132,25 @@ same run going on and the turn's counts carry on, against (2); `corduroy run` fo
 session keeps its prompt; and the interrupt comes after. What a stop does to what waits (3)
 was decided on 1 December: it stays waiting and begins nothing.
 
+*Found in use (25 December 2026).* A person steered and queued with LFM3 1.7B and was never
+answered. The message reached the log and the conversation; four things kept it from the
+model.
+
+8. *It was sent in the wrong place.* What is said after a step's results is one message with
+   them, and oi-kit writes a message's text before its results for an API that has a message
+   for each. The model read the call, then the person, then the call's result, and went on
+   from that. The same held for what was said after a stop. `corduroy-providers` now sends
+   the results first (`results_first`).
+9. *Nothing said that it was new.* In the right place, a small model still took it for part
+   of the task: it read on and said "Done." It is told now, in what it is sent and not in
+   the log ([Settled](settled.md)). With `steer` it still reads on before it answers, where
+   it has calls left to make: what it was told changes its answer sooner than its next step.
+10. *A summary holds everything up, in silence.* While a long conversation is summarised,
+    which may take two minutes, a message is not taken up. A stop no longer waits for it;
+    a steered message does, and nothing on the terminal says that a summary is being made.
+11. *A stop is not a way to interrupt.* Stopping leaves what was queued waiting (3), and the
+    terminal said nothing of it. It now says how many messages are still kept.
+
 **Still to decide.** Whether steering is in, and if so as what an extension builds (1).
 What a stop does to what waits (3). The topic's name and the `message`'s `cause`. Whether
 `Harness::run_in` on a busy session queues as well, in place of failing.

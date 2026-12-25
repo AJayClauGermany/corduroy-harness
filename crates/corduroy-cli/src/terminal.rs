@@ -538,7 +538,24 @@ pub async fn settle(
     for listener in listeners {
         harness.events().unsubscribe(listener);
     }
+    if let Ok(outcome) = &settled {
+        still_kept(harness, outcome, out)?;
+    }
     settled
+}
+
+/// Say that a run that was stopped left messages waiting: a stop begins nothing, so nothing
+/// else would say that they are neither lost nor about to be answered.
+fn still_kept(harness: &Harness, outcome: &Outcome, out: &Out) -> Result<(), HarnessError> {
+    let kept = harness.journal(outcome.session.id())?.queued();
+    if kept > 0 && outcome.status == Status::Stopped {
+        let what = if kept == 1 { "message" } else { "messages" };
+        say(
+            out,
+            &format!("  … {kept} {what} still kept: said after the next thing you say"),
+        );
+    }
+    Ok(())
 }
 
 /// Whether the run that stands as `status` waits only for what a plugin of this agent, or
