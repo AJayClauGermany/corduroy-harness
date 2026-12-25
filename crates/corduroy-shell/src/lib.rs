@@ -36,6 +36,9 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 /// How often a running cell looks whether the run it is for was asked to stop.
 const STOP_POLL: Duration = Duration::from_millis(100);
 
+/// The most of one line read before it is handed on, in bytes.
+const PIECE: u64 = 8 * 1024;
+
 use corduroy_backends::{Cell, KERNELS, Kernel, KernelError, Kernels, MAX_OUTPUT, Process, Spawn};
 use corduroy_core::{Plugin, plugin_fn};
 
@@ -541,16 +544,17 @@ impl Session {
         // marker is the cell's framing, not what it wrote.
         let mut blank = false;
         loop {
+            // Woken now and then where nothing is written, and looked at after every line
+            // where something is: a cell that never stops writing ends like any other.
             let remaining = deadline.saturating_duration_since(Instant::now());
-            // Woken now and then, to end the cell if the run it is for was asked to stop.
+            if corduroy_core::call::stopping() {
+                return Err(KernelError::Stopped { output });
+            }
+            if remaining.is_zero() {
+                return Err(KernelError::TimedOut(timeout));
+            }
             let line = match self.lines.recv_timeout(remaining.min(STOP_POLL)) {
                 Ok(line) => line,
-                Err(RecvTimeoutError::Timeout) if remaining <= STOP_POLL => {
-                    return Err(KernelError::TimedOut(timeout));
-                }
-                Err(RecvTimeoutError::Timeout) if corduroy_core::call::stopping() => {
-                    return Err(KernelError::Stopped { output });
-                }
                 Err(RecvTimeoutError::Timeout) => continue,
                 Err(RecvTimeoutError::Disconnected) => return Err(KernelError::Exited { output }),
             };
@@ -612,22 +616,37 @@ impl Drop for Session {
     }
 }
 
-/// Forward the shell's output line by line from a thread, so reads can time out.
+/// Forward the shell's output line by line from a thread, so reads can time out. A line
+/// longer than [`PIECE`] comes in pieces, so that one without an end is never held whole.
 fn read_lines(stdout: std::io::PipeReader) -> Receiver<String> {
     let (sender, receiver) = mpsc::channel();
     thread::spawn(move || {
         let mut reader = BufReader::new(stdout);
         let mut line = Vec::new();
         // Stops at end of output, on a read error, or once nobody is listening.
-        while matches!(reader.read_until(b'\n', &mut line), Ok(read) if read > 0) {
+        loop {
+            let read = reader.by_ref().take(PIECE).read_until(b'\n', &mut line);
+            let ended = !matches!(read, Ok(read) if read > 0);
+            // A character cut in two by the end of a piece goes with the next one.
+            let whole = if ended { line.len() } else { whole(&line) };
+            let next = line.split_off(whole);
             let text = String::from_utf8_lossy(&line).into_owned();
-            if sender.send(text).is_err() {
+            let heard = text.is_empty() || sender.send(text).is_ok();
+            if ended || !heard {
                 break;
             }
-            line.clear();
+            line = next;
         }
     });
     receiver
+}
+
+/// How much of `bytes` to take now: all of it, but for a character it ends in the middle of.
+const fn whole(bytes: &[u8]) -> usize {
+    match str::from_utf8(bytes) {
+        Err(error) if error.error_len().is_none() => error.valid_up_to(),
+        _ => bytes.len(),
+    }
 }
 
 /// Put the shell in a process group of its own, so everything a cell started can be stopped
@@ -953,6 +972,57 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(5));
         // As after a timeout, the next cell runs in a fresh shell.
         assert_eq!(run(&mut kernel, "echo \"[$lost]\"").output, "[]\n");
+    }
+
+    #[test]
+    fn a_cell_that_never_stops_writing_is_held_to_its_time_and_to_a_stop() {
+        use corduroy_core::SessionId;
+        use corduroy_core::call::{Serve, Stop};
+
+        let limit = Duration::from_millis(300);
+        for endless in ["while :; do echo again; done", "cat /dev/zero"] {
+            let mut kernel = ShellKernel::new();
+            let started = Instant::now();
+            let late = kernel.exec(endless, limit);
+            assert_eq!(late, Err(KernelError::TimedOut(limit)), "{endless}");
+
+            let stop = Stop::new();
+            let asker = stop.clone();
+            thread::spawn(move || {
+                thread::sleep(limit);
+                asker.ask();
+            });
+            let serve = Serve::session(SessionId::new("main")).stopped_by(stop);
+            let (ended, _) = serve.run(|| kernel.exec(endless, PATIENT));
+            assert!(
+                matches!(ended, Err(KernelError::Stopped { .. })),
+                "{endless}"
+            );
+            assert!(started.elapsed() < Duration::from_secs(5), "{endless}");
+        }
+    }
+
+    #[test]
+    fn a_character_across_two_pieces_is_whole() {
+        // Each is three bytes, which no piece is a multiple of.
+        let cell = run(
+            &mut ShellKernel::new(),
+            "i=0; while [ $i -lt 9000 ]; do printf '\u{20ac}'; i=$((i+1)); done",
+        );
+        assert_eq!(cell.output, "\u{20ac}".repeat(9000));
+    }
+
+    #[test]
+    fn a_line_longer_than_a_result_is_kept_up_to_it() {
+        let mut kernel = ShellKernel::new();
+        let long = format!(
+            "head -c {} /dev/zero | tr '\\0' x; echo; echo after",
+            MAX_OUTPUT * 3
+        );
+        let cell = run(&mut kernel, &long);
+        assert!(cell.truncated && cell.output.len() <= MAX_OUTPUT);
+        assert!(cell.output.starts_with("xxx"), "{}", cell.output.len());
+        assert_eq!(run(&mut kernel, "echo next").output, "next\n");
     }
 
     #[test]
