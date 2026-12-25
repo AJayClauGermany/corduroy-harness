@@ -260,6 +260,13 @@ run: the request is refused before the key is sent, saying which secret and whic
 becomes of a value put in before it had host names, and when "nothing said" stops being
 sent. Whether a provider's refusal should be an event as an add-on's is.
 
+**What ends it.** *The person's to decide:* `hosts` is a key the agent file promises. It
+passes, and the entry goes, when the names (`hosts`, `--hosts`, `<name>.hosts`,
+`secret/refused`) are agreed to, and a value put in before it had host names is refused with
+the command that mends it, in place of being sent. It fails if someone setting up a provider
+by the how-to pages alone has a key refused that should have gone: then the form is changed,
+not the rule, which is decided.
+
 **Not built.** The shell's side (a kernel's filter and masked credentials wait on the
 confined kernel; tried in a web page's shell, [X40](#x40-the-harness-in-a-web-page)), host names for a `chatgpt` secret, `init` writing host names, and offering
 a refused host name to the person.
@@ -326,6 +333,12 @@ no orchestrators", which the decision names as a gate's to say.
 **Still to decide.** The request's fields and their names, including how to distinguish
 inheriting a model from choosing none ([D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract)).
 
+**What ends it.** *The person's to decide:* a gate's request is a contract. It passes if a
+guard written against this page alone, by someone who has not read the code, can refuse a
+child that asks for more than its starter, one that asks for another model, and one with no
+bound on its turns, each from the request and nothing else. It fails if any of the three has
+to read the log to know: the field it lacked is added, and the guard is tried again.
+
 ## X7. What a run used, on its end
 
 *For:* [G17](open-questions.md#g17-where-is-usage-added-up). It asks whether totals are
@@ -369,6 +382,13 @@ requests of the run that answered. It counts the session's own requests.
 
 **Still to decide.** Which requests a total counts. Whether `Outcome` carries it. The unit
 a cost is written in, which no count here settles.
+
+**What ends it.** The sum on `run/end` is part of the log's format, so its fields are *the
+person's to decide*. It passes if, over the logs of an agent whose add-ons ask a model of
+their own, `run/end` and `corduroy report` give the same figures for one session. As it
+stands it fails, since an add-on's calls are not counted: that is to be built first, with
+the cost beside it. If nobody has read the field by 1.0, it goes, and the report's sum is
+the only one.
 
 ## X8. A session that branches from another
 
@@ -440,6 +460,13 @@ corduroy --session aside run "and now the other way"
 **Still to decide.** The field's name, and whether a branch is a `parent` or a link of its
 own. Where a branch may begin. What a branch keeps of what its parent was started with.
 The command, if there is to be one.
+
+**What ends it.** *The person's to decide:* a link in `session/start` is the log's format.
+It passes if the use it has been given can be built on it alone: a child that begins from
+its starter's conversation, runs another loop, and is still whole after its starter's
+session grew, after a restart, and in a log each store wrote. It fails if that child needs a
+copy of what it began from; then branching waits until after 1.0 and the code here is
+deleted.
 
 ## X9. An ask that reaches a person, anywhere
 
@@ -531,6 +558,12 @@ and one that asks about every load.
 Whether an answer can be for more than once, and where it is kept (G6). The fields of the
 two events. How a person meets an ask: no command, terminal line or page shows one yet,
 and their names are H7's.
+
+**What ends it.** The form here has lost, so what ends it is work: the decided form (what
+was asked for waits as a request) is built, and the tests of this one pass over it but for
+the call that waits, which returns at once. Then this code goes, and the `Asks` trait with
+it unless the decided form uses it. The events' fields and what a person is shown are *the
+person's to decide*.
 
 ---
 
@@ -655,6 +688,11 @@ should not have needed. Whether a bound on a tool call is the harness's (1), whi
 first embedder to meet it will ask for. Whether the queue (2) is before 1.0. Whether
 `ModelReply` names the model that answered (5).
 
+**What ends it.** It is a check and not an answer, so it stays until 1.0 as a test. It
+passes when no test here is named `as_it_stands_…`, each gap having been closed or said to
+be decided; the entry then goes and `tests/embedder.rs` stays, as any other test. A gap
+still open at the freeze is one the freeze is made knowing.
+
 ## X11. The log as a folder
 
 *For:* [C21](open-questions.md#c21-what-does-the-stream-hold-once-a-store-keeps-part-of-the-log-back)
@@ -773,6 +811,14 @@ keep them to memory and say so, leaves three defects in waiting; reaching the st
 them fallible. Which events a store must hand over or find without a search (1). Whether
 ids get a grammar or stores encode (4). Whether the folder may become the default while
 (1) and (2) stand: as built it is correct for runs and wrong for what reads from memory.
+
+**What ends it.** It becomes a store that ships, beside the one file, if it can be made to
+do what is decided (a child's file in its starter's directory, ids held to a grammar,
+unfinished sessions handed over) and then: every test of the command passes over it,
+`corduroy-conformance` finds nothing broken, and with a log of 200 sessions a start reads
+less than a tenth of the bytes the one file does. It fails if finding the unfinished
+sessions needs every file read; then the one file is the store at 1.0 and this is deleted.
+Which of the two is the default is *the person's to decide*.
 
 ## X12. Checks for what someone else implements
 
@@ -913,6 +959,13 @@ it is told to stop. Or `tool_seconds` ([T9](trials.md#t9-when-should-a-tool-call
 its own bound. How to record whether the work stopped. Whether a run's time limit
 should end a tool as this does. The agent file's key and default.
 
+**What ends it.** *The person's to decide:* the key and its default would be the agent
+file's. It passes with a default if, in a month of someone's own use with `tool_seconds =
+600`, no call that would have ended by itself was cut off, and at least one that would not
+have was. It passes with no default if only the first holds. It fails if calls were cut off
+that should not have been: then a tool states a bound of its own (`ToolSpec`) or there is
+none.
+
 ## X14. A message for a session that is working
 
 *For:* [G24](open-questions.md#g24-what-form-does-the-queue-take), and line 4 of
@@ -1025,6 +1078,12 @@ model.
 What a stop does to what waits (3). The topic's name and the `message`'s `cause`. Whether
 `Harness::run_in` on a busy session queues as well, in place of failing.
 
+**What ends it.** What is left is steering, and what a person sees when they type is *the
+person's to decide*. It passes if, of twenty messages someone sent while a run was under way
+([T15](trials.md#t15-what-becomes-of-a-message-for-a-working-session)), more were acted on rightly with `queue = "steer"` than were by waiting,
+and none was taken for the answer to something else. It fails otherwise:
+`Queueing::NextRequest` and the switch go, and a message waits, as it does now.
+
 ## X16. Two shapers to turn on
 
 *For:* [G19](open-questions.md#g19-who-decides-what-the-model-sees), on a request shaped by
@@ -1100,6 +1159,11 @@ tool gave it, and the `model/request` of a request one of them changed names it 
 **Still to decide.** Whether a shaper is told what it sent
 before (1), and handed the tool that made each result (2).
 
+**What ends it.** Measured on a small model, both switches against neither, on the bench's
+tasks. `trim_results` passes if tasks that end at the context's limit without it end well
+with it, and the rest take no longer. `tool_descriptions = "short"` passes if as many tasks
+pass, for a tenth fewer input tokens. One that fails is deleted.
+
 ## X17. Going on after an answer that was cut off
 
 *For:* [G10](open-questions.md#g10-why-did-the-model-stop-and-why-did-it-fail). A run whose
@@ -1152,6 +1216,13 @@ that the run ends as cut off, as it would have.
 
 **Still to decide.** Whether this is `nudges`' third nudge, on wherever `nudges` is. What
 "the answer" of a run is when it came in pieces (1).
+
+**What ends it.** It passes, as a third nudge of `nudges`, if an answer that is cut off is
+whole in the end more often than not, and *whether it is on by default is the person's to
+decide*, since it changes how a run ends. It fails if what is cut off is mostly thinking
+(5), which asking again does not mend. Where to look: in the 102 recorded trials of seven
+small models no answer was cut off, so the trial has to be long answers asked for on
+purpose, with `max_tokens` small.
 
 ## X18. A second model when the first cannot answer
 
@@ -1275,6 +1346,11 @@ text), and for every prototype above that a person could not reach.
 **Still to decide.** Everything H3 and G13 ask. Whether a table like this stays after 1.0
 as the place where the next prototypes are tried. The names: `[experimental]`,
 `corduroy experiments`, `--attach`, the `x-` kinds.
+
+**What ends it.** The table stays while there is a prototype to switch on. At 1.0 *the
+person decides* whether it stays after: it passes if someone other than its author turned a
+switch on and wrote down what they found, since that is what it is for. If nobody has, the
+table goes with the last prototype and what is tried after 1.0 is tried in a build.
 
 ## X20. The agent driven over the Agent Client Protocol
 
@@ -1417,6 +1493,13 @@ Whether the mode that stays up is a command of its own, with front ends turned o
 agent file, or the one command that names its front end. The names: `acp`, `x-acp-agent`,
 `acp-<n>`. What of 2 to 5 changes here, since each is corduroy's shape meeting the
 protocol's: a session's directory and servers, an answer that lasts, a tool's kind.
+
+**What ends it.** *The person's to decide* whether it is in 1.0 (H16, P14). It passes if an
+editor that speaks the protocol, and was not written with corduroy in mind, does an hour's
+ordinary work through it: a prompt, a permission asked for and answered, a stop, and the
+session taken up again the next day. Each thing the editor could not do is written here as
+found. It fails if that needs a method of the protocol corduroy's shape cannot give (2 to
+5).
 
 ## X21. Another harness connected as a plugin
 
@@ -1613,6 +1696,13 @@ The names: the tool
 an entry and `permissions`. Whether a harness is connected at start, to be found broken
 early, or at first use, as here.
 
+**What ends it.** It is one of the proofs the freeze waits on, so it ends when it has proved
+it: with a real harness of each of two makers at the other end, a task handed over, this
+side killed and started again, and the answer received; and a stop here that stops the work
+there. It fails if a restart loses the answer with both (2): then the first proof is given
+to a harness that keeps its sessions, and the design says what is not promised of one that
+does not.
+
 **Seen once, not yet looked into** (1 December 2026). One of its tests,
 `a_harness_connected_as_allowed_is_given_what_it_asks_for_by_a_gate_of_its_own`
 (`crates/corduroy-acp/tests/connected.rs`), failed once in CI with "nothing was decided":
@@ -1679,6 +1769,11 @@ corduroy init --url http://127.0.0.1:8080/v1 --model lfm3-1.7b
 **Still to decide.** Everything H18 asks. The options' names, and whether a vendor's word
 and these belong to one command.
 
+**What ends it.** *The person's to decide:* what a command takes is what a person sees. It
+passes if an agent given nothing but `corduroy help` and a model's address sets corduroy up,
+and `doctor` agrees, with no file edited by hand, three times of three. It fails if it edits
+the file all the same.
+
 ## X23. The process that holds the log is named
 
 *For:* [H17](open-questions.md#h17-what-reaches-a-run-that-another-process-drives). Open:
@@ -1716,6 +1811,11 @@ process to signal, from the refusal or from the log, which it reads alongside.
 
 **Still to decide.** Everything H17 asks; whether the id belongs in the log at all, or
 beside it.
+
+**What ends it.** *The person's to decide:* the id is in the log or beside it. It passes if
+two terminals on one workspace, told of each other by it, are enough for a person to stop
+the right one. It fails if the id is wrong where it matters: after a crash, in a container,
+or on another machine's folder; then a lock file says it, and the log does not.
 
 ## X25. The page's reads as JSON, for another front end
 
@@ -1814,6 +1914,13 @@ not a browser does, and `the_page_serves_its_reads_as_json_only_where_the_switch
 make it a wire format (design says none freezes with 1.0); whether writes beyond the three
 posts belong on the page at all (continuing or stopping an unfinished run, removing a
 session, branching one); and whether the projection of finding 1 is the harness's.
+
+**What ends it.** *The person's to decide:* it is a contract with front ends nobody here
+writes. It passes if a front end other than the page (a phone's, a desktop shell's) is built
+on these reads alone. It fails if that one needs the scripts the page loads, or a read this
+lacks that would give away what a gate keeps back. With neither by 1.0, it stays a switch
+and is promised to nobody.
+
 ## X26. Packages the agent writes
 
 *For:* [I6](open-questions.md#i6-what-does-the-agent-extends-itself-need-at-10), with
@@ -2098,6 +2205,12 @@ process continues it.
 its own bound; whether the scheduler is a kind of the standard set or the first package of
 its kind.
 
+**What ends it.** It passes, as an extension of the standard set, if someone keeps it on for
+a month and what they set comes back when it was due, in the same process or a later one
+(both are tested in `crates/corduroy-cli/tests/scheduler.rs`). *What a tool is offered in the
+default agent is the person's to decide.* It fails if what people want is work done while no
+agent runs, which is the operating system's scheduler and a `corduroy run`.
+
 ## X28. An add-on that shapes what the model is sent
 
 *For:* [G19](open-questions.md#g19-who-decides-what-the-model-sees). Decided: what a step
@@ -2153,6 +2266,10 @@ and its next request carries the package's system prompt and leaves `bash` out, 
 
 **Still to decide.** Everything G19 leaves; whether the harness names the service, and
 under what (E18); what of the session an add-on is handed beyond the request.
+
+**What ends it.** It passes if an add-on that ships shapes a request through it and measures
+better for it than without. None does. It fails if by 1.0 none has: a service costs nothing
+to add after, as decided, and the switch is deleted.
 
 ## X29. The confined shell
 
@@ -2253,6 +2370,12 @@ The macOS runner sets it for the shell tests, which exercise the Seatbelt profil
 come next on Linux (and through bubblewrap or the kernel's own code); how a refused host is
 put to the person; whether the system's folders read (`SYSTEM` in `confine.rs`) are the
 right list on each system.
+
+**What ends it.** It is the default agent's shell, so it ends when it has been lived in: a
+month of ordinary work on Linux and on macOS where every refusal a person met was one they
+would have wanted, or was mended by a line of the agent file that the refusal named. What
+Windows gets is *the person's to decide* (H10). It fails on a system where people turn it
+off to get work done; that system goes back to the plain shell, and says so.
 
 ## X30. Prompt parts that vary, sent last
 
@@ -2386,6 +2509,13 @@ beside others, or beside itself); whether each `tool/start` stays a commit of it
 what two calls to one kernel do; and whether `Run::call_tool` and `Run::record_results`
 are the shape of the single call the decision asks for.
 
+**What ends it.** What a small model gains is nothing that can be seen: a shipped tool that
+only reads takes milliseconds, and calls to one add-on do not overlap (1). It passes, on by
+default, if an agent with two slow read-only tools of an MCP server or of two add-ons spends
+a tenth less time over ten ordinary runs (`corduroy report`). It fails, and the switch and
+its layer are deleted, if no such agent turns up by 1.0. `Run::call_tool` stays either way:
+every call is made through it.
+
 ## X33. A tool call that reports how far it has got
 
 *For:* [E14](open-questions.md#e14-can-a-running-tool-report-progress). Open: the shape of
@@ -2461,6 +2591,12 @@ between `tool/start` and `tool/result`. `a_cells_lines_are_reported_while_it_run
 whether a report is part of the result (2); whether the grain is the model's or a
 setting of its own; and whether an add-on's own code gets an interface (E14's decided
 direction), now that the case it was for is met without one.
+
+**What ends it.** The topic `tool/progress` is the log's format, and so *the person's to
+decide*. It passes if, watching a build or a download of a minute or more, a person can say
+from what is shown whether to wait or to stop it, and the log of a day's use grew by less
+than a hundredth for it. It fails if what is shown is only the tail of the output, which the
+terminal could show without a topic.
 
 ## X34. An answer looked at before it is recorded
 
@@ -2580,6 +2716,12 @@ off, since neither imports `log-read`.
 needs no import (1); the grant a gate needs (4); and where what each add-on hears is kept
 for `check` to list (5).
 
+**What ends it.** *The person's to decide:* it refuses an add-on that loads today. It
+passes, and becomes the only way, if the shipped add-ons and the examples start with it on
+with no grant they would not need for what they read (they do now, but for the gate of 4),
+and what each hears is in `corduroy check`. It fails if it makes `log-read` granted to
+add-ons that never read the log; then hearing is a capability of its own.
+
 ## X38. An add-on replaced while the agent runs
 
 *For:* [F8](open-questions.md#f8-can-an-add-on-be-replaced-while-the-agent-runs), whose
@@ -2632,6 +2774,13 @@ start and that the old goes on.
 **Still to decide.** Whether `Requests` gains `replace` (1); whether a replacement waits,
 bounded, for calls on the old instance and hands over what it queued (2); what becomes of
 children (3); and whether the command watches files or replaces only when asked.
+
+**What ends it.** It passes, and `App::replace` is no longer a prototype, if an add-on
+rebuilt twenty times under a session that is calling it loses no event and answers every
+call, or says which it did not. As it stands a call under way on the old one is not waited
+for (2), so that is to be built first. *Whether the command does it by itself is the
+person's to decide.* It fails if children cannot be kept (3) without the tree knowing of
+versions.
 
 ## X39. A guard declared before it starts
 
@@ -2705,6 +2854,13 @@ the manifest's word for a package's points (2, [H7](open-questions.md#h7-which-n
 how to declare shared prompt contributions and service names
 (3, [D14](open-questions.md#d14-how-are-shared-prompt-parts-and-service-names-authorized)); and a bound on
 depth (5, [F9](open-questions.md#f9-is-how-deep-add-ons-load-add-ons-bounded)).
+
+**What ends it.** *The person's to decide:* `gates` is a key of the agent file and stops an
+add-on that starts today. It passes, and becomes the only way, once a guard that nobody
+declared cannot refuse a call in any of the arrangements `tests/plugin_depth.rs` builds, the
+default agent starts with it on, and a loader can name what its child would guard (1). It
+fails if that last needs a change to `add-ons` that an add-on already built would not
+survive.
 
 ## X40. The harness in a web page
 
@@ -2867,6 +3023,12 @@ headers stops an API people use.
 add-on host moves out from behind `std` (1); whether a kernel cell may wait (2); and the
 trait G26 asks for (3).
 
+**What ends it.** *The person's to decide:* whether a browser is a platform 1.0 says
+anything of (H10). It passes if a page built on it by someone else (a lesson, which is what
+it is for) runs offline through a whole task, and the add-on host's contract, moved out from
+behind `std` (1), is kept by both hosts under one check. It fails if keeping it costs the
+loop a case of its own for a browser; then it goes to a repository of its own.
+
 ## X44. A timer the host hands in
 
 *For:* [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives), whose
@@ -2921,6 +3083,12 @@ unless a host hands one in; not a switch, since the command has its thread.
 **Still to decide.** G26's: whether the trait is one with three parts or three of one each
 (this is the second alone, and stood by itself), whether the `tokio` feature becomes a
 default implementation of it, and whether a provider is told that its request was dropped.
+
+**What ends it.** It passes if one more host that is not Tokio needs it: the web page (X40)
+wakes a request at its time limit by it, or a microcontroller does. Then it is the second
+part of the trait of G26, and is written there. It fails if the page would rather end the
+request from JavaScript: then `with_timer` goes, and the limit is held on Tokio and by
+whoever drives the harness.
 
 ## What is missing
 
