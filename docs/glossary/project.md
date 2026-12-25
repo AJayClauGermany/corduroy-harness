@@ -278,9 +278,10 @@ fewest tools, and the bench's `--lean`.
 
 ### conformance
 
-**Prototype (X12).** Checks of someone else's log store, HTTP client or kernel against the
-rules of the trait it implements, each returning the rules found broken
-(`corduroy-conformance`).
+Checks of a log store, an HTTP client, a kernel or an add-on host against the rules of the
+trait it implements, each returning the rules found broken (`corduroy-conformance`). Built,
+and used by the tests here; whether it is published for others is open
+([A12](../open-questions.md#a12-is-there-a-conformance-kit)).
 
 ### root workspace
 

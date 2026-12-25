@@ -342,12 +342,25 @@ is internal.
 
 *Direction.* A public test suite per trait an extension implements, in the stable set.
 
-*Prototype.* [X12](prototypes.md#x12-checks-for-what-someone-else-implements): a crate of
-checks for a store, an HTTP client and a kernel, which what ships passes and which catches
-a client that follows a redirect, a kernel deaf to a stop and a store that forgets where
-numbering carries on. It found that the rule that matters most (a batch whole or not at
-all) cannot be checked from outside a store, that stores share no way of being opened, and
-that a provider's rules are not a kit's to check.
+*Built.* `corduroy-conformance`: a function for each of four traits (`Log`, `HttpClient`,
+`Kernel`, `AddOnHost`), handed the implementation, which returns every rule it found broken.
+It holds what ships to its rules, here and in `corduroy-js`, and catches implementations that
+break one rule each. It has no test framework in it and needs nothing the core keeps to
+itself, so it could be published as it is. What it cannot do bears on whether it should be:
+
+- That a batch is stored whole or not at all is about what a crash leaves, and a check that
+  is handed a store cannot crash it. A store could offer a way to cut a write short, or the
+  rule is left to prose.
+- Stores share no way of being opened, so the store and how it is opened are checked
+  together.
+- That a process starts from an empty environment, and the cap on a cell's output, are not
+  checked.
+- A provider has no check: its rules need a fake of each API it speaks, which is its own
+  test.
+
+*Still to decide.* Whether it is published at 1.0 and for which traits, and whether its rules
+are the contract, so that passing is what "implements `Log`" means, or an aid beside the
+documentation.
 
 ## B. Core: types and traits
 

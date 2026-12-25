@@ -42,7 +42,6 @@ flowchart TB
     direction LR
     corduroy_acp["corduroy-acp"]
     corduroy_cabi["corduroy-cabi"]
-    corduroy_conformance["corduroy-conformance"]
     corduroy_experimental["corduroy-experimental"]
     corduroy_folder["corduroy-folder"]
     corduroy_web["corduroy-web"]
@@ -87,7 +86,7 @@ flowchart TB
 | `corduroy-cabi` | prototype | A prototype: extensions for the corduroy harness written against a C interface. |
 | `corduroy-chatgpt` | extension | Sign in with ChatGPT for the corduroy harness: a ChatGPT plan as a secret a provider sends, signed in to through the browser and renewed as it runs out. |
 | `corduroy-cli` | host | The corduroy command: an agent described by a file, run in a terminal. |
-| `corduroy-conformance` | prototype | A prototype: checks that a log store, an HTTP client, a kernel and an add-on host written by someone else keep the rules of the traits corduroy gives them. |
+| `corduroy-conformance` | support | Checks that a log store, an HTTP client, a kernel and an add-on host written by someone else keep the rules of the traits corduroy gives them. |
 | `corduroy-core` | core | Dependency-free core of the corduroy harness: plugin contexts, capabilities, the event stream and the registries plugins contribute to. |
 | `corduroy-experimental` | prototype | A prototype: the prototypes a person switches on from an agent file's [experimental] table, each an extension kind beginning with x-, promised to nobody. |
 | `corduroy-folder` | prototype | A prototype: a folder with a file for each session as the durable log behind a corduroy event stream. |

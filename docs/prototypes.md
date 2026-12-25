@@ -66,7 +66,6 @@ remain opt-in even where the underlying mechanism now belongs to the harness.
 | [X9](#x9-an-ask-that-reaches-a-person-anywhere) | [C15](open-questions.md#c15-can-a-person-answer-an-ask-at-add-onload), [E16](open-questions.md#e16-are-loads-by-an-add-on-durable) | An ask at `add-on/load` or `session/start` that is recorded, answered by a person, and found answered when the same is asked for again | `corduroy-core` (`gate`), `src/asks.rs`, `corduroy-wasm` |
 | [X10](#x10-an-agent-built-from-the-core-and-the-loop-alone) | [G5](open-questions.md#g5-which-harness-types-are-in-the-stable-set), [G22](open-questions.md#g22-is-the-event-stream-the-only-way-to-observe-a-run) | A help desk built from the public surface and nothing shipped, with what the surface does not give held down beside it | `tests/embedder.rs` |
 | [X11](#x11-the-log-as-a-folder) | [C21](open-questions.md#c21-what-does-the-stream-hold-once-a-store-keeps-part-of-the-log-back), [C13](open-questions.md#c13-what-may-a-session-id-contain) | The second store: a file for each session, read when asked for, and the command run over it | `crates/corduroy-folder`, `corduroy-jsonl` (`line`) |
-| [X12](#x12-checks-for-what-someone-else-implements) | [A12](open-questions.md#a12-is-there-a-conformance-kit) | Checks of a log store, an HTTP client and a kernel against their traits' rules | `crates/corduroy-conformance` |
 | [X13](#x13-a-bound-on-a-tool-call) | [G15](open-questions.md#g15-how-does-the-harness-bound-a-tool-call) | The harness stops waiting for a tool call that outlasts a bound, and tells the tool and the model | `src/tools.rs`, `src/stop.rs` |
 | [X14](#x14-a-message-for-a-session-that-is-working) | [G24](open-questions.md#g24-what-form-does-the-queue-take) | A message for a busy session kept in the log, said after the run or before the model's next request | `src/session.rs`, `src/outside.rs`, `src/harness.rs` |
 | [X16](#x16-two-shapers-to-turn-on) | [G19](open-questions.md#g19-who-decides-what-the-model-sees) | Old tool results sent as stubs, and tools described in a sentence | `corduroy-experimental` (`shapers`) |
@@ -92,7 +91,7 @@ remain opt-in even where the underlying mechanism now belongs to the harness.
 | [X40](#x40-the-harness-in-a-web-page) | [P14](open-questions.md#p14-how-does-it-reach-people), [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives), [F7](open-questions.md#f7-is-the-contract-of-every-add-on-host-written-in-the-core) | The core and the loop built for `wasm32-unknown-unknown` and bound to JavaScript, a web page as the host, and the shipped add-ons on the browser's own WebAssembly engine | `crates/corduroy-web`, `web/`, `scripts/web.sh`, `.github/workflows/web.yml` |
 | [X44](#x44-a-timer-the-host-hands-in) | [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives) | The host's timer, handed to the harness, wakes a model request at the run's time limit, on any build | `src/timer.rs`, `src/stop.rs` (`within_timed`), `src/harness.rs` (`Harness::with_timer`), `tests/limits.rs` |
 
-[What is missing](#what-is-missing) gathers, in one list to work from, what X10 to X12,
+[What is missing](#what-is-missing) gathers, in one list to work from, what X10, X11,
 X20, X21 and X25 to X27 found the core and the loop do not give yet.
 
 ## Switching them on
@@ -756,7 +755,7 @@ cargo nextest run -p corduroy-cli --test folder_store
   `sessions remove` refused a log that was not a file.
 - *Each file is a log the single-file store reads,* so whatever reads one reads a session.
 - *Protected paths need nothing new:* a protected path covers what is below it.
-- *It keeps every rule [X12](#x12-checks-for-what-someone-else-implements) checks.*
+- *It keeps every rule `corduroy-conformance` checks.*
 
 **What it found.**
 
@@ -819,76 +818,6 @@ unfinished sessions handed over) and then: every test of the command passes over
 less than a tenth of the bytes the one file does. It fails if finding the unfinished
 sessions needs every file read; then the one file is the store at 1.0 and this is deleted.
 Which of the two is the default is *the person's to decide*.
-
-## X12. Checks for what someone else implements
-
-*For:* [A12](open-questions.md#a12-is-there-a-conformance-kit), which asks whether a store,
-a kernel, a provider and an HTTP client written by someone else have anything to test
-themselves against.
-
-**The form tried.** `crates/corduroy-conformance`: a function for each of three traits,
-handed the implementation, returning every rule it found broken. It depends on the core
-alone and has no test framework in it, so it runs inside the implementer's own test.
-
-| Trait | Rules checked |
-| --- | --- |
-| `Log` | what was committed is read back byte for byte by a stream opened afterwards; numbering carries on after the last event stored; times do not run backwards across an opening; a read is complete, in order and paged, for a session, for topics and with a filter; a commit of nothing stores nothing; a second opening is refused |
-| `HttpClient` | a redirect is returned and not followed; the request is sent as given; an error status is a response; it stops waiting at the timeout |
-| `AddOnHost` | what the probe's code asks for is said when it is loaded; not granted it, the probe does not start; its tool is `<add-on>__<tool>`, or the bare name it is given; a read within the grant is made; one beyond it, or of a protected path, is refused and recorded as `capability/denied` (`add_on::check`, with a probe add-on in the add-on host's own form: `add-ons/probe` for the reference one) |
-| `Kernel` | what one cell sets is there for the next; a failing cell is a status; `reset` throws the state away; a cell past its timeout ends as timed out and the next cell runs; a cell ends when its run is asked to stop |
-
-**Try it.**
-
-```bash
-cargo nextest run -p corduroy-conformance
-```
-
-**What building it answered.**
-
-- *What ships keeps every rule:* the single-file store, the folder store, the `ureq`
-  client and the POSIX shell.
-- *It catches what it should.* A client that follows a redirect, a kernel that does not
-  look for a stop, and a store that hands over part of a log without saying where
-  numbering carries on are each written in its tests, and each is found to break the one
-  rule it breaks.
-- *The checks need nothing the core does not make public,* so they could be published
-  beside it.
-
-**What it found.**
-
-1. *The rule that matters most cannot be checked from outside.* "A batch is stored whole
-   or not at all" is about what a crash leaves, and a check that is handed a store cannot
-   crash it. The folder store's own tests do it by writing the files a crash would have
-   left, which only its author can. A kit can ask a store for a way to cut a write short,
-   or leave the rule to prose.
-2. *Stores have no common way of being opened.* `Log` says how a store is written to and
-   read; how one is made, and what it hands the stream, is each store's own. The only
-   shape they share is the stream they are opened as, which is also what
-   `Standard::with_log` takes. So the kit checks "the store and how it is opened"
-   together, and cannot hand a store a batch out of order to see it refused.
-3. *One writer is a rule only some stores can keep.* A store in memory keeps every rule
-   but that one. Whether it is a rule of `Log` or of a file was C18, decided since: one
-   process writes a workspace's log
-   ([What the record promises](design.md#what-the-record-promises)). Whether the kit holds a
-   store in memory to it is the kit's to say.
-4. *A kernel's rules are split between its trait and the current call.* That a cell ends on
-   a stop is said on `KernelError::Stopped`, and how a kernel learns of one
-   (`call::stopping`, on the thread that called it) is said elsewhere. A kernel that runs
-   its cell on another thread does not see the stop unless it carries the call there
-   (`call::carry`).
-5. *What a kernel starts could not be checked.* That a process starts from an empty
-   environment is a rule every kernel is held to, and checking it needs a program that
-   prints its environment on every platform promised. Nor is the cap on a cell's output
-   checked.
-6. *A provider has no check.* Its rules (every retry told, nothing retried twice, a reply
-   converted without loss) need a fake of each API it speaks, which is the provider's own
-   test and not a kit's.
-7. *Checking a kernel that breaks the stop rule takes as long as the check will wait,* six
-   seconds here. A kit is slow exactly where an implementation is wrong.
-
-**Still to decide.** Whether a kit is published at 1.0 and for which traits. Whether its
-rules are the contract, so that passing it is what "implements `Log`" means, or an aid
-beside the documentation. How a store offers a crash to be checked against (1).
 
 ## X13. A bound on a tool call
 
@@ -3093,7 +3022,7 @@ whoever drives the harness.
 ## What is missing
 
 What [X10](#x10-an-agent-built-from-the-core-and-the-loop-alone),
-[X11](#x11-the-log-as-a-folder), [X12](#x12-checks-for-what-someone-else-implements),
+[X11](#x11-the-log-as-a-folder), `corduroy-conformance`,
 [X20](#x20-the-agent-driven-over-the-agent-client-protocol),
 [X21](#x21-another-harness-connected-as-a-plugin),
 [X25](#x25-the-pages-reads-as-json-for-another-front-end), [X26](#x26-packages-the-agent-writes)
