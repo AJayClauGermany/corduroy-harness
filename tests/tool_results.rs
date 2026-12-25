@@ -11,8 +11,8 @@ use corduroy_harness::core::{
 };
 use corduroy_harness::errand::{self, Done};
 use corduroy_harness::message::decode;
-use corduroy_harness::scripted::{ScriptedProvider, say};
 use corduroy_harness::{Harness, Status};
+use corduroy_scripted::{ScriptedProvider, say};
 use serde_json::{Value, json};
 
 /// A reply in which the model asks for each of `calls` (id, tool) at once, with no input.

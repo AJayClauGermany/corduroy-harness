@@ -13,8 +13,8 @@ use corduroy_harness::core::{
     Context, EventStream, Message, Part, PluginError, Query, Role, SessionId, TOOLS, ToolSpec,
     Tools, plugin_fn, tool_fn,
 };
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Harness, HarnessError, MAIN, OUTSIDE, Outside, Queueing, Status};
+use corduroy_scripted::{ScriptedProvider, call, say};
 use serde_json::json;
 
 type Failure = Box<dyn std::error::Error>;

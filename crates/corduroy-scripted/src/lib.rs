@@ -1,4 +1,13 @@
 //! A model that replays a script, for tests and demos. No network, no LLM.
+//!
+//! A [`ScriptedProvider`] answers with the messages it was given, in order, and records what
+//! it was asked, so a test drives an agent through exactly the steps it means to look at.
+//! It is a [`Provider`] like any other, over what the loop offers everyone, and like the
+//! loop it needs neither the standard library nor any particular executor.
+
+#![no_std]
+
+extern crate alloc;
 
 use alloc::boxed::Box;
 use alloc::collections::VecDeque;
@@ -16,7 +25,7 @@ use serde_json::Value;
 
 use corduroy_core::{ModelReply, ModelRequest, Usage};
 
-use crate::provider::{Piece, Provider, ProviderError, Reports, pieces_of};
+use corduroy_harness::{Piece, Provider, ProviderError, Reports, pieces_of};
 
 /// What a [`ScriptedProvider`] was asked on one request.
 #[derive(Debug, Clone, PartialEq, Eq)]

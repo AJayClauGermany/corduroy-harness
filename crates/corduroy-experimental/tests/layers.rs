@@ -11,8 +11,8 @@ use corduroy_experimental::{ASK_AGAIN, CALLS_TOGETHER};
 use corduroy_harness::core::{
     Message, Plugin, Query, TOOLS, ToolCall, ToolSpec, Tools, plugin_fn, tool_fn,
 };
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Harness, Status};
+use corduroy_scripted::{ScriptedProvider, call, say};
 use corduroy_std::{Asked, Extensions, Places};
 use serde_json::{Value, json};
 

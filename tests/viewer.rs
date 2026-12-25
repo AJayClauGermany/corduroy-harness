@@ -10,9 +10,9 @@ use std::path::Path;
 use std::sync::Arc;
 
 use corduroy_harness::core::{EventStream, LogError, Message, Query, Scope, SessionId};
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Harness, removal};
 use corduroy_jsonl as jsonl;
+use corduroy_scripted::{ScriptedProvider, call, say};
 use corduroy_test_support::{add_on, bare_names, scratch};
 use corduroy_wasm::{WasmAddOn, WasmRuntime};
 use serde_json::{Value, json};

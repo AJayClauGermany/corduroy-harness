@@ -31,7 +31,7 @@
 //! The loop and its types are the harness's own: [`Message`](corduroy_core::Message) is what
 //! a conversation is made of, in the core, and a [`Provider`] answers a [`ModelRequest`] of
 //! them. Real providers, which convert to and from each model's API, are in
-//! `corduroy-providers`; [`scripted`] has one that replays a script, for tests. A run can be
+//! `corduroy-providers`; `corduroy-scripted` has one that replays a script, for tests. A run can be
 //! stopped from another task with [`Harness::stop`].
 //!
 //! # Without the standard library
@@ -49,7 +49,7 @@
 //!
 //! ```
 //! use std::sync::Arc;
-//! use corduroy_harness::scripted::{ScriptedProvider, call, say};
+//! use corduroy_scripted::{ScriptedProvider, call, say};
 //! use corduroy_harness::{Harness, Status};
 //! use corduroy_harness::core::{TOOLS, ToolSpec, Tools, plugin_fn, tool_fn};
 //! use serde_json::json;
@@ -97,7 +97,6 @@ pub mod message;
 pub mod outside;
 pub mod provider;
 pub mod reach;
-pub mod scripted;
 pub mod service_loop;
 pub mod session;
 pub mod setup;

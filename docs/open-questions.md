@@ -2264,9 +2264,7 @@ host wants and another does not:
   while the live channel itself is what a front end watches;
 - *asks put to a person outside a tool call* (`src/asks.rs`,
   [X9](prototypes.md#x9-an-ask-that-reaches-a-person-anywhere)), which only the gates at
-  `add-on/load` and `session/start` use;
-- *a model that replays a script* (`ScriptedProvider`), for tests and demos, in every
-  build of the loop.
+  `add-on/load` and `session/start` use.
 
 Moving one out is cheap before 1.0 and a change of the stable set after it
 ([G5](#g5-which-harness-types-are-in-the-stable-set)).
@@ -2288,7 +2286,9 @@ gets none by default.
 taken out of the standard set into a crate of their own (`corduroy-experimental`).
 
 *Built so far.* Compaction left the loop for the standard set (`corduroy_std::compaction`), and
-the order of the prompt parts for `corduroy-experimental`, both as layers.
+the order of the prompt parts for `corduroy-experimental`, both as layers. The model that
+replays a script (`ScriptedProvider`) left for a crate of its own, `corduroy-scripted`, and
+the WebAssembly add-on host, which the loop re-exported, is reached through its own crate.
 
 ## H. The standard set, the command and the agent file
 

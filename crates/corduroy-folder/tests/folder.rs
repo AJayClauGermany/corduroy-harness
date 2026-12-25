@@ -12,9 +12,9 @@ use corduroy_core::{
     ToolCall, ToolSpec, Tools, Verdict, plugin_fn, tool_fn,
 };
 use corduroy_folder::{FolderLog, SESSION_REMOVED, SESSION_START, file_name};
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Answer, Harness, HarnessError, MAIN, Status, removal};
 use corduroy_jsonl::line;
+use corduroy_scripted::{ScriptedProvider, call, say};
 use corduroy_test_support::scratch;
 use serde_json::json;
 

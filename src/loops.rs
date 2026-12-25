@@ -22,7 +22,7 @@
 //!
 //! ```
 //! use std::sync::Arc;
-//! use corduroy_harness::scripted::{ScriptedProvider, say};
+//! use corduroy_scripted::{ScriptedProvider, say};
 //! use corduroy_harness::{End, Harness, HarnessError, Loop, Run, Status, Step};
 //!
 //! /// Ask the model once, without tools, and take what it says.

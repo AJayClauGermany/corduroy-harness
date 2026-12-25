@@ -14,8 +14,8 @@ use corduroy_harness::core::{
     LogError, Message, ModelReply, ModelRequest, Query, Role, TOOLS, ToolCall, ToolSpec, Tools,
     Usage, plugin_fn, tool_fn,
 };
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Harness, Provider, ProviderError, Status};
+use corduroy_scripted::{ScriptedProvider, call, say};
 use corduroy_std::{Asked, Extensions, Places};
 use serde_json::{Value, json};
 

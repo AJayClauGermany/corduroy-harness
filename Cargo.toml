@@ -42,6 +42,8 @@ corduroy-providers = { path = "crates/corduroy-providers", version = "0.1.0" }
 corduroy-std = { path = "crates/corduroy-std", version = "0.1.0" }
 corduroy-experimental = { path = "crates/corduroy-experimental", version = "0.1.0" }
 corduroy-test-support = { path = "crates/corduroy-test-support", version = "0.1.0" }
+# A model that replays a script, for tests and demos.
+corduroy-scripted = { path = "crates/corduroy-scripted", version = "0.1.0" }
 # The core's lock when it is built without the standard library: the device supplies it.
 critical-section = "1.2.0"
 # Synchronous embedding: no async runtime, and no WASI, so add-ons get no ambient authority.
@@ -122,6 +124,7 @@ corduroy-backends = { workspace = true, features = ["std"] }
 # Extensions the demo and the tests plug in: a shell kernel, a log in a file and the
 # WebAssembly add-on host.
 corduroy-jsonl = { workspace = true }
+corduroy-scripted = { workspace = true }
 corduroy-shell = { workspace = true }
 corduroy-test-support = { workspace = true }
 corduroy-wasm = { workspace = true }

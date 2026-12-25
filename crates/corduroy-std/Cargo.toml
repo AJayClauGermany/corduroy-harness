@@ -34,5 +34,6 @@ serde = { workspace = true }
 serde_json = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
+corduroy-scripted = { workspace = true }
 tokio = { workspace = true }
 corduroy-test-support = { workspace = true }

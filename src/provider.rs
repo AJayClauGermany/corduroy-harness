@@ -17,7 +17,7 @@
 //!
 //! A [`Provider`] speaks the core's [`Message`](corduroy_core::Message)s. Whatever a model's API wants is the
 //! provider's business: `corduroy-providers` converts for the providers it builds, and
-//! [`ScriptedProvider`](crate::scripted::ScriptedProvider) needs no conversion at all.
+//! `corduroy-scripted`'s `ScriptedProvider` needs no conversion at all.
 
 use alloc::borrow::ToOwned;
 use alloc::boxed::Box;

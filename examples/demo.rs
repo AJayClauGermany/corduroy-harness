@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use corduroy_harness::Harness;
 use corduroy_harness::core::{Query, Scope};
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
+use corduroy_scripted::{ScriptedProvider, call, say};
 use corduroy_shell::shell_kernel;
 use corduroy_wasm::WasmRuntime;
 use serde_json::json;

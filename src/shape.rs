@@ -13,7 +13,7 @@
 //!
 //! ```
 //! use std::sync::Arc;
-//! use corduroy_harness::scripted::{ScriptedProvider, say};
+//! use corduroy_scripted::{ScriptedProvider, say};
 //! use corduroy_harness::{Harness, shape_fn};
 //!
 //! # tokio::runtime::Runtime::new()?.block_on(async {

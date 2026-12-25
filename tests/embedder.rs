@@ -72,7 +72,7 @@ impl Memory {
 }
 
 /// A model: what it will answer, in order, and what it was asked. Written against
-/// [`Provider`] here and not taken from `corduroy_harness::scripted`, since a provider is
+/// [`Provider`] here and not taken from `corduroy_scripted`, since a provider is
 /// the first thing an embedder writes.
 #[derive(Default)]
 struct Desk {

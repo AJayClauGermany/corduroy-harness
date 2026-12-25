@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 use corduroy_harness::core::{
     Query, SessionId, TOOLS, ToolError, ToolSpec, Tools, call, plugin_fn, tool_fn,
 };
-use corduroy_harness::scripted::{ScriptedProvider, call as ask, say};
 use corduroy_harness::{Harness, MAIN, Status};
+use corduroy_scripted::{ScriptedProvider, call as ask, say};
 use serde_json::{Value, json};
 
 /// A tool that waits for an answer that never comes, on a read with no timeout: only a

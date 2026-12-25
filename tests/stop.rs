@@ -10,10 +10,10 @@ use corduroy_harness::core::{
     Gate, Message, Query, SERVICES, Services, SessionId, TOOL_CALL, TOOLS, ToolError, ToolSpec,
     Tools, Verdict, plugin_fn, tool_fn,
 };
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{
     Harness, MAIN, ModelReply, ModelRequest, Provider, ProviderError, SESSIONS, Status,
 };
+use corduroy_scripted::{ScriptedProvider, call, say};
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 

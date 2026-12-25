@@ -16,8 +16,8 @@ use corduroy_harness::core::{
     CallError, FiberId, FiberState, GATES, Gate, Gates, Message, Plugin, PluginError, Query,
     SERVICES, Scope, Service, Services, TOOLS, Tools, Verdict, plugin_fn,
 };
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Harness, MAIN, Status};
+use corduroy_scripted::{ScriptedProvider, call, say};
 use corduroy_test_support::{add_on, scratch};
 use corduroy_wasm::{WasmAddOn, WasmRuntime};
 use serde_json::{Value, json};

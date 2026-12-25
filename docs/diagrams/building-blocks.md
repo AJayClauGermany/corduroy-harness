@@ -99,6 +99,7 @@ flowchart TB
 | `corduroy-mcp` | extension | MCP servers as corduroy plugins: each server's tools in the Tools registry, its process started through a kernel. |
 | `corduroy-page` | extension | The corduroy agent as a page in a browser, served on this machine: the log as it grows, and a gate's question answered there. |
 | `corduroy-providers` | extension | Model providers for the corduroy harness, from oi-kit-providers: Anthropic, OpenAI, Ollama and the providers Goose knows. |
+| `corduroy-scripted` | support | A model that replays a script, for tests and demos of a corduroy harness. |
 | `corduroy-shell` | extension | A persistent POSIX shell as a corduroy kernel. |
 | `corduroy-std` | extension | The standard extensions of the corduroy harness: what the shipped command carries over the core and the loop, for an ordinary computer. |
 | `corduroy-test-support` | support | Test helpers for the corduroy workspace: locating built add-ons and making scratch directories. |

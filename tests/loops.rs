@@ -5,10 +5,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
 use corduroy_harness::core::{Query, SessionId, TOOLS, ToolSpec, Tools, plugin_fn, tool_fn};
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{
     End, Harness, HarnessError, LOOPS, Loop, Loops, MAIN, Provider, Run, StandardLoop, Status, Step,
 };
+use corduroy_scripted::{ScriptedProvider, call, say};
 use serde_json::json;
 
 /// A harness around `model` with a tool, `shout`, that upper-cases its input.

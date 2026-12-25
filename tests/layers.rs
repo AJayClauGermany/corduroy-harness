@@ -9,11 +9,11 @@ use corduroy_harness::core::{
     CallError, EventStream, GATES, Gates, Message, PROMPTS, Plugin, Prompts, Query, SERVICES,
     Service, Services, SessionId, TOOLS, ToolResult, ToolSpec, Tools, Verdict, plugin_fn, tool_fn,
 };
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{
     Due, Effect, Harness, HarnessError, LAYERS, Layer, Layers, Loop, MAIN, Run, StandardLoop,
     Status, Step, Taken,
 };
+use corduroy_scripted::{ScriptedProvider, call, say};
 use serde_json::{Value, json};
 
 type Trace = Arc<Mutex<Vec<String>>>;

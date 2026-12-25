@@ -11,8 +11,8 @@ use std::time::Duration;
 use corduroy_harness::core::{
     Query, SessionId, TOOLS, ToolError, ToolSpec, Tools, call, plugin_fn, tool_fn,
 };
-use corduroy_harness::scripted::{ScriptedProvider, call as ask, say};
 use corduroy_harness::{Checkpoints, Harness, MAIN, Provider, Seen, Shown, Status};
+use corduroy_scripted::{ScriptedProvider, call as ask, say};
 use serde_json::{Value, json};
 
 /// A tool that reports three steps, a little apart, and then returns.

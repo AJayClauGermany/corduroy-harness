@@ -14,8 +14,8 @@ use corduroy_harness::core::{
     EventStream, GATES, Gate, Gates, Plugin, Query, SessionId, TOOL_CALL, TOOLS, ToolSpec, Tools,
     Verdict, plugin_fn, tool_fn,
 };
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Front, Harness, MAIN, Piece};
+use corduroy_scripted::{ScriptedProvider, call, say};
 use serde_json::{Value, json};
 
 /// What goes wrong in a helper, for the test to unwrap.

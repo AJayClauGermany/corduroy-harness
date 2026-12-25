@@ -40,4 +40,5 @@ corduroy-folder = { workspace = true }
 corduroy-js = { workspace = true }
 
 [dev-dependencies]
+corduroy-scripted = { workspace = true }
 corduroy-test-support = { workspace = true }

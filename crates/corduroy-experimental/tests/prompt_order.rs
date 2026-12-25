@@ -16,7 +16,7 @@ use corduroy_harness::core::{
     Context, Message, PROMPTS, PluginError, PromptPart, Prompts, TOOLS, ToolSpec, Tools, plugin_fn,
     tool_fn,
 };
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
+use corduroy_scripted::{ScriptedProvider, call, say};
 use corduroy_std::{Asked, Extensions, Places};
 use serde_json::json;
 

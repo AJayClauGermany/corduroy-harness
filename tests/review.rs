@@ -9,8 +9,8 @@ use std::process::Command;
 use std::sync::Arc;
 
 use corduroy_harness::core::{Query, Scope};
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Harness, provider};
+use corduroy_scripted::{ScriptedProvider, call, say};
 use corduroy_shell::shell_kernel;
 use corduroy_test_support::{add_on, bare_names, scratch};
 use corduroy_wasm::WasmRuntime;

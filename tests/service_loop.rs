@@ -8,8 +8,8 @@ use corduroy_harness::core::{
     CallError, Event, GATES, Gate, Gates, Message, Query, SERVICES, Services, Source, TOOL_CALL,
     TOOLS, ToolSpec, Tools, Verdict, plugin_fn, tool_fn,
 };
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Harness, HarnessError, Status};
+use corduroy_scripted::{ScriptedProvider, call, say};
 use serde_json::{Value, json};
 
 const ANY: &str = r#"{"type":"object"}"#;

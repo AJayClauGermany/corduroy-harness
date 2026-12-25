@@ -11,8 +11,8 @@ use corduroy_harness::core::{
     ToolOutput, ToolSpec, Tools, plugin_fn,
 };
 use corduroy_harness::errand::{self, Undone};
-use corduroy_harness::scripted::{ScriptedProvider, say};
 use corduroy_harness::{Harness, MAIN, Status};
+use corduroy_scripted::{ScriptedProvider, say};
 use serde_json::{Value, json};
 
 /// A harness over `events` whose tools `read` and `write` are errands of the plugin `ws`;

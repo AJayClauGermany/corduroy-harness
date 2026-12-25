@@ -289,8 +289,8 @@ two names for one thing.
 
 Compaction and the prompt order have left the loop over the step layer. These can follow, for
 plugins of the standard set (G35's direction): the checkpoints of what a model writes and
-what a tool reports (`hearing`, `tool_progress`), and `ScriptedProvider`, which goes to a
-test-support crate.
+what a tool reports (`hearing`, `tool_progress`). `ScriptedProvider` left on 25 December
+2026, for `corduroy-scripted`.
 
 ## A standard set that is only kinds
 

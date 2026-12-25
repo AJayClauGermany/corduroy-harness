@@ -17,8 +17,8 @@ use corduroy_harness::core::{
     Event, EventStream, Message, Query, Returned, Scope, SessionId, Source, TOOLS, ToolOutput,
     ToolSpec, Tools, plugin_fn, tool_fn,
 };
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Harness, MAIN, Status};
+use corduroy_scripted::{ScriptedProvider, call, say};
 use corduroy_test_support::{add_on, bare_names, scratch};
 use corduroy_wasm::{WasmAddOn, WasmRuntime};
 use serde_json::{Value, json};

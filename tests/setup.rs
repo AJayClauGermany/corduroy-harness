@@ -14,10 +14,10 @@ use corduroy_harness::core::{
     EventStream, GATES, Gate, Gates, Message, Query, SERVICES, Scope, Services, SessionId, TOOLS,
     ToolError, ToolSpec, Tools, Verdict, plugin_fn, tool_fn,
 };
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{
     End, Harness, HarnessError, LOOPS, Loop, Loops, MAIN, Run, SESSION_START, Setup, Status, Step,
 };
+use corduroy_scripted::{ScriptedProvider, call, say};
 use corduroy_test_support::{add_on, bare_names, scratch};
 use corduroy_wasm::{WasmAddOn, WasmRuntime};
 use serde_json::{Value, json};

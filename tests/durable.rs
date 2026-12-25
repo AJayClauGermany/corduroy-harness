@@ -11,9 +11,9 @@ use corduroy_harness::core::{
     Content, Context, Event, EventId, EventStream, Log, LogError, Message, Plugin, PluginError,
     Query, SessionId, TOOLS, ToolCall, ToolSpec, Tools, plugin_fn, tool_fn,
 };
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
 use corduroy_harness::{Due, Harness, HarnessError, Layer, MAIN, Run, Session, Status, Taken};
 use corduroy_jsonl as jsonl;
+use corduroy_scripted::{ScriptedProvider, call, say};
 use corduroy_test_support::scratch;
 use serde_json::{Value, json};
 

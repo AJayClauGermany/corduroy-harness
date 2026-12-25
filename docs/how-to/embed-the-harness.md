@@ -88,12 +88,13 @@ What to know:
 
 ## Test without a model
 
-`ScriptedProvider` answers with the messages you give it, in order, so a test drives the
+`ScriptedProvider`, in `corduroy-scripted`, answers with the messages you give it, in
+order, so a test drives the
 real loop, real plugins and real gates with no network:
 
 ```rust
 use corduroy_harness::Harness;
-use corduroy_harness::scripted::{ScriptedProvider, call, say};
+use corduroy_scripted::{ScriptedProvider, call, say};
 use serde_json::json;
 
 let model = ScriptedProvider::new([
