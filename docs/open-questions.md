@@ -1622,8 +1622,7 @@ price; what is done with a cost a provider states in another currency than the b
 and whether `Outcome` carries the total.
 
 *Prototype.* [X7](prototypes.md#x7-what-a-run-used-on-its-end): a `run/end` holds `used`,
-the run's own requests added up. It does not yet count an add-on's model calls, which the
-decision asks for, and holds no cost.
+the run's own requests and those add-ons made for its session, added up. It holds no cost.
 
 *Found by use.* [X21](prototypes.md#x21-another-harness-connected-as-a-plugin): what a connected harness spent on a task is in its own log and
 nowhere in this one, so a reader's sum over everything a run started has nothing to add

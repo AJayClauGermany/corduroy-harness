@@ -348,12 +348,14 @@ at.
 *Decided since (28 November 2026).* Both sums stay, and each says what it counts: a run's
 end holds what was spent in its session, the model calls add-ons made for it included, and
 the total over everything a run started is the report's
-([What a session runs on](design.md#what-a-session-runs-on)). The code here does not yet
-count an add-on's calls. Cost is in 1.0, in millionths of a currency, and is not here yet.
+([What a session runs on](design.md#what-a-session-runs-on)). Built on 25 December 2026: a
+run's end reads the plugins' `llm/response` events of its session once, as it is recorded,
+and the report counts the same ones. Cost is in 1.0, in millionths of a currency, and is not
+here yet.
 
 **The form tried.** A `run/end` gains `used`: `{"requests"}` and each count a `usage`
 event gives (`input_tokens`, `output_tokens` and the rest), added up over the model
-requests of the run that answered. It counts the session's own requests.
+requests of the run that answered: the session's own, and those plugins made for it.
 
 **What building it answered.**
 
@@ -364,9 +366,8 @@ requests of the run that answered. It counts the session's own requests.
 **What it found.**
 
 1. *The two sums differ, on purpose or not.* The report's sum has what the sessions a run
-   started used; a `run/end` has its own session's. Neither has what an add-on's own
-   model calls used (`summarize`, `review`, `compact`). So "what did this cost" has three
-   answers today, and a total the harness keeps has to say which it is. A child's budget
+   started used; a `run/end` has its own session's. Neither had what an add-on's own
+   model calls used (`summarize`, `review`, `compact`), and both do now. A child's budget
    met the same question, and is decided since: budgets nest.
 2. *Five tests compared a `run/end` exactly* and had to be told of the new field, the
    command's own among them. A program outside that does the same will notice. Adding a
@@ -379,14 +380,14 @@ requests of the run that answered. It counts the session's own requests.
 4. *Nothing reads it yet.* `Outcome` has no total, and the report still adds up by
    itself.
 
-**Still to decide.** Which requests a total counts. Whether `Outcome` carries it. The unit
-a cost is written in, which no count here settles.
+**Still to decide.** Whether `Outcome` carries the total, and how a cost is written beside
+it.
 
 **What ends it.** The sum on `run/end` is part of the log's format, so its fields are *the
 person's to decide*. It passes if, over the logs of an agent whose add-ons ask a model of
-their own, `run/end` and `corduroy report` give the same figures for one session. As it
-stands it fails, since an add-on's calls are not counted: that is to be built first, with
-the cost beside it. If nobody has read the field by 1.0, it goes, and the report's sum is
+their own, `run/end` and `corduroy report` give the same figures for one session, which they
+do since an add-on's calls are counted, and the cost is beside them, which it is not yet. If
+nobody has read the field by 1.0, it goes, and the report's sum is
 the only one.
 
 ## X8. A session that branches from another

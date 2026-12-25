@@ -108,14 +108,19 @@ const COUNTS: [(&str, &str); 5] = [
 ];
 
 /// What the model requests of `run`, a run of `session`, used in all: how many answered,
-/// and each count added up over those that gave it. The sessions the run started are in
-/// it. Nothing if no request answered.
+/// and each count added up over those that gave it. What add-ons asked a model is in it, and
+/// so are the sessions the run started. Nothing if no request answered.
 fn used(run: &[Event], session: &SessionId) -> Option<String> {
-    let answers: Vec<Value> = run
-        .iter()
-        .filter(|event| event.topic == "usage" && below(event, session))
-        .map(payload)
-        .collect();
+    let answers: Vec<Value> =
+        run.iter()
+            .filter(|event| below(event, session))
+            .filter_map(|event| match event.topic.as_str() {
+                "usage" => Some(payload(event)),
+                "llm/response" => Some(payload(event))
+                    .filter(|answer| answer.get("ok") == Some(&Value::Bool(true))),
+                _ => None,
+            })
+            .collect();
     if answers.is_empty() {
         return None;
     }
@@ -471,6 +476,13 @@ mod tests {
             r#"{"id":"c1","tool":"bash"}"#,
         );
         put(&stream, "other", Source::User, "message", "{}");
+        for answer in [
+            r#"{"model":"p/s","ok":true,"output_tokens":7,"output":"short"}"#,
+            r#"{"model":"p/s","ok":false,"output":"timed out"}"#,
+        ] {
+            let add_on = Source::Plugin("summarize".into());
+            put(&stream, "main", add_on, "llm/response", answer);
+        }
         let result = r#"{"id":"c1","tool":"bash","ok":false,"output":"no"}"#;
         put(&stream, "main", Source::Environment, "tool/result", result);
         put(&stream, "main", harness(), "model/request", asked);
@@ -483,19 +495,19 @@ mod tests {
             1,
         );
         assert!(
-            said.contains("run 1 of 1 in `main`: #1 to #8, 1.750s, failed 401 Unauthorized"),
+            said.contains("run 1 of 1 in `main`: #1 to #10, 2.250s, failed 401 Unauthorized"),
             "{said}"
         );
-        // What the run used in all: the one request that answered.
+        // What the run used in all: the one request that answered, and an add-on's.
         assert!(
-            said.contains("\nused 1 model request: 10 in, 5 out tokens\n"),
+            said.contains("\nused 2 model requests: 10 in, 12 out tokens\n"),
             "{said}"
         );
         let answered = "0.250s  model   p/m asked with 1 messages and 2 tools in `main`: \
                         answered: 10 in, 5 out, stop tool_calls";
         assert!(said.contains(answered), "{said}");
         assert!(
-            said.contains("0.500s  tool    bash (c1) in `main`: failed"),
+            said.contains("1.000s  tool    bash (c1) in `main`: failed"),
             "{said}"
         );
         assert!(

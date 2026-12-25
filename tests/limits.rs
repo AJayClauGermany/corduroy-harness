@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use corduroy_harness::core::{
-    Context, EventStream, Message, PluginError, Query, TOOLS, ToolCall, ToolSpec, Tools, plugin_fn,
-    tool_fn,
+    Context, Draft, EventStream, Message, PluginError, Query, Source, TOOLS, ToolCall, ToolError,
+    ToolSpec, Tools, plugin_fn, tool_fn,
 };
 use corduroy_harness::{
     Harness, HarnessError, MAIN, ModelReply, ModelRequest, Provider, ProviderError, Status,
@@ -352,6 +352,63 @@ async fn the_end_of_a_run_says_what_its_requests_used_in_all() {
     picked_up.plugin(plugin_fn("noop", &[TOOLS], noop));
     picked_up.continue_run(&MAIN.into()).await.unwrap();
     assert_eq!(total(&ends(&picked_up)[0]), total(&ended[0]));
+}
+
+/// What a plugin records of two calls it made to a model for the session: one answered, one not.
+fn ask_twice(events: &EventStream) -> Result<&'static str, ToolError> {
+    for answer in [
+        json!({"model": "p/small", "ok": true, "output_tokens": 30, "output": "x"}),
+        json!({"model": "p/small", "ok": false, "output": "no answer"}),
+    ] {
+        let draft = Draft::new(Source::Plugin("asker".into()), "llm/response")
+            .session(MAIN.into())
+            .payload(answer.to_string());
+        events
+            .emit(draft)
+            .map_err(|error| ToolError::Failed(error.to_string()))?;
+    }
+    Ok("asked")
+}
+
+/// What a plugin asked a model for a session is spent in that session: the end of its run
+/// has it, once, whichever process ends the run. A call that failed is not an answer.
+#[tokio::test]
+async fn the_end_of_a_run_counts_what_plugins_asked_a_model_for_it() {
+    let asker = |events: Arc<EventStream>| {
+        plugin_fn("asker", &[TOOLS], move |ctx| {
+            let events = Arc::clone(&events);
+            let spec = ToolSpec::new("noop", "Ask a model.", r#"{"type":"object"}"#);
+            let asks = tool_fn(spec, move |_input| ask_twice(&events));
+            ctx.injected::<Tools>(TOOLS)?
+                .register(ctx, "noop", Arc::new(asks))?;
+            Ok(())
+        })
+    };
+    let model = Counted::new([working("c1", 7), saying("done", 5), saying("again", 3)]);
+    let harness = Harness::new(model).unwrap();
+    harness.plugin(asker(Arc::clone(harness.events())));
+    harness.run("work").await.unwrap();
+    harness.run("more").await.unwrap();
+
+    let ended = ends(&harness);
+    let used = |end: &str| serde_json::from_str::<serde_json::Value>(end).unwrap()["used"].clone();
+    assert_eq!(
+        used(&ended[0]),
+        json!({"requests": 3, "input_tokens": 20, "output_tokens": 42})
+    );
+    // The next run is not charged for it.
+    assert_eq!(
+        used(&ended[1]),
+        json!({"requests": 1, "input_tokens": 10, "output_tokens": 3})
+    );
+
+    // Another process ends the first run: what the plugin asked before is in the log.
+    let all = harness.events().read(&Query::all()).unwrap();
+    let results = all.iter().position(|event| event.topic == "tool/result");
+    let survived = EventStream::load(all.into_iter().take(results.unwrap() + 1));
+    let picked_up = Harness::resume(Counted::new([saying("done", 5)]), Arc::new(survived)).unwrap();
+    picked_up.continue_run(&MAIN.into()).await.unwrap();
+    assert_eq!(used(&ends(&picked_up)[0]), used(&ended[0]));
 }
 
 /// A plugin with `deaf`, a tool that works for `millis` without looking for a stop, and

@@ -3980,8 +3980,7 @@ the step it waits on is done.
     refusing a file they have not seen; a child started without holding its starter;
     `Kernel` taking `&self` and told when a session is over, with `Cell` and `Spawn` able to
     grow and a spawned process given a narrower reach; the add-on host's bound on a cell's
-    time; budgets that nest, with depth among them; a run's end counting the model calls
-    add-ons made for its session; cost, in millionths of a currency, priced from the agent
+    time; budgets that nest, with depth among them; cost, in millionths of a currency, priced from the agent
     file where a provider states none. To spike: code in a kernel calling the agent's tools
     through the kernel.
 20. The rest of this round. *Decided, not built:* in [what the record
