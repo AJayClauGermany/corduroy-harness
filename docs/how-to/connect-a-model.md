@@ -171,11 +171,12 @@ The script knows a few other small models by name (`scripts/local-model.sh model
 
 A model served on this machine reports nothing about itself. State what it holds, under the
 name you gave as `model`, so that `compact` condenses a long conversation before the context
-fills (it starts at three quarters of it):
+fills (it starts at three quarters of it). It is the size the server was started with, which
+for the script is `CORDUROY_LOCAL_MODEL_CTX`, 32768 unless set:
 
 ```toml
 [providers.main.models.local]
-context_tokens = 16384
+context_tokens = 32768
 ```
 
 [`examples/local-model/corduroy.toml`](../../examples/local-model/corduroy.toml) is a whole

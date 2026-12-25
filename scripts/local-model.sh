@@ -24,7 +24,10 @@
 #   CORDUROY_LOCAL_MODEL_DIR    cache for the build and the model (~/.cache/corduroy/local-model)
 #   CORDUROY_LOCAL_MODEL_PORT   port on 127.0.0.1 (8080); one server a port, so several models
 #                               can be served side by side
-#   CORDUROY_LOCAL_MODEL_CTX    context window in tokens (16384)
+#   CORDUROY_LOCAL_MODEL_CTX    context window in tokens (32768, which every model below can
+#                               hold); the agent file's `context_tokens` is to say the same.
+#                               Over 16384 it takes 0.3 GB more memory for lfm3-1.7b and
+#                               1.8 GB more for the qwen3 models
 #   CORDUROY_LOCAL_MODEL_CACHE  the server's prompt cache in MiB (1024)
 #   CORDUROY_LOCAL_MODEL_REPO, CORDUROY_LOCAL_MODEL_FILE, CORDUROY_LOCAL_MODEL_SHA256
 #                               another GGUF to serve; without a SHA-256 it is not verified
@@ -58,7 +61,7 @@ IFS='|' read -r _ _ _ default_repo default_revision default_file default_sha256 
 
 dir=${CORDUROY_LOCAL_MODEL_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/corduroy/local-model}
 port=${CORDUROY_LOCAL_MODEL_PORT:-8080}
-ctx=${CORDUROY_LOCAL_MODEL_CTX:-16384}
+ctx=${CORDUROY_LOCAL_MODEL_CTX:-32768}
 cache=${CORDUROY_LOCAL_MODEL_CACHE:-1024}
 repo=${CORDUROY_LOCAL_MODEL_REPO:-$default_repo}
 file=${CORDUROY_LOCAL_MODEL_FILE:-$default_file}

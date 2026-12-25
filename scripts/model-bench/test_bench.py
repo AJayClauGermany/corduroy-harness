@@ -63,6 +63,20 @@ class Credentials(unittest.TestCase):
         self.assertEqual(generated["add-ons"][0]["grants"], base["add-ons"][0]["grants"])
         self.assertEqual(trial.agent_text.count("[secrets.work-anthropic_2]"), 1)
 
+    def test_a_server_it_starts_has_the_context_the_agent_files_state(self):
+        with (
+            mock.patch.dict(bench.os.environ),
+            mock.patch.object(bench.subprocess, "run") as run,
+        ):
+            bench.os.environ.pop("CORDUROY_LOCAL_MODEL_CTX", None)
+            bench.local_model("start", "lfm3-1.7b")
+            given = run.call_args.kwargs["env"]["CORDUROY_LOCAL_MODEL_CTX"]
+        for agent in set(bench.AGENTS.values()):
+            stated = tomllib.loads((bench.ROOT / agent).read_text())
+            local = stated["providers"].get("local", {}).get("models", {}).get("local")
+            if local:
+                self.assertEqual(str(local["context_tokens"]), given)
+
     def test_lean_agent_starts_from_its_own_file_and_names_no_add_on_twice(self):
         config = self.config(lean=True)
         with mock.patch.object(bench.Trial, "_own"):

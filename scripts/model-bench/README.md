@@ -169,7 +169,9 @@ and SHA-256 and served with the sampling its makers recommend:
 | `minicpm5-2b` | 2.5B | 4-bit, 1.6 GB | the largest here |
 
 All are served with a 16k context, as the agent file states, so that the models differ and
-the room they are given does not. To add one, add a line to `catalogue` in the script. To
+the room they are given does not. The bench asks the script for that when it starts a server
+(`--models`); one you start yourself has the script's default, 32k, unless
+`CORDUROY_LOCAL_MODEL_CTX=16384` is set. To add one, add a line to `catalogue` in the script. To
 run a model it does not know, serve it as an OpenAI-compatible endpoint and pass `--url`,
 `--label` and an `--out` beside the others (`<out>/<label>`), so that `--compare` finds it.
 

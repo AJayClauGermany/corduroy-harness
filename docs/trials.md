@@ -483,7 +483,7 @@ corduroy init ollama
 ```
 
 ```bash
-corduroy init --url http://127.0.0.1:8080/v1 --model lfm3-1.7b --context 16384
+corduroy init --url http://127.0.0.1:8080/v1 --model lfm3-1.7b --context 32768
 ```
 
 With `scripts/local-model.sh start` running, the second is a working agent as it stands:

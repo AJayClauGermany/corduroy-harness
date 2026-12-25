@@ -821,7 +821,7 @@ impl Served {
             ),
         };
         let reached = format!("base_url = \"{}\"\n{credential}", self.url);
-        let (stated, tokens) = self.context.map_or(("# ", 16384), |tokens| ("", tokens));
+        let (stated, tokens) = self.context.map_or(("# ", 32768), |tokens| ("", tokens));
         let holds = format!(
             "\n# What the model holds at once, as it is served. A long conversation is summarised, \
              and\n# what tools return is cut, to stay within it; not said, neither is.\n\
@@ -2554,7 +2554,7 @@ mod tests {
 
         // What it holds is written where it is known, and is a line to fill in where not.
         assert!(file.providers["main"].models.is_empty());
-        assert!(text.contains("# context_tokens = 16384"), "{text}");
+        assert!(text.contains("# context_tokens = 32768"), "{text}");
         let mut sized = served(None);
         sized.context = Some(32768);
         let file = AgentFile::parse(&sized.text()).unwrap();

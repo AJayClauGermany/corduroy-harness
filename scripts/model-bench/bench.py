@@ -49,6 +49,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 DEFAULT_URL = "http://127.0.0.1:8080/v1/chat/completions"
 LOCAL_MODEL = ROOT / "scripts/local-model.sh"
+# What every result was measured at, and what the agent files say: not the script's default,
+# which is larger, so that results from before and after it stay comparable.
+CONTEXT = "16384"
 MACOS = platform.system() == "Darwin"
 
 
@@ -1098,6 +1101,7 @@ def collect(
 def local_model(action: str, model: str, check: bool = True, port: int | None = None) -> str:
     """Run `scripts/local-model.sh` for one of the models it knows by name."""
     env = {**os.environ, "CORDUROY_LOCAL_MODEL": model}
+    env.setdefault("CORDUROY_LOCAL_MODEL_CTX", CONTEXT)
     if port:
         env["CORDUROY_LOCAL_MODEL_PORT"] = str(port)
     done = subprocess.run(
