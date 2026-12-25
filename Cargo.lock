@@ -518,7 +518,6 @@ dependencies = [
  "corduroy-experimental",
  "corduroy-folder",
  "corduroy-harness",
- "corduroy-js",
  "corduroy-providers",
  "corduroy-scripted",
  "corduroy-std",

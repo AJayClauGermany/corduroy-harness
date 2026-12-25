@@ -1,4 +1,4 @@
-//! The prototype add-on host that is not WebAssembly (F7; X36), held to the same checks
+//! The add-on host that is not WebAssembly, held to the same checks
 //! as the reference one, and to what a sandbox must take away.
 
 use std::path::PathBuf;

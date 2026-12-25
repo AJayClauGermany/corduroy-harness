@@ -1394,11 +1394,13 @@ Where the code stands. The order of work is done, as far as building it went:
    the add-on host's own form): what its code asks for, that one not granted it does not
    start, naming and bare names, a call within the grant, beyond it, and to a protected
    path.
-4. *An add-on host that is not WebAssembly* passes those checks, built from that crate and the core alone:
-   `corduroy-js`, JavaScript on QuickJS, behind the switch `js_add_ons`.
+4. *An add-on host that is not WebAssembly* passes those checks, built from that crate and
+   the core alone: `corduroy-js`, JavaScript on QuickJS, in about 800 lines. It is kept for
+   the tests and is in no command. It showed which of `Limits` every add-on host shares:
+   how long a call may run, how much memory an instance may hold, and how many times it is
+   started again.
 
-*Prototype.* [X36](prototypes.md#x36-an-add-on-host-that-is-not-webassembly) says what the
-second add-on host found. What does not match the decision yet:
+What does not match the decision yet:
 
 - *A load from an add-on stays with its loader's add-on host.* The add-on world's
   `load-request` has no `runtime`, so `add-ons.load` is handed to the loader's own
@@ -1411,6 +1413,10 @@ second add-on host found. What does not match the decision yet:
   its full one (`tool/named`), the `state` store rebuilt from `state/*` events, secrets as
   handles, and the queue that says `add-on/missed`. A second add-on host that offered those
   capabilities would write them again.
+- *What an engine gives for nothing is not checked.* QuickJS reaches no file, process or
+  network, but its `Date` reads the clock and its `Math.random` is randomness, both
+  capabilities, and `corduroy-js` takes them away by hand. `add_on::check` tries `fs-read`
+  alone, so it cannot see whether an add-on host did.
 - *Each capability is described once outside WIT* only by name: what each reaches and is
   scoped by is prose in [Sandboxing](design.md#sandboxing).
 

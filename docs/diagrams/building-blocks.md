@@ -45,7 +45,6 @@ flowchart TB
     corduroy_conformance["corduroy-conformance"]
     corduroy_experimental["corduroy-experimental"]
     corduroy_folder["corduroy-folder"]
-    corduroy_js["corduroy-js"]
     corduroy_web["corduroy-web"]
   end
   subgraph addons["Shipped add-ons: WebAssembly components, granted capabilities"]
@@ -93,7 +92,7 @@ flowchart TB
 | `corduroy-experimental` | prototype | A prototype: the prototypes a person switches on from an agent file's [experimental] table, each an extension kind beginning with x-, promised to nobody. |
 | `corduroy-folder` | prototype | A prototype: a folder with a file for each session as the durable log behind a corduroy event stream. |
 | `corduroy-http` | extension | An HTTP client for the corduroy http capability: one request, no redirects. |
-| `corduroy-js` | prototype | A prototype: an add-on host that is not WebAssembly, running JavaScript add-ons on QuickJS, built from the core's add-on contract alone. |
+| `corduroy-js` | support | For the tests: an add-on host that is not WebAssembly (JavaScript on QuickJS), built from the add-on contract alone, which holds that contract whole. |
 | `corduroy-jsonl` | extension | An append-only JSON Lines file as the durable log behind a corduroy event stream. |
 | `corduroy-keyring` | extension | The operating system's keyring for the corduroy harness: a secret kept in the macOS Keychain, the Windows Credential Manager or the Secret Service, and never in a file or the environment. |
 | `corduroy-mcp` | extension | MCP servers as corduroy plugins: each server's tools in the Tools registry, its process started through a kernel. |

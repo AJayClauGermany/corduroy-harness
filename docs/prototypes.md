@@ -91,7 +91,6 @@ remain opt-in even where the underlying mechanism now belongs to the harness.
 | [X32](#x32-told-of-a-stop-not-only-asking) | [B19](open-questions.md#b19-is-polling-the-only-way-to-learn-of-a-stop) | Notify work of a stop | `corduroy-core` (`call`) |
 | [X33](#x33-a-tool-call-that-reports-how-far-it-has-got) | [E14](open-questions.md#e14-can-a-running-tool-report-progress) | Report progress through the live channel and checkpoints | `src/tool_progress.rs` |
 | [X34](#x34-an-answer-looked-at-before-it-is-recorded) | [G28](open-questions.md#g28-can-a-loop-ask-the-model-and-look-before-the-answer-is-recorded) | Inspect a reply before keeping it | `corduroy-experimental` (`ask_again`) |
-| [X36](#x36-an-add-on-host-that-is-not-webassembly) | [F7](open-questions.md#f7-is-the-contract-of-every-add-on-host-written-in-the-core) | A second add-on host, JavaScript on QuickJS, built from the core's contract alone and held to the same checks as the reference one | `crates/corduroy-js`, `corduroy-conformance` (`add_on`), `corduroy-cli` (`experimental`) |
 | [X37](#x37-what-an-add-on-hears-held-to-its-grant) | [D13](open-questions.md#d13-how-do-session-grants-narrow-event-delivery) | What a WebAssembly add-on hears held to its `log-read` grant: refused at start, filtered at delivery | `corduroy-wasm` (`add_on/hearing`, `WasmRuntime::with_granted_hearing`), `corduroy-cli` (`experimental`, the default agent) |
 | [X38](#x38-an-add-on-replaced-while-the-agent-runs) | [F8](open-questions.md#f8-can-an-add-on-be-replaced-while-the-agent-runs) | `App::replace`, a plugin put in another's place in the tree, and the command replacing an add-on whose code changed before the next run | `corduroy-core` (`context`), `corduroy-cli` (`agent`, `command`, `experimental`) |
 | [X39](#x39-a-guard-declared-before-it-starts) | [D13](open-questions.md#d13-how-do-session-grants-narrow-event-delivery), [H19](open-questions.md#h19-may-a-run-go-on-without-a-part-that-did-not-start) | An add-on gates only the points its entry lists in `gates`, one an add-on loads only what its loader may; and every load shows the gates the loads that led to it | `corduroy-add-on` (`undeclared`, `Load`), `corduroy-wasm` (`WasmRuntime::with_declared_guards`), `corduroy-cli` (`experimental`, the default agent) |
@@ -134,7 +133,6 @@ prompt_order = "steady-first" # X30: prompt parts that vary are sent after those
 calls = "together"            # X31: a step's read-only tool calls are made side by side
 tool_progress = true          # X33: a running tool's reports are shown and checkpointed
 ask_again = 1                 # X34: an answer calling a tool not offered is set aside, once
-js_add_ons = true             # X36: an add-on in JavaScript, by `runtime = "x-js"`
 hearing = "granted"           # X37: an add-on hears only what its `log-read` grant reaches
 replace_add_ons = true        # X38: an add-on whose code changed is replaced before the next run
 guards = "declared"           # X39: an add-on gates only the points its entry lists in `gates`
@@ -915,7 +913,7 @@ alone and has no test framework in it, so it runs inside the implementer's own t
 | --- | --- |
 | `Log` | what was committed is read back byte for byte by a stream opened afterwards; numbering carries on after the last event stored; times do not run backwards across an opening; a read is complete, in order and paged, for a session, for topics and with a filter; a commit of nothing stores nothing; a second opening is refused |
 | `HttpClient` | a redirect is returned and not followed; the request is sent as given; an error status is a response; it stops waiting at the timeout |
-| `AddOnHost` | what the probe's code asks for is said when it is loaded; not granted it, the probe does not start; its tool is `<add-on>__<tool>`, or the bare name it is given; a read within the grant is made; one beyond it, or of a protected path, is refused and recorded as `capability/denied` (`add_on::check`, added for [X36](#x36-an-add-on-host-that-is-not-webassembly), with a probe add-on in the add-on host's own form: `add-ons/probe` for the reference one) |
+| `AddOnHost` | what the probe's code asks for is said when it is loaded; not granted it, the probe does not start; its tool is `<add-on>__<tool>`, or the bare name it is given; a read within the grant is made; one beyond it, or of a protected path, is refused and recorded as `capability/denied` (`add_on::check`, with a probe add-on in the add-on host's own form: `add-ons/probe` for the reference one) |
 | `Kernel` | what one cell sets is there for the next; a failing cell is a status; `reset` throws the state away; a cell past its timeout ends as timed out and the next cell runs; a cell ends when its run is asked to stop |
 
 **Try it.**
@@ -2762,71 +2760,6 @@ every answer, and a run cut short after an answer was set aside goes on knowing 
    bad call never reaches the conversation. The evals can say, with the switch on and off.
 
 **Still to decide.** Whether an answer set aside is in 1.0 in this form.
-
-## X36. An add-on host that is not WebAssembly
-
-*For:* [F7](open-questions.md#f7-is-the-contract-of-every-add-on-host-written-in-the-core),
-whose order of work ends with "a prototype add-on host that is not WebAssembly … built from
-the contract in the core alone", as the proof that the contract was moved whole.
-
-**The form tried.** `crates/corduroy-js`: `JsHost`, an `AddOnHost` that loads a JavaScript
-file setting a global `addOn` (`requires`, `activate(config)`, `callTool(name, input)`) and
-runs it on QuickJS (`rquickjs`). It depends on `corduroy-core`, `corduroy-backends` and
-`corduroy-add-on` and nothing of ours besides; every rule it keeps it takes from the last (naming, `missing`, `resolve`,
-`protects`, the topics). One thread owns each instance and takes one call at a time;
-what a call raises is committed once it returns, for the session the call served, and the
-current call is carried to that thread, so a stop ends a call. A call is bounded by
-QuickJS's interrupt and a memory limit (`Limits`: `call`, `memory_bytes`, `restarts`); past
-either, the instance is ended and started again at the next call (`add-on/trapped`,
-`add-on/restarted`), and stopped after its restarts (`add-on/stopped`). Only `fs-read` is
-built, as `host.fsRead.read(path)`. The switch `js_add_ons` adds it to the command's
-`Standard` as the kind `x-js`, for an `[[add-ons]]` entry with `runtime = "x-js"`.
-
-The checks it was held to came first: `corduroy-conformance`'s `add_on::check`, which the
-reference add-on host keeps with `add-ons/probe`, a component that imports `fs-read` alone.
-
-**Try it.** `cargo nextest run -p corduroy-js -p corduroy-conformance`, and
-[T29](trials.md#t29-an-add-on-in-javascript).
-
-**What building it answered.**
-
-- *The contract is whole for what was built.* `JsHost` keeps every rule the check holds an
-  add-on host to, with nothing taken from `corduroy-wasm`, in about 800 lines.
-- *The `Limits` every add-on host shares are three:* how long a call may run, how much
-  memory an instance may hold, and how many times it is started again. Fuel, table sizes,
-  instances and the cache are WebAssembly's ways of keeping the first two.
-- *A load picks its add-on host by `runtime` and nothing else*, and a command with the
-  switch off says which add-on hosts it has.
-
-**What it found.**
-
-1. *An engine's own globals reach outside.* QuickJS's intrinsics have no file, process or
-   network, but `Date` reads the clock and `Math.random` is randomness, both capabilities
-   (`clock`, `random`). They had to be taken away by hand, and the check cannot see that
-   they were: it tries `fs-read` only. What an engine gives for nothing is each add-on
-   host's to list, and the kit has no rule for it yet.
-2. *A load from an add-on cannot cross to another add-on host.* The world's `load-request`
-   has no `runtime`, so `add-ons.load` goes to the loader's own add-on host
-   (`AddOnHost::load` on it). The field is a change to a record, which the world allows
-   only as a new function or interface.
-3. *Several rules are still written once, in `corduroy-wasm`:* handing a tool between a bare
-   name and its full one (`tool/named`); this add-on host registers a bare name and records
-   no move. The `state` store rebuilt from `state/*` events, secrets as handles and the
-   `add-on/missed` queue were not needed for `fs-read` and were not written again; a second
-   add-on host that offered `state` would write a JSON reader of its own, since the core
-   has none.
-4. *The current call has to be carried.* An engine that is not `Send` runs on a thread of
-   its own, where `call::stopping` and the session are not seen unless the caller's call is
-   carried there (`call::carry`, [X6](#x6-the-current-call-carried-to-another-thread)).
-   Nothing makes an add-on host do it, and the check does not try a stop.
-5. *A trap is the add-on host's to define.* Here it is a call past its time or out of
-   memory, and a stop is not one. The events are the same as the reference add-on host's,
-   and their payloads (`reason`, `attempt`, `traps`) were matched by reading its code.
-
-**Still to decide.** Whether the conformance kit holds an add-on host to what its engine
-gives for nothing (1), and how: a probe that tries each capability it was not granted;
-whether `load-request` gains a `runtime` before the freeze (2); and whether the rules in (3)
-move to the core before a second add-on host ships.
 
 ## X37. What an add-on hears, held to its grant
 

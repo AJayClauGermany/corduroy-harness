@@ -1,11 +1,11 @@
 //! An add-on host that is not WebAssembly: JavaScript add-ons, run on `QuickJS`.
 //!
-//! **A prototype, promised to nobody** (F7 in `docs/open-questions.md`, decided and not yet
-//! built; `docs/prototypes.md`, X36, says what it found). It is the proof the order of work
-//! asks for: an add-on host built from the contract in `corduroy_add_on` alone, with
-//! nothing taken from `corduroy-wasm`. The agent file reaches it by the switch
-//! `js_add_ons = true` of its `[experimental]` table, which adds it to the command's
-//! `Standard` as the kind `x-js`, and an `[[add-ons]]` entry with `runtime = "x-js"`.
+//! **Not shipped, and for the tests.** It is the proof that the contract of every add-on
+//! host is written outside `corduroy-wasm`: this one is built from `corduroy_add_on` and the
+//! core, with nothing taken from the reference one, and passes the same checks
+//! (`corduroy_conformance::add_on`). A change to the contract that only WebAssembly could
+//! keep fails here. The command has no kind for it; a command of one's own could add it with
+//! `Standard::with_add_on_host`.
 //!
 //! An add-on is a script that sets a global `addOn`:
 //!

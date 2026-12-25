@@ -29,7 +29,6 @@
 //! packages = true               # add-ons the agent writes, as packages the person allows
 //! scheduler = true              # a tool call, the model's or an add-on's, waits for a time
 //! shaping = true                # the add-on that provides `shaping` shapes each request
-//! js_add_ons = true             # add-ons in JavaScript, by `runtime = "x-js"`
 //! hearing = "granted"           # an add-on hears only what its `log-read` grant reaches
 //! guards = "declared"           # an add-on gates only the points its entry lists in `gates`
 //! replace_add_ons = true        # an add-on whose code changed is replaced before the next run
@@ -135,10 +134,6 @@ pub struct Experimental {
     /// it was not offered, the answer set aside. 0, or left out, keeps every answer.
     #[serde(default)]
     pub ask_again: Option<u64>,
-    /// Whether an `[[add-ons]]` entry can name the add-on host for JavaScript,
-    /// `runtime = "x-js"`.
-    #[serde(default)]
-    pub js_add_ons: Option<bool>,
     /// `granted` to hold what each add-on hears to its `log-read` grant, `open` (or left
     /// out) for it to hear whatever it subscribes to.
     #[serde(default)]
@@ -199,7 +194,7 @@ pub struct Switch {
 }
 
 /// Every switch, in the order `corduroy experiments` lists them.
-pub const SWITCHES: [Switch; 22] = [
+pub const SWITCHES: [Switch; 21] = [
     Switch {
         key: "tool_seconds",
         question: "G15",
@@ -343,14 +338,6 @@ pub const SWITCHES: [Switch; 22] = [
                last answer is kept whatever it holds",
     },
     Switch {
-        key: "js_add_ons",
-        question: "F7",
-        takes: "true or false",
-        does: "an [[add-ons]] entry with runtime = \"x-js\" is a JavaScript add-on, run on \
-               QuickJS by an add-on host built from the core's contract alone; it may ask for \
-               fs-read and nothing else yet",
-    },
-    Switch {
         key: "hearing",
         question: "D13",
         takes: "\"granted\" or \"open\" (off)",
@@ -381,10 +368,17 @@ pub const SWITCHES: [Switch; 22] = [
 
 /// The switches there were, each with what became of it: a file that still has one is told
 /// so where it is read, and not only that no such key exists.
-const RETIRED: [(&str, &str); 1] = [(
-    "step_limit",
-    "every run is held to 1000 steps in a row that ask the model nothing",
-)];
+const RETIRED: [(&str, &str); 2] = [
+    (
+        "step_limit",
+        "every run is held to 1000 steps in a row that ask the model nothing",
+    ),
+    (
+        "js_add_ons",
+        "the command loads WebAssembly add-ons, and one in JavaScript is built into a \
+         component with corduroy-js",
+    ),
+];
 
 /// What became of the switch that `error`, met reading an agent file, says is not there.
 pub(crate) fn retired(error: &str) -> Option<String> {
@@ -438,26 +432,6 @@ pub(crate) fn acp_front(file: &mut AgentFile) -> Result<(), AgentError> {
     };
     file.extensions.insert(ACP_FRONT.to_owned(), entry);
     Ok(())
-}
-
-/// The kind of the add-on host for JavaScript, which `js_add_ons` adds: what an
-/// `[[add-ons]]` entry's `runtime` names. A prototype (F7 in `docs/open-questions.md`;
-/// X36 in `docs/prototypes.md`).
-pub const JS: &str = "x-js";
-
-/// The add-on host for JavaScript, made as `setup` says.
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "an add-on host is made as a `MakeHost`, which may fail"
-)]
-fn js_host(setup: &Setup) -> Made {
-    let host = setup
-        .protected
-        .iter()
-        .fold(corduroy_js::JsHost::new(&setup.root), |host, path| {
-            host.protect(path)
-        });
-    Ok(Arc::new(host))
 }
 
 /// The reference add-on host, made as `setup` says, holding what each add-on hears to its
@@ -520,7 +494,6 @@ impl Experimental {
             word(&self.calls, "in-order"),
             self.tool_progress.filter(|on| *on).map(|on| on.to_string()),
             count(self.ask_again),
-            self.js_add_ons.filter(|on| *on).map(|on| on.to_string()),
             word(&self.hearing, "open"),
             word(&self.guards, "open"),
             self.replace_add_ons
@@ -638,10 +611,8 @@ impl Experimental {
 
     /// `standard`, with the prototypes' kinds (`corduroy-experimental`'s, each beginning
     /// with `x-`), and as the table says: keeping the log as it does, or as a folder with a
-    /// file for each session (`corduroy-folder`, a prototype); building the page as it
-    /// does, or serving what it reads as JSON as well (`page_json`, a prototype); and with
-    /// the add-on host for JavaScript as the kind [`JS`] (`js_add_ons`, a prototype), where
-    /// it has add-ons at all.
+    /// file for each session (`corduroy-folder`, a prototype); and building the page as
+    /// it does, or serving what it reads as JSON as well (`page_json`, a prototype).
     #[must_use]
     pub fn standard(&self, standard: &Standard) -> Standard {
         // The prototypes' kinds, each beginning with `x-`, are there for every agent, as
@@ -654,9 +625,6 @@ impl Experimental {
         } else {
             standard
         };
-        if self.js_add_ons == Some(true) && standard.add_ons() {
-            standard = standard.with_add_on_host(JS, js_host);
-        }
         let (hearing, guards) = (self.granted_hearing(), self.declared_guards());
         if (hearing || guards) && standard.add_on_hosts().contains(&add_on_host::WASM) {
             standard = standard.with_add_on_host(add_on_host::WASM, move |setup: &Setup| {
@@ -833,7 +801,7 @@ mod tests {
              queue = \"steer\"\nstore = \"folder\"\n\
              packages = true\nscheduler = true\nshaping = true\npage_json = true\n\
              prompt_order = \"steady-first\"\ncalls = \"together\"\ntool_progress = true\n\
-             ask_again = 1\njs_add_ons = true\nloop = \"default\"\nhearing = \"granted\"\n\
+             ask_again = 1\nloop = \"default\"\nhearing = \"granted\"\n\
              guards = \"declared\"\nreplace_add_ons = true\n\
              [experimental.harnesses.other]\ncommand = \"corduroy\"\nargs = [\"acp\"]\n",
         )
@@ -917,7 +885,7 @@ mod tests {
              store = \"file\"\nloop = \"\"\nharnesses = {}\n\
              packages = false\nscheduler = false\nshaping = false\n\
              prompt_order = \"names\"\ncalls = \"in-order\"\ntool_progress = false\n\
-             ask_again = 0\njs_add_ons = false\n",
+             ask_again = 0\n",
         )
         .unwrap();
 
@@ -949,46 +917,6 @@ mod tests {
         assert!(error.contains("unknown field `program`"), "{error}");
         let error = wrong("[experimental]\ntool_second = 5\n");
         assert!(error.contains("unknown field `tool_second`"), "{error}");
-    }
-
-    #[test]
-    fn javascript_add_ons_are_loaded_where_the_switch_is_on() {
-        let workspace = corduroy_test_support::scratch("cli-js-add-ons");
-        std::fs::write(
-            workspace.join("hello.js"),
-            "var addOn = { requires: [], activate() { return { tools: [{ name: \"hi\", \
-             description: \"Says hi.\", inputSchema: { type: \"object\" } }] }; }, \
-             callTool(name, input) { return \"hi from \" + name; } };",
-        )
-        .unwrap();
-        let places = crate::agent::Places::new(workspace, None);
-        let entry = format!(
-            "[[add-ons]]\nname = \"hello\"\npath = \"{{workspace}}/hello.js\"\n\
-             runtime = \"{JS}\"\n"
-        );
-
-        // Off, the command has no add-on host of that kind.
-        let off = agent(&entry).unwrap();
-        let error = crate::agent::assemble(&off, &places)
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains("(it has: wasm)"), "{error}");
-
-        // On, the entry is loaded by it, and its tool answers.
-        let on = agent(&format!("{entry}[experimental]\njs_add_ons = true\n")).unwrap();
-        assert_eq!(
-            on.experimental.standard(&Standard::new()).add_on_hosts(),
-            ["wasm", JS]
-        );
-        let assembled = crate::agent::assemble(&on, &places).unwrap();
-        let said = assembled
-            .harness
-            .tools()
-            .get("hello__hi")
-            .unwrap()
-            .call("{}")
-            .unwrap();
-        assert_eq!(said.to_text(), "hi from hi");
     }
 
     #[test]
