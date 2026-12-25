@@ -154,7 +154,7 @@ the agent builds takes the place of model calls it used to make.
 work chosen is the standing account of where this project is: what is open, what is a
 prototype, what is decided and not built, and what is built, checked against the code and
 ending in what can be worked on next. It recurs with every change, and its first piece was
-done by hand: a [test](prototypes.md#x3-one-list-of-topics-checked) now holds the events
+done by hand: a test (`crates/corduroy-cli/tests/topics.rs`) now holds the events
 reference to the topics the code raises, where a person used to read both.
 
 - *How it should go.* At the start a model reads the pages and the code each time. As it

@@ -10,8 +10,8 @@ use corduroy_experimental::go_on::GO_ON as GO_ON_TEXT;
 use corduroy_experimental::input::INVALID;
 use corduroy_experimental::{FALLBACK, GO_ON, SHORT_TOOLS, TOOL_INPUT, TRIM_RESULTS};
 use corduroy_harness::core::{
-    Message, ModelReply, ModelRequest, Query, Role, StopReason, TOOLS, ToolSpec, Tools, Usage,
-    plugin_fn, tool_fn,
+    Message, ModelInfo, ModelReply, ModelRequest, Query, Role, StopReason, TOOLS, ToolSpec, Tools,
+    Usage, plugin_fn, tool_fn,
 };
 use corduroy_harness::{
     Harness, HarnessError, Outcome, Provider, ProviderError, ProviderErrorKind, Status, provider,
@@ -260,14 +260,79 @@ async fn tools_are_described_in_a_sentence() {
     );
 }
 
-/// A model that cannot be reached.
-struct Down;
+/// A model that never answers, failing so.
+struct Failing(ProviderErrorKind);
 
 #[async_trait]
-impl Provider for Down {
+impl Provider for Failing {
     async fn complete(&self, _request: &ModelRequest) -> Result<ModelReply, ProviderError> {
-        Err(ProviderError::new("connection refused").of(ProviderErrorKind::Unreachable))
+        Err(ProviderError::new("connection refused").of(self.0))
     }
+}
+
+/// A model that holds this many tokens and answers "Hello.".
+struct Holding(u64);
+
+#[async_trait]
+impl Provider for Holding {
+    async fn complete(&self, _request: &ModelRequest) -> Result<ModelReply, ProviderError> {
+        Ok(ModelReply::new(say("Hello."), Usage::default()))
+    }
+
+    fn describe(&self, _model: &str) -> ModelInfo {
+        ModelInfo::unknown().with_context(self.0)
+    }
+}
+
+/// How a run of `prompt` ends where the first model fails as `kind` and the second holds
+/// `tokens`.
+async fn fallen_back(
+    kind: ProviderErrorKind,
+    tokens: u64,
+    prompt: &str,
+) -> Result<Status, Failure> {
+    let harness = Harness::open(Arc::new(corduroy_harness::core::EventStream::new()))?
+        .with_provider("main+fallback")
+        .with_model("big");
+    harness.plugin(provider("main", Arc::new(Failing(kind))));
+    harness.plugin(provider("spare", Arc::new(Holding(tokens))));
+    let config = json!({"first": "main", "second": "spare", "model": "small"});
+    load(&harness, "main+fallback", FALLBACK, &config)?;
+    Ok(harness.run(prompt).await?.status)
+}
+
+// What the second model cannot mend, or would hide, ends the run as it did without one.
+#[tokio::test]
+async fn a_refused_key_and_a_request_the_second_cannot_hold_are_not_passed_on() {
+    let answered = Status::Finished {
+        answer: "Hello.".to_owned(),
+    };
+    for kind in [
+        ProviderErrorKind::Unreachable,
+        ProviderErrorKind::RateLimit,
+        ProviderErrorKind::Timeout,
+        ProviderErrorKind::Other,
+    ] {
+        assert_eq!(fallen_back(kind, 1000, "hello").await.unwrap(), answered);
+    }
+    for kind in [ProviderErrorKind::Auth, ProviderErrorKind::ContextOverflow] {
+        let ended = fallen_back(kind, 1000, "hello").await.unwrap();
+        assert!(matches!(ended, Status::Failed { .. }), "{kind}: {ended:?}");
+    }
+
+    let long = "word ".repeat(1000);
+    let ended = fallen_back(ProviderErrorKind::Unreachable, 1000, &long)
+        .await
+        .unwrap();
+    let Status::Failed { reason } = ended else {
+        panic!("{ended:?}");
+    };
+    assert!(reason.contains("connection refused"), "{reason}");
+    assert!(
+        reason.contains("`spare/small` was not asked in its place")
+            && reason.contains("that model holds 1000"),
+        "{reason}"
+    );
 }
 
 // G21: a second provider's model answers when the first cannot.
@@ -278,7 +343,8 @@ async fn another_providers_model_answers_and_the_record_names_it() {
         .unwrap()
         .with_provider("main+fallback")
         .with_model("big");
-    harness.plugin(provider("main", Arc::new(Down)));
+    let down = Failing(ProviderErrorKind::Unreachable);
+    harness.plugin(provider("main", Arc::new(down)));
     harness.plugin(provider("spare", Arc::<ScriptedProvider>::clone(&second)));
     let config = json!({"first": "main", "second": "spare", "model": "small"});
     load(&harness, "main+fallback", FALLBACK, &config).unwrap();

@@ -1229,8 +1229,8 @@ the wrong model.
 
 *Decided since (2 December 2026).* It is a provider's, never the loop's, and only where
 the agent file names the model to fall back to ([What the record promises](design.md#what-the-record-promises)),
-which is the form tried here. Its two findings are still to mend, and the key is still a
-switch.
+which is the form tried here. Its two findings are mended (25 December 2026, 2 and 5
+below), and the key is still a switch.
 
 **The form tried.** Two parts.
 
@@ -1238,8 +1238,8 @@ switch.
   the core. The loop records that model in the `usage` event, and the one asked where the
   reply names none. This part is built to stay; its name is not promised.
 - *A provider made of two* (`x-fallback`, the switch `fallback = "<provider>/<model>"`).
-  It asks the loop's provider. If that fails for anything but a request too large for the
-  model, it tells the harness (a `model/retry` whose `by` names it) and asks the second
+  It asks the loop's provider. If that fails for anything but a refused key or a request too
+  large for the model, and the second model holds the request, it tells the harness (a `model/retry` whose `by` names it) and asks the second
   provider for the model named, and the reply says `<provider>/<model>` answered. Both
   providers are looked up by name at every request, as the loop looks its own up.
 
@@ -1263,18 +1263,24 @@ a hosted one behind it, then stop the local server.
 2. *The session's limits are the first model's.* What a result may add, when compaction is
    due and how much an answer may take are worked out from the model the session names.
    The second may hold a quarter of that, and is then sent a request it cannot read, by a
-   fallback that was meant to help.
+   fallback that was meant to help. *Mended:* where the second model says what it holds and
+   the request is more, it is not asked, and the run ends with the first one's failure and
+   why no other was asked. Holding every session to the smaller of the two was the other
+   way; it would take from the first model all the time for what happens seldom.
 3. *An add-on's model call does not fall back.* `llm` asks the `Models` registry by
    `<provider>/<model>`, and the fallback was in `Providers` under a name of its own.
    *Since:* there is one registry, so an add-on granted `<fallback>/<model>` asks it.
 4. *The loop's provider is then a name nobody wrote.* The agent file says `main`, and the
    record says `main+fallback` asked. `corduroy check` shows it among the providers.
 5. *Which failures should fall back is a guess.* A bad key falls back as an unreachable
-   server does, which hides the bad key until someone reads the log.
+   server does, which hides the bad key until someone reads the log. *Mended:* a key that is
+   refused ends the run, since only the person can put it right.
 
-**Still to decide.** Whether falling back is a provider's, the loop's, or nobody's. If
-anybody's: for which kinds of failure, and what the session's limits are held against (2).
-The name `answered_by`.
+**What ends it.** *The person's to decide:* the key is one the agent file would promise. It
+passes if `fallback` becomes a key of the provider's entry with the behaviour above, which
+needs nothing more built; the clause (1) is then written into the rule about retries, and
+the `<name>+fallback` of (4) becomes an entry's own name. It fails if a person who had it
+answer for them did not notice and minded ([T14](trials.md#t14-who-falls-back-to-another-model)).
 
 ## X19. Prototypes switched on from the agent file
 

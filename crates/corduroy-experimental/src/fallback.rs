@@ -3,9 +3,10 @@
 //! **A prototype** of one answer to G21 in `docs/open-questions.md` (who falls back to
 //! another model). Today nobody does: a model that still fails after its provider's
 //! retries ends the run. Here falling back is a provider's, built over two others: it asks
-//! the first as the loop would, and when that fails for anything but a request too large
-//! for the model, it tells the harness (a `model/retry` that names it under `by`) and asks
-//! the second for a model of its own. The reply says which model answered
+//! the first as the loop would, and when that fails it tells the harness (a `model/retry`
+//! that names it under `by`) and asks the second for a model of its own. It does not where
+//! that would hide what the person has to mend (the first one's key), or could not help (a
+//! request too large for the first model, or for the second). The reply says which model answered
 //! ([`ModelReply::answered_by`](corduroy_harness::ModelReply::answered_by)), so the
 //! record does not name the model that was asked. Nothing is promised of it;
 //! `docs/prototypes.md` says what it found.
@@ -17,7 +18,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use corduroy_harness::core::{MODELS, ModelInfo, Models, Plugin, plugin_fn};
+use corduroy_harness::core::{
+    BYTES_PER_TOKEN, MODELS, Message, ModelInfo, Models, Part, Plugin, ToolSpec, plugin_fn,
+};
 use corduroy_harness::{
     Asking, ModelReply, ModelRequest, Provider, ProviderError, ProviderErrorKind, Reports, Retry,
     as_model, asked,
@@ -96,6 +99,44 @@ impl Fallback {
     }
 }
 
+impl Fallback {
+    /// Why the second model is not asked, where it says what it holds and `request` is more:
+    /// the session's limits are the first model's, which may hold several times as much.
+    fn too_large(&self, request: &ModelRequest) -> Option<String> {
+        let Both { second, model, .. } = &self.both;
+        let holds = self.models.get(second)?.describe(model).context_tokens?;
+        let asked = tokens(request);
+        (asked > holds).then(|| {
+            format!(
+                "`{second}/{model}` was not asked in its place: the request is about {asked} \
+                 tokens and that model holds {holds}"
+            )
+        })
+    }
+}
+
+/// About how many tokens of a model's context `request` takes, counted as the core counts
+/// them.
+fn tokens(request: &ModelRequest) -> u64 {
+    let said = |message: &Message| -> usize {
+        let part = |part: &Part| match part {
+            Part::Text(text) => text.len(),
+            Part::ToolCall(call) => call.name.len() + call.input.len(),
+            Part::ToolResult(result) => result.output.to_text().len(),
+            _ => 0,
+        };
+        message.parts.iter().map(part).sum()
+    };
+    let offered =
+        |tool: &ToolSpec| tool.name.len() + tool.description.len() + tool.input_schema.len();
+    let bytes = request.system.len()
+        + request.messages.iter().map(said).sum::<usize>()
+        + request.tools.iter().map(offered).sum::<usize>();
+    u64::try_from(bytes)
+        .unwrap_or(u64::MAX)
+        .div_ceil(u64::from(BYTES_PER_TOKEN))
+}
+
 #[async_trait]
 impl Provider for Fallback {
     async fn complete(&self, request: &ModelRequest) -> Result<ModelReply, ProviderError> {
@@ -110,10 +151,21 @@ impl Provider for Fallback {
         let error = match self.first(request, reports).await {
             Ok(reply) => return Ok(reply),
             // Another model would be sent the same request: making it smaller is
-            // compaction's work.
-            Err(error) if error.kind() == ProviderErrorKind::ContextOverflow => return Err(error),
+            // compaction's work. And a key that is refused is the person's to put right: an
+            // answer from elsewhere would hide it.
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    ProviderErrorKind::ContextOverflow | ProviderErrorKind::Auth
+                ) =>
+            {
+                return Err(error);
+            }
             Err(error) => error,
         };
+        if let Some(why) = self.too_large(request) {
+            return Err(ProviderError::new(format!("{error}; {why}")).of(error.kind()));
+        }
         let second = self.provider(&self.both.second)?;
         reports.retry(&Retry::new(1, error, Duration::ZERO).by(self.name.clone()));
         let mut request = request.clone();

@@ -320,8 +320,8 @@ and run a prompt.
 
 *Look at:* the run goes through; `corduroy log` has a `model/retry` whose `by` names the
 fallback, and a `usage` that names the model that answered. Then the other side: is it
-what you want when the first model's key is wrong, or its account is out of credit? Did
-you notice that another model answered?
+what you want when the first model's account is out of credit? (A key that is refused ends
+the run.) Did you notice that another model answered?
 
 > Found:
 

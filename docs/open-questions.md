@@ -1717,8 +1717,9 @@ and the `usage` event then names that model and not the one asked.
 
 *Prototype.* [X18](prototypes.md#x18-a-second-model-when-the-first-cannot-answer): falling
 back as a provider made of two, switched on with `fallback`. It found that it breaks "a
-request is made again by one layer" unless that rule gains a clause, and that the
-session's limits are still the first model's.
+request is made again by one layer" unless that rule gains a clause. The session's limits
+are the first model's, and a request the second cannot hold is not sent to it; nor is one
+the first refused for its key, which only the person can put right.
 
 ### G22. Is the event stream the only way to observe a run?
 
