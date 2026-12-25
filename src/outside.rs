@@ -149,7 +149,7 @@ pub enum Queueing {
 /// What became of a message given with a message id ([`Outside::say_once`],
 /// [`Harness::run_message_with_id`](crate::Harness::run_message_with_id)).
 ///
-/// **A prototype** of what is decided (G30 in `docs/open-questions.md`): a message given
+/// A message given
 /// again is a success, which names the message recorded before.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -346,7 +346,7 @@ impl Outside {
     /// before. So a message that reaches a front end twice (a client that sends again after
     /// a timeout, a webhook that delivers at least once) is said once.
     ///
-    /// **A prototype** of what is decided (G30 in `docs/open-questions.md`). The id is the
+    /// The id is the
     /// front end's, and held within it: another front end's message with the same id is
     /// another message.
     ///

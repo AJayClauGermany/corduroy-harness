@@ -208,8 +208,6 @@ pub struct Outcome {
 
 /// What became of a message the host was given with a message id. See
 /// [`Harness::run_message_with_id`].
-///
-/// **A prototype** of what is decided (G30 in `docs/open-questions.md`).
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub enum Once {
@@ -1036,21 +1034,7 @@ impl Harness {
         session: &SessionId,
         message: Message,
     ) -> Result<Outcome, HarnessError> {
-        if !said_by_a_person(&message) {
-            return Err(HarnessError::Run(
-                "a run begins with what a person says: text and images, and at least one"
-                    .to_owned(),
-            ));
-        }
-        let journal = self.journal(session)?;
-        if !journal.waiting().is_empty() || !journal.awaiting().is_empty() {
-            return Err(HarnessError::Waiting(session.clone()));
-        }
-        if journal.unfinished() {
-            return Err(HarnessError::Unfinished(session.clone()));
-        }
-        journal.record(&message)?;
-        self.drive(&journal, &self.stop_now()).await
+        self.begin_with(session, &message, None).await
     }
 
     /// As [`run_message_in`](Self::run_message_in), for a message the host was given with
@@ -1058,7 +1042,7 @@ impl Harness {
     /// that id, nothing is run and nothing recorded but a `message/repeated`, and what is
     /// returned names the message recorded before. `corduroy run --id` is this.
     ///
-    /// **A prototype** of what is decided (G30 in `docs/open-questions.md`). An id given
+    /// An id given
     /// here is the host's own, apart from any a front end gives ([`Outside::say_once`]).
     ///
     /// # Errors
@@ -1073,7 +1057,19 @@ impl Harness {
         if let Some(recorded) = self.repeated(session, id)? {
             return Ok(Once::Repeated(recorded));
         }
-        if !said_by_a_person(&message) {
+        let outcome = self.begin_with(session, &message, Some(id)).await?;
+        Ok(Once::Ran(outcome))
+    }
+
+    /// Record `message`, given to the host with the message id `id` if it had one, and drive
+    /// the run it begins, if `session` is free to begin one.
+    async fn begin_with(
+        &self,
+        session: &SessionId,
+        message: &Message,
+        id: Option<&str>,
+    ) -> Result<Outcome, HarnessError> {
+        if !said_by_a_person(message) {
             return Err(HarnessError::Run(
                 "a run begins with what a person says: text and images, and at least one"
                     .to_owned(),
@@ -1086,8 +1082,8 @@ impl Harness {
         if journal.unfinished() {
             return Err(HarnessError::Unfinished(session.clone()));
         }
-        journal.record_given(&message, None, Some(id))?;
-        Ok(Once::Ran(self.drive(&journal, &self.stop_now()).await?))
+        journal.record_given(message, None, id)?;
+        self.drive(&journal, &self.stop_now()).await
     }
 
     /// Whether `session` already holds a message the host was given with the message id
@@ -1337,25 +1333,6 @@ impl Harness {
     ) -> Result<Outcome, HarnessError> {
         let came = Came::new(Brought::Ok, None, done.into_output());
         self.bring(session, name, &came).await
-    }
-
-    /// [`signal`](Self::signal), with what the work the signal brings came to, as its tool
-    /// would say it ([`Returned`](corduroy_core::Returned)): the `signal` and each call's
-    /// `tool/result` record it as `"returned"`.
-    ///
-    /// # Errors
-    ///
-    /// As [`signal`](Self::signal).
-    pub async fn signal_returned(
-        &self,
-        session: &SessionId,
-        name: &str,
-        payload: &str,
-        returned: Option<corduroy_core::Returned>,
-    ) -> Result<Outcome, HarnessError> {
-        let mut done = Done::new(payload);
-        done.returned = returned;
-        self.signal_done(session, name, done).await
     }
 
     /// Say to the calls of `session` waiting for the signal `name` that what they waited for

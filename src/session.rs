@@ -126,8 +126,6 @@ pub const MESSAGE_WAITING: &str = "message/waiting";
 /// `via`. Its payload names the id, `via` (where it was given through a plugin) and `recorded`, the
 /// event the message was recorded as the first time, which is also its cause. Nothing acts
 /// on it by default; it is there so that something can tell the person later.
-///
-/// **A prototype** of what is decided (G30 in `docs/open-questions.md`).
 pub const MESSAGE_REPEATED: &str = "message/repeated";
 
 /// Topic of the event that ends a run.
@@ -2228,7 +2226,7 @@ impl Journal {
     }
 
     /// As [`record_from`](Self::record_from), with the message id the message was given
-    /// with, if any: the event's payload holds it under `message_id`. A prototype: see
+    /// with, if any: the event's payload holds it under `message_id`. See
     /// [`said_as`](Self::said_as).
     pub(crate) fn record_given(
         &self,
@@ -2258,7 +2256,7 @@ impl Journal {
     /// The event a message given through `via` (`None` for the host itself) with the message
     /// id `id` was recorded as, if the session holds one: as said, or as waiting to be said.
     ///
-    /// **A prototype** of what is decided (G30 in `docs/open-questions.md`): an id is the
+    /// An id is the
     /// front end's, optional, and held within the plugin that gave it, so two front ends
     /// that both count from 1 do not refuse each other's messages. The whole session is
     /// searched, through an index gathered as the session is read from the stream, so ids
@@ -2769,24 +2767,6 @@ impl Journal {
     /// Fails if the signal cannot be stored.
     pub fn bring(&self, name: &str, brought: Brought, payload: &str) -> Result<bool> {
         self.bring_output(name, brought, None, &ToolOutput::text(payload))
-    }
-
-    /// [`bring`](Self::bring), with what the work the signal brings came to, as its tool
-    /// would say it ([`Returned`]): the `signal` and each `tool/result` record it as
-    /// `"returned"`.
-    ///
-    /// # Errors
-    ///
-    /// Fails if the signal cannot be stored.
-    pub fn bring_returned(
-        &self,
-        name: &str,
-        brought: Brought,
-        payload: &str,
-        returned: Option<Returned>,
-    ) -> Result<bool> {
-        let output = ToolOutput::text(payload).with_returned(returned.unwrap_or_default());
-        self.bring_output(name, brought, None, &output)
     }
 
     /// [`bring`](Self::bring), with a whole result: its blocks (text and images, as a

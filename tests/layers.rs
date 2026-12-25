@@ -490,3 +490,42 @@ async fn others_take_part_in_what_a_layer_does_without_it_knowing_them() {
     assert_eq!(outcome.status, finished("Done"));
     assert_eq!(noted(&heard).len(), 2);
 }
+
+/// Sends the request itself, where the step would.
+struct Asks;
+
+#[async_trait]
+impl Layer for Asks {
+    async fn take(&self, run: &Run<'_>, due: &Due) -> Result<Taken, HarnessError> {
+        match due {
+            Due::Ask(shaped) => Ok(Taken::Step(run.ask_shaped(shaped).await?)),
+            _ => Ok(Taken::Left),
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_layer_that_asks_the_model_itself_is_not_asked_about_its_own_request() {
+    let trace: Trace = Arc::default();
+    let model = Arc::new(ScriptedProvider::new([say("Done.")]));
+    let harness = Harness::new(Arc::<ScriptedProvider>::clone(&model)).unwrap();
+    // Asked before the other, by name, so it hears of every point the step comes to.
+    let seen = Arc::clone(&trace);
+    let watches = At(move |_: &Run<'_>, due: &Due| {
+        note(&seen, point(due));
+        Taken::Left
+    });
+    harness
+        .layers()
+        .insert("a-watches", Arc::new(watches))
+        .unwrap();
+    harness.layers().insert("b-asks", Arc::new(Asks)).unwrap();
+
+    let outcome = harness.run("do it").await.unwrap();
+
+    assert_eq!(outcome.status, finished("Done."));
+    // The model is asked once, the answer is kept, and no layer is offered it a second time.
+    assert_eq!(model.requests().len(), 1);
+    assert_eq!(noted(&trace), ["Shape", "Ask", "End"]);
+    assert_eq!(recorded(&harness, "model/request").len(), 1);
+}

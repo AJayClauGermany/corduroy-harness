@@ -805,8 +805,7 @@ pub async fn prompt_with(
 /// As [`prompt_with`], for a prompt given with the message id `id` (`corduroy run --id`).
 ///
 /// If the session already holds a prompt given with that id, it is not run again, the
-/// command says which event holds it, and `None` is returned. A prototype, as
-/// [`Harness::run_message_with_id`] is (G30 in `docs/open-questions.md`).
+/// command says which event holds it, and `None` is returned ([`Harness::run_message_with_id`]).
 ///
 /// # Errors
 ///
