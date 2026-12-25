@@ -773,10 +773,12 @@ the decision (`signal`, `run/stop`, `run/restart`, `session/removed`, `message/w
 `usage`) and mark each one way. Shape the new ones as they are built, under the rule that old logs still
 read: a `session/start` that says nothing runs as the agent is configured.
 
-*Prototype.* [X3](prototypes.md#x3-one-list-of-topics-checked): a test that holds the
-reference to the topics the code raises, read from the sources as text. It found the two
-topics named above, which are now in the reference. It checks names only: nothing of a
-payload, and nothing of which topics are contract.
+*Built.* The one list is the [events reference](reference/events.md), and
+`crates/corduroy-cli/tests/topics.rs` holds it to the topics the code raises, read from the
+sources as text. It checks names only: nothing of a payload, and nothing of which topics
+are contract. A table of topics in the code, each a constant with its source and whether it
+is contract, would let the test hold that too, and is where C8's reserved prefixes would be
+read from.
 
 ### C13. What may a session id contain?
 

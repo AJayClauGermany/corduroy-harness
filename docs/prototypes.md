@@ -60,7 +60,6 @@ remain opt-in even where the underlying mechanism now belongs to the harness.
 | | Question | What is built | Where |
 | --- | --- | --- | --- |
 | [X1](#x1-a-secret-lists-the-host-names-it-may-go-to) | [B9](open-questions.md#b9-how-does-a-secret-say-where-it-may-be-sent), with [T4](trials.md#t4-is-a-secrets-name-the-right-name-for-its-item) | A secret lists its host names, and a provider, an MCP server and an add-on's request are refused it for any other | `corduroy-backends` (`secret`), `corduroy-wasm`, `corduroy-std`, `corduroy-keyring`, `corduroy-providers`, `corduroy-mcp`, the command |
-| [X3](#x3-one-list-of-topics-checked) | [C11](open-questions.md#c11-which-topics-and-payload-fields-are-frozen-and-where-is-the-one-list) | A test that holds the events reference to the topics the code raises | `crates/corduroy-cli/tests/topics.rs` |
 | [X4](#x4-the-trusted-base-measured) | [A4](open-questions.md#a4-what-enforces-the-freeze) | A script that measures the trusted base and compares it with a budget | `scripts/trusted-base.sh` |
 | [X5](#x5-the-decision-point-before-a-session-starts) | [D2](open-questions.md#d2-are-the-gate-requests-json-shapes-contract) | `session/start` declared by the harness, and the gates asked before a child session starts | `src/children.rs` |
 | [X7](#x7-what-a-run-used-on-its-end) | [G17](open-questions.md#g17-where-is-usage-added-up) | A total of what a run's requests used, on its `run/end` | `src/session.rs` |
@@ -268,34 +267,6 @@ sent. Whether a provider's refusal should be an event as an add-on's is.
 **Not built.** The shell's side (a kernel's filter and masked credentials wait on the
 confined kernel; tried in a web page's shell, [X40](#x40-the-harness-in-a-web-page)), host names for a `chatgpt` secret, `init` writing host names, and offering
 a refused host name to the person.
-
-## X3. One list of topics, checked
-
-*For:* [C11](open-questions.md#c11-which-topics-and-payload-fields-are-frozen-and-where-is-the-one-list).
-Its direction asks for one list of topics, checked by a test.
-
-**The form tried.** The [events reference](reference/events.md) is the list. A test reads
-the root workspace's sources for string literals of a topic's form (`<prefix>/<what>`, under
-the prefixes the core, the loop and the standard extensions use) and the page for the topics
-it names, and fails if either has one the other lacks. It runs with `cargo t`.
-
-**What building it answered.** The check is cheap (a hundred lines, no dependency) and it
-found something the first time it ran: `plugin/suspended` and `plugin/dropped` were raised
-and not in the reference, which C11 had noted by hand. Both are written down now, as are
-the two topics this round added (`add-on/missed`, `secret/refused`).
-
-**What it found.**
-
-1. *Reading sources as text is as far as this form goes.* It finds a topic written as a
-   literal. A topic put together at run time, or one of the four of one word (`message`,
-   `signal`, `usage`, `compaction`), is not found.
-2. *The list that would make it exact is a table in the code:* each topic a constant, with
-   its source and whether it is contract, which the code refers to and the page is checked
-   against. That table is also where C8's reserved prefixes would be read from.
-3. *It says nothing of payloads,* which is the larger half of C11.
-
-**Still to decide.** Which topics are contract and which are diagnostics; the test can hold
-a column once somebody fills it in. Whether the list lives in the code or on the page.
 
 ## X4. The trusted base, measured
 

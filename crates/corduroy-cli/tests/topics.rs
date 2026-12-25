@@ -1,12 +1,11 @@
 //! The one list of event topics, checked: every topic the root workspace's code raises is in the
 //! events reference, and the reference names none the code does not raise.
 //!
-//! A prototype of the check C11 in `docs/open-questions.md` asks for (see
-//! `docs/prototypes.md`). It reads the sources and the page as text, so it finds a topic
+//! It reads the sources and the page as text, so it finds a topic
 //! written as a string literal of the form `<prefix>/<what>` under one of [`PREFIXES`], in
 //! code that is not a test's. It does not find the four topics of one word (`message`,
 //! `signal`, `usage`, `compaction`), and it says nothing of what a payload holds or of
-//! which topics are contract.
+//! which topics are contract (C11 in `docs/open-questions.md`).
 
 use std::collections::BTreeSet;
 use std::error::Error;
