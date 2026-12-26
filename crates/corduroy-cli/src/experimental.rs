@@ -28,6 +28,9 @@
 //! hearing = "granted"           # an add-on hears only what its `log-read` grant reaches
 //! guards = "declared"           # an add-on gates only the points its entry lists in `gates`
 //! replace_add_ons = true        # an add-on whose code changed is replaced before the next run
+//!
+//! [experimental.belts.notes]    # add-ons and MCP servers turned on together, by one word
+//! level = "read-only"
 //! ```
 //!
 //! **Nothing in the table is promised.** A key may change or go, and each is listed in
@@ -56,9 +59,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::agent::{AgentError, AgentFile, ExtensionEntry};
+use crate::belts::Belts;
 
 /// The `[experimental]` table, as written. See the [module](self).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Experimental {
     /// Seconds a tool call is waited for. 0, or left out, is until its tool returns.
@@ -127,6 +131,10 @@ pub struct Experimental {
     /// not start.
     #[serde(default)]
     pub replace_add_ons: Option<bool>,
+    /// Tool belts: add-ons and MCP servers turned on together, by name. None, or left out,
+    /// changes nothing.
+    #[serde(default)]
+    pub belts: Belts,
 }
 
 /// One `[experimental.harnesses.<name>]` entry: another harness this agent hands tasks to.
@@ -173,7 +181,7 @@ pub struct Switch {
 }
 
 /// Every switch, in the order `corduroy experiments` lists them.
-pub const SWITCHES: [Switch; 17] = [
+pub const SWITCHES: [Switch; 18] = [
     Switch {
         key: "tool_seconds",
         question: "G15",
@@ -312,6 +320,17 @@ pub const SWITCHES: [Switch; 17] = [
                its entry the same, is replaced in place: same name, grants and bare names, \
                its state read back from the log. Where the new code does not start, the old \
                goes on and the command says why",
+    },
+    Switch {
+        key: "belts",
+        question: "H20",
+        takes: "a table for each, [experimental.belts.NAME]: level (\"none\", \"read-only\" or \
+                \"full\"), read_only, tools, add-ons, mcp; none is off",
+        does: "the add-ons and MCP servers listed under a belt's heading are turned on \
+               together: with \"none\" they are not loaded, with \"read-only\" the model is \
+               offered those of their tools that only look, with \"full\" all of them. A level \
+               changed in the file is put in place before the next run, and `/belts NAME \
+               LEVEL` changes one until corduroy ends",
     },
 ];
 
@@ -460,6 +479,14 @@ impl Experimental {
             self.replace_add_ons
                 .filter(|on| *on)
                 .map(|on| on.to_string()),
+            (!self.belts.is_empty()).then(|| {
+                let levels: Vec<String> = self
+                    .belts
+                    .iter()
+                    .map(|(name, belt)| format!("{name} = {}", belt.level))
+                    .collect();
+                format!("[{}]", levels.join(", "))
+            }),
         ];
         SWITCHES
             .iter()
@@ -489,6 +516,16 @@ impl Experimental {
     /// read again (F8).
     pub(crate) fn replaces_add_ons(&self) -> bool {
         self.replace_add_ons == Some(true)
+    }
+
+    /// Whether the table is as `other`, but for the belts, which are put in place while the
+    /// agent is up.
+    pub(crate) fn same_but_belts(&self, other: &Self) -> bool {
+        let without = |table: &Self| Self {
+            belts: Belts::new(),
+            ..table.clone()
+        };
+        without(self) == without(other)
     }
 
     /// Whether the read-only calls of a step are made side by side.
@@ -747,7 +784,8 @@ mod tests {
              prompt_order = \"varying-last\"\ncalls = \"together\"\ntool_progress = true\n\
              loop = \"default\"\nhearing = \"granted\"\n\
              guards = \"declared\"\nreplace_add_ons = true\n\
-             [experimental.harnesses.other]\ncommand = \"corduroy\"\nargs = [\"acp\"]\n",
+             [experimental.harnesses.other]\ncommand = \"corduroy\"\nargs = [\"acp\"]\n\
+             [experimental.belts.notes]\nlevel = \"read-only\"\n",
         )
         .unwrap();
 

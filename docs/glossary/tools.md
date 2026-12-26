@@ -21,6 +21,19 @@ A tool's own word that it only looks and changes nothing (`ToolSpec::read_only`,
 `read-only` in the world). Gates are told it: `approval` in `smart` mode lets such calls
 through. Nothing checks the claim.
 
+### tool belt
+
+**Prototype** ([X46](../prototypes.md#x46-tools-turned-on-together-as-a-belt)). Add-ons and MCP
+servers written under one heading of the agent file (`[experimental.belts.<name>]`) and turned
+together by one word, the belt's *level*: `none` (nothing is loaded), `read-only` (their
+[read-only](#read-only) tools) or `full` (all of them). A tool a belt has and does not offer at
+its level is *held back*: it is not registered, so nothing can call it.
+
+- **Not** a plugin: it is a way of writing the plugins it holds. Each keeps its name, its
+  grants and its tools' names.
+- **Not** a grant or a gate: it says which tools there are, not who may call them or whether a
+  call goes ahead. An add-on that gates does not start in a belt.
+
 ### replay-safe
 
 A tool's own word that calling it twice is the same as calling it once

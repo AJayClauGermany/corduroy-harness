@@ -68,6 +68,7 @@ use std::time::Duration;
 
 use corduroy_add_on::{AddOnHost, CAPABILITIES, Load};
 use corduroy_backends::Backends;
+use corduroy_experimental::belts::{Offer, Standing, belted};
 use corduroy_experimental::packages;
 use corduroy_harness::core::{
     FiberId, FiberState, Grants, ModelInfo, Pattern, Plugin, Scope, capability,
@@ -81,6 +82,7 @@ use corduroy_std::{KEYRING_SECRET, MCP, OLD_KEYRING, Standard, kernel_kind, secr
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::belts::{self, Belt, Level};
 use crate::experimental::{Experimental, retired};
 use crate::extension::{Asked, Extensions};
 
@@ -409,11 +411,13 @@ impl AgentFile {
     ///
     /// Returns what is wrong with the text, with its line.
     pub fn parse(text: &str) -> Result<Self, AgentError> {
-        let file: Self = toml::from_str(text).map_err(|error| {
+        let mut file: Self = toml::from_str(text).map_err(|error| {
             let error = error.to_string();
             let became = retired(&error).unwrap_or_default();
             AgentError::new(format!("agent file: {error}{became}"))
         })?;
+        file.check_belts()?;
+        file.unpack();
         file.check()?;
         Ok(file)
     }
@@ -489,7 +493,8 @@ impl AgentFile {
         self.check_patterns()?;
         self.no_old_keyring_word()?;
         self.check_tools()?;
-        for (name, server) in &self.mcp {
+        let belted = self.experimental.belts.values().flat_map(|belt| &belt.mcp);
+        for (name, server) in self.mcp.iter().chain(belted) {
             if let Some(secret) = &server.secret
                 && !self.secrets.contains_key(secret)
             {
@@ -573,7 +578,10 @@ impl AgentFile {
             ("secrets", self.secrets == other.secrets),
             ("mcp", self.mcp == other.mcp),
             ("extensions", self.extensions == other.extensions),
-            ("experimental", self.experimental == other.experimental),
+            (
+                "experimental",
+                self.experimental.same_but_belts(&other.experimental),
+            ),
         ];
         parts
             .into_iter()
@@ -589,6 +597,19 @@ impl AgentFile {
             .filter(|entry| !entry.enabled)
             .flat_map(|entry| self.bare_of(&entry.name))
             .map(|(_, bare)| bare)
+            .collect()
+    }
+
+    /// The add-ons that are on, each with what its tools go by and what its belt takes.
+    fn wanted(&self) -> Vec<Wanted<'_>> {
+        self.add_ons
+            .iter()
+            .filter(|entry| entry.enabled)
+            .map(|entry| Wanted {
+                entry,
+                bare: self.bare_of(&entry.name),
+                offer: self.offer_of(&entry.name),
+            })
             .collect()
     }
 
@@ -1456,8 +1477,58 @@ struct Held {
     /// The bare names of the tools of the add-ons that are listed and off.
     off: Vec<String>,
     add_ons: Vec<Placed>,
+    /// The MCP servers of its tool belts (a prototype: H20).
+    servers: Vec<belts::Server>,
+    /// The levels of its tool belts a person changed for this process, each with the level
+    /// the file had then (a prototype: H20).
+    flipped: BTreeMap<String, Flip>,
+    /// The tool belts as they are in place, levels changed here included.
+    belts: belts::Belts,
     /// The rest of the file, as the agent was put together from it.
     rest: AgentFile,
+}
+
+/// A belt's level changed for this process: what the file said then, and what it is now.
+#[derive(Debug, Clone, Copy)]
+struct Flip {
+    was: Level,
+    now: Level,
+}
+
+impl Held {
+    /// The tool belts, each with what became of its members' tools.
+    fn standing(&self) -> Vec<Belt> {
+        let add_ons = self.add_ons.iter().filter_map(|placed| {
+            Some((
+                placed.entry.name.clone(),
+                placed.belted.as_ref().map(|(_, standing)| standing)?,
+            ))
+        });
+        let servers = self
+            .servers
+            .iter()
+            .map(|server| (server.said(), &server.standing));
+        belts::standing(&self.belts, &add_ons.chain(servers).collect())
+    }
+
+    /// `file` with the levels changed for this process in place of its own. A level the
+    /// file has changed since stands: the later word is the one that holds.
+    fn flipped(&mut self, file: &AgentFile) -> AgentFile {
+        let mut file = file.clone();
+        self.flipped.retain(|name, flip| {
+            file.experimental
+                .belts
+                .get(name)
+                .is_some_and(|belt| belt.level == flip.was)
+        });
+        for (name, flip) in &self.flipped {
+            if let Some(belt) = file.experimental.belts.get_mut(name) {
+                belt.level = flip.now;
+            }
+        }
+        file.unpack();
+        file
+    }
 }
 
 /// One add-on in place, and what it was built from.
@@ -1469,9 +1540,18 @@ struct Placed {
     /// What its code was when it was loaded, to tell when the file changes (a prototype:
     /// F8). `None` where the file could not be read.
     code: Option<u64>,
+    /// What it may offer and what became of its tools, where it is in a tool belt.
+    belted: Option<(Offer, Standing)>,
 }
 
 impl Placed {
+    /// Whether it is what `wanted` asks for.
+    fn is(&self, wanted: &Wanted<'_>) -> bool {
+        *wanted.entry == self.entry
+            && wanted.bare == self.bare
+            && wanted.offer.as_ref() == self.belted.as_ref().map(|(offer, _)| offer)
+    }
+
     /// The same add-on, kept in place.
     fn again(&self) -> Self {
         Self {
@@ -1479,8 +1559,17 @@ impl Placed {
             bare: self.bare.clone(),
             fiber: self.fiber,
             code: self.code,
+            belted: self.belted.clone(),
         }
     }
+}
+
+/// An add-on the file asks for: its entry, the bare names its tools go by, and what it may
+/// offer where it is in a tool belt.
+struct Wanted<'a> {
+    entry: &'a AddOnEntry,
+    bare: Bare,
+    offer: Option<Offer>,
 }
 
 /// A fingerprint of the code of `entry`, to tell whether its file changed since it was
@@ -1545,26 +1634,24 @@ impl Agent {
         // The add-on hosts as the file's switches make them, as when the agent was put
         // together.
         let standard = &file.experimental.standard(standard);
-        let (on_restart, before) = self.in_place.with(|held| {
+        let (on_restart, before, servers, file) = self.in_place.with(|held| {
             let on_restart = held.rest.differs_beyond_add_ons(file);
-            (on_restart, mem::take(&mut held.add_ons))
+            let file = held.flipped(file);
+            let servers = mem::take(&mut held.servers);
+            (on_restart, mem::take(&mut held.add_ons), servers, file)
         });
+        let file = &file;
         let mut read = ReadAgain {
             on_restart,
             ..ReadAgain::default()
         };
-        let wanted: Vec<(&AddOnEntry, Bare)> = file
-            .add_ons
-            .iter()
-            .filter(|entry| entry.enabled)
-            .map(|entry| (entry, file.bare_of(&entry.name)))
-            .collect();
+        let wanted = file.wanted();
         // Taken out first, all of them: a bare name may go from one to another.
         let kept = self.take_out(before, &wanted, &mut read.removed);
         let mut hosts = Hosts::new(standard, setup(places, &self.log));
         let mut now = Vec::new();
         let mut loaded = Vec::new();
-        for (entry, bare) in wanted {
+        for Wanted { entry, bare, .. } in wanted {
             if let Some(held) = kept.iter().find(|held| held.entry == *entry) {
                 let mut held = held.again();
                 self.replace_changed(&mut held, (file, places), &mut hosts, &mut read)?;
@@ -1577,7 +1664,8 @@ impl Agent {
                     entry.name
                 )));
             }
-            let fiber = self.harness.plugin(built(&mut hosts, file, places, entry)?);
+            let (plugin, belted) = built(&mut hosts, file, places, entry)?;
+            let fiber = self.harness.plugin(plugin);
             read.removed.retain(|name| *name != entry.name);
             read.loaded.push(entry.name.clone());
             loaded.push((entry.name.clone(), fiber));
@@ -1586,11 +1674,18 @@ impl Agent {
                 bare,
                 fiber,
                 code: fingerprint(places, entry),
+                belted,
             });
         }
+        let (servers, changed) = belts::servers(&self.harness, (file, places), standard, servers)?;
+        read.loaded.extend(changed.loaded);
+        read.removed.extend(changed.removed);
+        loaded.extend(servers.iter().map(|server| (server.said(), server.fiber)));
         read.failed = unstarted(&self.harness, loaded);
         self.in_place.with(|held| {
             held.add_ons = now;
+            held.servers = servers;
+            held.belts.clone_from(&file.experimental.belts);
             held.tools.clone_from(&file.tools);
             held.off = file.names_off();
         });
@@ -1617,8 +1712,8 @@ impl Agent {
             return Ok(());
         }
         let name = held.entry.name.clone();
-        let plugin = match built(hosts, file, places, &held.entry) {
-            Ok(plugin) => plugin,
+        let (plugin, belted) = match built(hosts, file, places, &held.entry) {
+            Ok(built) => built,
             Err(error) => {
                 read.not_replaced.push((name, error.to_string()));
                 return Ok(());
@@ -1632,6 +1727,7 @@ impl Agent {
         match refused {
             None => {
                 held.code = code;
+                held.belted = belted;
                 read.replaced.push(name);
             }
             Some(reason) => read.not_replaced.push((name, reason)),
@@ -1644,7 +1740,7 @@ impl Agent {
     fn take_out(
         &self,
         placed: Vec<Placed>,
-        wanted: &[(&AddOnEntry, Bare)],
+        wanted: &[Wanted<'_>],
         removed: &mut Vec<String>,
     ) -> Vec<Placed> {
         let started = |fiber: FiberId| {
@@ -1652,10 +1748,7 @@ impl Agent {
             matches!(state, Some(FiberState::Active))
         };
         let (kept, out): (Vec<Placed>, Vec<Placed>) = placed.into_iter().partition(|placed| {
-            started(placed.fiber)
-                && wanted
-                    .iter()
-                    .any(|(entry, bare)| **entry == placed.entry && *bare == placed.bare)
+            started(placed.fiber) && wanted.iter().any(|wanted| placed.is(wanted))
         });
         for gone in out {
             let _disposed = self.harness.app().dispose(gone.fiber);
@@ -1668,11 +1761,13 @@ impl Agent {
     /// whose component is `approval.wasm`) that no tool goes by: a line of `[tools]` taken
     /// out, or a tool renamed, leaves a list naming nothing, and a `deny` that names nothing
     /// refuses nothing. A name on `allow` that `[tools]` gives to an add-on listed and off
-    /// is not one of them: it waits for the add-on to be turned on.
+    /// is not one of them: it waits for the add-on to be turned on. Nor, on either list, is
+    /// a tool a [belt](crate::belts) holds back or has off: there is nothing to refuse until
+    /// the belt offers it, and then the list is looked at again.
     #[must_use]
     pub fn unmatched(&self) -> Vec<Unmatched> {
-        let (gates, off): (Vec<AddOnEntry>, Vec<String>) = self.in_place.with(|held| {
-            let gates = held
+        let (gates, off, belts, standing) = self.in_place.with(|held| {
+            let gates: Vec<AddOnEntry> = held
                 .add_ons
                 .iter()
                 .filter(|placed| {
@@ -1680,7 +1775,7 @@ impl Agent {
                 })
                 .map(|placed| placed.entry.clone())
                 .collect();
-            (gates, held.off.clone())
+            (gates, held.off.clone(), held.belts.clone(), held.standing())
         });
         let tools = self.harness.tools();
         let mut unmatched = Vec::new();
@@ -1690,6 +1785,7 @@ impl Agent {
                     listed(gate, list)
                         .filter(|name| tools.get(name).is_none())
                         .filter(|name| list == "deny" || !off.contains(name))
+                        .filter(|name| !belts::accounts_for(&belts, &standing, name))
                         .map(|name| Unmatched {
                             add_on: gate.name.clone(),
                             list,
@@ -1706,12 +1802,52 @@ impl Agent {
     #[must_use]
     pub fn not_started(&self) -> Vec<Unstarted> {
         let names: Vec<(String, FiberId)> = self.in_place.with(|held| {
+            let servers = held
+                .servers
+                .iter()
+                .map(|server| (server.said(), server.fiber));
             held.add_ons
                 .iter()
                 .map(|placed| (placed.entry.name.clone(), placed.fiber))
+                .chain(servers)
                 .collect()
         });
         unstarted(&self.harness, names)
+    }
+
+    /// The agent's [tool belts](crate::belts) as they are in place, by name. A prototype
+    /// (H20 in `docs/open-questions.md`).
+    #[must_use]
+    pub fn belts(&self) -> Vec<Belt> {
+        self.in_place.with(|held| held.standing())
+    }
+
+    /// Change the belt `name` to `level` for as long as this process lasts, from the next
+    /// time the file is [read again](Self::read_again). The file is not written, and a level
+    /// changed in it afterwards takes this one's place. A prototype (H20).
+    ///
+    /// # Errors
+    ///
+    /// Names the belts there are, if `name` is none of them.
+    pub fn flip(&self, name: &str, level: Level) -> Result<(), AgentError> {
+        self.in_place.with(|held| {
+            let Some(belt) = held.belts.get(name) else {
+                let names: Vec<&str> = held.belts.keys().map(String::as_str).collect();
+                return Err(AgentError::new(format!(
+                    "there is no belt `{name}`: this agent has {}",
+                    if names.is_empty() {
+                        "none".to_owned()
+                    } else {
+                        names.join(", ")
+                    }
+                )));
+            };
+            // What the file says: the level in place, unless that is itself a change.
+            let was = held.flipped.get(name).map_or(belt.level, |flip| flip.was);
+            held.flipped
+                .insert(name.to_owned(), Flip { was, now: level });
+            Ok(())
+        })
     }
 
     /// The parts that did not start and that a run cannot do without: every one but a
@@ -1833,16 +1969,7 @@ pub fn assemble_from(
     if let Some(system) = &file.system {
         harness = harness.with_system_prompt(places.expand(system));
     }
-    if let Some(max_turns) = file.max_turns {
-        harness = harness.with_max_turns(max_turns);
-    }
-    if let Some(seconds) = file.max_seconds {
-        harness = harness.with_time_limit(Duration::from_secs(seconds));
-    }
-    if let Some(tokens) = file.max_output_tokens {
-        harness = harness.with_output_limit(tokens);
-    }
-    let harness = file.experimental.settings(harness, file);
+    let harness = file.experimental.settings(limited(harness, file), file);
     let backends = Backends::new();
     harness.plugin(backends.clone());
     let mut failed = natives(&harness, &backends, file, places, standard)?;
@@ -1850,12 +1977,18 @@ pub fn assemble_from(
     failed.extend(tried(&harness, file, places, standard)?);
     let (unstarted_add_ons, in_place) = add_ons(&harness, file, places, standard, &log)?;
     failed.extend(unstarted_add_ons);
+    let (servers, _) = belts::servers(&harness, (file, places), standard, Vec::new())?;
+    let belted = servers.iter().map(|server| (server.said(), server.fiber));
+    failed.extend(unstarted(&harness, belted.collect()));
     failed.extend(packages(&harness, file, places, standard, &log)?);
     file.experimental.settle(&harness)?;
     let held = Held {
         tools: file.tools.clone(),
         off: file.names_off(),
         add_ons: in_place,
+        servers,
+        flipped: BTreeMap::new(),
+        belts: file.experimental.belts.clone(),
         rest: file.clone(),
     };
     Ok(Agent {
@@ -1867,6 +2000,20 @@ pub fn assemble_from(
         failed,
         in_place: InPlace(Mutex::new(held)),
     })
+}
+
+/// `harness` with the limits `file` puts on a run.
+const fn limited(mut harness: Harness, file: &AgentFile) -> Harness {
+    if let Some(max_turns) = file.max_turns {
+        harness = harness.with_max_turns(max_turns);
+    }
+    if let Some(seconds) = file.max_seconds {
+        harness = harness.with_time_limit(Duration::from_secs(seconds));
+    }
+    if let Some(tokens) = file.max_output_tokens {
+        harness = harness.with_output_limit(tokens);
+    }
+    harness
 }
 
 /// Which process last opened the log at `log`, said after why it could not be opened: the
@@ -1896,6 +2043,17 @@ fn load(
     entry: (&str, &str, &str),
     config: Value,
 ) -> Result<FiberId, AgentError> {
+    Ok(harness.plugin(extension_of(places, kinds, entry, config)?))
+}
+
+/// Build the extension `name` of `kind` from `config`, as [`load`] does, and leave the
+/// loading to whoever asked.
+pub(crate) fn extension_of(
+    places: &Places,
+    kinds: &Extensions,
+    entry: (&str, &str, &str),
+    config: Value,
+) -> Result<Box<dyn Plugin>, AgentError> {
     let (what, name, kind) = entry;
     let failed = |error: &dyn fmt::Display| AgentError::new(format!("{what}: {error}"));
     let config = places.expand_json(config);
@@ -1904,7 +2062,7 @@ fn load(
         config: &config,
         places,
     };
-    let plugin = kinds
+    kinds
         .build(kind, &asked)
         .ok_or_else(|| {
             failed(&format!(
@@ -1912,8 +2070,7 @@ fn load(
                 kinds.kinds().join(", ")
             ))
         })?
-        .map_err(|reason| failed(&reason))?;
-    Ok(harness.plugin(plugin))
+        .map_err(|reason| failed(&reason))
 }
 
 /// The extensions: those every agent gets, the providers, the secrets, the kernels and the
@@ -2233,13 +2390,15 @@ fn add_ons(
     let mut loaded = Vec::new();
     let mut each = Vec::new();
     for entry in enabled {
-        let fiber = harness.plugin(built(&mut hosts, file, places, entry)?);
+        let (plugin, belted) = built(&mut hosts, file, places, entry)?;
+        let fiber = harness.plugin(plugin);
         loaded.push((entry.name.clone(), fiber));
         each.push(Placed {
             entry: entry.clone(),
             bare: file.bare_of(&entry.name),
             fiber,
             code: fingerprint(places, entry),
+            belted,
         });
     }
     Ok((unstarted(harness, loaded), each))
@@ -2248,14 +2407,19 @@ fn add_ons(
 /// The add-ons that did not start, and each add-on as it is in place.
 type Started = (Vec<Unstarted>, Vec<Placed>);
 
+/// An add-on ready to be plugged in; and, where it is in a tool belt, what it may offer and
+/// where to read what became of its tools.
+type BuiltAddOn = (Box<dyn Plugin>, Option<(Offer, Standing)>);
+
 /// The add-on of `entry`, loaded by the add-on host it names, with its configuration, its
-/// grants and the bare names `file` gives its tools.
+/// grants and the bare names `file` gives its tools, held to its belt's level if it is in
+/// one.
 fn built(
     hosts: &mut Hosts<'_>,
     file: &AgentFile,
     places: &Places,
     entry: &AddOnEntry,
-) -> Result<Box<dyn Plugin>, AgentError> {
+) -> Result<BuiltAddOn, AgentError> {
     let failed =
         |error: &dyn fmt::Display| AgentError::new(format!("add-on `{}`: {error}", entry.name));
     let host = hosts.of(entry)?;
@@ -2290,7 +2454,11 @@ fn built(
         load = load.guards(gates.clone());
     }
     let loaded = host.load(load).map_err(|error| failed(&error))?;
-    Ok(loaded.plugin)
+    let Some(offer) = file.offer_of(&entry.name) else {
+        return Ok((loaded.plugin, None));
+    };
+    let (member, standing) = belted(loaded.plugin, offer.clone());
+    Ok((Box::new(member), Some((offer, standing))))
 }
 
 #[cfg(test)]

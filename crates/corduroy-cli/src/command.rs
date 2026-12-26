@@ -69,6 +69,7 @@ use tokio::sync::Notify;
 use corduroy_std::{SignIn, Standard};
 
 use crate::agent::{AGENT_FILE, Agent, AgentFile, Places, assemble_from};
+use crate::belts::Level;
 use crate::extension::Extensions;
 use crate::report::{below, report, stamp};
 use crate::terminal::{self, Lines, Out, say};
@@ -832,7 +833,7 @@ async fn carry_out(
     // Before each run of a command that stays up: the agent file, read again.
     let again = || read_again(agent, options, places, standard, out);
     match command {
-        [] => chat(harness, session, input, shown, &again).await,
+        [] => chat(agent, session, input, shown, &again).await,
         ["run", words @ ..] if !words.is_empty() => {
             let _shown = terminal::watch(harness, &session, answers, out, shown.live);
             let said = attached(&words.join(" "), &options.attach)?;
@@ -1143,6 +1144,9 @@ fn described(agent: &Agent) -> Vec<String> {
     for (key, value) in file.experimental.on() {
         lines.push(format!("trying    {key} = {value}"));
     }
+    for belt in agent.belts() {
+        lines.push(format!("belt      {belt}"));
+    }
     for narrow in file.narrow() {
         lines.push(format!("narrow    {narrow}"));
     }
@@ -1182,16 +1186,23 @@ fn check(agent: &Agent, out: &Out) -> ExitCode {
 const HELP: &str = "/sessions  list sessions\n/session NAME  switch to a session, starting it \
                     if new\n/tools  list the tools\n/exit  leave";
 
+/// What `/help` says beside [`HELP`] where the agent has tool belts (a prototype: H20).
+const BELTS_HELP: &str = "/belts  list the tool belts\n/belts NAME LEVEL  offer none, \
+                          read-only or full of one, until you leave";
+
 /// What a line typed at the prompt asks for.
 enum Typed<'a> {
     Nothing,
     Exit,
     Switch(&'a str),
+    /// Change the level of a tool belt (a prototype: H20).
+    Flip(&'a str, Level),
     Prompt(&'a str),
 }
 
 /// Carry out a `/command` that needs no model, or say what the line asks for.
-fn typed<'a>(line: &'a str, harness: &Harness, session: &SessionId, out: &Out) -> Typed<'a> {
+fn typed<'a>(line: &'a str, agent: &Agent, session: &SessionId, out: &Out) -> Typed<'a> {
+    let harness = &agent.harness;
     let (command, rest) = line
         .split_once(' ')
         .map_or((line, ""), |(command, rest)| (command, rest.trim()));
@@ -1201,8 +1212,12 @@ fn typed<'a>(line: &'a str, harness: &Harness, session: &SessionId, out: &Out) -
         "/session" if !rest.is_empty() => Typed::Switch(rest),
         "/help" => {
             say(out, HELP);
+            if !agent.belts().is_empty() {
+                say(out, BELTS_HELP);
+            }
             Typed::Nothing
         }
+        "/belts" => belts_asked(rest, agent, out),
         "/sessions" => {
             let lines: Vec<String> = harness
                 .session_list()
@@ -1241,6 +1256,52 @@ fn typed<'a>(line: &'a str, harness: &Harness, session: &SessionId, out: &Out) -
     }
 }
 
+/// List the tool belts, or read `rest` as the one to change and its level. A prototype (H20
+/// in `docs/open-questions.md`).
+fn belts_asked<'a>(rest: &'a str, agent: &Agent, out: &Out) -> Typed<'a> {
+    let belts = agent.belts();
+    if belts.is_empty() {
+        say(
+            out,
+            "this agent has no tool belts: [experimental.belts.NAME] in the agent file is one",
+        );
+        return Typed::Nothing;
+    }
+    if rest.is_empty() {
+        for belt in belts {
+            say(out, &belt.to_string());
+        }
+        return Typed::Nothing;
+    }
+    let flip = rest
+        .split_once(' ')
+        .and_then(|(name, level)| Some((name, Level::named(level.trim())?)));
+    if let Some((name, level)) = flip {
+        return Typed::Flip(name, level);
+    }
+    say(
+        out,
+        &format!(
+            "a belt is changed with /belts NAME LEVEL, and a level is {}",
+            Level::ALL.map(Level::as_str).join(", ")
+        ),
+    );
+    Typed::Nothing
+}
+
+/// Change the belt `name` to `level` and put it in place now, so that what it came to can be
+/// said. A prototype (H20 in `docs/open-questions.md`).
+fn flip(agent: &Agent, (name, level): (&str, Level), out: &Out, again: &Again<'_>) {
+    if let Err(error) = agent.flip(name, level) {
+        say(out, &error.to_string());
+    } else if ready(again, out) {
+        let belts = agent.belts();
+        if let Some(belt) = belts.iter().find(|belt| belt.name == name) {
+            say(out, &belt.to_string());
+        }
+    }
+}
+
 /// Open what a person reaches the agent through besides this terminal, now that runs are
 /// about to be driven, and say where each is. What is said is not recorded: an address may
 /// be what lets someone in.
@@ -1254,13 +1315,13 @@ fn open_fronts(harness: &Harness, out: &Out) {
 
 /// Talk to the agent until the input ends or `/exit`.
 async fn chat(
-    harness: &Harness,
+    agent: &Agent,
     mut session: SessionId,
     input: &mut Lines,
     ends: &Shown<'_>,
     again: &Again<'_>,
 ) -> Result<ExitCode, Box<dyn Error>> {
-    let out = ends.out;
+    let (harness, out) = (&agent.harness, ends.out);
     say(
         out,
         "corduroy: type a prompt, /help for commands, /exit or ctrl-d to leave",
@@ -1287,7 +1348,7 @@ async fn chat(
                 continue;
             }
         };
-        match typed(line.trim(), harness, &session, out) {
+        match typed(line.trim(), agent, &session, out) {
             Typed::Nothing => {}
             Typed::Exit => break,
             Typed::Switch(name) => {
@@ -1299,6 +1360,7 @@ async fn chat(
                 session = next;
                 shown = terminal::watch(harness, &session, ends.answers, out, ends.live);
             }
+            Typed::Flip(name, level) => flip(agent, (name, level), out, again),
             Typed::Prompt(prompt) => {
                 if !ready(again, out) {
                     continue;

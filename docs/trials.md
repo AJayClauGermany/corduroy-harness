@@ -698,3 +698,38 @@ that needs changing. This trial checks declarations. [Operator approval for a ne
 guard](design.md#who-asks-who-answers-and-who-speaks) still needs to be built.
 
 > Found:
+
+## T33. Tools turned on together
+
+*Answers:* [H20](open-questions.md#h20-how-are-tools-turned-on-together), by
+[X46](prototypes.md#x46-tools-turned-on-together-as-a-belt). Without the table each add-on and
+MCP server is an entry of its own, on or off; with it, a belt of them is turned by one word.
+
+```toml
+[experimental.belts.notes]
+level = "read-only"
+tools = { todo_read = "todo__read", todo_write = "todo__write" }
+
+[[experimental.belts.notes.add-ons]]
+name = "todo"
+path = "todo.wasm"
+grants = { state = "*", session = "*" }
+```
+
+If your agent file already has `todo`'s entry or its two lines of `[tools]`, take them out: a
+belt's members are written in the belt alone. Then
+
+```bash
+corduroy check
+```
+
+says `belt      notes = read-only: todo_read (held back: todo_write)`. Start `corduroy`, type
+`/belts`, then `/belts notes full`, and ask for a plan. Then put an MCP server you use in a
+belt (`[experimental.belts.<name>.mcp.<server>]`) at `read-only`, and see which of its tools
+are offered.
+
+*Look at:* whether you would rather write `belt = "notes"` on ordinary entries than nest them;
+whether your server marks its tools, or you had to list them in `read_only`; whether three
+levels are enough; and whether `/belts` should write the file.
+
+> Found:

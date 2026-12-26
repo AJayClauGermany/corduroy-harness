@@ -363,9 +363,9 @@ while it stays up (each prompt typed to `corduroy`, each run a front end such as
 acp` hands it), it reads the agent file again. What changed of its `[[add-ons]]` and
 `[tools]` is put in place: an add-on whose entry or bare names changed is loaded again, one
 taken out of the file is unloaded, one added is loaded, and one that did not start is tried
-again. A change to anything else (`model`, a provider, a kernel, an extension, `[experimental]`)
-is said, and put in place when corduroy starts again. A file that cannot be read leaves
-everything as it is. Nothing changes in the middle of a run.
+again. A change to anything else (`model`, a provider, a kernel, an extension, `[experimental]`
+but for its `belts`) is said, and put in place when corduroy starts again. A file that cannot
+be read leaves everything as it is. Nothing changes in the middle of a run.
 
 ## `[experimental]`
 
@@ -399,6 +399,7 @@ line beginning `trying` for each that is.
 | `hearing` | string | `"open"`, or left out | `"granted"`: a WebAssembly add-on hears only what its `log-read` grant reaches, as `log-read.read` would return it, in the sessions and topics the grant names. A subscription the grant reaches nothing of refuses the add-on as it starts, saying which. Without a grant an add-on hears its own topics (`<add-on>/…`) and the `tool/*` events of its own tools. The default agent's `inspect` and `skills` hold the grant they need. ([X37](../prototypes.md#x37-what-an-add-on-hears-held-to-its-grant)) |
 | `guards` | string | `"open"`, or left out | `"declared"`: a WebAssembly add-on gates only the decision points its [`[[add-ons]]`](#add-ons) entry lists in `gates`; one that answers for another point as it starts is refused, saying which and the line to add. An add-on loaded by an add-on may guard only what its loader may, which is nothing unless the loader's own entry lists it, and a package may guard nothing. The `add-on/load` request shows the gates what the add-on may guard, as `guards`. The default agent's `approval` and `inspect` list `tool/call`. ([X39](../prototypes.md#x39-a-guard-declared-before-it-starts)) |
 | `replace_add_ons` | boolean | `false`, or left out | Before each run of a command that stays up, where the agent file is read again, an add-on whose code file changed and whose entry did not is replaced in place: the same name, grants and bare names, its `state` read back from the log, and `plugin/replaced` recorded. Where the new code does not start (it asks for what the entry does not grant, say), the old code goes on and the command says why. Without it, new code behind the same entry waits for a restart. ([X38](../prototypes.md#x38-an-add-on-replaced-while-the-agent-runs)) |
+| `belts` | a table for each, `[experimental.belts.<name>]` | none, or left out | A [tool belt](../glossary/tools.md#tool-belt): add-ons and MCP servers written under one heading and turned together by its `level`. `"none"` loads none of them; `"read-only"` offers those of their tools that say they are read-only; `"full"` offers all of them. A tool held back is not registered, so nothing can call it. A changed level is put in place before the next run, and [`/belts`](cli.md#commands) turns a belt at the prompt. ([X46](../prototypes.md#x46-tools-turned-on-together-as-a-belt)) |
 
 An entry of `harnesses` has these keys, and refuses any other:
 
@@ -412,6 +413,18 @@ An entry of `harnesses` has these keys, and refuses any other:
 | `permissions` | string | `"gated"` | What it is answered when it asks permission for a tool call of its own, where no gate here says: `"gated"` refuses, `"allowed"` allows. Either way the gates are asked first, at the decision point `connected/permission`, and the strictest wins. |
 | `timeout_seconds` | integer | `60` | How long it has to start, and to start a session. A task has no bound. |
 | `purpose` | string | none | What it is for, added to what the model is told of the tool. |
+
+An entry of `belts` has these keys, and refuses any other:
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `level` | string | `"none"` | `"none"`, `"read-only"` or `"full"`. At `"read-only"` an add-on's `fs-write` grant reaches no file, whatever its tools say. |
+| `read_only` | list of strings | none | Tools of its members that only look though they do not say so, by the names they go by. For an MCP server that marks none. |
+| `tools` | table of strings | none | Bare names for its add-ons' tools, as in [`[tools]`](#tools). |
+| `add-ons` | list of tables, `[[experimental.belts.<name>.add-ons]]` | none | Its add-ons, each as an [`[[add-ons]]`](#add-ons) entry. An add-on that gates is refused: list it outside the belt. |
+| `mcp` | a table for each, `[experimental.belts.<name>.mcp.<server>]` | none | Its MCP servers, each as an [`[mcp.<name>]`](#mcpname) entry. |
+
+An add-on, a server or a bare name is in one belt, or in the file's own tables, and not both.
 
 ```toml
 [experimental]

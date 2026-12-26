@@ -60,6 +60,14 @@ A tool the server marks read-only is read-only here too, so the `approval` gate 
 mode lets it through and asks about the rest. To allow or refuse particular ones, name them
 in `approval`'s `allow` and `deny` lists by their full `<name>__<tool>` names.
 
+## Offer only part of a server
+
+A server's tools come together. A [tool belt](../glossary/tools.md#tool-belt), which is a
+prototype, turns a server (or several, with add-ons) to its read-only tools, or off, by one
+word: write its entry as `[experimental.belts.<belt>.mcp.<name>]` in place of `[mcp.<name>]`,
+and give the belt a `level`
+([reference](../reference/agent-file.md#experimental)).
+
 ## What to know
 
 - An MCP server is an extension, not an add-on: it runs as a process with whatever the
