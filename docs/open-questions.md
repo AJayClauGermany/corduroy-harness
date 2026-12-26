@@ -2533,10 +2533,12 @@ The default agent offers seven tools ([core tools](glossary/tools.md#core-tools)
 tool is described to the model in every request. The rest of the shipped add-ons, and every MCP server,
 are turned on an entry at a time, and a server with forty tools comes whole or not at all.
 
-What is to be decided:
+Where what belongs together is written is decided (26 December 2026): under the heading of
+its belt ([In the `corduroy` command](design.md#in-the-corduroy-command)). What is left:
 
-- *Where what belongs together is written:* under the heading of its group, or in the ordinary
-  tables with a key that names the group (`belt = "notes"`), and one table for the levels.
+- *Where a belt's bare names are written.* Every bare name is in the one table `[tools]`
+  ([What an extension can reach](design.md#what-an-extension-can-reach)), and the prototype
+  gives a belt a `tools` table of its own, so that a belt moves whole.
 - *Which levels there are.* `none`, `read-only` and `full` need no thought to use. A server
   with forty tools may want levels of its own, or a list.
 - *What stands behind `read-only`,* where a tool's own word is all there is
@@ -2545,7 +2547,7 @@ What is to be decided:
   a provider's cache ([B10](#b10-in-what-order-are-prompt-parts-rendered)) and is a request
   for authority like any other.
 
-*Direction.* Under its own heading, with the three levels, turned by the person.
+*Direction.* The three levels, turned by the person, with a belt's bare names in the belt.
 
 *Prototype.* [X46](prototypes.md#x46-tools-turned-on-together-as-a-belt) builds that, behind
 the table `[experimental.belts.<name>]`: a tool belt. It found that an MCP server that marks

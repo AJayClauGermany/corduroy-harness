@@ -728,8 +728,7 @@ says `belt      notes = read-only: todo_read (held back: todo_write)`. Start `co
 belt (`[experimental.belts.<name>.mcp.<server>]`) at `read-only`, and see which of its tools
 are offered.
 
-*Look at:* whether you would rather write `belt = "notes"` on ordinary entries than nest them;
-whether your server marks its tools, or you had to list them in `read_only`; whether three
-levels are enough; and whether `/belts` should write the file.
+*Look at:* whether your server marks its tools, or you had to list them in `read_only`; whether
+three levels are enough; and whether `/belts` should write the file.
 
 > Found:

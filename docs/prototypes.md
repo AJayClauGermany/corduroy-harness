@@ -3027,8 +3027,13 @@ offer). The core, the loop and the WebAssembly add-on host are unchanged.
 8. *`approval` knows nothing of belts.* A tool the person listed in `read_only` is still asked
    about in `smart` mode, since the tool itself does not say it.
 
-**Still to decide.** What [H20](open-questions.md#h20-how-are-tools-turned-on-together) asks:
-nested or flat, whether three levels are enough, and who may turn a belt.
+*Decided since* (26 December 2026). A belt's members are written
+[under its own heading](design.md#in-the-corduroy-command), as here, and not in the ordinary
+tables with a key that names the belt.
+
+**Still to decide.** What is left of [H20](open-questions.md#h20-how-are-tools-turned-on-together):
+where a belt's bare names are written, whether three levels are enough, what stands behind
+`read-only`, and who may turn a belt.
 
 **What ends it.** *The person's to decide,* since it would add keys to the agent file. It
 passes if, in an agent with two or more belts, one of them an MCP server of twenty tools or
