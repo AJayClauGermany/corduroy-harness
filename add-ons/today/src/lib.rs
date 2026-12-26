@@ -11,7 +11,7 @@
 //!
 //! Configuration: `utc_offset`, how far your clock is from UTC, as `+01:00` or `-08:00`.
 //! An add-on cannot see the machine's time zone, so without it dates and times are UTC, and
-//! say so.
+//! say so. `tools`, the ones to offer: `[]` leaves the date in the prompt and offers none.
 //!
 //! Tool: `now`. Needs `clock` (`wall`).
 
@@ -25,12 +25,36 @@ use serde::Deserialize;
 
 use date::{Moment, Offset};
 
+/// The one tool this add-on has.
+const NOW: &str = "now";
+
 /// Add-on configuration, from the host.
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct Config {
     /// How far the person's clock is from UTC, as `+01:00`.
     utc_offset: Option<String>,
+    /// The tools to offer, by name; `now` when absent.
+    tools: Option<Vec<String>>,
+}
+
+impl Config {
+    /// Whether `now` is offered.
+    ///
+    /// # Errors
+    ///
+    /// Names the first of `tools` that is no tool of this add-on's.
+    fn offers_now(&self) -> Result<bool, String> {
+        let Some(tools) = &self.tools else {
+            return Ok(true);
+        };
+        match tools.iter().find(|tool| *tool != NOW) {
+            Some(unknown) => Err(format!(
+                "bad config: `tools` names `{unknown}`, and the only tool is {NOW}"
+            )),
+            None => Ok(!tools.is_empty()),
+        }
+    }
 }
 
 static OFFSET: OnceLock<Offset> = OnceLock::new();
@@ -56,25 +80,28 @@ impl AddOn for Today {
             .transpose()
             .map_err(|error| format!("bad config: `utc_offset`: {error}"))?
             .unwrap_or_default();
+        let offered = config.offers_now()?;
         // A second activation in the same instance keeps the first configuration.
         OFFSET.get_or_init(|| offset);
-        Ok(AddOnInfo::new("today", env!("CARGO_PKG_VERSION"))
-            .tool(
-                ToolSpec::new(
-                    "now",
-                    "The date and the time right now. Today's date is already in your \
-                     instructions; use this when you need the time as well.",
-                    r#"{"type":"object","properties":{}}"#,
-                )
-                .read_only()
-                .replay_safe(),
+        let info = AddOnInfo::new("today", env!("CARGO_PKG_VERSION")).with_prompt();
+        if !offered {
+            return Ok(info);
+        }
+        Ok(info.tool(
+            ToolSpec::new(
+                NOW,
+                "The date and the time right now. Today's date is already in your \
+                 instructions; use this when you need the time as well.",
+                r#"{"type":"object","properties":{}}"#,
             )
-            .with_prompt())
+            .read_only()
+            .replay_safe(),
+        ))
     }
 
     fn call_tool(name: String, _input: String) -> Result<String, ToolError> {
         match name.as_str() {
-            "now" => Ok(now()?.date_and_time()),
+            NOW => Ok(now()?.date_and_time()),
             _ => Err(ToolError::UnknownTool(name)),
         }
     }

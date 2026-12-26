@@ -82,6 +82,32 @@ async fn tree_shows_the_layout_without_opening_what_it_should_not() {
     );
 }
 
+/// A model told of a tool that is not offered calls it, and is told there is none.
+#[tokio::test]
+async fn read_points_at_tree_only_where_tree_is_offered() {
+    let work = scratch("baseline-no-tree");
+    fs::create_dir_all(work.join("src")).unwrap();
+    fs::write(work.join("src/main.rs"), "").unwrap();
+    let Agent {
+        harness,
+        model: _model,
+    } = agent([call("1", "read", &json!({"path": "src"})), say("seen")]).unwrap();
+    harness.plugin(
+        load(&work, "pi-tools", &[("fs-read", within(&work))])
+            .unwrap()
+            .config(json!({"tools": ["read"]}).to_string())
+            .bare([("read", "read")]),
+    );
+
+    harness.run("look around").await.unwrap();
+
+    let answered = &outputs(&harness)[0];
+    assert!(
+        answered.ends_with("It holds main.rs. Read one of those."),
+        "{answered}"
+    );
+}
+
 #[tokio::test]
 async fn hints_put_the_projects_instructions_in_the_prompt() {
     let work = scratch("baseline-hints");

@@ -9,6 +9,7 @@
 //! | Part | Question | What it is |
 //! | --- | --- | --- |
 //! | [`go_on`] | G10 | a layer that asks the model to go on after an answer that was cut off |
+//! | [`belts`] | H20 | the tools of several plugins offered or held back together, as a level says |
 //! | [`fallback`] | G21 | a provider made of two: the second answers when the first cannot |
 //! | [`corduroy_acp::agent()`] | H16 | the agent as something a program drives over the Agent Client Protocol, on standard input and output |
 //! | [`corduroy_acp::connected()`] | the connected harness | another harness connected as a plugin, over the same protocol: a tool that hands it a task and waits for its answer |
@@ -20,12 +21,13 @@
 //! | [`page_json`] | P14 | the `page` kind, built with what the page reads served as JSON as well, for another front end |
 //!
 //! Each is an extension like any other (a plugin compiled in, registered through its
-//! `Context`), and each but the last is an extension kind under a name that begins with `x-`
+//! `Context`), and each but two is an extension kind under a name that begins with `x-`
 //! ([`kinds`]), so that nobody takes it for part of what is promised. They are a crate of
 //! their own, apart from the standard set (`corduroy-std`), which holds only what ships
 //! promised: the command adds these kinds to its [`Standard`](corduroy_std::Standard) as it
 //! reads an agent file's `[experimental]` table.
-//! The last is no extension of its own: it changes how the page is built, so a switch puts
+//! [`belts`] is none, because it is put around a plugin the command has built, an add-on or
+//! an MCP server. The last is no extension of its own: it changes how the page is built, so a switch puts
 //! it in place of the [`PAGE`](corduroy_std::extension::PAGE) kind, and the page's entry in an
 //! agent file stays as it is.
 
@@ -34,6 +36,7 @@
     reason = "the wasmtime and oi-kit dependency trees each pull several versions of shared crates"
 )]
 
+pub mod belts;
 pub mod fallback;
 pub mod go_on;
 pub mod packages;

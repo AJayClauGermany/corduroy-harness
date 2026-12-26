@@ -485,6 +485,25 @@ async fn today_puts_the_date_in_the_prompt_and_offers_the_time() {
 }
 
 #[tokio::test]
+async fn today_offers_no_tool_where_it_is_told_to_and_keeps_the_date_in_the_prompt() {
+    let work = scratch("addons-today-no-tool");
+    let Agent { harness, model } = agent([say("ok")]).unwrap();
+    harness.plugin(
+        load(&work, "today", &[("clock", Scope::none().allow("wall"))])
+            .unwrap()
+            .config(json!({"tools": []}).to_string())
+            // A bare name for a tool that is not offered keeps the add-on from starting.
+            .bare(Vec::<(String, String)>::new()),
+    );
+
+    harness.run("hello").await.unwrap();
+
+    let request = &model.requests()[0];
+    assert!(request.system.contains("Today is "), "{}", request.system);
+    assert!(request.tools.is_empty(), "{:?}", request.tools);
+}
+
+#[tokio::test]
 async fn today_does_not_start_with_an_offset_it_cannot_read() {
     let work = scratch("addons-today-offset");
     let Agent {

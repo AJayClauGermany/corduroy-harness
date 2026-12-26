@@ -513,6 +513,11 @@ it pulls against a prefix that stays the same
 ([B10](#b10-in-what-order-are-prompt-parts-rendered)): within a session, add tools and never
 take one away or swap it. Ownership can still be added later.
 
+*Prototype.* [X46](prototypes.md#x46-tools-turned-on-together-as-a-belt) offers or holds back a
+plugin's tools together with no owner recorded in the core: a plugin around the plugin knows
+what it registered. How a person says which are on is
+[H20](#h20-how-are-tools-turned-on-together).
+
 ### B14. Do the closure implementations stay?
 
 `Gate`, `Service`, `Model`, `Secret`, `HttpClient` and `PromptPart` are each implemented
@@ -2521,6 +2526,33 @@ at a front end, and whether a yes may last ("go on without it from now on").
 *Prototype.* [X39](prototypes.md#x39-a-guard-declared-before-it-starts) reads the `gates` key
 and holds an add-on to it, behind `guards = "declared"`; a guard that does not start keeps
 every run from starting, as any part does today.
+
+### H20. How are tools turned on together?
+
+The default agent offers seven tools ([core tools](glossary/tools.md#core-tools)), since every
+tool is described to the model in every request. The rest of the shipped add-ons, and every MCP server,
+are turned on an entry at a time, and a server with forty tools comes whole or not at all.
+
+Where what belongs together is written is decided (26 December 2026): under the heading of
+its belt ([In the `corduroy` command](design.md#in-the-corduroy-command)). What is left:
+
+- *Where a belt's bare names are written.* Every bare name is in the one table `[tools]`
+  ([What an extension can reach](design.md#what-an-extension-can-reach)), and the prototype
+  gives a belt a `tools` table of its own, so that a belt moves whole.
+- *Which levels there are.* `none`, `read-only` and `full` need no thought to use. A server
+  with forty tools may want levels of its own, or a list.
+- *What stands behind `read-only`,* where a tool's own word is all there is
+  ([P5](#p5-how-is-an-mcp-server-held-to-what-it-was-allowed)).
+- *Who may turn a group on:* the person alone, or the model when a task needs it, which costs
+  a provider's cache ([B10](#b10-in-what-order-are-prompt-parts-rendered)) and is a request
+  for authority like any other.
+
+*Direction.* The three levels, turned by the person, with a belt's bare names in the belt.
+
+*Prototype.* [X46](prototypes.md#x46-tools-turned-on-together-as-a-belt) builds that, behind
+the table `[experimental.belts.<name>]`: a tool belt. It found that an MCP server that marks
+no tool read-only offers nothing at `read-only`, and that an add-on's prompt part may still
+name a tool held back.
 
 ## I. Add-ons and the guest SDKs
 

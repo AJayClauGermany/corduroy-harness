@@ -98,8 +98,8 @@ key at all.)
 
 Open `corduroy.toml`. Everything this agent can do is in it: which model it asks, the shell
 it runs commands in, and a list of `[[add-ons]]`, each with exactly what it is **granted**.
-Look at the first add-on, `pi-tools`, which gives the model its `read`, `write`, `edit`,
-`bash` and `tree` tools:
+Look at the first add-on, `pi-tools`, which gives the model its `read`, `write`, `edit` and
+`bash` tools:
 
 ```toml
 [add-ons.grants]

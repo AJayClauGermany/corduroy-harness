@@ -316,17 +316,7 @@ fn the_default_agent_offers_few_tools_and_warns_of_none_it_leaves_off() {
     assert!(agent.failed.is_empty(), "{:?}", agent.failed);
     assert_eq!(
         tools_of(&agent),
-        [
-            "bash",
-            "edit",
-            "find",
-            "grep",
-            "now",
-            "read",
-            "tree",
-            "web_fetch",
-            "write"
-        ]
+        ["bash", "edit", "find", "grep", "read", "web_fetch", "write"]
     );
     assert_eq!(agent.unmatched(), []);
 }

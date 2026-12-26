@@ -1033,6 +1033,13 @@ kinds (`corduroy_cli::command::main_with` and `extension::Extensions`), rebuilt.
 file still decides which are loaded. Add-ons are listed under `[[add-ons]]`, each with its
 grants.
 
+Add-ons and MCP servers that are turned on together are written under the heading of what
+holds them, a [tool belt](glossary/tools.md#tool-belt), each entry as it is written anywhere
+else in the file, and not in the ordinary sections with a key that names the belt (decided
+26 December 2026). What a belt holds is then read, moved and taken out in one place. Belts
+themselves are a [prototype](prototypes.md#x46-tools-turned-on-together-as-a-belt); the rest
+of their form is open ([H20](open-questions.md#h20-how-are-tools-turned-on-together)).
+
 ## Without the standard library
 
 The core is to an agent what Rust's `core` and `alloc` are to a program: what every build

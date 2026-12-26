@@ -89,6 +89,7 @@ remain opt-in even where the underlying mechanism now belongs to the harness.
 | [X39](#x39-a-guard-declared-before-it-starts) | [D13](open-questions.md#d13-how-do-session-grants-narrow-event-delivery), [H19](open-questions.md#h19-may-a-run-go-on-without-a-part-that-did-not-start) | An add-on gates only the points its entry lists in `gates`, one an add-on loads only what its loader may; and every load shows the gates the loads that led to it | `corduroy-add-on` (`undeclared`, `Load`), `corduroy-wasm` (`WasmRuntime::with_declared_guards`), `corduroy-cli` (`experimental`, the default agent) |
 | [X40](#x40-the-harness-in-a-web-page) | [P14](open-questions.md#p14-how-does-it-reach-people), [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives), [F7](open-questions.md#f7-is-the-contract-of-every-add-on-host-written-in-the-core) | The core and the loop built for `wasm32-unknown-unknown` and bound to JavaScript, a web page as the host, and the shipped add-ons on the browser's own WebAssembly engine | `crates/corduroy-web`, `web/`, `scripts/web.sh`, `.github/workflows/web.yml` |
 | [X44](#x44-a-timer-the-host-hands-in) | [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives) | The host's timer, handed to the harness, wakes a model request at the run's time limit, on any build | `src/timer.rs`, `src/stop.rs` (`within_timed`), `src/harness.rs` (`Harness::with_timer`), `tests/limits.rs` |
+| [X46](#x46-tools-turned-on-together-as-a-belt) | [H20](open-questions.md#h20-how-are-tools-turned-on-together) | Add-ons and MCP servers packed as a tool belt, turned to `none`, `read-only` or `full` by one word, in the file or at the prompt | `corduroy-experimental` (`belts`), `corduroy-cli` (`belts`, `agent`, `command`) |
 
 [What is missing](#what-is-missing) gathers, in one list to work from, what X10, X11,
 X20, X21 and X25 to X27 found the core and the loop do not give yet.
@@ -125,6 +126,9 @@ tool_progress = true          # X33: a running tool's reports are shown and chec
 hearing = "granted"           # X37: an add-on hears only what its `log-read` grant reaches
 replace_add_ons = true        # X38: an add-on whose code changed is replaced before the next run
 guards = "declared"           # X39: an add-on gates only the points its entry lists in `gates`
+
+[experimental.belts.notes]    # X46: add-ons and MCP servers turned on together
+level = "read-only"           # none, read-only, full
 ```
 
 ```bash
@@ -2936,6 +2940,108 @@ wakes a request at its time limit by it, or a microcontroller does. Then it is t
 part of the trait of G26, and is written there. It fails if the page would rather end the
 request from JavaScript: then `with_timer` goes, and the limit is held on Tokio and by
 whoever drives the harness.
+
+## X46. Tools turned on together, as a belt
+
+*For:* [H20](open-questions.md#h20-how-are-tools-turned-on-together), and for the ownership of
+tools [B11](open-questions.md#b11-are-tools-one-flat-global-set) asks about. The default agent
+offers seven tools, so that a small model is not handed twenty. Everything else was then an
+entry and some lines of `[tools]` each, taken out of comments one by one, and an MCP server
+came whole or not at all.
+
+**The form tried.** A [tool belt](glossary/tools.md#tool-belt): a table of the agent file that
+holds add-ons and MCP servers, and one word for how much of them is offered.
+
+```toml
+[experimental.belts.notes]
+level = "read-only"            # none (or left out), read-only, full
+tools = { todo_read = "todo__read", todo_write = "todo__write" }
+
+[[experimental.belts.notes.add-ons]]
+name = "todo"
+path = "todo.wasm"
+grants = { state = "*", session = "*" }
+
+[experimental.belts.tracker]
+level = "none"
+read_only = ["github__search_issues"]   # it only looks, though the server does not say so
+
+[experimental.belts.tracker.mcp.github]
+command = "npx"
+args = ["-y", "@modelcontextprotocol/server-github"]
+```
+
+- *What is in a belt is written under the belt,* each entry as it is written anywhere else in
+  the file, and nowhere else: a member, or a bare name, that is in the file twice is an error.
+- *The level decides which tools there are.* At `none` nothing is loaded and no server is
+  started. At `read-only` a member's tools that say they are read-only are registered, with
+  those the belt's `read_only` names. At `full` all of them are. A tool held back is not
+  registered, so the model, a sub-agent and another add-on alike cannot call it.
+- *An add-on at `read-only` may write no file.* Its `fs-write` grant reaches nothing, whatever
+  its tools say of themselves.
+- *A belt holds no guard.* An add-on that gates does not start in one: turning tools off must
+  not turn a refusal off.
+- *It is turned while the agent is up.* A level changed in the file is put in place before the
+  next run, a belt's MCP servers included. `/belts` at the prompt lists the belts, and
+  `/belts tracker full` turns one until the command ends, writing nothing to the file.
+- *No tool changes its name* by being put in a belt.
+
+`corduroy_experimental::belts` holds what decides (`Level`, `Offer`, and `Belted`, a plugin
+around a plugin, which applies it and takes back out of `Tools` what the level does not
+offer). The core, the loop and the WebAssembly add-on host are unchanged.
+
+**Try it.** `cargo nextest run -p corduroy-cli --test belts`, and
+[T33](trials.md#t33-tools-turned-on-together).
+
+**What building it answered.**
+
+- *Nesting costs the reader little.* A belt's entry is an ordinary entry with a longer
+  heading, so it moves in or out by its heading alone. TOML makes the headings long
+  (`[[experimental.belts.notes.add-ons]]`); as promised keys they would lose the first word.
+- *One plugin around another is enough.* Every registration is an effect of the plugin that
+  made it, so what a member registered is known without the core recording an owner. B11's
+  ownership is not needed for this.
+- *Three levels say what `check` can print on a line:*
+  `notes = read-only: todo_read (held back: todo_write)`.
+
+**What it found.**
+
+1. *`read-only` rests on what a tool says of itself.* For an add-on the withheld `fs-write`
+   stands behind the claim for files; its `http`, `kernel`, `state` and other grants stay as
+   they are. For an MCP server nothing stands behind it: a tool marked `readOnlyHint` that
+   writes is offered.
+2. *A server that marks nothing offers nothing at `read-only`,* and the person is back to
+   naming tools one at a time, in `read_only`. How many servers that is has not been counted.
+3. *A prompt part still names a tool held back.* `todo` tells the model to keep its list
+   current with `todo_write`, at `read-only` too: the interface `names` says what a tool goes
+   by and not whether it is offered.
+4. *A belt that is off cannot say what it holds.* Its servers were never started, so `check`
+   and `/belts` name the members and no tools.
+5. *Turning a belt changes the tool declarations,* the start of what a provider caches, so
+   the next request is read anew ([B10](open-questions.md#b10-in-what-order-are-prompt-parts-rendered)).
+   Between runs that is one request; a model turning belts within a run would pay it each time.
+6. *Turning a level loads every member of the belt again,* those whose tools stay the same
+   included. An add-on's `state` is read back from the log, and a server is started again.
+7. *A belt is for the whole agent.* A session is narrowed by its `tools` grant, which names
+   tools and not belts.
+8. *`approval` knows nothing of belts.* A tool the person listed in `read_only` is still asked
+   about in `smart` mode, since the tool itself does not say it.
+
+*Decided since* (26 December 2026). A belt's members are written
+[under its own heading](design.md#in-the-corduroy-command), as here, and not in the ordinary
+tables with a key that names the belt.
+
+**Still to decide.** What is left of [H20](open-questions.md#h20-how-are-tools-turned-on-together):
+where a belt's bare names are written, whether three levels are enough, what stands behind
+`read-only`, and who may turn a belt.
+
+**What ends it.** *The person's to decide,* since it would add keys to the agent file. It
+passes if, in an agent with two or more belts, one of them an MCP server of twenty tools or
+more that somebody uses, the level alone is what is changed from day to day, and the evals
+(`cargo eval`) with a belt's tools held back do no worse than with them offered. The belts
+then become a promised key, and the switch goes. It fails if `read_only` has to be written
+tool by tool for most servers tried, since that is the work a belt was to spare, or if a tool
+offered at `read-only` is found to have changed something.
 
 ## What is missing
 

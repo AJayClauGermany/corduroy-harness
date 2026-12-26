@@ -70,6 +70,8 @@ then reads prompts until end of input or `/exit`. Typed commands:
 | --- | --- |
 | `/help` | list these |
 | `/tools` | list the tools, with the first line of each description |
+| `/belts` | list the [tool belts](../glossary/tools.md#tool-belt) (a prototype), each with its level, what it offers and what it holds back |
+| `/belts <name> <level>` | turn a belt to `none`, `read-only` or `full` until the command ends; the agent file is not written, and a level changed there later wins |
 | `/sessions` | list the sessions, the current one starred |
 | `/session <name>` | switch to a session, starting it (as a child of the current one) if it is new, under a name as `--session` takes |
 | `/exit`, `/quit`, Ctrl-D | leave |
@@ -107,7 +109,8 @@ which records the stop and exits 130. The error says so.
 **`check`** Load the agent, every plugin included, and print the agent file it read, its
 model, log, providers, kernels, gates, decision points, front ends, layers and
 tools, without calling a model. An agent that has prototypes switched on says so, a line
-beginning `trying` for each ([`[experimental]`](agent-file.md#experimental)), with a
+beginning `trying` for each ([`[experimental]`](agent-file.md#experimental)), with a `belt`
+line for each tool belt (its level, what it offers and what it holds back), a
 `narrow` line for each
 pattern of a grant whose `*` reaches one level ([Grants](agent-file.md#grants)), and an
 `unheld` line for each thing a kernel does not hold. Lists plugins that did not start, and

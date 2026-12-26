@@ -132,7 +132,7 @@ is read. `{data}` is `{workspace}/.corduroy`.
 The agent `corduroy init` writes, and the one used when there is no agent file. With no
 file it asks a model served on this machine by Ollama, names no secret and reads no key,
 whatever the environment holds. It lists the shipped add-ons and turns on those an agent
-needs to work in a workspace (nine tools), with `approval` in `smart` mode; the rest are off,
+needs to work in a workspace (the [core tools](tools.md#core-tools), seven), with `approval` in `smart` mode; the rest are off,
 a line each from being on.
 
 - **Not** the agents under `examples/`: they turn on more of the shipped add-ons, or fewer,
