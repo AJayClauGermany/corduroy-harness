@@ -170,6 +170,7 @@ pub fn scratch(test: &str) -> PathBuf {
 /// The bare names the agent `corduroy init` writes gives the shipped add-ons' tools, in its
 /// `[tools]` table: each the add-on, the tool's own name, and its bare name.
 ///
+/// The lines of `tree` and `now`, which that agent does not offer, are commented out there.
 /// The command's tests hold its template to this list.
 pub const SHIPPED_NAMES: [(&str, &str, &str); 26] = [
     ("pi-tools", "read", "read"),

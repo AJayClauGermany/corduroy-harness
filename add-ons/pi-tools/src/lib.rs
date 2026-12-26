@@ -225,9 +225,15 @@ fn directory(path: &str, error: HostError) -> ToolError {
     ToolError::Failed(if shown.is_empty() {
         format!("`{path}` is a directory, not a file, and it is empty.")
     } else {
+        // `tree` is named only where it is offered: a model told of a tool that is not there
+        // calls it.
+        let further = if CONFIG.get().is_none_or(|config| config.offers("tree")) {
+            ", or use `tree` to see further down"
+        } else {
+            ""
+        };
         format!(
-            "`{path}` is a directory, not a file. It holds {}{rest}. Read one of those, or use \
-             `tree` to see further down.",
+            "`{path}` is a directory, not a file. It holds {}{rest}. Read one of those{further}.",
             shown.join(", ")
         )
     })

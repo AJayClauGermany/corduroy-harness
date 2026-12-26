@@ -6,6 +6,15 @@ file](../../GLOSSARY.md#what-plugins-contribute).
 
 ## A tool
 
+### core tools
+
+The seven tools the [default agent](command.md#default-agent) offers: `read`, `write`,
+`edit`, `bash`, `grep`, `find` and `web_fetch`. A tool is one of them if most tasks in a
+workspace need it, or if none of the others can do its work.
+
+- **Not** tools of the [core](../../GLOSSARY.md#the-whole), which has none: they come from
+  the shipped add-ons, and an agent file may offer others.
+
 ### read-only
 
 A tool's own word that it only looks and changes nothing (`ToolSpec::read_only`,

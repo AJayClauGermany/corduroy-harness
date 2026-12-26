@@ -1088,19 +1088,24 @@ kind = "{{kind}}"   # anthropic, openai, ollama, *-compatible, or a provider oi-
 # (pi-tools__read); a line here gives it a shorter name, and a name belongs to one tool.
 # Take a line out and the tool keeps its full name; point one at another add-on's tool to
 # have that tool go by the name. The names of an add-on that is off wait for it.
+#
+# Seven are on. Two more of the add-ons that are on are left out, because the seven do
+# their work: tree (find and read show what a directory holds) and now (the date is in the
+# system prompt). To have one, take the # off its line here and name it in its add-on's
+# `tools` below.
 [tools]
 read = "pi-tools__read"
 write = "pi-tools__write"
 edit = "pi-tools__edit"
 bash = "pi-tools__bash"
-tree = "pi-tools__tree"
+# tree = "pi-tools__tree"
 grep = "search__grep"
 find = "search__find"
 web_fetch = "fetch__web_fetch"
 skills_list = "skills__list"
 skill_view = "skills__view"
 skill_manage = "skills__manage"
-now = "today__now"
+# now = "today__now"
 todo_read = "todo__read"
 todo_write = "todo__write"
 memory_save = "memory__save"
@@ -1121,7 +1126,7 @@ add_on_unload = "add-on-manager__unload"
 [[add-ons]]
 name = "pi-tools"
 path = "pi_tools.wasm"
-config = { kernel = "shell" }
+config = { kernel = "shell", tools = ["read", "write", "edit", "bash"] }
 [add-ons.grants]
 fs-read = ["{workspace}/**"]
 fs-write = { allow = ["{workspace}/**"], deny = ["{workspace}/.git/**"] }
@@ -1131,7 +1136,7 @@ kernel = "shell"
 # shortens what it prints before the model reads it (it has to be installed; a call says so
 # when it is not). To turn it on, take the # off these lines, write
 # bash = "lean-shell__bash" in [tools] above, and give pi-tools
-# config = { kernel = "shell", tools = ["read", "write", "edit", "tree"] }, so that the
+# config = { kernel = "shell", tools = ["read", "write", "edit"] }, so that the
 # model is not offered two shells.
 # [[add-ons]]
 # name = "lean-shell"
@@ -1182,11 +1187,12 @@ config = { files = ["{workspace}/AGENTS.md", "{workspace}/.goosehints", "{worksp
 grants = { fs-read = ["{workspace}/AGENTS.md", "{workspace}/.goosehints", "{workspace}/CLAUDE.md"] }
 
 # Today's date in the system prompt, which a model otherwise takes from its training. It is
-# the date in UTC unless you say how far your clock is from it:
-# config = { utc_offset = "+01:00" }.
+# the date in UTC unless you say how far your clock is from it, with
+# utc_offset = "+01:00" in the config. tools = ["now"] offers the time as a tool as well.
 [[add-ons]]
 name = "today"
 path = "today.wasm"
+config = { tools = [] }
 grants = { clock = "wall" }
 
 # Condenses the start of a long conversation into a summary once a request passes three
@@ -2319,7 +2325,15 @@ mod tests {
 
     #[test]
     fn the_default_agent_gives_each_shipped_tool_its_own_name_bare() {
-        let file = AgentFile::parse(&AgentFile::default_text()).unwrap();
+        // The two it leaves out have their lines too, which wait to have their # taken off.
+        let text = ["tree", "now"]
+            .iter()
+            .fold(AgentFile::default_text(), |text, left_out| {
+                let line = format!("\n{left_out} = ");
+                assert!(!text.contains(&line), "{left_out}");
+                text.replace(&format!("\n# {left_out} = "), &line)
+            });
+        let file = AgentFile::parse(&text).unwrap();
         let given: Vec<(String, String)> = file.tools.into_iter().collect();
         let mut shipped: Vec<(String, String)> = corduroy_test_support::SHIPPED_NAMES
             .iter()

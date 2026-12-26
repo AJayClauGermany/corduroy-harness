@@ -39,7 +39,7 @@ table, so it is written once and belongs to one tool.
 To offer one shell, leave it out of `pi-tools`' configuration:
 
 ```toml
-config = { kernel = "shell", tools = ["read", "write", "edit", "tree"] }
+config = { kernel = "shell", tools = ["read", "write", "edit"] }
 ```
 
 `rtk` has to be installed where the shell finds commands. If it is not, a call fails and

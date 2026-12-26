@@ -21,7 +21,7 @@ config = { mode = "smart" }
 | `chat` | refused | refused: the agent only talks |
 
 What is read-only is each tool's own word (`corduroy check` marks them). In the default
-agent `read`, `tree`, `grep` and `find` are, so the agent looks around without asking;
+agent `read`, `grep` and `find` are, so the agent looks around without asking;
 `bash` is not, whatever the command, and neither is `web_fetch`, which changes nothing here
 but sends an address out.
 

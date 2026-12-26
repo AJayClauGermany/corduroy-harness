@@ -12,8 +12,24 @@ unless the agent file's [`[tools]`](agent-file.md#tools) gives it a bare name; `
 each the name in brackets where one is shown (`todo_write`), and every other its own.
 
 In the default agent these are on: `pi-tools`, `search`, `fetch`, `approval`, `inspect`,
-`hints`, `today`, `compact` and `viewer`, which offer the model nine tools between them. The
-others are there and off, because each tool more is described to the model in every request:
+`hints`, `today`, `compact` and `viewer`. They offer the model seven tools between them, the
+**core tools**:
+
+| Core tool | From | Why it is on |
+| --- | --- | --- |
+| `read`, `write`, `edit`, `bash` | `pi-tools` | the work itself: nearly every task takes one of them |
+| `grep`, `find` | `search` | they only look, so `approval` does not ask about them, as it does about the same search run in `bash` |
+| `web_fetch` | `fetch` | nothing else reaches the web: the default agent's shell has no network |
+
+A tool is in the core if most tasks in a workspace need it, or if no other core tool can do
+its work. Two that these add-ons have are left out for failing both: `tree` (`find`, and
+`read` of a directory, show the same) and `now` (`today` puts the date in the prompt). To
+have one, name it in its add-on's `tools` and take the `#` off its line of `[tools]`. All 26
+shipped tools take about 2 700 tokens of every request and these seven about 1 100, and a
+small model given many tools chooses badly among them or says it has none
+([model-bench](../../scripts/model-bench/results/README.md)).
+
+The other add-ons are there and off:
 `skills`, `todo`, `memory`, `recall`, `summarize`, `review` (on where `init` finds a second
 vendor's key), `subagents` and `add-on-manager`. Take an entry's `enabled = false` out to
 turn one on; its grants and its tools' bare names are ready.
@@ -25,7 +41,7 @@ from Goose.
 
 | Tool | Input | Read-only |
 | --- | --- | --- |
-| `read` | `path`, `offset` (first line, from 1), `limit`; a directory is answered with the names in it (30 at most) and a pointer to `tree` | yes |
+| `read` | `path`, `offset` (first line, from 1), `limit`; a directory is answered with the names in it (30 at most) and, where it is offered, a pointer to `tree` | yes |
 | `write` | `path`, `content`: create or replace a file; refused if the file changed since these tools last read or wrote it | |
 | `edit` | `path`, `edits`: a list of `oldText`/`newText` pairs, each unique in the file, all matched against the original (one pair may be given flat, as `oldText` and `newText` beside `path`, in place of the list); refused if the file changed since these tools last read or wrote it. An `oldText` that is not in the file is answered with the line most like its first one (other spacing, or a line remembered wrong), or, where its `newText` is in the file already, with that: the change may have been made. Edits that would leave the file as it is are refused | |
 | `bash` | `command`, `timeout` (seconds; 120 when left out or 0): run in the kernel, whose working directory and variables persist. While the shell is in another directory than the one it started in, the result ends with a line saying which (`[the shell is now in `sub`, not the directory it started in]`): `read`, `write` and `edit` still take relative paths from the workspace. A status that is not 0 ends the result as `[exit status N]`, and every status is said through [`returned`](capabilities.md#the-imports), so the call's `tool/result` has `"returned": {"code": N}` while the call stays a success. Where the shell found no command to run and a word of the command is named as a plugin's tool is (`packages__use`), the result says to call the tool itself | |
@@ -185,8 +201,9 @@ does not reach is skipped.
 Today's date in the system prompt, read through the `clock` capability. A model otherwise
 takes the date from its training, and is a year or two behind.
 
-Tool: `now` (the date and the time; read-only). Config: `utc_offset`, how far your clock is
-from UTC, as `+01:00` or `-08:00`. An add-on cannot see the machine's time zone, so without
+Tool: `now` (the date and the time; read-only). Config: `tools`, the ones to offer (`now`
+when absent; `[]`, as the default agent has it, offers none and keeps the date in the
+prompt); `utc_offset`, how far your clock is from UTC, as `+01:00` or `-08:00`. An add-on cannot see the machine's time zone, so without
 it dates and times are UTC, and say so. Grants: `clock` on `wall`.
 
 ## todo
