@@ -233,6 +233,26 @@ pub fn known() -> Vec<String> {
     names
 }
 
+/// Put into `config` what `spec` says of its requests, whatever its kind.
+fn say_how_to_ask(config: &mut Map<String, Value>, spec: &ProviderSpec) {
+    // Said outright, so that oi-kit does not work a path of its own out of the URL.
+    if engine(&spec.kind).is_some_and(|engine| engine.protocol == "openai")
+        && let Some(url) = config.get("base_url").and_then(Value::as_str)
+    {
+        let path = openai_path(url);
+        config.insert("base_path".to_owned(), json!(path));
+    }
+    if !spec.headers.is_empty() {
+        config.insert("headers".to_owned(), json!(spec.headers));
+    }
+    if let Some(timeout) = spec.timeout_seconds {
+        config.insert("timeout_seconds".to_owned(), json!(timeout));
+    }
+    if let Some(streaming) = spec.streaming {
+        config.insert("supports_streaming".to_owned(), json!(streaming));
+    }
+}
+
 /// The declarative configuration oi-kit builds a provider from.
 fn config(name: &str, spec: &ProviderSpec) -> Result<Value, BuildError> {
     let mut config: Map<String, Value> = if let Some(engine) = engine(&spec.kind) {
@@ -288,15 +308,7 @@ fn config(name: &str, spec: &ProviderSpec) -> Result<Value, BuildError> {
     };
     // `name` stays oi-kit's own id for the provider (`groq`, `anthropic`): it looks up the
     // model catalog and its special cases by it. Ours is the display name.
-    if !spec.headers.is_empty() {
-        config.insert("headers".to_owned(), json!(spec.headers));
-    }
-    if let Some(timeout) = spec.timeout_seconds {
-        config.insert("timeout_seconds".to_owned(), json!(timeout));
-    }
-    if let Some(streaming) = spec.streaming {
-        config.insert("supports_streaming".to_owned(), json!(streaming));
-    }
+    say_how_to_ask(&mut config, spec);
     Ok(Value::Object(config))
 }
 
@@ -335,6 +347,19 @@ fn path_of(url: &str) -> &str {
         .find('/')
         .map_or("", |at| after_scheme.split_at(at).1);
     path.split(['?', '#']).next().unwrap_or(path)
+}
+
+/// The path under its host that requests to the `openai` engine at `url` go to.
+///
+/// oi-kit's rule, but for a URL that ends in `responses`: that names the Responses API and
+/// is used as it is, where oi-kit would put `/v1/chat/completions` after it.
+fn openai_path(url: &str) -> String {
+    let path = path_of(url).trim_matches('/');
+    if path.rsplit('/').next() == Some("responses") {
+        path.to_owned()
+    } else {
+        openai::derive_base_path(path_of(url))
+    }
 }
 
 /// A secret a provider sends as its credential: the registry it is in, and its name there.
@@ -511,7 +536,7 @@ fn assemble(
         openai_path: (protocol == Some("openai"))
             .then(|| config.get("base_url").and_then(Value::as_str))
             .flatten()
-            .map(|url| openai::derive_base_path(path_of(url))),
+            .map(openai_path),
         max_tokens: spec.max_tokens,
         temperature: spec.temperature,
         thinking: spec.thinking,
@@ -660,6 +685,27 @@ mod tests {
         );
         assert_eq!(path_of("https://example.com"), "");
         assert_eq!(path_of("localhost:11434/api"), "/api");
+    }
+
+    #[test]
+    fn a_base_url_says_where_openai_requests_go() {
+        for (url, path) in [
+            ("https://openrouter.ai/api/v1", "api/v1/chat/completions"),
+            ("https://ai-gateway.vercel.sh/v1/", "v1/chat/completions"),
+            (
+                "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+                "v1beta/openai/chat/completions",
+            ),
+            ("https://llm.example.com", "v1/chat/completions"),
+            ("https://opencode.ai/zen/v1/responses", "zen/v1/responses"),
+            ("https://llm.example.com/v1/responses/", "v1/responses"),
+        ] {
+            let spec = ProviderSpec {
+                base_url: Some(url.into()),
+                ..ProviderSpec::new("openai-compatible")
+            };
+            assert_eq!(config("x", &spec).unwrap()["base_path"], path, "{url}");
+        }
     }
 
     #[test]

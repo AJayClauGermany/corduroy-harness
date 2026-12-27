@@ -46,7 +46,7 @@ is what `provider` refers to.
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `kind` | string | `anthropic`, `openai`, `ollama`, `anthropic-compatible`, `openai-compatible`, or the name of another provider oi-kit knows (`corduroy_providers::known`). |
-| `base_url` | string | Where the API is. Each kind has a default; the `-compatible` kinds need one. |
+| `base_url` | string | Where the API is. Each kind has a default; the `-compatible` kinds need one. For the `openai` kinds, a URL ending in a version (`/v1`) has `/chat/completions` added, one ending in `/chat/completions` or `/responses` is used as it is, and any other has `/v1/chat/completions` added. For the `anthropic` kinds, `/v1/messages` is added. [Use a model gateway](../how-to/use-a-model-gateway.md) lists many. |
 | `api_key_env` | string | The environment variable holding the key, read once when the agent starts. Defaults: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`; Ollama needs none. |
 | `secret` | string | The name of a [`[secrets.<name>]`](#secretsname) entry holding the key, in place of `api_key_env`. It is read for every request, so a value that changes while the agent runs is the one sent, and nothing is read from the environment unless that entry says so. For `anthropic`, `openai` and their `-compatible` kinds. |
 | `headers` | table | Extra headers sent with every request. |
