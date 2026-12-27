@@ -522,6 +522,7 @@ dependencies = [
  "corduroy-scripted",
  "corduroy-std",
  "corduroy-test-support",
+ "getrandom 0.3.4",
  "rpassword",
  "serde",
  "serde_json",

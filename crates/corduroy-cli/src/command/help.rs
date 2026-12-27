@@ -27,26 +27,28 @@ const ENTRIES: &[Entry] = &[
         word: "",
         usage: "",
         does: "talk to the agent: a prompt a line, /help for what else may be typed",
-        more: "Finishes the session's unfinished run first, then reads prompts from standard \
-               input until it ends or /exit.",
+        more: "Starts a session of its own; --last goes on in the one last spoken in, and \
+               --session NAME in that one, finishing its unfinished run first. Then reads \
+               prompts from standard input until it ends or /exit.",
     },
     Entry {
         word: "run",
         usage: "run PROMPT",
         does: "run one prompt to its end, then exit",
-        more: "The words after `run` are the prompt. A second `run` in the same session goes \
-               on in the same conversation; --session NAME runs in another. If the session \
-               has a run that waits for an answer, the prompt is not run, and says so: \
-               `continue` or `stop` that run first. The exit code says how the run ended \
+        more: "The words after `run` are the prompt. Each `run` starts a session of its own, \
+               a conversation that knows nothing of the others, and says its name; --last \
+               goes on in the one last spoken in, and --session NAME in that one. If that \
+               session has a run that waits for an answer, the prompt is not run, and says \
+               so: `continue` or `stop` that run first. The exit code says how the run ended \
                (`corduroy codes`). What a session held, refused and stopped calls included, \
-               is in its conversation from then on: a program handing over tasks that do \
-               not follow from each other gives each a --session of its own.",
+               is in its conversation from then on.",
     },
     Entry {
         word: "continue",
         usage: "continue",
         does: "finish a run that was cut short, or that waits for an answer",
-        more: "A run waiting for a gate's answer asks again, and reads the answers from \
+        more: "It is the last session with such a run, unless --session names one. \
+               A run waiting for a gate's answer asks again, and reads the answers from \
                standard input, a line each: `y` allows, anything else refuses, and words \
                other than `n` are the reason the model is given. `@ID y` answers the \
                question about the tool call ID alone. When the input ends, the run waits \
@@ -106,7 +108,7 @@ const ENTRIES: &[Entry] = &[
     Entry {
         word: "sessions",
         usage: "sessions",
-        does: "list the sessions in the log, each with the one it was started from",
+        does: "list the sessions in the log, each with what was first said in it",
         more: "",
     },
     Entry {
@@ -118,7 +120,7 @@ const ENTRIES: &[Entry] = &[
     Entry {
         word: "sessions",
         usage: "sessions branch NAME [EVENT]",
-        does: "start a session that begins as --session stood, or at EVENT (a prototype)",
+        does: "start a session that begins as the last, or --session, stood, or at EVENT (a prototype)",
         more: "",
     },
     Entry {
@@ -240,7 +242,9 @@ fn wrap(text: &str) -> String {
 const OPTIONS: &str = "options:
   --agent FILE              the agent file (default: corduroy.toml in the workspace)
   --workspace DIR           where the agent works and .corduroy/ is kept (default: here)
-  --session NAME            the session to run in, started if new (default: main)
+  --session NAME            the session to run in, started if new (default: a new one for
+                            each conversation and run; for the rest, the last one)
+  --last                    the session last spoken in
   --model NAME              ask this model instead of the file's
   --provider NAME           ask this one of the file's [providers.*] instead
   --progress stdout|stderr  where progress goes while runs are driven

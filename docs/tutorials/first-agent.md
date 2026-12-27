@@ -239,7 +239,8 @@ Find your last run in it. Leaving out the plugins starting up, it reads somethin
 2026-11-23T10:16:03Z #88 main [harness] run/end {"status":"finished"}
 ```
 
-Each line is one **event**: when it was stored, its number, its session (`main`), who it
+Each line is one **event**: when it was stored, its number, its session (shown
+here as `main`; yours is named for when it began, as `corduroy run` told you), who it
 came from in brackets, what caused it, its topic and its payload. The gate's decision was
 stored before the tool could start, your answer is there with the time you gave it, and
 the conversation the model sees is rebuilt from these events alone. Nothing about a run lives
@@ -259,6 +260,7 @@ in your agent file: see [Watch a run in a browser](../how-to/watch-a-run-in-a-br
 corduroy
 ```
 
+Each time you start it, it is a new conversation; `corduroy --last` goes on with the one before.
 Type a request, or `/tools` to see the tools, `/help` for the other commands, and `/exit` to
 leave. Ctrl-C while the agent is working stops the run; the tool that was running is told to
 stop.

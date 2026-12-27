@@ -39,14 +39,33 @@ already ends in `--`). Source:
 | --- | --- | --- |
 | `--workspace <dir>` | the current directory | Where the agent works. `{workspace}` in the agent file, and where `.corduroy/` is kept. |
 | `--agent <file>` | `<workspace>/corduroy.toml`, else the default agent | The [agent file](agent-file.md) to read. With none, the default agent asks a local Ollama and reads no key: see [`init`](#commands). |
-| `--session <name>` | `main` | The session to run in. It is started if the log does not have it. A new name is lowercase letters, digits and `-`, in parts joined by `/`. |
+| `--session <name>` | [see below](#which-session) | The session to run in. It is started if the log does not have it. A new name is lowercase letters, digits and `-`, in parts joined by `/`. |
+| `--last` | | The session last spoken in, in place of `--session`: `corduroy --last` goes on with your last conversation. |
 | `--model <name>` | the file's `model` | Ask this model instead. |
 | `--provider <name>` | the file's `provider` | Ask this provider instead; it must be one of the file's `[providers.*]`, and a name that is not is refused with those it has. Give `--model` with it: each provider has its own names for its models. |
 | `--progress stdout\|stderr` | `stdout` at a terminal, `stderr` when standard output is piped or a file | Where [progress](#what-is-shown-while-a-run-goes) is written while runs are driven (`run`, `continue`, the conversation). The agent's answers always go to standard output. |
 | `--attach <picture>` | none | With `run`: a picture (`.png`, `.jpg`, `.gif` or `.webp`) sent with the prompt. May be given more than once. A model is sent it only if it [takes images](agent-file.md#providersnamemodelsmodel). A [prototype](../prototypes.md#x19-prototypes-switched-on-from-the-agent-file): the option's name and form are not promised. |
-| `--id <id>` | none | With `run`: the prompt's message id. A prompt given again with an id the session already holds is not run again: the command says which event holds it, records `message/repeated`, and exits 0. For a program that may send the same prompt twice, after a timeout say. |
+| `--id <id>` | none | With `run`: the prompt's message id. A prompt given again with an id the session already holds is not run again (with no `--session`, an id any session of the log holds): the command says which event holds it, records `message/repeated`, and exits 0. For a program that may send the same prompt twice, after a timeout say. |
 | `-h`, `--help` | | Print the [help](#commands), or with a command (`run --help`, `--help run`) that command's part of it. |
 | `-V`, `--version` | | Print the version, and the commit a [ready-made build](../how-to/install-a-build.md) was made from. |
+
+### Which session
+
+A [session](../../GLOSSARY.md#sessions-and-runs) is one conversation. Where neither
+`--session` nor `--last` says which:
+
+| Command | Session |
+| --- | --- |
+| none (the conversation), `run` | A new one, which knows nothing of the others. Its name is said first: `session 20261227-035512-7f3a9c`. |
+| `continue`, `stop` | The last one spoken in that has a run to finish or end. |
+| `report`, `sessions branch` | The last one spoken in. |
+| `log` | All of them. |
+
+The name says when the session was made, in UTC, and ends in six random hexadecimal digits,
+so names sort by age and two made at once differ. If an earlier session has a run that has not
+ended, a new one says so and leaves it alone. A sub-agent's session counts as the one that
+started it. In a log from before 27 December 2026 the default was one session, `main`: it is
+still there (`--session main`).
 
 ## Commands
 
@@ -63,8 +82,8 @@ on Linux, that a [confined shell](agent-file.md#kernelsname) cannot keep its `re
 paths from being written, and its network, where `network = "unconfined"` let it start
 unconfined.
 
-**(none)** Talk to the agent. First finishes the session's run if one was left unfinished,
-then reads prompts until end of input or `/exit`. Typed commands:
+**(none)** Talk to the agent, in a [new session](#which-session) unless `--last` or `--session`
+says another; a run that one was left in is finished first. Then reads prompts until end of input or `/exit`. Typed commands:
 
 | Typed | Does |
 | --- | --- |
@@ -129,12 +148,14 @@ exits non-zero if any did not.
   only looks and, for a bare name the agent file gives, the tool it is
   (`(= pi-tools__read)`; [`[tools]`](agent-file.md#tools)).
 
-**`sessions`** List the sessions in the log, each with the session it was started from. Like
+**`sessions`** List the sessions in the log, oldest first where you did not name them, each
+with the session it was started from and the start of what was first said in it. One with a
+made name (or `main`) that nothing was said in is left out. Like
 `log` and `report`, it reads the log [alongside](#reading-the-log-alongside-a-run) whatever
 process writes it, and writes nothing.
 
 **`sessions branch <name> [event]`** Start the session `<name>` as a branch of `--session`
-(`main` unless said): it begins with the conversation that session held once the event of
+(the [last one](#which-session) unless said): it begins with the conversation that session held once the event of
 that number was stored, or as it stands now where none is given, and goes its own way from
 there (`corduroy --session <name>`). The session it came from is not touched. An event can
 begin a branch only where the conversation is whole: after an answer of the model's or a
@@ -387,7 +408,8 @@ run, `stop` one, or `check` or `doctor` the agent, is refused while the first ru
 `… another process holds it, and a log has one writer at a time`, and which process last
 opened it (its id, which each process records in its `process/start`; a
 [prototype](../prototypes.md#x23-the-process-that-holds-the-log-is-named)). Two agents at
-once are two workspaces. `log`, `sessions` and `report` only read: they read every commit stored whole,
+once are two workspaces, or two agent files whose [`log`](agent-file.md) differs: a session
+of its own does not make room for a second process. `log`, `sessions` and `report` only read: they read every commit stored whole,
 whichever process is writing, and change nothing, so a program that started a run can
 follow it from another. On Windows the writer's lock keeps other processes from reading the
 file too, so there they work only while no other `corduroy` has it open. A log kept as a
@@ -436,8 +458,8 @@ meaning: a new ending takes a new number.
 The names are the `status` of the run's [`run/end`](events.md) event, except `waiting`: a
 run that waits has no `run/end` yet. Code 2 is left free, since shells and many commands
 give it to a mistake in how they were called; so are 126 to 165, which are the shell's and
-signals'. After 3, 4 and 5 what the run did is done and recorded, and another `run` goes on
-in the same conversation.
+signals'. After 3, 4 and 5 what the run did is done and recorded, and another `run` in
+that session (`--last`) goes on in the same conversation.
 
 **`codes [N]`** Print that table as the command itself has it, one line a code (number,
 ending, meaning), or the one line for code `N`. It reads no agent file. It is there for

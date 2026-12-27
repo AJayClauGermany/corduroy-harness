@@ -98,8 +98,8 @@ fn the_command_runs_reads_and_removes_over_a_folder() {
 
     // Two runs, each a process of its own as far as the log knows: the second is sent what
     // the first said, read back from the session's file.
-    assert!(run(&["run", "say hello"]).contains("Hello."));
-    run(&["run", "and again"]);
+    assert!(run(&["--session", "main", "run", "say hello"]).contains("Hello."));
+    run(&["--last", "run", "and again"]);
     let second = seen.lock().unwrap()[1].clone();
     assert_eq!(second.authorization, "Bearer sk-test");
     let second = second.body.to_string();

@@ -2856,6 +2856,22 @@ workspace is refused, and told who holds the log. Reading alongside is allowed
 - *The way is left open.* `Log` gains a method with a default by which a store may hand
   out the ids, marked before the freeze, so that a later store can serve two processes.
 
+**The command starts a new session each time (built, decided 27 December 2026).** A
+conversation and a `run` get a session of their own, named for when it was made
+(`20261227-035512-7f3a9c`), where they used to share `main`.
+
+- *Why it changed.* One conversation for a workspace put every task into the next one's
+  context, and an unrelated task had to be given a name to be kept apart. No reason for the
+  old default was written down: `main` is the session a harness starts with, for a host
+  that wants one, and the command had taken it over.
+- *A time and a random end, not a UUID.* It says its age to a person, sorts by it, fits the
+  grammar below, and is short enough to type. Six hexadecimal digits are enough, since a
+  name has to be unique only among the sessions of one log and one person's requests.
+- *What looks back finds the last.* `continue` and `stop` take the last session with a run
+  to finish, `report` the last one spoken in, and `--last` goes on in it.
+- *A host keeps `main`.* `Harness::run` and the web page are as they were, and so is
+  the one-writer rule above.
+
 **A session's id has a grammar (built).** Lowercase letters, digits and `-`,
 in segments joined by `/`, a child under its starter: `main`, `main/2`. Lowercase only, so
 that no two ids differ by case alone on a file system that does not tell. `:` and `%` never

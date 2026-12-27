@@ -8,8 +8,9 @@ file](../../GLOSSARY.md#sessions-and-runs).
 
 ### session id
 
-A session's name in the log (`SessionId`). The session a harness starts with is `main`. A
-child is named under its starter: `main/2`. A session is started only under an id of
+A session's name in the log (`SessionId`). The session a harness starts with is `main`. The
+command names each session it starts for when it was made, with a random end
+(`20261227-035512-7f3a9c`), unless the person names it. A child is named under its starter: `main/2`. A session is started only under an id of
 lowercase letters, digits and `-`, in segments joined by `/`; one from a log written before
 that rule keeps the id it has.
 

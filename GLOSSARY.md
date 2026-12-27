@@ -75,7 +75,7 @@ The rest: [the log](docs/glossary/log.md).
 
 | Word | Means here |
 | --- | --- |
-| **session** | One conversation among the many a log holds, with an id (`main` to begin with). Every event of a run names its session. It is the unit of concurrency: inside one there is one run and one step at a time. It outlives any number of processes. |
+| **session** | One conversation among the many a log holds, with an id (`20261227-035512-7f3a9c`, or a name the person gives). Every event of a run names its session. It is the unit of concurrency: inside one there is one run and one step at a time. It outlives any number of processes. |
 | **run** | The work one message starts, from that `message` to the `run/end` that says how it ended: a series of steps over one session. A session has at most one run under way, and a run usually spans one turn. |
 | **turn** | (1) *The current turn*: the messages from the last one a person wrote on. (2) A *model turn*: one answer of the model's within it, which is what `max_turns` and the ending `turn-limit` count. A run ends with `run/end`, which a log written before schema version 4 calls `turn/end`. |
 | **step** | (1) One pass of the loop: it tries what it has in order (the gates, the tool calls, the model, the layers asked at each), the first that does something is the step, and its effects are one commit. (2) In a conversation: one answer of the model's together with the results of the calls it asked for. A model turn is that answer alone. |

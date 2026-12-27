@@ -76,7 +76,7 @@ them on every step; everything that happens is written to the log before anyone 
 
 ## What one run looks like
 
-1. The person sends a message to a **session** (one conversation; `main` to begin with).
+1. The person sends a message to a **session** (one conversation; the command starts a new one each time).
    That starts a **run**.
 2. The loop takes **steps**. Each step does the first thing that applies: an operation,
    asking the gates about a pending tool call, running the tool calls, or asking the model.

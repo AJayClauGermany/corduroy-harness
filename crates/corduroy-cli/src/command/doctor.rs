@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use corduroy_harness::core::{Message, ModelRequest};
 use corduroy_std::Standard;
 
+use super::sessions::new_name;
 use super::{Described, secrets};
 use crate::agent::{Agent, Places};
 use crate::terminal::{Out, say};
@@ -70,7 +71,9 @@ fn ask(agent: &Agent, model: &str) -> Result<String, String> {
         model,
         "This is a check that you can be reached. Answer with the one word: ok",
         vec![Message::user().text("Are you there? Answer with the one word: ok")],
-    );
+    )
+    // In no session of the log, but some API refuses a request that names none.
+    .in_session(new_name().map_err(|error| error.to_string())?);
     let began = Instant::now();
     let reply = agent
         .harness
