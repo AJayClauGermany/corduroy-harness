@@ -81,8 +81,10 @@ Or give one a name of your own, which starts it the first time:
 corduroy --session refactor run "plan the refactor of src/parser.rs"
 ```
 
-One `corduroy` at a time writes a workspace's log, whatever the sessions. To run two at once
-in one directory, give the second an agent file with
+One `corduroy` at a time writes a workspace's log, whatever the sessions
+([why](../design.md#what-the-record-promises)). To run two at once, give each a
+directory of its own, with `git worktree` for one: each then has its own files and its own
+log. Copy `corduroy.toml` there if it is not committed. To run two in one directory, give the second an agent file with
 [`log`](../reference/agent-file.md) set to another file, and start it with `--agent`. The two
 then share the files they edit and nothing else: neither sees the other's sessions or what
 its add-ons keep.
