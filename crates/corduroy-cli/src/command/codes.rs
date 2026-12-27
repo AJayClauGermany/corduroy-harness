@@ -42,20 +42,22 @@ const TURN_LIMIT: Code = Code {
     number: 3,
     name: "turn-limit",
     meaning: "The model was still working when the run reached `max_turns`. What it did is \
-              done and in the log; another `run` goes on in the same conversation.",
+              done and in the log; `--last run` goes on in \
+              the same conversation.",
 };
 const TIME_LIMIT: Code = Code {
     number: 4,
     name: "time-limit",
     meaning: "The model was still working when the run reached `max_seconds`. What it did is \
-              done and in the log; another `run` goes on in the same conversation.",
+              done and in the log; `--last run` goes on in \
+              the same conversation.",
 };
 const OUTPUT_LIMIT: Code = Code {
     number: 5,
     name: "output-limit",
     meaning: "The model was still working when it had written `max_output_tokens` in the \
-              run. What it did is done and in the log; another `run` goes on in the same \
-              conversation.",
+              run. What it did is done and in the log; `--last run` goes on in \
+              the same conversation.",
 };
 const CUT_OFF: Code = Code {
     number: 6,

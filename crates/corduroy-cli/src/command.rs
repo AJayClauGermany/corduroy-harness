@@ -10,7 +10,7 @@
 //! corduroy [options] sessions remove <name>
 //!                                    take a session, and those it started, out of the log
 //! corduroy [options] sessions branch <name> [event]
-//!                                    start a session that begins as --session stood (a prototype)
+//!                                    start a session that begins as the last, or --session, stood (a prototype)
 //! corduroy [options] experiments     list the [experimental] switches and which are on
 //! corduroy [options] acp             be driven over the Agent Client Protocol (a prototype)
 //! corduroy [options] log             print the event log, or with --session one session's part
@@ -30,7 +30,7 @@
 //! corduroy codes [N]                 what each exit code of this command means, or what N does
 //! corduroy help [command]            what each command does, and how a program drives them
 //!
-//! options: --agent <file>  --workspace <dir>  --session <name>  --model <name>  --provider <name>
+//! options: --agent <file>  --workspace <dir>  --session <name>  --last  --model <name>  --provider <name>
 //!          --progress stdout|stderr  --attach <image> (with run; a prototype)
 //!          --id <id> (with run: a prompt given again is not run again; a prototype)
 //! ```

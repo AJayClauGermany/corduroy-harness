@@ -53,7 +53,8 @@ const ENTRIES: &[Entry] = &[
                other than `n` are the reason the model is given. `@ID y` answers the \
                question about the tool call ID alone. When the input ends, the run waits \
                again (exit code 7). A run that ended (finished, failed, stopped, or at a \
-               limit) is not taken on again: a new `run` goes on in the conversation.",
+               limit) is not taken on again: `--last run` goes on in the \
+               conversation.",
     },
     Entry {
         word: "stop",
