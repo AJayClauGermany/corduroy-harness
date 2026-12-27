@@ -10,7 +10,7 @@
 //! corduroy [options] sessions remove <name>
 //!                                    take a session, and those it started, out of the log
 //! corduroy [options] sessions branch <name> [event]
-//!                                    start a session that begins as --session stood (a prototype)
+//!                                    start a session that begins as the last, or --session, stood (a prototype)
 //! corduroy [options] experiments     list the [experimental] switches and which are on
 //! corduroy [options] acp             be driven over the Agent Client Protocol (a prototype)
 //! corduroy [options] log             print the event log, or with --session one session's part
@@ -30,7 +30,7 @@
 //! corduroy codes [N]                 what each exit code of this command means, or what N does
 //! corduroy help [command]            what each command does, and how a program drives them
 //!
-//! options: --agent <file>  --workspace <dir>  --session <name>  --model <name>  --provider <name>
+//! options: --agent <file>  --workspace <dir>  --session <name>  --last  --model <name>  --provider <name>
 //!          --progress stdout|stderr  --attach <image> (with run; a prototype)
 //!          --id <id> (with run: a prompt given again is not run again; a prototype)
 //! ```
@@ -53,6 +53,7 @@ mod doctor;
 mod help;
 mod init;
 mod secrets;
+mod sessions;
 
 use std::error::Error;
 use std::io::{self, BufRead, IsTerminal as _, Write};
@@ -63,7 +64,7 @@ use std::sync::{Arc, Mutex};
 use corduroy_harness::core::{
     Event, EventId, EventStream, LogError, Message, Part, Pattern, Query, SessionId,
 };
-use corduroy_harness::{Arrivals, Front, Harness, HarnessError, MAIN, Status};
+use corduroy_harness::{Arrivals, Front, Harness, HarnessError, Status};
 use tokio::sync::Notify;
 
 use corduroy_std::{SignIn, Standard};
@@ -74,7 +75,7 @@ use crate::extension::Extensions;
 use crate::report::{below, report, stamp};
 use crate::terminal::{self, Lines, Out, say};
 
-const USAGE: &str = "usage: corduroy [--agent FILE] [--workspace DIR] [--session NAME] \
+const USAGE: &str = "usage: corduroy [--agent FILE] [--workspace DIR] [--session NAME | --last] \
                      [--model NAME] [--provider NAME] [--progress stdout|stderr] [--attach IMAGE] [--id ID] [--version] [run PROMPT | continue | stop | check | sessions | \
                      sessions remove NAME | sessions branch NAME [EVENT] | experiments | acp | log | report [N] | doctor | \
                      init [anthropic|openai|chatgpt|ollama] [--secrets keyring|env] | \
@@ -99,6 +100,8 @@ struct Options {
     agent: Option<PathBuf>,
     workspace: Option<PathBuf>,
     session: Option<String>,
+    /// Whether the session is the one last spoken in.
+    last: bool,
     model: Option<String>,
     provider: Option<String>,
     /// Where progress is written, if the command line says: `true` for standard error.
@@ -121,6 +124,7 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options, String> {
             "--agent" => options.agent = Some(value("--agent")?.into()),
             "--workspace" => options.workspace = Some(value("--workspace")?.into()),
             "--session" => options.session = Some(value("--session")?),
+            "--last" => options.last = true,
             "--model" => options.model = Some(value("--model")?),
             "--provider" => options.provider = Some(value("--provider")?),
             "--attach" => options.attach.push(value("--attach")?.into()),
@@ -148,6 +152,9 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options, String> {
                 options.command.extend(args.by_ref());
             }
         }
+    }
+    if options.last && options.session.is_some() {
+        return Err("--last and --session both say which session: give one".to_owned());
     }
     Ok(options)
 }
@@ -688,13 +695,14 @@ fn alongside(
         Err(error) => return Some(Err(error)),
     };
     Some(match command {
-        ["sessions"] => Ok(list_sessions(&harness, out)),
-        ["log"] => {
-            let session = SessionId::new(options.session.as_deref().unwrap_or(MAIN));
-            print_log(&harness, options.session.as_ref().map(|_| &session), out)
-        }
+        ["sessions"] => list_sessions(&harness, out),
+        ["log"] => sessions::named(options, &harness)
+            .and_then(|only| print_log(&harness, only.as_ref(), out)),
         [_, count @ ..] => {
-            let session = SessionId::new(options.session.as_deref().unwrap_or(MAIN));
+            let session = match sessions::meant(command, options, &harness) {
+                Ok(session) => session,
+                Err(error) => return Some(Err(error)),
+            };
             let count = count.first().copied().unwrap_or("1");
             let agent = load(options, workspace.to_owned(), standard, out);
             let described = agent.as_ref().map_or_else(
@@ -780,10 +788,7 @@ async fn run(
         whole(&agent)?;
     }
     let harness = &agent.harness;
-    let session = SessionId::new(options.session.as_deref().unwrap_or(MAIN));
-    if !harness.session_list().iter().any(|info| info.id == session) {
-        harness.start_session(session.clone(), None)?;
-    }
+    let (session, new) = session_for(&command, &options, harness)?;
     let paid = paid_by(&agent.file, standard);
     let unfiled = places.file.is_none();
     // What is typed from here on is prompts and answers, read so that a question put here
@@ -792,6 +797,9 @@ async fn run(
     let input = &mut Lines::new(typed);
     if driving {
         announce(&agent.file, unfiled, paid.as_deref(), out);
+        for line in new {
+            say(out, &line);
+        }
         open_fronts(harness, out);
     }
     let paid = paid.as_deref();
@@ -806,6 +814,29 @@ async fn run(
         &command, &options, &agent, &places, standard, session, input, &shown,
     )
     .await
+}
+
+/// A session a command is for, and what to say of it before its first run.
+type Begun = (SessionId, Vec<String>);
+
+/// The session `command` is for, started if the log does not have it, and what to say of one
+/// started here that nobody named.
+fn session_for(
+    command: &[&str],
+    options: &Options,
+    harness: &Harness,
+) -> Result<Begun, Box<dyn Error>> {
+    let session = sessions::meant(command, options, harness)?;
+    if harness.session_list().iter().any(|info| info.id == session) {
+        return Ok((session, Vec::new()));
+    }
+    let mut lines = Vec::new();
+    if options.session.is_none() {
+        lines.push(format!("session {session}"));
+        lines.extend(sessions::left(harness)?);
+    }
+    harness.start_session(session.clone(), None)?;
+    Ok((session, lines))
 }
 
 /// How a run that is working is stopped, said where `stop` cannot reach it: another
@@ -864,11 +895,11 @@ async fn carry_out(
         ["stop"] => stop(harness, &session, out),
         ["check"] => Ok(check(agent, out)),
         ["doctor"] => Ok(doctor::doctor(agent, places, standard, out)),
-        ["sessions"] => Ok(list_sessions(harness, out)),
+        ["sessions"] => list_sessions(harness, out),
         ["sessions", "branch", name] => branch(harness, &session, name, None, out),
         ["sessions", "branch", name, event] => branch(harness, &session, name, Some(event), out),
         // Everything, unless a session was named: then that session and those it started.
-        ["log"] => print_log(harness, options.session.as_ref().map(|_| &session), out),
+        ["log"] => print_log(harness, sessions::named(options, harness)?.as_ref(), out),
         ["report"] => print_report(harness, &described(agent), &session, "1", out),
         ["report", count] => print_report(harness, &described(agent), &session, count, out),
         _ => Err(not_carried_out(command)),
@@ -945,13 +976,13 @@ fn branch(harness: &Harness, from: &SessionId, name: &str, at: Option<&str>, out
     Ok(ExitCode::SUCCESS)
 }
 
-/// Print the sessions in the log, each with the session it was started from.
-fn list_sessions(harness: &Harness, out: &Out) -> ExitCode {
-    for info in harness.session_list() {
-        let parent = info.parent.map(|parent| format!(" (from {parent})"));
-        say(out, &format!("{}{}", info.id, parent.unwrap_or_default()));
+/// Print the sessions in the log, each with the session it was started from and what was
+/// first said in it.
+fn list_sessions(harness: &Harness, out: &Out) -> Done {
+    for line in sessions::listed(harness, None)? {
+        say(out, &line);
     }
-    ExitCode::SUCCESS
+    Ok(ExitCode::SUCCESS)
 }
 
 /// Every event in the log, read a page at a time, so that what the stream does not hold in
@@ -1219,14 +1250,8 @@ fn typed<'a>(line: &'a str, agent: &Agent, session: &SessionId, out: &Out) -> Ty
         }
         "/belts" => belts_asked(rest, agent, out),
         "/sessions" => {
-            let lines: Vec<String> = harness
-                .session_list()
-                .into_iter()
-                .map(|info| {
-                    let marker = if info.id == *session { "*" } else { " " };
-                    format!("{marker} {}", info.id)
-                })
-                .collect();
+            let lines = sessions::listed(harness, Some(session))
+                .unwrap_or_else(|error| vec![format!("! {error}")]);
             say(out, &lines.join("\n"));
             Typed::Nothing
         }

@@ -84,7 +84,7 @@ fn the_log_is_kept_as_a_folder_where_the_agent_file_says_so() {
     let (address, seen) = endpoint("Hello.").unwrap();
     agent(&workspace, address, "[experimental]\nstore = \"folder\"\n").unwrap();
 
-    assert!(run(&workspace, &["run", "say hello"]).contains("Hello."));
+    assert!(run(&workspace, &["--session", "main", "run", "say hello"]).contains("Hello."));
     run(&workspace, &["--session", "other", "run", "elsewhere"]);
     let sent = seen.lock().unwrap().last().unwrap().authorization.clone();
     assert_eq!(sent, "Bearer sk-test");
@@ -201,14 +201,14 @@ fn a_session_branches_from_another_and_goes_its_own_way() {
     let workspace = scratch("cli-branch");
     let (address, seen) = endpoint("Hello.").unwrap();
     agent(&workspace, address, "").unwrap();
-    run(&workspace, &["run", "the first thing"]);
+    run(&workspace, &["--session", "main", "run", "the first thing"]);
 
     let said = run(&workspace, &["sessions", "branch", "aside"]);
     assert!(
         said.contains("started `aside` as a branch of `main`"),
         "{said}"
     );
-    run(&workspace, &["run", "only in main"]);
+    run(&workspace, &["--session", "main", "run", "only in main"]);
     run(&workspace, &["--session", "aside", "run", "only aside"]);
 
     // The branch was sent what `main` held when it began, and not what `main` did since.

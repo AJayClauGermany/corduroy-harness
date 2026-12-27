@@ -36,6 +36,8 @@ Using the `corduroy` command:
 - [Connect a model](how-to/connect-a-model.md): Anthropic, OpenAI, Ollama, any compatible
   endpoint, a ChatGPT plan, or a small model on your own machine, with its key kept in your
   keyring.
+- [Use a model gateway](how-to/use-a-model-gateway.md): OpenRouter, Kilo, Ollama Cloud,
+  OpenCode Go and Zen, Vercel, Cloudflare and others, and what each needs beyond a key.
 - [Have a second model review the work](how-to/review-with-a-second-model.md): Claude writes,
   GPT reviews, or the other way round.
 - [Grant an add-on what it needs](how-to/grant-capabilities.md), and find out why one did not

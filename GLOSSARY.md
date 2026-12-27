@@ -75,7 +75,7 @@ The rest: [the log](docs/glossary/log.md).
 
 | Word | Means here |
 | --- | --- |
-| **session** | One conversation among the many a log holds, with an id (`main` to begin with). Every event of a run names its session. It is the unit of concurrency: inside one there is one run and one step at a time. It outlives any number of processes. |
+| **session** | One conversation among the many a log holds, with an id (`20261227-035512-7f3a9c`, or a name the person gives). Every event of a run names its session. It is the unit of concurrency: inside one there is one run and one step at a time. It outlives any number of processes. |
 | **run** | The work one message starts, from that `message` to the `run/end` that says how it ended: a series of steps over one session. A session has at most one run under way, and a run usually spans one turn. |
 | **turn** | (1) *The current turn*: the messages from the last one a person wrote on. (2) A *model turn*: one answer of the model's within it, which is what `max_turns` and the ending `turn-limit` count. A run ends with `run/end`, which a log written before schema version 4 calls `turn/end`. |
 | **step** | (1) One pass of the loop: it tries what it has in order (the gates, the tool calls, the model, the layers asked at each), the first that does something is the step, and its effects are one commit. (2) In a conversation: one answer of the model's together with the results of the calls it asked for. A model turn is that answer alone. |
@@ -118,7 +118,7 @@ work on a topic reads and changes one file.
 | [Kernels](docs/glossary/kernels.md) | cell, spawn, plain variables, plain shell, confined shell, unheld, sandbox |
 | [Tools](docs/glossary/tools.md) | core tools, tool belt, tool call, trail, current call, progress report, call failure, returned, read-only, replay-safe, content block, result budget, cut, bare name, move (of a bare name), MCP server |
 | [Gates](docs/glossary/gates.md) | hook, decision point, declare, request (to a gate), caller, verdict, strictest wins, decision, fail closed, a gate does not make tool calls, ask, answer, ask at any point, policy, guard, permission mode, unattended run, rewrite |
-| [Models](docs/glossary/models.md) | model request, `Provider` and `Model`, model name, provider kind, completion, scripted provider, oi-kit, usage, stop reason, retry, model description, context, token, shown, piece, live channel, checkpoint |
+| [Models](docs/glossary/models.md) | model request, `Provider` and `Model`, model name, provider kind, gateway, completion, scripted provider, oi-kit, usage, stop reason, retry, model description, context, token, shown, piece, live channel, checkpoint |
 | [Secrets](docs/glossary/secrets.md) | secret, credential, handle, reveal, stands, hosts, keyring, env secret, sign-in, keep, vault, `secrets set` and `login`, absent, masked, passed through |
 | [The log](docs/glossary/log.md) | event stream, store, record, schema version, from memory, topic, payload, source, user, cause, via, event of no session, batch, commit then deliver, listener, replay, removal, process start, read alongside |
 | [Sessions](docs/glossary/sessions.md) | session id, parent, unit of concurrency, child session, setup, sub-agent, starter, sessions service, branch, conversation, message, message id, projection, role, part, thinking |

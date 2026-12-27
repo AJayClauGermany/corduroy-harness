@@ -2852,9 +2852,36 @@ workspace is refused, and told who holds the log. Reading alongside is allowed
 - *Why, when two terminals would be in different sessions.* The sessions would not
   collide; what they share would. Ids are one sequence for the workspace, counted by the
   process that runs. Both processes would write the workspace's own events. And each one's
-  add-ons would not see what the other wrote through `state`.
+  add-ons would not see what the other wrote through `state`. Nor could a process tell a run
+  that was cut short from one the other is working on: `continue` might take up a live run
+  and repeat its tool calls.
+- *Looked at again and kept, for now (27 December 2026).* The rule began as the simple form
+  for one person working on one thing at a time. When the command came to start a
+  new session each time (below), the person who keeps this
+  project considered letting several processes run in one workspace, and chose to leave it
+  at one: nothing needs it yet, agents that work together do so as
+  sub-agents within one process, and agents side by side have a working tree each. It is not
+  ruled out. What would open it again is wanting parallel agents in one directory often; it
+  then needs ids handed out by the store, `state` that sees the other's writes, and a record
+  of which process drives a run.
 - *The way is left open.* `Log` gains a method with a default by which a store may hand
   out the ids, marked before the freeze, so that a later store can serve two processes.
+
+**The command starts a new session each time (built, decided 27 December 2026).** A
+conversation and a `run` get a session of their own, named for when it was made
+(`20261227-035512-7f3a9c`), where they used to share `main`.
+
+- *Why it changed.* One conversation for a workspace put every task into the next one's
+  context, and an unrelated task had to be given a name to be kept apart. No reason for the
+  old default was written down: `main` is the session a harness starts with, for a host
+  that wants one, and the command had taken it over.
+- *A time and a random end, not a UUID.* It says its age to a person, sorts by it, fits the
+  grammar below, and is short enough to type. Six hexadecimal digits are enough, since a
+  name has to be unique only among the sessions of one log and one person's requests.
+- *What looks back finds the last.* `continue` and `stop` take the last session with a run
+  to finish, `report` the last one spoken in, and `--last` goes on in it.
+- *A host keeps `main`.* `Harness::run` and the web page are as they were, and so is
+  the one-writer rule above.
 
 **A session's id has a grammar (built).** Lowercase letters, digits and `-`,
 in segments joined by `/`, a child under its starter: `main`, `main/2`. Lowercase only, so

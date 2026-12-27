@@ -996,7 +996,8 @@ impl llm::Host for HostState {
         self.outbox.push(self.draft("llm/request", &asked));
         // The one request the loop fills in too, with no tools: a model an add-on asks
         // cannot act.
-        let asking = ModelRequest::new(model.clone(), request.system, messages);
+        let mut asking = ModelRequest::new(model.clone(), request.system, messages);
+        asking.session = corduroy_core::call::current().map(|current| current.session);
         let wait = self.wait;
         let answer = bounded(wait, move || models.complete(asking, wait))
             .unwrap_or(Err(ModelError::TimedOut(wait)));

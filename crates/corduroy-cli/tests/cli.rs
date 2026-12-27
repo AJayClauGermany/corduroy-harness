@@ -218,7 +218,7 @@ fn a_prompt_typed_on_the_page_runs_in_the_conversation_and_a_stop_ends_what_wait
     );
     fs::write(workspace.join("corduroy.toml"), agent).unwrap();
     // A conversation, with somebody at the terminal who types nothing.
-    let mut child = attended(&workspace, &[]).unwrap();
+    let mut child = attended(&workspace, &["--session", "main"]).unwrap();
     let terminal = child.stdin.take().unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     let mut said = said_until(&mut lines, |line| line.contains("type a prompt"));
@@ -321,7 +321,11 @@ fn a_gates_question_is_answered_on_the_page_while_the_terminal_waits() {
         agent_file(address, &add_ons)
     );
     fs::write(workspace.join("corduroy.toml"), agent).unwrap();
-    let mut child = attended(&workspace, &["run", "say", "hi", "in", "a", "file"]).unwrap();
+    let mut child = attended(
+        &workspace,
+        &["--session", "main", "run", "say hi in a file"],
+    )
+    .unwrap();
     // Somebody is at the terminal, and types nothing.
     let terminal = child.stdin.take().unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
@@ -374,7 +378,7 @@ fn a_report_says_what_a_run_waited_on_and_a_session_has_its_part_of_the_log() {
         agent_file(address, &add_ons),
     )
     .unwrap();
-    let run = corduroy(&workspace, &["run", "write", "it"], "y\n").unwrap();
+    let run = corduroy(&workspace, &["--session", "main", "run", "write it"], "y\n").unwrap();
     assert!(run.status.success(), "{}", text(&run.stderr));
 
     // The report says what the run waited on, and names the build and the agent's model.
@@ -600,7 +604,7 @@ fn a_run_left_waiting_can_be_stopped_from_another_process() {
         agent_file(address, &add_ons),
     )
     .unwrap();
-    let waiting = corduroy(&workspace, &["run", "write", "it"], "").unwrap();
+    let waiting = corduroy(&workspace, &["--session", "main", "run", "write it"], "").unwrap();
     assert!(text(&waiting.stdout).contains("corduroy continue"));
 
     let stopped = corduroy(&workspace, &["stop"], "").unwrap();
@@ -706,7 +710,8 @@ fn a_name_no_session_may_have_is_said_and_the_conversation_goes_on() {
     let why = text(&named.stderr);
     assert!(why.contains("`Side` cannot name a session"), "{why}");
     let sessions = text(&corduroy(&workspace, &["sessions"], "").unwrap().stdout);
-    assert_eq!(sessions.lines().count(), 2, "{sessions}");
+    assert_eq!(sessions.lines().count(), 1, "{sessions}");
+    assert!(sessions.starts_with("kid (from 2"), "{sessions}");
 }
 
 #[test]
@@ -740,7 +745,7 @@ fn a_session_is_removed_with_those_it_started_and_leaves_a_marker() {
         text(&missing.stderr)
     );
     let sessions = text(&corduroy(&workspace, &["sessions"], "").unwrap().stdout);
-    assert_eq!(sessions.trim(), "main");
+    assert_eq!(sessions.trim(), "");
     let log = text(&corduroy(&workspace, &["log"], "").unwrap().stdout);
     for marker in [
         r#"session/removed {"session":"kid"}"#,
@@ -1049,7 +1054,12 @@ fn a_delegated_task_is_shown_under_its_sub_agent() {
     fs::write(workspace.join("corduroy.toml"), agent).unwrap();
 
     // `y` lets the delegate call through the approval gate; the sub-agent's tree only reads.
-    let output = corduroy(&workspace, &["run", "what", "is", "here?"], "y\n").unwrap();
+    let output = corduroy(
+        &workspace,
+        &["--session", "main", "run", "what is here?"],
+        "y\n",
+    )
+    .unwrap();
     let stdout = text(&output.stdout);
     assert!(
         output.status.success(),
@@ -1151,10 +1161,10 @@ fn a_prompt_for_a_session_that_waits_is_kept_for_the_next_run() {
         agent_file(address, &add_ons),
     )
     .unwrap();
-    let first = corduroy(&workspace, &["run", "write", "later"], "").unwrap();
+    let first = corduroy(&workspace, &["--session", "main", "run", "write later"], "").unwrap();
     assert_eq!(first.status.code(), Some(7));
 
-    let second = corduroy(&workspace, &["run", "something", "else"], "").unwrap();
+    let second = corduroy(&workspace, &["--last", "run", "something else"], "").unwrap();
     let said = text(&second.stdout);
     assert_eq!(second.status.code(), Some(7), "{said}");
     assert!(
@@ -1236,7 +1246,12 @@ fn the_log_is_read_while_another_corduroy_holds_it() {
         agent_file(address, &add_ons),
     )
     .unwrap();
-    let first = corduroy(&workspace, &["run", "first", "prompt"], "").unwrap();
+    let first = corduroy(
+        &workspace,
+        &["--session", "main", "run", "first prompt"],
+        "",
+    )
+    .unwrap();
     assert!(first.status.success(), "{}", text(&first.stdout));
 
     // A conversation holds the log while it waits for something to be typed.
@@ -1249,7 +1264,7 @@ fn the_log_is_read_while_another_corduroy_holds_it() {
     assert!(log.status.success(), "{}", text(&log.stderr));
     assert!(text(&log.stdout).contains("first prompt"));
     let sessions = corduroy(&workspace, &["sessions"], "").unwrap();
-    assert_eq!(text(&sessions.stdout), "main\n");
+    assert_eq!(text(&sessions.stdout), "main  first prompt\n");
     let report = corduroy(&workspace, &["report"], "").unwrap();
     let reported = text(&report.stdout);
     assert!(report.status.success(), "{}", text(&report.stderr));

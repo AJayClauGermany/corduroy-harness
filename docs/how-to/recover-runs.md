@@ -31,8 +31,9 @@ Each tool call of the interrupted step is handled by how far the log says it got
 | no start | it never ran; it runs now |
 | a start but no result | it was running. It is run again only if the tool is `replay-safe`; otherwise the model gets an `interrupted` error and decides what to do |
 
-Starting `corduroy` to chat, or `corduroy run` with a new prompt, also finishes an unfinished
-run first. After five restarts of the same run, it ends as failed, so a crash loop does not
+`continue` finds the last session with such a run. Starting `corduroy` or `corduroy run` in
+that session (`--last` or `--session`) also finishes it first; in a new session it is left
+alone, and said. After five restarts of the same run, it ends as failed, so a crash loop does not
 go on for ever.
 
 ## Abandon a run
@@ -51,15 +52,42 @@ restart. `corduroy continue` asks the question again. See
 
 ## Work in several sessions
 
-A session is one conversation. The default is `main`.
+A session is one conversation. Each `corduroy` and each `corduroy run` starts a new one, and
+says its name, made of the time in UTC and a random end:
+
+```text
+session 20261227-035512-7f3a9c
+```
+
+To go on in the last one:
+
+```bash
+corduroy --last
+```
+
+List them, each with what was first said in it, and go on in any:
+
+```bash
+corduroy sessions
+```
+
+```bash
+corduroy --session 20261227-035512-7f3a9c
+```
+
+Or give one a name of your own, which starts it the first time:
 
 ```bash
 corduroy --session refactor run "plan the refactor of src/parser.rs"
 ```
 
-```bash
-corduroy sessions
-```
+One `corduroy` at a time writes a workspace's log, whatever the sessions
+([why](../design.md#what-the-record-promises)). To run two at once, give each a
+directory of its own, with `git worktree` for one: each then has its own files and its own
+log. Copy `corduroy.toml` there if it is not committed. To run two in one directory, give the second an agent file with
+[`log`](../reference/agent-file.md) set to another file, and start it with `--agent`. The two
+then share the files they edit and nothing else: neither sees the other's sessions or what
+its add-ons keep.
 
 In a chat, `/session refactor` switches (starting it if new) and `/sessions` lists them.
 Sub-agents started with `delegate` are sessions too, listed with the session they came from.

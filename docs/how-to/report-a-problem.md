@@ -20,7 +20,7 @@ When a run does something you did not expect, the log already has what happened 
 copied out of the terminal.
 
 ```sh
-corduroy report > report.txt        # the last run of the session `main`
+corduroy report > report.txt        # the last run of the session last spoken in
 corduroy report 3 > report.txt      # its last three runs
 corduroy --session side report      # another session's last run
 ```

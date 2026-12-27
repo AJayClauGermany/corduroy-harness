@@ -1702,8 +1702,9 @@ impl Harness {
             .into_iter()
             .filter(|tool| held.check("tools", &tool.name).is_ok())
             .collect();
-        let request =
-            ModelRequest::new(&self.model, String::new(), session.for_model()).with_tools(offered);
+        let request = ModelRequest::new(&self.model, String::new(), session.for_model())
+            .with_tools(offered)
+            .in_session(session.id().clone());
         let system = self.sessions.setup(session.id()).instructions;
         Shaped::drafted(
             request,

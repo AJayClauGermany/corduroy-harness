@@ -53,6 +53,12 @@ works today as well, as *shorthand*.
 - **Decided, not built:** those five are the kinds that are promised, and shorthand is
   marked as outside the promise.
 
+### gateway
+
+A service that serves many vendors' models at one address, with one key: OpenRouter, Kilo,
+Vercel's. To the agent file it is one provider, almost always of the kind
+`openai-compatible`. Not a [gate](gates.md), which judges what an agent is about to do.
+
 ### completion
 
 One question to a model through the `llm` capability: content goes in, an answer comes

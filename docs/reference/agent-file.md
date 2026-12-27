@@ -34,7 +34,7 @@ Every string in the file (paths, grants, configuration) may use:
 | `max_output_tokens` | integer | none: no limit | How many tokens the model may write in a run, thinking included, before it ends as `output-limit`. Looked at before each request, so the request that passes it is answered whole and its tools are called. Counted from your last prompt, as the provider reports them, so `continue` goes on from what the run had written. Not the same as a provider's [`max_tokens`](#providersname), which is the most *one answer* may take. |
 
 A run that reaches one of the three is not a failed run: what it did is done and recorded,
-and the next prompt goes on in the same conversation. The command says which it was, and
+and the next prompt of that session (`corduroy --last`) goes on in the same conversation. The command says which it was, and
 [exits with a code of its own](cli.md#exit-codes) for each.
 | `log` | string | `{data}/log.jsonl` | The event log. A relative path is in the workspace. With [`store = "folder"`](#experimental) it is a folder, `{data}/log` by default. |
 
@@ -46,10 +46,11 @@ is what `provider` refers to.
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `kind` | string | `anthropic`, `openai`, `ollama`, `anthropic-compatible`, `openai-compatible`, or the name of another provider oi-kit knows (`corduroy_providers::known`). |
-| `base_url` | string | Where the API is. Each kind has a default; the `-compatible` kinds need one. |
+| `base_url` | string | Where the API is. Each kind has a default; the `-compatible` kinds need one. For the `openai` kinds, a URL ending in a version (`/v1`) has `/chat/completions` added, one ending in `/chat/completions` or `/responses` is used as it is, and any other has `/v1/chat/completions` added. For the `anthropic` kinds, `/v1/messages` is added. [Use a model gateway](../how-to/use-a-model-gateway.md) lists many. |
 | `api_key_env` | string | The environment variable holding the key, read once when the agent starts. Defaults: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`; Ollama needs none. |
 | `secret` | string | The name of a [`[secrets.<name>]`](#secretsname) entry holding the key, in place of `api_key_env`. It is read for every request, so a value that changes while the agent runs is the one sent, and nothing is read from the environment unless that entry says so. For `anthropic`, `openai` and their `-compatible` kinds. |
 | `headers` | table | Extra headers sent with every request. |
+| `session_header` | string | The header each request says its session's id in, for an API that asks which requests belong to one conversation (`x-opencode-session` for [OpenCode Go](../how-to/use-a-model-gateway.md#opencode-go)). The id is sent as it is, a name you gave the session included; a sub-agent's is its own (`<id>/1`). Not sent unless named here. Do not name the header in `headers` too. |
 | `timeout_seconds` | integer | How long one attempt at a request may take in all, from sending it to the end of its answer, whether the answer is streamed or not. Default: 600. An attempt that runs out ends the request, and the run, as failed with the kind `timeout`; it is not tried again. A request tried again for another reason (a rate limit, a dropped connection) has the whole time for each attempt. |
 | `streaming` | boolean | Whether the provider's API is asked to stream its response. Each kind has a default. Either way the answer is shown as it comes where the API gives it in pieces, checkpointed in the log (`model/progress`), and bounded as a whole by `timeout_seconds`; an API that is not asked to stream gives the answer as one piece. |
 | `max_tokens` | integer | The most one answer may take. Default: what the model may write, as [`output_tokens`](#providersnamemodelsmodel) states it or as oi-kit's catalogue has it; for a model neither describes, a quarter of its stated `context_tokens` (at least 1024), or 4096. So a request always carries a limit, and a model served on this machine is not left to write until its context is full. A request to OpenAI's Responses API (the `openai` kinds asked for an o-series, GPT-5 or GPT-6 model, or given a `base_url` ending in `responses`) carries a limit only when this is set. |
