@@ -20,24 +20,41 @@ use corduroy_harness::{
 use corduroy_providers::{BY_CLIENT, ProviderSpec, build, build_with};
 use serde_json::{Value, json};
 
-/// The JSON body of the request on `stream`.
-fn body_of(stream: &TcpStream) -> io::Result<Value> {
+/// A request as it came over the wire.
+struct Request {
+    /// Its `x-session` header, where it has one.
+    session: Option<String>,
+    /// Its JSON body.
+    body: Value,
+}
+
+/// The request on `stream`.
+fn request_of(stream: &TcpStream) -> io::Result<Request> {
     let mut reader = BufReader::new(stream);
-    let mut length = 0;
+    let (mut length, mut session) = (0, None);
     loop {
         let mut line = String::new();
         if reader.read_line(&mut line)? == 0 || line.trim().is_empty() {
             break;
         }
-        if let Some((name, value)) = line.split_once(':')
-            && name.eq_ignore_ascii_case("content-length")
-        {
-            length = value.trim().parse().unwrap_or(0);
+        let (name, value) = line.split_once(':').unwrap_or_default();
+        match name.to_ascii_lowercase().as_str() {
+            "content-length" => length = value.trim().parse().unwrap_or(0),
+            "x-session" => session = Some(value.trim().to_owned()),
+            _ => {}
         }
     }
     let mut body = vec![0; length];
     reader.read_exact(&mut body)?;
-    Ok(serde_json::from_slice(&body).unwrap_or(Value::Null))
+    Ok(Request {
+        session,
+        body: serde_json::from_slice(&body).unwrap_or(Value::Null),
+    })
+}
+
+/// The JSON body of the request on `stream`.
+fn body_of(stream: &TcpStream) -> io::Result<Value> {
+    Ok(request_of(stream)?.body)
 }
 
 /// A spec for the endpoint at `port`, asked without streaming unless `streaming`.
@@ -46,6 +63,68 @@ fn spec(port: u16, streaming: bool) -> ProviderSpec {
         base_url: Some(format!("http://127.0.0.1:{port}/v1/chat/completions")),
         streaming: Some(streaming),
         ..ProviderSpec::new("openai-compatible")
+    }
+}
+
+/// An endpoint that refuses each request, and hands on those that carry a conversation. Its port, and the requests as
+/// they come.
+fn refusing() -> io::Result<(u16, Receiver<Request>)> {
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let port = listener.local_addr()?.port();
+    let (seen, requests) = mpsc::channel();
+    thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let Ok(request) = request_of(&stream) else {
+                continue;
+            };
+            // Ollama is first asked what the model can do, which is no part of a session.
+            if request.body.get("messages").is_some() {
+                let _told = seen.send(request);
+            }
+            let _sent = stream.write_all(
+                b"HTTP/1.1 401 Unauthorized\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}",
+            );
+        }
+    });
+    Ok((port, requests))
+}
+
+/// A request says the session it is made for in the header the entry names, and in none
+/// where the entry names none, whichever protocol it speaks.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_says_its_session_only_in_the_header_the_entry_names() {
+    let (port, requests) = refusing().unwrap();
+    let wait = Duration::from_secs(5);
+    for kind in ["openai-compatible", "anthropic-compatible", "ollama"] {
+        for header in [Some("x-session"), None] {
+            let entry = ProviderSpec {
+                base_url: Some(format!("http://127.0.0.1:{port}")),
+                session_header: header.map(str::to_owned),
+                ..ProviderSpec::new(kind)
+            };
+            let built = build("local", &entry).unwrap();
+            let harness = Harness::new(built).unwrap().with_model("local");
+            let session = harness
+                .start_session("20261227-035512-7f3a9c", None)
+                .unwrap();
+            let _refused = harness.run_in(&session, "hi").await.unwrap();
+            assert_eq!(
+                requests.recv_timeout(wait).unwrap().session.as_deref(),
+                header.map(|_| "20261227-035512-7f3a9c"),
+                "{kind}"
+            );
+        }
+    }
+
+    // Asked for no session, or for one of an old log whose name no header can carry: left out.
+    let entry = ProviderSpec {
+        session_header: Some("x-session".to_owned()),
+        ..spec(port, false)
+    };
+    let model = build("local", &entry).unwrap();
+    for request in [asking(), asking().in_session("Mein Gespräch".into())] {
+        let _refused = model.complete(&request).await;
+        assert_eq!(requests.recv_timeout(wait).unwrap().session, None);
     }
 }
 

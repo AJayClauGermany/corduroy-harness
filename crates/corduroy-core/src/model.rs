@@ -23,6 +23,7 @@ use core::error::Error;
 use core::fmt;
 use core::time::Duration;
 
+use crate::event::SessionId;
 use crate::message::Message;
 use crate::registry::Registry;
 use crate::tool::ToolSpec;
@@ -52,6 +53,10 @@ pub struct ModelRequest {
     /// The tools the model may call. Only the agent loop offers any: a model a plugin asks
     /// cannot act.
     pub tools: Vec<ToolSpec>,
+    /// The session the model is asked for, if it is asked for one. It is no part of what the
+    /// model reads: a provider may tell its API, so that the requests of one conversation
+    /// are known to belong together.
+    pub session: Option<SessionId>,
 }
 
 impl ModelRequest {
@@ -67,7 +72,15 @@ impl ModelRequest {
             system: system.into(),
             messages,
             tools: Vec::new(),
+            session: None,
         }
+    }
+
+    /// Say that the model is asked for `session`.
+    #[must_use]
+    pub fn in_session(mut self, session: SessionId) -> Self {
+        self.session = Some(session);
+        self
     }
 
     /// Offer the model `tools`.

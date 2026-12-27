@@ -48,6 +48,8 @@ pub(crate) struct Settings {
     /// derives it from the base URL. It decides, with the model, which of the two APIs a
     /// request is for (see [`Settings::responses`]).
     pub(crate) openai_path: Option<String>,
+    /// The header a request says its session in, if the API is to be told.
+    pub(crate) session_header: Option<String>,
     pub(crate) max_tokens: Option<u32>,
     pub(crate) temperature: Option<f32>,
     pub(crate) thinking: Option<Thinking>,
@@ -122,6 +124,18 @@ impl Settings {
 }
 
 impl Settings {
+    /// The header `request` says its session in, where the entry names one and the request is
+    /// made for a session. A name no header can carry (a log from before session ids had a
+    /// grammar may hold one) is left out, and does not fail the request.
+    fn session_of(&self, request: &ModelRequest) -> Option<HashMap<String, String>> {
+        let header = self.session_header.as_ref()?;
+        let session = request.session.as_ref()?.as_str();
+        session
+            .bytes()
+            .all(|byte| byte.is_ascii_graphic())
+            .then(|| HashMap::from([(header.clone(), session.to_owned())]))
+    }
+
     /// What a request for `model` is sent with, for whoever records the request: the limit
     /// on its answer as the request carries it (none, for a request to the Responses API
     /// whose entry sets none), the temperature and thinking the entry sets, and the time
@@ -376,6 +390,7 @@ impl Provider for Adapted {
         reports: &dyn Reports,
     ) -> Result<ModelReply, ProviderError> {
         let (config, system) = self.settings.asking(&request.model, &request.system);
+        let config = config.with_request_headers(self.settings.session_of(request));
         let messages: Vec<OiKitMessage> = request
             .messages
             .iter()
@@ -762,6 +777,7 @@ mod tests {
         Settings {
             provider: provider.to_owned(),
             openai_path: None,
+            session_header: None,
             max_tokens: None,
             temperature: None,
             thinking: None,

@@ -76,13 +76,14 @@ kind = "openai-compatible"
 base_url = "https://opencode.ai/inference/go/openai/v1"
 secret = "opencode"
 max_tokens = 16000
-headers = { "x-opencode-session" = "my-project-1", "user-agent" = "corduroy/0.1" }
+session_header = "x-opencode-session"
+headers = { "user-agent" = "corduroy/0.1" }
 ```
 
-`headers` are fixed for the whole file, and corduroy does not yet send its own session's id.
-So give each workspace a value of its own: conversations in one workspace then share it,
-which is less than Go asks for and may cost some prompt caching. `corduroy init` does not
-write the headers; add them after it.
+[`session_header`](../reference/agent-file.md#providersname) sends the id of the session each
+request is made for, so each conversation has its own. A session you do not name gets an id
+that is unique; one you name (`--session refactor`) is sent under that name, which another
+workspace may use too. `corduroy init` does not write these two lines; add them after it.
 
 ### OpenCode Zen
 

@@ -40,13 +40,14 @@ secret = "ollama-cloud"
 max_tokens = 16000
 
 # OpenCode Go refuses a request without a session header, and asks a client to name itself.
-# The value is yours to make up: give each workspace its own.
+# `session_header` sends the id of the session each request is made for.
 [providers.opencode-go]           # --model glm-5.3
 kind = "openai-compatible"
 base_url = "https://opencode.ai/inference/go/openai/v1"
 secret = "opencode"
 max_tokens = 16000
-headers = { "x-opencode-session" = "change-me-per-workspace", "user-agent" = "corduroy/0.1" }
+session_header = "x-opencode-session"
+headers = { "user-agent" = "corduroy/0.1" }
 
 # OpenCode Zen serves each model over one protocol, so it takes an entry for each.
 [providers.zen]                   # open models: --model glm-5.3
