@@ -146,6 +146,10 @@ api_key_env = "EXAMPLE_API_KEY"
 headers = { "x-team" = "research" }           # sent with every request
 ```
 
+OpenRouter, Kilo, Ollama Cloud, OpenCode, Vercel, Cloudflare and many vendors are reached this
+way: [Use a model gateway](use-a-model-gateway.md) has the address of each and what it needs
+besides.
+
 Other providers oi-kit knows can be named directly as the `kind`.
 
 ## A small model on this machine, with no key

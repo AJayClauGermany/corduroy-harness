@@ -1,0 +1,147 @@
+# One agent, many model gateways: a [providers.*] entry for each, all through the ordinary
+# `openai-compatible` kind. Keep the ones you have a key for and delete the rest.
+#
+#   cargo corduroy --agent examples/gateways/corduroy.toml secrets set openrouter
+#   cargo corduroy --agent examples/gateways/corduroy.toml --workspace DIR run "..."
+#   cargo corduroy --agent examples/gateways/corduroy.toml --workspace DIR \
+#     --provider kilo --model kilo-auto/efficient run "..."
+#
+# docs/how-to/use-a-model-gateway.md says what each one needs beyond a URL and a key. The
+# models named here are examples, and change: each gateway lists its own.
+#
+# The tools are those of `examples/local-model-lean/corduroy.toml`: files, a shell, search.
+
+system = """
+You are a careful coding agent working in {workspace}. Use the tools to do the task: read \
+before you change anything, keep changes small, check your work, then say briefly what you did."""
+provider = "openrouter"
+model = "z-ai/glm-5.3"
+max_turns = 50
+
+# `max_tokens` is said for each, because the default can be as much as the model may write,
+# and a gateway may hold that much of a small balance for every request.
+
+[providers.openrouter]
+kind = "openai-compatible"
+base_url = "https://openrouter.ai/api/v1"
+secret = "openrouter"
+max_tokens = 16000
+
+[providers.kilo]                  # --model kilo-auto/efficient
+kind = "openai-compatible"
+base_url = "https://ai-gateway.kilo.ai/api/v1"
+secret = "kilo"
+max_tokens = 16000
+
+[providers.ollama-cloud]          # --model gpt-oss:120b
+kind = "openai-compatible"
+base_url = "https://ollama.com/v1"
+secret = "ollama-cloud"
+max_tokens = 16000
+
+# OpenCode Go refuses a request without a session header, and asks a client to name itself.
+# The value is yours to make up: give each workspace its own.
+[providers.opencode-go]           # --model glm-5.3
+kind = "openai-compatible"
+base_url = "https://opencode.ai/inference/go/openai/v1"
+secret = "opencode"
+max_tokens = 16000
+headers = { "x-opencode-session" = "change-me-per-workspace", "user-agent" = "corduroy/0.1" }
+
+# OpenCode Zen serves each model over one protocol, so it takes an entry for each.
+[providers.zen]                   # open models: --model glm-5.3
+kind = "openai-compatible"
+base_url = "https://opencode.ai/inference/openai/v1"
+secret = "opencode"
+max_tokens = 16000
+
+[providers.zen-gpt]               # GPT and Grok: --model gpt-6-luna
+kind = "openai-compatible"
+base_url = "https://opencode.ai/inference/openai/v1/responses"
+secret = "opencode"
+max_tokens = 16000
+
+[providers.zen-claude]            # Claude: --model claude-haiku-5-5
+kind = "anthropic-compatible"
+base_url = "https://opencode.ai/inference/anthropic"
+secret = "opencode"
+max_tokens = 16000
+
+[providers.vercel]                # --model zai/glm-5.3
+kind = "openai-compatible"
+base_url = "https://ai-gateway.vercel.sh/v1"
+secret = "vercel"
+max_tokens = 16000
+
+[providers.cloudflare]            # --model openai/gpt-6.2-sol, or @cf/... for Workers AI
+kind = "openai-compatible"
+base_url = "https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai/v1"
+secret = "cloudflare"
+max_tokens = 16000
+headers = { "cf-aig-gateway-id" = "default" }
+
+# How much of a conversation is kept before it is summarised. The model holds more; less
+# costs less. Add a table for each model you use.
+[providers.openrouter.models."z-ai/glm-5.3"]
+context_tokens = 200000
+
+# Kept in your keyring, each put there once by `corduroy secrets set <name>`. On a machine
+# without one, write `env = "OPENROUTER_API_KEY"` under the entry instead.
+[secrets.openrouter]
+[secrets.kilo]
+[secrets.ollama-cloud]
+[secrets.opencode]                # one OpenCode key for Go and Zen
+[secrets.vercel]
+[secrets.cloudflare]
+
+[kernels.shell]
+kind = "shell"
+
+# For a model that loses its way: a reply that says nothing is asked for once more, and a
+# tool call made three times in a row with the same result is not run a fourth time.
+[extensions.nudges]
+kind = "nudges"
+
+# The names the model knows the tools by: each add-on's tool is <add-on>__<tool>, and
+# a line here gives it a shorter name. A name belongs to one tool.
+[tools]
+read = "pi-tools__read"
+write = "pi-tools__write"
+edit = "pi-tools__edit"
+bash = "pi-tools__bash"
+tree = "pi-tools__tree"
+grep = "search__grep"
+find = "search__find"
+
+[[add-ons]]
+name = "pi-tools"
+path = "pi_tools.wasm"
+config = { kernel = "shell" }
+[add-ons.grants]
+fs-read = ["{workspace}/**"]
+fs-write = { allow = ["{workspace}/**"], deny = ["{workspace}/.git/**"] }
+kernel = "shell"
+
+[[add-ons]]
+name = "search"
+path = "search.wasm"
+grants = { fs-read = ["{workspace}/**"] }
+
+# `auto` lets every tool through, so a run needs nobody at the terminal; the workspace grants
+# above still bound what the tools can touch. Use `smart` to be asked before changes.
+[[add-ons]]
+name = "approval"
+path = "approval.wasm"
+config = { mode = "auto" }
+
+# Compacts once a request passes three quarters of the context stated above.
+[[add-ons]]
+name = "compact"
+path = "compact.wasm"
+wait_seconds = 300   # an add-on's request waits two minutes unless its entry says
+config = { model = "openrouter/z-ai/glm-5.3" }
+grants = { llm = "openrouter/z-ai/glm-5.3" }
+
+# The prototypes a person can switch on are tried in `examples/small-model/corduroy.toml`,
+# which is this agent's lean form with an `[experimental]` table: this file has none, so
+# that what is measured against it stays what it was.
