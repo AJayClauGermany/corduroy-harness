@@ -2338,6 +2338,9 @@ are taken for each other.
 
 Tools, listed once at start. No resources, prompts, sampling, list changes or reconnection.
 
+*Found by reading* the documentation of 40 harnesses ([Table stakes](table-stakes.md)): 37
+document MCP servers, and 29 mention signing in to one with OAuth, which is missing here too.
+
 *Direction.* Decide the scope; all of it is addable in the extension.
 
 ### H10. Which platforms does 1.0 promise?
@@ -2390,6 +2393,11 @@ browser is not a platform anything promises.
 
 MCP, the hint files (`AGENTS.md`, `.goosehints`, `CLAUDE.md`), skills as folders, and APIs
 in OpenAI's and Anthropic's shapes. Each moves on its own schedule.
+
+*Found by reading* the documentation of 40 harnesses
+([Table stakes](table-stakes.md#conventions-to-follow)): `AGENTS.md` is in 35 of them and
+`SKILL.md` in 34, and 32 name one shared folder for skills, `.agents/skills`, which is not
+read here.
 
 The API shapes are in the promise ([How people meet it](design.md#how-people-meet-it)):
 five provider kinds, two of them for whatever else speaks OpenAI's or Anthropic's shape.
@@ -2553,6 +2561,26 @@ its belt ([In the `corduroy` command](design.md#in-the-corduroy-command)). What 
 the table `[experimental.belts.<name>]`: a tool belt. It found that an MCP server that marks
 no tool read-only offers nothing at `read-only`, and that an add-on's prompt part may still
 name a tool held back.
+
+### H21. How does a plugin give the person something to type?
+
+In a conversation the person may type seven commands (`/help`, `/tools`, `/belts`,
+`/sessions`, `/session`, `/exit`, `/quit`), all of them the command's own. A plugin cannot add
+one: what it contributes is for the model, the harness or another plugin. So `compact` cannot
+offer "summarize now", `approval` cannot offer a change of mode, and a prompt the person uses
+often has nowhere to be kept. Of 40 harnesses, 37 document typed commands or saved prompts
+([Table stakes](table-stakes.md)).
+
+The kinds a plugin contributes are closed at seven
+([What the core is made of](design.md#what-the-core-is-made-of)), so an eighth has to be ruled
+out, or made, before the freeze. It is also a way for the person to act through a plugin, so
+what it may do is part of the question: whether a gate is asked, and as whose act it is
+recorded.
+
+*Direction.* No new kind. A service under a name the harness defines, which lists what a
+plugin offers and is called when the person types it, and which answers with text to show or
+a prompt to send. A saved prompt is then an add-on that reads a folder of files. The terminal
+and the page list the same commands, and what is typed is recorded as the person's.
 
 ## I. Add-ons and the guest SDKs
 

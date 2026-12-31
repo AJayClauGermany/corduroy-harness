@@ -114,6 +114,9 @@ Working on corduroy itself:
   commands for each way and a line for what you found. Most are a prototype that a key of
   the agent file's [`[experimental]`](reference/agent-file.md#experimental) table turns on
   for one agent; `corduroy experiments` lists them.
+- [Table stakes](table-stakes.md): what 40 other harnesses document, so what a person
+  expects of this one; which tier each thing belongs in, what is missing here, and what is
+  worth the effort instead. Counts and proposals, with nothing decided.
 - [Simplifying the core](core-axes.md): what earns a place in the core, the matrix of each
   kind and action against the core's guarantees, and where each verdict of that review
   stands.
