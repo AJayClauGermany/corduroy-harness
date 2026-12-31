@@ -54,7 +54,8 @@ use corduroy_experimental::{
 use corduroy_harness::core::LogError;
 use corduroy_harness::core::model::split_name;
 use corduroy_harness::{Harness, Queueing};
-use corduroy_std::add_on_host::{self, Made, Setup};
+use corduroy_std::add_on_host::{self, Setup};
+use corduroy_std::wasm::WasmRuntime;
 use corduroy_std::{Extensions, Standard};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -330,8 +331,8 @@ pub const SWITCHES: [Switch; 19] = [
         question: "H21",
         takes: "true or false",
         does: "what a plugin offers through the service chat-commands/PLUGIN can be typed in a \
-               conversation, and /help lists it: a prompt kept in a file, which the add-on \
-               saved-prompts reads, or something the plugin does and says. What was typed is \
+               conversation, and /help lists it: a prompt kept in a file \
+               (the add-on saved-prompts), /mode (approval) or /compact (compact). What was typed is \
                recorded as the person's",
     },
     Switch {
@@ -431,22 +432,6 @@ pub(crate) fn acp_front(file: &mut AgentFile) -> Result<(), AgentError> {
     Ok(())
 }
 
-/// The reference add-on host, made as `setup` says, holding what each add-on hears to its
-/// `log-read` grant where `hearing`, and what it gates to the points it was declared to
-/// guard where `guards`. Prototypes (D13 and H19 in `docs/open-questions.md`; X37 and X39 in
-/// `docs/prototypes.md`), which `hearing = "granted"` and `guards = "declared"` put in the
-/// place of the usual one.
-fn held_wasm_host(setup: &Setup, hearing: bool, guards: bool) -> Made {
-    let mut runtime = add_on_host::wasm_runtime(setup)?;
-    if hearing {
-        runtime = runtime.with_granted_hearing();
-    }
-    if guards {
-        runtime = runtime.with_declared_guards();
-    }
-    Ok(Arc::new(runtime))
-}
-
 /// An extension a switch turns on: the name its plugin goes by, its kind, and its
 /// configuration.
 pub(crate) struct Part {
@@ -516,14 +501,28 @@ impl Experimental {
             .find_map(|(on, value)| (on == key).then_some(value))
     }
 
-    /// Whether what an add-on hears is held to its `log-read` grant (D13).
-    pub(crate) fn granted_hearing(&self) -> bool {
+    /// Whether the reference add-on host is made otherwise than usual ([`held`](Self::held)).
+    fn holds(&self) -> bool {
         self.hearing.as_deref() == Some("granted")
+            || self.guards.as_deref() == Some("declared")
+            || self.offers_commands()
     }
 
-    /// Whether an add-on gates only the points it was declared to guard (D13, H19).
-    pub(crate) fn declared_guards(&self) -> bool {
-        self.guards.as_deref() == Some("declared")
+    /// `runtime`, the reference add-on host, holding what each add-on hears to its `log-read`
+    /// grant and what it gates to the points it was declared to guard, and registering the
+    /// chat commands add-ons offer, each as the table says. Prototypes (D13, H19 and H21 in
+    /// `docs/open-questions.md`; X37, X39 and X47 in `docs/prototypes.md`).
+    pub(crate) fn held(&self, mut runtime: WasmRuntime) -> WasmRuntime {
+        if self.hearing.as_deref() == Some("granted") {
+            runtime = runtime.with_granted_hearing();
+        }
+        if self.guards.as_deref() == Some("declared") {
+            runtime = runtime.with_declared_guards();
+        }
+        if self.offers_commands() {
+            runtime = runtime.with_chat_commands();
+        }
+        runtime
     }
 
     /// Whether an add-on whose code changed is replaced in place when the agent file is
@@ -637,10 +636,11 @@ impl Experimental {
         } else {
             standard
         };
-        let (hearing, guards) = (self.granted_hearing(), self.declared_guards());
-        if (hearing || guards) && standard.add_on_hosts().contains(&add_on_host::WASM) {
+        if self.holds() && standard.add_on_hosts().contains(&add_on_host::WASM) {
+            let table = self.clone();
             standard = standard.with_add_on_host(add_on_host::WASM, move |setup: &Setup| {
-                held_wasm_host(setup, hearing, guards)
+                let runtime = table.held(add_on_host::wasm_runtime(setup)?);
+                Ok(Arc::new(runtime))
             });
         }
         if !self.folder() {

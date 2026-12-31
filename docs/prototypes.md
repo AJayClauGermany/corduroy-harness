@@ -90,7 +90,7 @@ remain opt-in even where the underlying mechanism now belongs to the harness.
 | [X40](#x40-the-harness-in-a-web-page) | [P14](open-questions.md#p14-how-does-it-reach-people), [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives), [F7](open-questions.md#f7-is-the-contract-of-every-add-on-host-written-in-the-core) | The core and the loop built for `wasm32-unknown-unknown` and bound to JavaScript, a web page as the host, and the shipped add-ons on the browser's own WebAssembly engine | `crates/corduroy-web`, `web/`, `scripts/web.sh`, `.github/workflows/web.yml` |
 | [X44](#x44-a-timer-the-host-hands-in) | [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives) | The host's timer, handed to the harness, wakes a model request at the run's time limit, on any build | `src/timer.rs`, `src/stop.rs` (`within_timed`), `src/harness.rs` (`Harness::with_timer`), `tests/limits.rs` |
 | [X46](#x46-tools-turned-on-together-as-a-belt) | [H20](open-questions.md#h20-how-are-tools-turned-on-together) | Add-ons and MCP servers packed as a tool belt, turned to `none`, `read-only` or `full` by one word, in the file or at the prompt | `corduroy-experimental` (`belts`), `corduroy-cli` (`belts`, `agent`, `command`) |
-| [X47](#x47-chat-commands-a-plugin-offers) | [H21](open-questions.md#h21-how-does-a-plugin-give-the-person-something-to-type) | A plugin offers the person chat commands through a service named after it, and answers with text to show or a message to say; and prompts kept as files, by an add-on | `corduroy-experimental` (`chat_commands`), `corduroy-cli` (`command`, `experimental`), `add-ons/saved-prompts` |
+| [X47](#x47-chat-commands-a-plugin-offers) | [H21](open-questions.md#h21-how-does-a-plugin-give-the-person-something-to-type) | A plugin offers the person chat commands through a service named after it, and answers with text to show or a message to say; and prompts kept as files, by an add-on | `corduroy-experimental` (`chat_commands`), `corduroy-cli` (`command`, `experimental`), `corduroy-wasm` (`WasmRuntime::with_chat_commands`), `corduroy-guest` (`chat_commands`), `add-ons/` (`saved-prompts`, `approval`, `compact`) |
 
 [What is missing](#what-is-missing) gathers, in one list to work from, what X10, X11,
 X20, X21 and X25 to X27 found the core and the loop do not give yet.
@@ -3063,6 +3063,9 @@ a `/command` the command does not have.
 - *The person is the caller.* The service is called as `user`, a name no plugin can have, so
   a guard can take a change of mode from the person and refuse it to an add-on that holds a
   `service` grant.
+- *An add-on offers under its own name.* It provides `chat-commands`, and the WebAssembly
+  add-on host registers that as `chat-commands/<add-on>`; one that names another's is refused.
+  With the switch off the host registers nothing, so an agent is what it was.
 - *No name is taken from another.* The command's own come first. A name one plugin offers is
   `/<name>`; one that two offer, or that the command has, is `/<plugin>/<name>`, which always
   works. `/help` lists each as it is typed.
@@ -3074,9 +3077,17 @@ a `/command` the command does not have.
 - *A plugin has a minute to answer,* and Ctrl-C gives up on it: it is told to stop, and what
   it answers later goes nowhere.
 
-The add-on `saved-prompts` is the first to use it: each `<name>.md` in its directory is a
-command that says the file, with `$ARGUMENTS` replaced by what was typed after the name. The
-core, the loop, the WebAssembly add-on host and the add-on world are unchanged.
+Three add-ons use it, through `corduroy_guest::chat_commands`, which refuses any caller but
+the person:
+
+- `saved-prompts`: each `<name>.md` in its directory is a command that says the file, with
+  `$ARGUMENTS` replaced by what was typed after the name.
+- `approval`: `/mode` says the [permission mode](glossary/gates.md#permission-mode), and
+  `/mode auto`, `smart`, `approve` or `chat` changes it for the whole agent. Its `allow` and
+  `deny` lists stay.
+- `compact`: `/compact` has the session it is typed in summarised before its next request.
+
+The core, the loop and the add-on world are unchanged.
 
 **Try it.** `cargo nextest run -p corduroy-cli --test chat_commands`, and
 [T34](trials.md#t34-commands-a-plugin-offers).
@@ -3090,26 +3101,29 @@ core, the loop, the WebAssembly add-on host and the add-on world are unchanged.
 - *A grant is not needed to offer a command,* as none is to provide any service. The person's
   typing it is the permission, for that one call.
 - *The caller's name is enough to tell the person from a plugin.* An add-on with `service =
-  "*"` that calls a guard's `/mode` is refused by the guard.
+  "*"` that calls `approval`'s `/mode` is refused.
+- *The add-on host has to name the service.* As first built, an add-on wrote its own name in
+  the service's, and three things went wrong: it could write another plugin's, so `/help`
+  said `(approval)` of what was not; it offered nothing under another name in the agent file;
+  and an agent with two entries of `approval` would have lost the second, a guard, as the name
+  was taken. The host knows the add-on's name, so all three went.
 
 **What it found.**
 
-1. *An add-on can offer commands under another plugin's name.* A loop is held to its plugin's
-   own name (`may_provide` in the core), and a service that offers commands is not, so `/help`
-   may say `(approval)` of what is not `approval`'s. The registry does not know who provides
-   a service, so nothing outside the core can check. It is the same rule with one more
-   prefix; `as_it_stands_…` in the test holds the gap.
-2. *An add-on has to be named as it expects.* It names its service as it starts and is not
-   told what the agent file calls it, so `saved-prompts` offers nothing right under another
-   name. An add-on's loop has the same trouble.
-3. *"Summarize now" is "before the next request".* A command cannot have the harness do
+1. *"Summarize now" is "before the next request".* A command cannot have the harness do
    anything by itself: it shows, or it says. For a summary the difference is small, and the
    person is told; a command that has to act on the conversation (`/undo`, `/branch`) is not
    a plugin's to offer this way.
-4. *A mode changed by an add-on would not last.* The guard here is an extension of the test's.
-   In an add-on what `/mode` set lives in the instance, and is gone after a trap or a restart
-   unless the add-on holds `state`. It holds for every session of the agent, too. The shipped
-   `approval` and `compact` were left as they are.
+2. *A summary that fails is not told to the person who asked.* The layer leaves the
+   conversation be when the summariser cannot answer, and `compact` stays due, so it is tried
+   again before each request until one is written. The failed model call is in the log alone.
+3. *A mode that was changed does not last.* It lives in the add-on's instance, so it is the
+   configured one again when corduroy starts again, when the entry changes, and after a trap:
+   a mode made stricter would then be loosened with no word but `add-on/trapped`. To keep it
+   `approval` would need `state`, a capability it has none of today, and an add-on that imports
+   what an existing agent file does not grant does not start.
+4. *A mode is the agent's and not the session's.* `/mode auto` in one conversation is `auto`
+   for a sub-agent too, and for what is typed on the page.
 5. *A message said for the person looks like theirs.* `session/typed` comes just before it and
    names the plugin, but the `message` itself does not say so: the two are tied by their order
    alone. A saved prompt is also a file, and an agent that may write in the workspace may write
@@ -3120,14 +3134,14 @@ core, the loop, the WebAssembly add-on host and the add-on world are unchanged.
    as an extension it would need it from the loop, beside `Outside`.
 
 **What came of the test below.** It passed: the three cases are commands of a plugin over one
-service, the person is told from a plugin, and the log says who typed, what answered and
-which message was a plugin's words (by order: 5). Two of the three were tried with
-extensions of the test's and not with the shipped add-ons. So H21 needs no eighth kind.
+service, all three in shipped add-ons; the person is told from a plugin; and the log says who
+typed, what answered and which message was a plugin's words (by order: 5). So H21 needs no
+eighth kind.
 
-**Still to decide.** Whether an agent has this without a switch, and which of its commands the
-default agent offers; whether the `message` names the plugin whose words it holds; whether
-the core holds the service to its plugin's name; and whether the page and `acp` list the same
-commands. The first is *the person's*.
+**Still to decide.** Whether an agent has this without a switch; whether a changed mode is
+kept, and for a session or the agent; whether the `message` names the plugin whose words it
+holds; and whether the page and `acp` list the same commands. The first two are *the
+person's*.
 
 **What ends it** (written before it was built, 31 December 2026). It passes if the three
 cases H21 names (a prompt kept in a file, "summarize now", a change of what the approval gate

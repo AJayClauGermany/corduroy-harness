@@ -16,6 +16,10 @@ use wit_component::ComponentEncoder;
 
 use crate::add_on::WasmAddOn;
 
+/// The service an add-on provides to offer the person chat commands, and what the name each
+/// is registered under begins with. A prototype: see [`WasmRuntime::with_chat_commands`].
+const CHAT_COMMANDS: &str = "chat-commands";
+
 /// Resource limits applied to every add-on instance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
@@ -106,6 +110,8 @@ pub struct WasmRuntime {
     granted_hearing: bool,
     /// Whether an add-on gates only the points it was declared to guard (D13, H19; X39).
     declared_guards: bool,
+    /// Whether what add-ons offer the person to type is registered.
+    chat_commands: bool,
 }
 
 impl fmt::Debug for WasmRuntime {
@@ -116,6 +122,7 @@ impl fmt::Debug for WasmRuntime {
             .field("protected", &self.protected)
             .field("granted_hearing", &self.granted_hearing)
             .field("declared_guards", &self.declared_guards)
+            .field("chat_commands", &self.chat_commands)
             .finish_non_exhaustive()
     }
 }
@@ -162,6 +169,7 @@ impl WasmRuntime {
             protected: Arc::default(),
             granted_hearing: false,
             declared_guards: false,
+            chat_commands: false,
         };
         // An add-on must not be able to replace the program that enforces its grants.
         Ok(match std::env::current_exe() {
@@ -227,6 +235,47 @@ impl WasmRuntime {
     pub const fn with_declared_guards(mut self) -> Self {
         self.declared_guards = true;
         self
+    }
+
+    /// Register the chat commands add-ons offer: the service `chat-commands` each may
+    /// provide, under the add-on's own name (`chat-commands/<add-on>`), which no other may
+    /// take.
+    ///
+    /// **A prototype** of H21 in `docs/open-questions.md` (X47 in `docs/prototypes.md`), off
+    /// unless asked for: without it an add-on that provides that service starts as it
+    /// otherwise would, and the service is registered nowhere.
+    #[must_use]
+    pub const fn with_chat_commands(mut self) -> Self {
+        self.chat_commands = true;
+        self
+    }
+
+    /// The name the service `declared`, which the add-on `add_on` provides, is registered
+    /// under, or `None` where it is not registered.
+    ///
+    /// # Errors
+    ///
+    /// Why the add-on may not provide it.
+    pub(crate) fn registered_as(
+        &self,
+        add_on: &str,
+        declared: &str,
+    ) -> Result<Option<String>, String> {
+        if declared == CHAT_COMMANDS {
+            return Ok(self
+                .chat_commands
+                .then(|| format!("{CHAT_COMMANDS}/{add_on}")));
+        }
+        let taken = declared
+            .strip_prefix(CHAT_COMMANDS)
+            .is_some_and(|rest| rest.starts_with('/'));
+        if self.chat_commands && taken {
+            return Err(format!(
+                "it provides `{declared}`, and an add-on offers chat commands as \
+                 `{CHAT_COMMANDS}`, which is registered under its own name"
+            ));
+        }
+        Ok(Some(declared.to_owned()))
     }
 
     /// Whether an add-on gates only what it was declared to guard

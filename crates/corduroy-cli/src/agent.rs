@@ -2261,15 +2261,10 @@ fn packages(
     }
     // A package's code is a component, or a script the script host (one) runs: they are
     // loaded by the reference add-on host.
-    let mut runtime = add_on_host::wasm_runtime(&setup(places, log)).map_err(AgentError::new)?;
-    // A package hears no more than an add-on of the file does (a prototype: D13).
-    if file.experimental.granted_hearing() {
-        runtime = runtime.with_granted_hearing();
-    }
-    // Nor guards more: a package is declared to guard nothing yet (a prototype: X39).
-    if file.experimental.declared_guards() {
-        runtime = runtime.with_declared_guards();
-    }
+    let runtime = add_on_host::wasm_runtime(&setup(places, log)).map_err(AgentError::new)?;
+    // A package is held as an add-on of the file is (prototypes: D13, H19 and H21). It is
+    // declared to guard nothing yet.
+    let runtime = file.experimental.held(runtime);
     harness
         .app()
         .provide(packages::RUNTIME, Arc::new(runtime))

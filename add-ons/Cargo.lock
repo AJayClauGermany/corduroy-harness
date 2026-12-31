@@ -292,7 +292,6 @@ version = "0.1.0"
 dependencies = [
  "corduroy-guest",
  "serde",
- "serde_json",
 ]
 
 [[package]]

@@ -14,19 +14,56 @@
 //!
 //! The add-on imports no capability: it holds no authority and only answers. Asking a person
 //! is the harness's job; this add-on only says when to.
+//!
+//! A prototype (H21 in `docs/open-questions.md`; X47 in `docs/prototypes.md`): where the
+//! agent file's switch `chat_commands` is on, the person may type `/mode` to see the mode and
+//! `/mode <mode>` to change it. Only the person may: another plugin that asks is refused. The
+//! change is kept in the instance's memory alone, so it lasts until corduroy ends or the
+//! add-on starts again, and the mode is then the configured one.
 
 mod policy;
 
-use std::sync::OnceLock;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use corduroy_guest::{AddOn, AddOnInfo, Verdict};
-use policy::{Decision, Policy};
+use corduroy_guest::chat_commands::{self, Asked, CHAT_COMMANDS};
+use corduroy_guest::{AddOn, AddOnInfo, CallError, ServiceCall, Verdict};
+use policy::{Decision, Mode, Policy};
 use serde::Deserialize;
 
 /// The decision point this add-on guards.
 const TOOL_CALL: &str = "tool/call";
 
-static POLICY: OnceLock<Policy> = OnceLock::new();
+/// The chat command that says the mode or changes it.
+const MODE: &str = "mode";
+
+static POLICY: Mutex<Option<Policy>> = Mutex::new(None);
+
+fn policy() -> MutexGuard<'static, Option<Policy>> {
+    POLICY.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Say the mode, or change it to the one `rest` names.
+fn mode(rest: &str) -> Result<String, CallError> {
+    let mut policy = policy();
+    let Some(policy) = policy.as_mut() else {
+        return Err(CallError::Failed(
+            "the approval gate was not activated".to_owned(),
+        ));
+    };
+    if rest.is_empty() {
+        return Ok(format!("{}: {}", policy.mode.name(), policy.mode.does()));
+    }
+    let Some(mode) = Mode::named(rest) else {
+        let modes = Mode::ALL.map(Mode::name).join(", ");
+        return Err(CallError::InvalidInput(format!("a mode is one of {modes}")));
+    };
+    policy.mode = mode;
+    Ok(format!(
+        "{}: {}, until corduroy ends or this add-on starts again",
+        mode.name(),
+        mode.does()
+    ))
+}
 
 /// The part of a `tool/call` request this add-on reads.
 #[derive(Deserialize)]
@@ -42,8 +79,10 @@ impl AddOn for Approval {
     fn activate(config: String) -> Result<AddOnInfo, String> {
         let policy: Policy = corduroy_guest::config(&config)?;
         // A second activation of the same instance keeps the first policy.
-        let _ = POLICY.set(policy);
-        Ok(AddOnInfo::new("approval", env!("CARGO_PKG_VERSION")).guard(TOOL_CALL))
+        self::policy().get_or_insert(policy);
+        Ok(AddOnInfo::new("approval", env!("CARGO_PKG_VERSION"))
+            .guard(TOOL_CALL)
+            .provide(CHAT_COMMANDS))
     }
 
     fn gate(point: String, request: String) -> Verdict {
@@ -54,13 +93,28 @@ impl AddOn for Approval {
         let Ok(call) = serde_json::from_str::<Call>(&request) else {
             return Verdict::Deny("the approval gate could not read the call".to_owned());
         };
-        let Some(policy) = POLICY.get() else {
+        let policy = policy();
+        let Some(policy) = policy.as_ref() else {
             return Verdict::Deny("the approval gate was not activated".to_owned());
         };
         match policy.decide(&call.tool, call.read_only) {
             Decision::Allow => Verdict::Allow,
             Decision::Ask(reason) => Verdict::Ask(reason),
             Decision::Deny(reason) => Verdict::Deny(reason),
+        }
+    }
+
+    fn handle_call(call: ServiceCall) -> Result<String, CallError> {
+        match chat_commands::asked(&call)? {
+            Asked::List => Ok(chat_commands::list([(
+                MODE,
+                Some("[auto|smart|approve|chat]"),
+                "say which tool calls ask you, or change it",
+            )])),
+            Asked::Typed(typed) if typed.name == MODE => {
+                mode(&typed.rest).map(|text| chat_commands::show(&text))
+            }
+            Asked::Typed(typed) => Err(CallError::Unknown(format!("command `{}`", typed.name))),
         }
     }
 }

@@ -559,7 +559,7 @@ def read_topics() -> list[Topic]:
 
 
 def read_add_ons() -> list[AddOn]:
-    guest = read("add-ons/guest/src/lib.rs")
+    guest = read("add-ons/guest/src/lib.rs") + read("add-ons/guest/src/chat_commands.rs")
     guest_consts = dict(CONST_RE.findall(guest))
     found = []
     for lib in sorted((ROOT / "add-ons").glob("*/src/lib.rs")):

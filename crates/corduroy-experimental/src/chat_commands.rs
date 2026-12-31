@@ -5,7 +5,8 @@
 //! `[experimental]` table turns it on.
 //!
 //! No new kind of thing plugins contribute. A plugin provides the service
-//! `chat-commands/<plugin>` ([`SERVICE`]), named after itself, with two methods:
+//! `chat-commands/<plugin>` ([`SERVICE`]), named after itself (an add-on provides
+//! `chat-commands`, and its add-on host names it), with two methods:
 //!
 //! | Method | Payload | Answer |
 //! | --- | --- | --- |

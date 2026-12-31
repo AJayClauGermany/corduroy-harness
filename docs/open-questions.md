@@ -2583,12 +2583,13 @@ a prompt to send. A saved prompt is then an add-on that reads a folder of files.
 and the page list the same commands, and what is typed is recorded as the person's.
 
 *Prototype.* [X47](prototypes.md#x47-chat-commands-a-plugin-offers) builds that for the
-terminal, behind the switch `chat_commands`, with the add-on `saved-prompts`. No eighth kind
-was needed for a saved prompt, a change of mode or "summarize now". It found that an add-on
-can offer commands under another plugin's name, since the core holds only a loop to its
-plugin's own, and that a command can show or say but not have the harness act, so a summary
-comes before the next request. Left to decide: whether an agent has it without a switch, and
-whether the page and `acp` list the same commands.
+terminal, behind the switch `chat_commands`: prompts kept as files (`saved-prompts`), `/mode`
+(`approval`) and `/compact` (`compact`). No eighth kind was needed. It found that the add-on
+host has to name the service, so that none is offered in another plugin's name; that a command
+can show or say but not have the harness act, so a summary comes before the next request; and
+that a mode changed this way lasts only until the add-on starts again. Left to decide: whether
+an agent has it without a switch, whether a changed mode is kept, and whether the page and
+`acp` list the same commands.
 
 ## I. Add-ons and the guest SDKs
 

@@ -755,11 +755,13 @@ Then keep a prompt you type often:
 mkdir -p .corduroy/prompts && printf -- '---\ndescription: Look over a file\nargument-hint: <file>\n---\nRead $ARGUMENTS and tell me the one thing you would change, and why.\n' > .corduroy/prompts/look-over.md
 ```
 
-Start `corduroy`, type `/help`, then `/look-over README.md`. Change the file and type it again:
+Start `corduroy`, type `/help`, then `/look-over README.md`. In an agent with `approval` and
+`compact`, as the default one has, type `/mode` and `/mode approve`, ask for something, then
+`/mode smart`; and after a few messages `/compact`, and ask what you were talking about. Change the file and type it again:
 it is read each time. `corduroy log` shows `session/typed` before the message.
 
-*Look at:* whether you keep prompts this way, or type them; whether you want `/compact` and a
-change of `approval`'s mode as well; whether the whole prompt should be shown as it is said;
+*Look at:* whether you keep prompts this way, or type them; whether a mode you
+changed should last past this conversation, or hold for it alone; whether the whole prompt should be shown as it is said;
 and whether the page should have the same commands.
 
 > Found:

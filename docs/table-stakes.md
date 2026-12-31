@@ -101,7 +101,7 @@ prototype · ✗ left out. The link on each count is one product's page on the f
 | Signing in with an account | [38](https://docs.earendil.com/pi/latest/subscriptions) | extension | ✓ | one so far: a ChatGPT plan |
 | MCP servers | [37](https://opencode.ai/docs/mcp-servers/) | extension | ◐ | tools only, listed once; no OAuth, no reconnection ([H8](open-questions.md#h8-how-much-of-mcp-is-in-10)) |
 | Choosing the model, and changing it | [37](https://learn.chatgpt.com/docs/models.md) | core, command | ◐ | `--model` at the start; not during a conversation |
-| Typed commands and saved prompts | [37](https://docs.earendil.com/pi/latest/slash-commands) | command, add-on | ◐ | few commands; saved prompts a prototype, off ([H21](open-questions.md#h21-how-does-a-plugin-give-the-person-something-to-type)) |
+| Typed commands and saved prompts | [37](https://docs.earendil.com/pi/latest/slash-commands) | command, add-on | ◐ | few commands; `/mode`, `/compact` and saved prompts a prototype, off ([H21](open-questions.md#h21-how-does-a-plugin-give-the-person-something-to-type)) |
 | Asking before a tool call | [36](https://opencode.ai/docs/permissions/) | core, add-on | ✓ | an answer that lasts is decided and not built ([G6](open-questions.md#g6-what-can-a-person-answer-to-an-ask)) |
 | Tokens and money used | [36](https://code.claude.com/docs/en/costs) | core, command | ◐ | tokens, in `report`; a cost on the usage is planned |
 | Themes, status line, key bindings | [36](https://docs.earendil.com/pi/latest/themes) | front end | ✗ | left out on purpose: no full-screen terminal is planned |

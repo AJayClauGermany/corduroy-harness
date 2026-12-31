@@ -1,6 +1,6 @@
-//! Chat commands a plugin offers (a prototype: H21; X47): a prompt kept in a file, through
-//! the add-on `saved-prompts`, and, as extensions of this test's, a guard whose mode the
-//! person changes and a summary the person asks for. The model is a fake endpoint on the
+//! Chat commands the shipped add-ons offer (a prototype: H21; X47): a prompt kept in a file
+//! (`saved-prompts`), the mode of the approval gate (`/mode`) and a summary the person asks
+//! for (`/compact`). The model is a fake endpoint on the
 //! loopback interface; the add-ons are built with `cargo add-ons`.
 
 #[path = "support/chat.rs"]
@@ -9,23 +9,17 @@ pub mod chat;
 use std::fs;
 use std::net::SocketAddr;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use corduroy_cli::command::{Console, run_on};
-use corduroy_harness::core::{
-    CallError, GATES, Gate, Gates, Plugin, SERVICES, Service, Services, TOOL_CALL, Verdict,
-    plugin_fn,
-};
-use corduroy_std::{Extensions, Standard};
+use corduroy_std::Standard;
 use corduroy_test_support::{add_on, scratch};
 use serde_json::{Value, json};
 
 use crate::chat::{agent_file, answer, model, tool_call};
 
-/// Run the command in `workspace` with the parts of `standard`, `typed` being what is typed,
-/// and return what it wrote.
-fn corduroy(standard: &Standard, workspace: &Path, typed: &str) -> Result<String, String> {
+/// Run the command in `workspace`, `typed` being what is typed, and return what it wrote.
+fn corduroy(workspace: &Path, args: &[&str], typed: &str) -> Result<String, String> {
     let written = Arc::new(Mutex::new(Vec::new()));
     let console = Console {
         input: Box::new(std::io::Cursor::new(typed.as_bytes().to_vec())),
@@ -34,8 +28,12 @@ fn corduroy(standard: &Standard, workspace: &Path, typed: &str) -> Result<String
         piped: false,
         hidden: false,
     };
-    let args = ["--workspace".to_owned(), workspace.display().to_string()];
-    let _code = run_on(standard, args.into_iter(), console)?;
+    let workspace = workspace.display().to_string();
+    let args = ["--workspace", &workspace]
+        .into_iter()
+        .chain(args.iter().copied())
+        .map(str::to_owned);
+    let _code = run_on(&Standard::new(), args, console)?;
     let written = written.lock().unwrap_or_else(PoisonError::into_inner);
     Ok(String::from_utf8_lossy(&written).into_owned())
 }
@@ -113,88 +111,6 @@ fn last_said(sent: &Value) -> String {
         .unwrap_or_default()
 }
 
-/// A guard at `tool/call` that lets no tool named `write` run until the person types
-/// `/mode auto`, and lets nobody else change that.
-fn mode(name: &str) -> impl Plugin + 'static {
-    let name = name.to_owned();
-    plugin_fn(name.clone(), &[GATES, SERVICES], move |ctx| {
-        let open = Arc::new(AtomicBool::new(false));
-        let asked = Arc::clone(&open);
-        let gate: Arc<dyn Gate> = Arc::new(move |point: &str, request: &str| {
-            let request: Value = serde_json::from_str(request).ok()?;
-            let held = point == TOOL_CALL
-                && request.get("tool").and_then(Value::as_str) == Some("write")
-                && !asked.load(Ordering::SeqCst);
-            held.then(|| Verdict::Deny("the mode is `read`".to_owned()))
-        });
-        ctx.injected::<Gates>(GATES)?
-            .register(ctx, name.clone(), gate)?;
-        let service: Arc<dyn Service> =
-            Arc::new(move |caller: &str, method: &str, payload: &str| {
-                if caller != "user" {
-                    return Err(CallError::Denied(format!("{caller} is not the person")));
-                }
-                if method == "list" {
-                    let list = json!([
-                        {"name": "mode", "args": "auto|read", "does": "say what may run"},
-                        {"name": "tools", "does": "say which tools it holds"},
-                    ]);
-                    return Ok(list.to_string());
-                }
-                let asked: Value = serde_json::from_str(payload).unwrap_or(Value::Null);
-                match asked.get("rest").and_then(Value::as_str) {
-                    Some(mode @ ("auto" | "read")) => {
-                        open.store(mode == "auto", Ordering::SeqCst);
-                        Ok(json!({"show": format!("the mode is now {mode}")}).to_string())
-                    }
-                    _ => Err(CallError::InvalidInput("a mode is auto or read".to_owned())),
-                }
-            });
-        ctx.injected::<Services>(SERVICES)?.register(
-            ctx,
-            format!("chat-commands/{name}"),
-            service,
-        )?;
-        Ok(())
-    })
-}
-
-/// The `compaction` service, due only once the person typed `/compact`.
-fn compact(name: &str) -> impl Plugin + 'static {
-    let name = name.to_owned();
-    plugin_fn(name.clone(), &[SERVICES], move |ctx| {
-        let due = Arc::new(AtomicBool::new(false));
-        let services = ctx.injected::<Services>(SERVICES)?;
-        let asked = Arc::clone(&due);
-        let summary: Arc<dyn Service> = Arc::new(move |_: &str, method: &str, _: &str| {
-            Ok::<_, CallError>(match method {
-                "due" => json!({"due": asked.swap(false, Ordering::SeqCst)}).to_string(),
-                _ => json!({"summary": "They spoke of a gate."}).to_string(),
-            })
-        });
-        services.register(ctx, "compaction", summary)?;
-        let typed: Arc<dyn Service> = Arc::new(move |_: &str, method: &str, _: &str| {
-            Ok::<_, CallError>(if method == "list" {
-                json!([{"name": "compact", "does": "summarize the conversation"}]).to_string()
-            } else {
-                due.store(true, Ordering::SeqCst);
-                json!({"show": "summarized before your next message"}).to_string()
-            })
-        });
-        services.register(ctx, format!("chat-commands/{name}"), typed)?;
-        Ok(())
-    })
-}
-
-/// The standard parts, with those two extensions.
-fn standard() -> Standard {
-    Standard::new().with_kinds(
-        &Extensions::none()
-            .kind("mode", |asked| Ok(Box::new(mode(asked.name))))
-            .kind("compact", |asked| Ok(Box::new(compact(asked.name)))),
-    )
-}
-
 #[test]
 fn a_prompt_kept_in_a_file_is_typed_as_a_command() {
     let workspace = scratch("cli-chat-commands-prompts");
@@ -212,8 +128,8 @@ fn a_prompt_kept_in_a_file_is_typed_as_a_command() {
     fs::write(workspace.join("corduroy.toml"), agent(address, &more)).unwrap();
 
     let said = corduroy(
-        &Standard::new(),
         &workspace,
+        &[],
         "/help\n/look-over the gate\n/saved-prompts/help\n/lookover\n/exit\n",
     )
     .unwrap();
@@ -252,13 +168,28 @@ fn a_prompt_kept_in_a_file_is_typed_as_a_command() {
     assert_eq!(after["source"], "user");
 }
 
+/// The testbed as the add-on `bed`, which may call any service and provides `provides`.
+fn bed(provides: &str) -> String {
+    format!(
+        "[[add-ons]]\nname = \"bed\"\npath = \"{}\"\n\
+         config = {{ prefix = \"bed_\", provides = [{provides}] }}\n\
+         grants = {{ service = \"*\", events = [], log = [], clock = [], random = [], \
+         tools = [], state = [], add-ons = [], llm = [], secret = [], http = [], \
+         log-read = [], session = [] }}\n",
+        add_on("testbed").display()
+    )
+}
+
+/// The table that turns the switch on.
+const ON: &str = "[experimental]\nchat_commands = true\n";
+
 #[test]
-fn the_person_changes_a_guards_mode_and_an_add_on_cannot() {
+fn the_person_changes_the_approval_mode_and_an_add_on_cannot() {
     let workspace = scratch("cli-chat-commands-mode");
     let write = json!({"path": "gate.txt", "content": "mended"});
     let relay = json!({
-        "service": "chat-commands/mode", "method": "call",
-        "payload": json!({"name": "mode", "rest": "auto"}).to_string(),
+        "service": "chat-commands/approval", "method": "call",
+        "payload": json!({"name": "mode", "rest": "chat"}).to_string(),
     });
     let (address, seen) = model(vec![
         tool_call("write", &write),
@@ -269,35 +200,31 @@ fn the_person_changes_a_guards_mode_and_an_add_on_cannot() {
         answer("Written."),
     ])
     .unwrap();
-    let more = format!(
-        "[[add-ons]]\nname = \"bed\"\npath = \"{}\"\nconfig = {{ prefix = \"bed_\" }}\n\
-         grants = {{ service = \"*\", events = [], log = [], clock = [], random = [], \
-         tools = [], state = [], add-ons = [], llm = [], secret = [], http = [], \
-         log-read = [], session = [] }}\n[extensions.mode]\nkind = \"mode\"\n\
-         [experimental]\nchat_commands = true\n",
-        add_on("testbed").display()
-    );
+    let more = format!("{}{ON}", bed(""));
     fs::write(workspace.join("corduroy.toml"), agent(address, &more)).unwrap();
 
     let said = corduroy(
-        &standard(),
         &workspace,
-        "/help\nwrite it\nopen it yourself\n/mode sideways\n/mode auto\nwrite it now\n/exit\n",
+        &[],
+        "/help\n/mode\n/mode chat\nwrite it\n/mode sideways\n/mode auto\nclose it yourself\n\
+         write it now\n/exit\n",
     )
     .unwrap();
 
     for line in [
-        "/mode auto|read  say what may run (mode)",
-        "/mode/tools  say which tools it holds (mode)",
-        "! /mode (mode): a mode is auto or read",
-        "the mode is now auto",
+        "/mode [auto|smart|approve|chat]  say which tool calls ask you, or change it (approval)",
+        "auto: every tool runs\n",
+        "chat: no tool runs, until corduroy ends",
+        "! /mode (approval): a mode is one of auto, smart, approve, chat",
+        "auto: every tool runs, until corduroy ends",
     ] {
         assert!(said.contains(line), "{line}: {said}");
     }
     let seen = seen.lock().unwrap().clone();
     let results = |request: &Value| request["messages"].to_string();
-    assert!(results(&seen[1]).contains("the mode is `read`"));
-    assert!(results(&seen[3]).contains("bed is not the person"));
+    assert!(results(&seen[1]).contains("tools are switched off"));
+    assert!(results(&seen[3]).contains("a chat command is the person's to type"));
+    // What the add-on asked changed nothing: the mode is still the person's.
     assert_eq!(
         fs::read_to_string(workspace.join("gate.txt")).unwrap(),
         "mended"
@@ -307,55 +234,114 @@ fn the_person_changes_a_guards_mode_and_an_add_on_cannot() {
         .iter()
         .map(|event| payload(event)["came"].clone())
         .collect();
-    assert_eq!(came, ["failed", "shown"]);
+    assert_eq!(came, ["shown", "shown", "failed", "shown"]);
 }
 
 #[test]
-fn the_person_asks_for_a_summary_which_is_made_before_the_next_request() {
+fn the_person_asks_for_a_summary_which_is_made_before_the_next_request_and_once() {
     let workspace = scratch("cli-chat-commands-compact");
-    let (address, seen) = model(vec![answer("It creaks."), answer("Oil it.")]).unwrap();
-    let more = "[extensions.compact]\nkind = \"compact\"\n[experimental]\nchat_commands = true\n";
-    fs::write(workspace.join("corduroy.toml"), agent(address, more)).unwrap();
+    let (address, seen) = model(vec![
+        answer("It creaks."),
+        answer("They spoke of a gate."),
+        answer("Oil it."),
+        answer("Yes."),
+    ])
+    .unwrap();
+    let more = format!(
+        "[[add-ons]]\nname = \"compact\"\npath = \"{}\"\n\
+         config = {{ model = \"fake/fake-model\" }}\ngrants = {{ llm = \"fake/fake-model\" }}\n{ON}",
+        add_on("compact").display()
+    );
+    fs::write(workspace.join("corduroy.toml"), agent(address, &more)).unwrap();
 
     let said = corduroy(
-        &standard(),
         &workspace,
-        "how is the old gate\n/compact\nwhat now\n/exit\n",
+        &[],
+        "how is the old gate\n/compact now\n/compact\nwhat now\nis that all\n/exit\n",
     )
     .unwrap();
 
     assert!(
-        said.contains("summarized before your next message"),
+        said.contains("! /compact (compact): nothing is typed after it"),
         "{said}"
     );
-    let sent = seen.lock().unwrap()[1]["messages"].to_string();
-    assert!(sent.contains("They spoke of a gate."), "{sent}");
-    assert!(!sent.contains("how is the old gate"), "{sent}");
+    assert!(
+        said.contains("summarized before the agent's next request"),
+        "{said}"
+    );
+    let seen = seen.lock().unwrap().clone();
+    let sent = |at: usize| seen[at]["messages"].to_string();
+    assert!(
+        sent(1).contains("Condense this conversation"),
+        "{}",
+        sent(1)
+    );
+    assert!(sent(2).contains("They spoke of a gate."), "{}", sent(2));
+    assert!(!sent(2).contains("how is the old gate"), "{}", sent(2));
+    // The one after is asked with no summary made again.
+    assert_eq!(seen.len(), 4);
+    assert!(sent(3).contains("is that all"), "{}", sent(3));
 }
 
-/// A gap (X47): only a loop is held to its plugin's own name, so an add-on can offer
-/// commands in the name of a plugin that offers none.
 #[test]
-fn as_it_stands_an_add_on_can_offer_commands_under_another_plugins_name() {
-    let workspace = scratch("cli-chat-commands-name");
+fn an_add_on_offers_commands_under_its_own_name_and_no_other() {
     let (address, _seen) = model(Vec::new()).unwrap();
+    let wrote = |scratched: &str, provides: &str, args: &[&str]| {
+        let workspace = scratch(scratched);
+        let more = format!("{}{ON}", bed(provides));
+        fs::write(workspace.join("corduroy.toml"), agent(address, &more)).unwrap();
+        corduroy(&workspace, args, "/help\n/exit\n")
+    };
+
     // The testbed answers every method with the call it was given, which is no list.
-    let more = format!(
-        "[[add-ons]]\nname = \"bed\"\npath = \"{}\"\n\
-         config = {{ prefix = \"bed_\", provides = [\"chat-commands/approval\"] }}\n\
-         grants = {{ service = [], events = [], log = [], clock = [], random = [], \
-         tools = [], state = [], add-ons = [], llm = [], secret = [], http = [], \
-         log-read = [], session = [] }}\n[experimental]\nchat_commands = true\n",
-        add_on("testbed").display()
-    );
-    fs::write(workspace.join("corduroy.toml"), agent(address, &more)).unwrap();
-
-    let said = corduroy(&Standard::new(), &workspace, "/help\n/exit\n").unwrap();
-
+    let said = wrote("cli-chat-commands-own", "\"chat-commands\"", &[]).unwrap();
     assert!(
-        said.contains("! the commands of approval could not be read"),
+        said.contains("! the commands of bed could not be read"),
         "{said}"
     );
+    // One that names another's does not start, so no run is driven, and `check` says why.
+    let said = wrote(
+        "cli-chat-commands-others",
+        "\"chat-commands/approval\"",
+        &["check"],
+    )
+    .unwrap();
+    assert!(
+        said.contains("it provides `chat-commands/approval`, and an add-on offers"),
+        "{said}"
+    );
+}
+
+#[test]
+fn two_gates_of_one_add_on_start_as_ever_and_each_has_its_mode() {
+    let workspace = scratch("cli-chat-commands-twice");
+    let (address, _seen) = model(Vec::new()).unwrap();
+    let strict = format!(
+        "[[add-ons]]\nname = \"strict\"\npath = \"{}\"\nconfig = {{ mode = \"approve\" }}\n",
+        add_on("approval").display()
+    );
+    let wrote = |table: &str| {
+        let more = format!("{strict}{table}");
+        fs::write(workspace.join("corduroy.toml"), agent(address, &more)).unwrap();
+        corduroy(
+            &workspace,
+            &[],
+            "/mode\n/strict/mode\n/approval/mode\n/exit\n",
+        )
+    };
+
+    let said = wrote("").unwrap();
+    assert!(!said.contains("failed"), "{said}");
+    assert!(said.contains("unknown command /mode"), "{said}");
+
+    let said = wrote(ON).unwrap();
+    for line in [
+        "/mode is offered by several: /approval/mode, /strict/mode",
+        "approve: every tool asks you\n",
+        "auto: every tool runs\n",
+    ] {
+        assert!(said.contains(line), "{line}: {said}");
+    }
 }
 
 #[test]
@@ -370,7 +356,7 @@ fn without_the_switch_what_a_plugin_offers_cannot_be_typed() {
     )
     .unwrap();
 
-    let said = corduroy(&Standard::new(), &workspace, "/help\n/look\n/exit\n").unwrap();
+    let said = corduroy(&workspace, &[], "/help\n/look\n/exit\n").unwrap();
 
     assert!(!said.contains("saved-prompts"), "{said}");
     assert!(

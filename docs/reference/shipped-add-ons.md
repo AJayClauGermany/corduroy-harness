@@ -171,6 +171,11 @@ tool keeps `corduroy` from driving any run, and an `allow` entry that is warns, 
 `[tools]` gives the name to an add-on that is listed and off. Grants: none. Its entry says `gates = ["tool/call"]`, which only
 [`guards = "declared"`](agent-file.md#experimental) (a prototype) holds it to.
 
+With [`chat_commands = true`](agent-file.md#experimental) (a prototype), `/mode` says the mode
+and `/mode <mode>` changes it, for every session, until `corduroy` ends or the add-on starts
+again. The lists stay as they are. Only the person can: an add-on that calls the service is
+refused.
+
 ## inspect
 
 A gate at `tool/call` and a reader of tool results, after Goose's inspectors.
@@ -208,8 +213,7 @@ A file's name is lowercase letters, digits, `-` and `_`, and `.md`; any other is
 end. Front matter may give a `description` (its first line, if not) and an `argument-hint`,
 which `/help` shows. The files are read each time.
 
-Service: `chat-commands/saved-prompts`, which answers the person and no plugin. The entry has
-to be named `saved-prompts`. Config: `dir` (`.corduroy/prompts`; a relative path is in the
+Service: `chat-commands`, which answers the person and no plugin. Config: `dir` (`.corduroy/prompts`; a relative path is in the
 workspace). Grants: `fs-read` on that directory.
 
 ## today
@@ -289,6 +293,10 @@ the last one took and was answered with, and an estimate of what was added since
 Config: `model` (required, as `<provider>/<model>`), `max_tokens` (three quarters of what the
 session's model holds, as its [description](agent-file.md#providersnamemodelsmodel) says;
 100 000 if it does not say), `max_messages` (off). Grants: `llm`.
+
+With [`chat_commands = true`](agent-file.md#experimental) (a prototype), `/compact` has the
+session it is typed in summarised before its next request, whatever the counts say. If the
+summary cannot be written, it is tried again before the request after.
 
 ## subagents
 

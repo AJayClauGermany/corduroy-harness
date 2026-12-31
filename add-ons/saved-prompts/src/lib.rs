@@ -2,9 +2,8 @@
 //!
 //! **A prototype** (H21 in `docs/open-questions.md`; X47 in `docs/prototypes.md`), which does
 //! nothing unless the agent file's switch `chat_commands` is on. It provides the service
-//! `chat-commands/saved-prompts`: `list` names the prompts it finds, and `call` gives one to
-//! be said to the agent as the person's message. So the agent file has to name it
-//! `saved-prompts`.
+//! `chat-commands`: `list` names the prompts it finds, and `call` gives one to
+//! be said to the agent as the person's message.
 //!
 //! A prompt is a file `<name>.md` in the add-on's directory. What it says is said, with
 //! `$ARGUMENTS` replaced by whatever was typed after the name, or that put at the end where
@@ -21,16 +20,10 @@ mod prompt;
 
 use std::sync::OnceLock;
 
+use corduroy_guest::chat_commands::{self, Asked, CHAT_COMMANDS};
 use corduroy_guest::host::fs_read;
 use corduroy_guest::{AddOn, AddOnInfo, CallError, ServiceCall};
 use serde::Deserialize;
-use serde_json::json;
-
-/// The service the harness's front end asks, named after the add-on.
-const SERVICE: &str = "chat-commands/saved-prompts";
-
-/// Who the front end calls it as: the person, whose name no plugin can have.
-const PERSON: &str = "user";
 
 #[derive(Deserialize)]
 #[serde(default)]
@@ -44,14 +37,6 @@ impl Default for Config {
             dir: ".corduroy/prompts".to_owned(),
         }
     }
-}
-
-/// What a `call` asks for.
-#[derive(Deserialize)]
-struct Typed {
-    name: String,
-    #[serde(default)]
-    rest: String,
 }
 
 static CONFIG: OnceLock<Config> = OnceLock::new();
@@ -91,39 +76,24 @@ impl AddOn for SavedPrompts {
         let config: Config = corduroy_guest::config(&config)?;
         // A second activation of the same instance keeps the first configuration.
         let _ = CONFIG.set(config);
-        Ok(AddOnInfo::new("saved-prompts", env!("CARGO_PKG_VERSION")).provide(SERVICE))
+        Ok(AddOnInfo::new("saved-prompts", env!("CARGO_PKG_VERSION")).provide(CHAT_COMMANDS))
     }
 
     fn handle_call(call: ServiceCall) -> Result<String, CallError> {
-        // What is in the files is for the person to say, and for no other plugin to read.
-        if call.caller != PERSON {
-            return Err(CallError::Denied(
-                "saved prompts are for the person to type".to_owned(),
-            ));
-        }
-        match call.method.as_str() {
-            "list" => {
-                let listed: Vec<_> = prompts()
-                    .into_iter()
-                    .map(|(name, prompt)| {
-                        json!({"name": name, "args": prompt.args, "does": prompt.does})
-                    })
-                    .collect();
-                Ok(json!(listed).to_string())
+        match chat_commands::asked(&call)? {
+            Asked::List => {
+                let prompts = prompts();
+                Ok(chat_commands::list(prompts.iter().map(|(name, prompt)| {
+                    (name.as_str(), prompt.args.as_deref(), prompt.does.as_str())
+                })))
             }
-            "call" => {
-                let typed: Typed = serde_json::from_str(&call.payload)
-                    .map_err(|error| CallError::InvalidInput(error.to_string()))?;
-                if !prompt::is_name(&typed.name) {
-                    return Err(CallError::InvalidInput(format!(
-                        "`{}` is no prompt's name",
-                        typed.name
-                    )));
-                }
-                let prompt = read(&typed.name)?;
-                Ok(json!({"say": prompt.with(&typed.rest)}).to_string())
+            Asked::Typed(typed) if prompt::is_name(&typed.name) => {
+                Ok(chat_commands::say(&read(&typed.name)?.with(&typed.rest)))
             }
-            method => Err(CallError::Unknown(format!("method `{method}`"))),
+            Asked::Typed(typed) => Err(CallError::InvalidInput(format!(
+                "`{}` is no prompt's name",
+                typed.name
+            ))),
         }
     }
 }
