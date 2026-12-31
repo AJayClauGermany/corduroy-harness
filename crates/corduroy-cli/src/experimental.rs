@@ -28,6 +28,7 @@
 //! hearing = "granted"           # an add-on hears only what its `log-read` grant reaches
 //! guards = "declared"           # an add-on gates only the points its entry lists in `gates`
 //! replace_add_ons = true        # an add-on whose code changed is replaced before the next run
+//! chat_commands = true          # what plugins offer the person to type can be typed
 //!
 //! [experimental.belts.notes]    # add-ons and MCP servers turned on together, by one word
 //! level = "read-only"
@@ -53,7 +54,8 @@ use corduroy_experimental::{
 use corduroy_harness::core::LogError;
 use corduroy_harness::core::model::split_name;
 use corduroy_harness::{Harness, Queueing};
-use corduroy_std::add_on_host::{self, Made, Setup};
+use corduroy_std::add_on_host::{self, Setup};
+use corduroy_std::wasm::WasmRuntime;
 use corduroy_std::{Extensions, Standard};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -131,6 +133,9 @@ pub struct Experimental {
     /// not start.
     #[serde(default)]
     pub replace_add_ons: Option<bool>,
+    /// Whether the person can type the chat commands plugins offer through a service.
+    #[serde(default)]
+    pub chat_commands: Option<bool>,
     /// Tool belts: add-ons and MCP servers turned on together, by name. None, or left out,
     /// changes nothing.
     #[serde(default)]
@@ -181,7 +186,7 @@ pub struct Switch {
 }
 
 /// Every switch, in the order `corduroy experiments` lists them.
-pub const SWITCHES: [Switch; 18] = [
+pub const SWITCHES: [Switch; 19] = [
     Switch {
         key: "tool_seconds",
         question: "G15",
@@ -322,6 +327,15 @@ pub const SWITCHES: [Switch; 18] = [
                goes on and the command says why",
     },
     Switch {
+        key: "chat_commands",
+        question: "H21",
+        takes: "true or false",
+        does: "what a plugin offers through the service chat-commands/PLUGIN can be typed in a \
+               conversation, and /help lists it: a prompt kept in a file \
+               (the add-on saved-prompts), /mode (approval) or /compact (compact). What was typed is \
+               recorded as the person's",
+    },
+    Switch {
         key: "belts",
         question: "H20",
         takes: "a table for each, [experimental.belts.NAME]: level (\"none\", \"read-only\" or \
@@ -418,22 +432,6 @@ pub(crate) fn acp_front(file: &mut AgentFile) -> Result<(), AgentError> {
     Ok(())
 }
 
-/// The reference add-on host, made as `setup` says, holding what each add-on hears to its
-/// `log-read` grant where `hearing`, and what it gates to the points it was declared to
-/// guard where `guards`. Prototypes (D13 and H19 in `docs/open-questions.md`; X37 and X39 in
-/// `docs/prototypes.md`), which `hearing = "granted"` and `guards = "declared"` put in the
-/// place of the usual one.
-fn held_wasm_host(setup: &Setup, hearing: bool, guards: bool) -> Made {
-    let mut runtime = add_on_host::wasm_runtime(setup)?;
-    if hearing {
-        runtime = runtime.with_granted_hearing();
-    }
-    if guards {
-        runtime = runtime.with_declared_guards();
-    }
-    Ok(Arc::new(runtime))
-}
-
 /// An extension a switch turns on: the name its plugin goes by, its kind, and its
 /// configuration.
 pub(crate) struct Part {
@@ -479,6 +477,7 @@ impl Experimental {
             self.replace_add_ons
                 .filter(|on| *on)
                 .map(|on| on.to_string()),
+            self.chat_commands.filter(|on| *on).map(|on| on.to_string()),
             (!self.belts.is_empty()).then(|| {
                 let levels: Vec<String> = self
                     .belts
@@ -502,20 +501,39 @@ impl Experimental {
             .find_map(|(on, value)| (on == key).then_some(value))
     }
 
-    /// Whether what an add-on hears is held to its `log-read` grant (D13).
-    pub(crate) fn granted_hearing(&self) -> bool {
+    /// Whether the reference add-on host is made otherwise than usual ([`held`](Self::held)).
+    fn holds(&self) -> bool {
         self.hearing.as_deref() == Some("granted")
+            || self.guards.as_deref() == Some("declared")
+            || self.offers_commands()
     }
 
-    /// Whether an add-on gates only the points it was declared to guard (D13, H19).
-    pub(crate) fn declared_guards(&self) -> bool {
-        self.guards.as_deref() == Some("declared")
+    /// `runtime`, the reference add-on host, holding what each add-on hears to its `log-read`
+    /// grant and what it gates to the points it was declared to guard, and registering the
+    /// chat commands add-ons offer, each as the table says. Prototypes (D13, H19 and H21 in
+    /// `docs/open-questions.md`; X37, X39 and X47 in `docs/prototypes.md`).
+    pub(crate) fn held(&self, mut runtime: WasmRuntime) -> WasmRuntime {
+        if self.hearing.as_deref() == Some("granted") {
+            runtime = runtime.with_granted_hearing();
+        }
+        if self.guards.as_deref() == Some("declared") {
+            runtime = runtime.with_declared_guards();
+        }
+        if self.offers_commands() {
+            runtime = runtime.with_chat_commands();
+        }
+        runtime
     }
 
     /// Whether an add-on whose code changed is replaced in place when the agent file is
     /// read again (F8).
     pub(crate) fn replaces_add_ons(&self) -> bool {
         self.replace_add_ons == Some(true)
+    }
+
+    /// Whether the person can type what plugins offer (H21).
+    pub(crate) fn offers_commands(&self) -> bool {
+        self.chat_commands == Some(true)
     }
 
     /// Whether the table is as `other`, but for the belts, which are put in place while the
@@ -618,10 +636,11 @@ impl Experimental {
         } else {
             standard
         };
-        let (hearing, guards) = (self.granted_hearing(), self.declared_guards());
-        if (hearing || guards) && standard.add_on_hosts().contains(&add_on_host::WASM) {
+        if self.holds() && standard.add_on_hosts().contains(&add_on_host::WASM) {
+            let table = self.clone();
             standard = standard.with_add_on_host(add_on_host::WASM, move |setup: &Setup| {
-                held_wasm_host(setup, hearing, guards)
+                let runtime = table.held(add_on_host::wasm_runtime(setup)?);
+                Ok(Arc::new(runtime))
             });
         }
         if !self.folder() {
@@ -783,7 +802,7 @@ mod tests {
              packages = true\nscheduler = true\nshaping = true\npage_json = true\n\
              prompt_order = \"varying-last\"\ncalls = \"together\"\ntool_progress = true\n\
              loop = \"default\"\nhearing = \"granted\"\n\
-             guards = \"declared\"\nreplace_add_ons = true\n\
+             guards = \"declared\"\nreplace_add_ons = true\nchat_commands = true\n\
              [experimental.harnesses.other]\ncommand = \"corduroy\"\nargs = [\"acp\"]\n\
              [experimental.belts.notes]\nlevel = \"read-only\"\n",
         )
@@ -862,7 +881,8 @@ mod tests {
              go_on = 0\nfallback = \"\"\nqueue = \"off\"\n\
              store = \"file\"\nloop = \"\"\nharnesses = {}\n\
              packages = false\nscheduler = false\nshaping = false\n\
-             prompt_order = \"names\"\ncalls = \"in-order\"\ntool_progress = false\n",
+             prompt_order = \"names\"\ncalls = \"in-order\"\ntool_progress = false\n\
+             chat_commands = false\n",
         )
         .unwrap();
 

@@ -23,7 +23,8 @@
 //! are not kept.
 //!
 //! Configuration: `{"provides": [..]}` names the services it answers (`echo` returns the call
-//! as JSON; `relay` makes the call its payload describes); `{"prefix": "a."}` puts a prefix
+//! as JSON; `relay` makes the call its payload describes; and, as chat commands, `list` offers
+//! `hold`, and `call` answers it with something that lapses when the add-on starts again); `{"prefix": "a."}` puts a prefix
 //! before each tool's name, so that two instances can be loaded side by side;
 //! `{"gates": [..]}` names decision points to gate, which the add-on host must refuse for
 //! `tool/call` and `add-on/load` since this add-on also imports `tools` and `add-ons`; and
@@ -35,6 +36,7 @@ use std::fmt::Write as _;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use corduroy_guest::chat_commands;
 use corduroy_guest::host::log::Level;
 use corduroy_guest::host::{
     add_ons, clock, events, http, llm, log, log_read, names, random, secret, service, session,
@@ -426,6 +428,11 @@ impl AddOn for Testbed {
                     .map_err(|error| CallError::InvalidInput(error.to_string()))?;
                 Ok(relay(&input))
             }
+            "list" => Ok(chat_commands::list([("hold", None, "holds the gate")])),
+            "call" => Ok(chat_commands::show_until_restart(
+                "held",
+                Some("the gate is not held"),
+            )),
             method => Err(CallError::Unknown(format!("method `{method}`"))),
         }
     }

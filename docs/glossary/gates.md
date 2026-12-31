@@ -156,6 +156,9 @@ on neither of its lists.
 
 In the table, *run* is the verdict allow and *refused* is the verdict deny.
 
+The person may change it as they go with the [chat command](command.md#chat-command) `/mode`,
+where a switch is on (a **prototype**).
+
 Its `allow` and `deny` lists are tool names matched exactly. `deny` wins over `allow`, and
 both win over the mode.
 

@@ -94,6 +94,7 @@ says another; a run that one was left in is finished first. Then reads prompts u
 | `/sessions` | list the sessions, the current one starred |
 | `/session <name>` | switch to a session, starting it (as a child of the current one) if it is new, under a name as `--session` takes |
 | `/exit`, `/quit`, Ctrl-D | leave |
+| `/<name>`, `/<plugin>/<name>` | with [`chat_commands = true`](agent-file.md#experimental) (a prototype), a command a plugin offers, which `/help` lists; the longer form always works, and is the one needed where two plugins offer a name or the command has it |
 
 Before each run it reads the agent file again (so does `acp`): a changed add-on entry or
 `[tools]` line is put in place, other changes are said to wait until the agent starts again,

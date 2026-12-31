@@ -215,11 +215,11 @@ flowchart LR
 | `pi-tools` | `fs-read`: `{workspace}/**`<br/>`fs-write`: `{workspace}/**`; deny `{workspace}/.git/**`<br/>`kernel`: `shell` |  |  |  |  |
 | `search` | `fs-read`: `{workspace}/**` |  |  |  |  |
 | `fetch` | `http`: `*` |  |  |  |  |
-| `approval` | none | `tool/call` |  |  |  |
+| `approval` | none | `tool/call` |  |  | `chat-commands` |
 | `inspect` | `log-read`: `*:tool/result`, `*:run/end` | `tool/call` | `tool/result`, `run/end` | yes |  |
 | `hints` | `fs-read`: `{workspace}/AGENTS.md`, `{workspace}/.goosehints`, `{workspace}/CLAUDE.md` |  |  | yes |  |
 | `today` | `clock`: `wall` |  |  | yes |  |
-| `compact` | `llm`: `main/model` |  |  |  | `compaction` |
+| `compact` | `llm`: `main/model` |  |  |  | `compaction`, `chat-commands` |
 | `viewer` | `log-read`: `*`<br/>`fs-read`: `{data}/viewer/**`<br/>`fs-write`: `{data}/viewer/**`<br/>`log`: `*` |  | `session/start`, `message`, `tool/call`, `gate/decision`, `gate/answer`, `tool/result`, `tool/wait`, `run/stop`, `run/end`, `plugin/failed`, `add-on/stopped` |  |  |
 | `review` | `fs-read`: `{workspace}/**`<br/>`kernel`: `shell`<br/>`llm`: `review_model` |  |  |  |  |
 | `skills` (off) | `fs-read`: `{data}/skills/**`<br/>`fs-write`: `{data}/skills/**`<br/>`events`: `skills/*`<br/>`log-read`: `*:tool/result`, `*:run/end` |  | `tool/result`, `run/end` | yes |  |

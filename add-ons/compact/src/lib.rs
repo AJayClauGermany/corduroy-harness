@@ -15,9 +15,15 @@
 //! say. What is sent to the summariser is held to half of what the session's model holds
 //! (half of 100 000 tokens when that is not known), counted at three bytes to a token: the
 //! start and the end of the transcript are kept and the middle is left out.
+//!
+//! A prototype (H21 in `docs/open-questions.md`; X47 in `docs/prototypes.md`): where the
+//! agent file's switch `chat_commands` is on, the person may type `/compact`, and the session
+//! they typed it in is due whatever the counts say, until a summary of it is written.
 
-use std::sync::OnceLock;
+use std::collections::BTreeSet;
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
+use corduroy_guest::chat_commands::{self, Asked, CHAT_COMMANDS};
 use corduroy_guest::host::llm::{self, Completion, Role, Turn};
 use corduroy_guest::{AddOn, AddOnInfo, CallError, ServiceCall};
 use serde::Deserialize;
@@ -57,8 +63,43 @@ impl Config {
 
 static CONFIG: OnceLock<Config> = OnceLock::new();
 
+/// The chat command that asks for a summary.
+const COMMAND: &str = "compact";
+
+/// The sessions the person asked a summary of, which is not written yet.
+static ASKED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+fn asked() -> MutexGuard<'static, BTreeSet<String>> {
+    ASKED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Do what the person typed, or list what they may type.
+fn typed(call: &ServiceCall) -> Result<String, CallError> {
+    match chat_commands::asked(call)? {
+        Asked::List => Ok(chat_commands::list([(
+            COMMAND,
+            None,
+            "summarize the conversation so far",
+        )])),
+        Asked::Typed(typed) if typed.name != COMMAND => {
+            Err(CallError::Unknown(format!("command `{}`", typed.name)))
+        }
+        Asked::Typed(typed) if !typed.rest.is_empty() => Err(CallError::InvalidInput(
+            "nothing is typed after it".to_owned(),
+        )),
+        Asked::Typed(typed) => {
+            asked().insert(typed.session);
+            Ok(chat_commands::show(
+                "the conversation is summarized before the agent's next request",
+            ))
+        }
+    }
+}
+
 #[derive(Deserialize)]
 struct Due {
+    #[serde(default)]
+    session: String,
     #[serde(default)]
     input_tokens: u64,
     #[serde(default)]
@@ -74,6 +115,8 @@ struct Due {
 
 #[derive(Deserialize)]
 struct Summarize {
+    #[serde(default)]
+    session: String,
     transcript: String,
     /// How much the session's model holds, if its description says.
     #[serde(default)]
@@ -126,10 +169,15 @@ impl AddOn for Compact {
     fn activate(config: String) -> Result<AddOnInfo, String> {
         let config: Config = corduroy_guest::config(&config)?;
         CONFIG.get_or_init(|| config);
-        Ok(AddOnInfo::new("compact", env!("CARGO_PKG_VERSION")).provide(SERVICE))
+        Ok(AddOnInfo::new("compact", env!("CARGO_PKG_VERSION"))
+            .provide(SERVICE)
+            .provide(CHAT_COMMANDS))
     }
 
     fn handle_call(call: ServiceCall) -> Result<String, CallError> {
+        if call.service == CHAT_COMMANDS {
+            return typed(&call);
+        }
         if call.service != SERVICE {
             return Err(CallError::Unknown(format!("service `{}`", call.service)));
         }
@@ -137,18 +185,21 @@ impl AddOn for Compact {
         match call.method.as_str() {
             "due" => {
                 let Due {
+                    session,
                     input_tokens,
                     messages,
                     context_tokens,
                     overflowed,
                 } = parse(&call.payload)?;
                 let due = overflowed
+                    || asked().contains(&session)
                     || input_tokens >= config.limit(context_tokens)
                     || config.max_messages.is_some_and(|most| messages >= most);
                 Ok(json!({ "due": due }).to_string())
             }
             "summarize" => {
                 let Summarize {
+                    session,
                     transcript,
                     context_tokens,
                 } = parse(&call.payload)?;
@@ -162,6 +213,7 @@ impl AddOn for Compact {
                 };
                 let summary = llm::complete(&config.model, &request)
                     .map_err(|error| CallError::Failed(error.said().to_owned()))?;
+                asked().remove(&session);
                 Ok(json!({ "summary": summary }).to_string())
             }
             method => Err(CallError::Unknown(format!("method `{method}`"))),

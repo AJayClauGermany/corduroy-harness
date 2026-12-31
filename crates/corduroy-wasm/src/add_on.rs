@@ -426,28 +426,7 @@ impl Plugin for WasmAddOn {
 
         self.register_gate(ctx, &instance, info.gates)?;
 
-        let services = ctx.injected::<Services>(SERVICES)?;
-        for name in info.provides {
-            if !is_service_name(&name) {
-                return Err(PluginError::new(format!(
-                    "add-on `{}`: it provides the service `{name}`, and a service's name holds \
-                     no `:`",
-                    self.name
-                )));
-            }
-            if !may_provide(&self.name, &name) {
-                return Err(PluginError::new(format!(
-                    "add-on `{0}`: it provides the loop `{name}`, and a loop is named after the \
-                     add-on it is of: `{LOOP_SERVICE}{0}`, or `{LOOP_SERVICE}{0}/…`",
-                    self.name
-                )));
-            }
-            let provider: Arc<dyn Service> = Arc::new(WasmService {
-                instance: Arc::clone(&instance),
-                name: name.clone(),
-            });
-            services.register(ctx, name, provider)?;
-        }
+        self.register_services(ctx, &instance, info.provides)?;
         if !named.is_empty() {
             ctx.events().commit(named).map_err(|error| {
                 PluginError::new(format!(
@@ -570,6 +549,46 @@ impl WasmAddOn {
                 self.name
             ))),
         }
+    }
+
+    /// Register the services the add-on provides, `names`, each under the name the runtime
+    /// gives it.
+    fn register_services(
+        &self,
+        ctx: &mut Context<'_>,
+        instance: &Arc<Instance>,
+        names: Vec<String>,
+    ) -> Result<(), PluginError> {
+        let services = ctx.injected::<Services>(SERVICES)?;
+        for name in names {
+            if !is_service_name(&name) {
+                return Err(PluginError::new(format!(
+                    "add-on `{}`: it provides the service `{name}`, and a service's name holds \
+                     no `:`",
+                    self.name
+                )));
+            }
+            if !may_provide(&self.name, &name) {
+                return Err(PluginError::new(format!(
+                    "add-on `{0}`: it provides the loop `{name}`, and a loop is named after the \
+                     add-on it is of: `{LOOP_SERVICE}{0}`, or `{LOOP_SERVICE}{0}/…`",
+                    self.name
+                )));
+            }
+            let registered = self
+                .runtime
+                .registered_as(&self.name, &name)
+                .map_err(|why| PluginError::new(format!("add-on `{}`: {why}", self.name)))?;
+            let Some(registered) = registered else {
+                continue;
+            };
+            let provider: Arc<dyn Service> = Arc::new(WasmService {
+                instance: Arc::clone(instance),
+                name,
+            });
+            services.register(ctx, registered, provider)?;
+        }
+        Ok(())
     }
 
     /// Register the add-on as a gate at `points`, if it named any.

@@ -16,6 +16,7 @@ mindmap
       message/repeated
       message/waiting
       tool/call
+      session/typed
       gate/decision
       gate/answer
       tool/named
@@ -76,7 +77,7 @@ flowchart LR
   s_harness(["harness: the loop and the add-on host"])
   s_harness --> t_harness["session/start<br/>message/repeated<br/>gate/decision<br/>tool/named<br/>tool/start<br/>tool/progress<br/>tool/wait<br/>model/retry<br/>model/progress<br/>model/partial<br/>model/request<br/>model/shown<br/>compaction<br/>run/restart<br/>run/end<br/>process/start<br/>plugin/activated<br/>plugin/failed<br/>plugin/disposed<br/>plugin/suspended<br/>plugin/replaced<br/>plugin/dropped<br/>add-on/requested<br/>add-on/trapped<br/>add-on/restarted<br/>add-on/stopped<br/>add-on/cascade<br/>add-on/missed<br/>capability/denied<br/>secret/refused"]
   s_user(["user: a person"])
-  s_user --> t_user["message<br/>message/waiting<br/>gate/answer<br/>run/stop<br/>session/removed"]
+  s_user --> t_user["message<br/>message/waiting<br/>session/typed<br/>gate/answer<br/>run/stop<br/>session/removed"]
   s_agent(["agent: the model"])
   s_agent --> t_agent["message<br/>tool/call<br/>model/aside<br/>usage"]
   s_environment(["environment: tool results"])
@@ -149,6 +150,7 @@ flowchart LR
 | `message/repeated` | harness | a message given again with a `message_id` the session already holds under the same `via`, which was not… |
 | `message/waiting` | user | the same payload as a `message` |
 | `tool/call` | agent | `{"id", "tool", "input"}`, caused by its `message` |
+| `session/typed` | user | the person typed a chat command `plugin` offers, with `rest` after its name |
 | `gate/decision` | harness | an ask put to a person at a point other than a tool call (a prototype), as `{"point", "ask", "request",… |
 | `gate/answer` | user | a person's answer to a gate that asked |
 | `tool/named` | harness | the bare name `name` goes to the tool `tool` (by its full name, `<add-on>__<tool>`), with `"was"`, the tool… |

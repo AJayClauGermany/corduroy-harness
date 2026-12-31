@@ -40,6 +40,39 @@ pub enum Decision {
     Deny(String),
 }
 
+impl Mode {
+    /// Every mode, from the one that lets most run.
+    pub const ALL: [Self; 4] = [Self::Auto, Self::Smart, Self::Approve, Self::Chat];
+
+    /// Its name, as the configuration has it.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Smart => "smart",
+            Self::Approve => "approve",
+            Self::Chat => "chat",
+        }
+    }
+
+    /// The mode `name` names.
+    #[must_use]
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|mode| mode.name() == name)
+    }
+
+    /// What it lets run, in a line.
+    #[must_use]
+    pub const fn does(self) -> &'static str {
+        match self {
+            Self::Auto => "every tool runs",
+            Self::Smart => "tools that only look run, the others ask you",
+            Self::Approve => "every tool asks you",
+            Self::Chat => "no tool runs",
+        }
+    }
+}
+
 impl Policy {
     /// The decision on a call to `tool`, which only looks if `read_only`.
     #[must_use]
@@ -103,6 +136,16 @@ mod tests {
             lists.decide("bash", false),
             Decision::Deny("`bash` is on the deny list".into())
         );
+    }
+
+    #[test]
+    fn a_mode_goes_by_the_name_the_configuration_has() {
+        for mode in Mode::ALL {
+            assert_eq!(Mode::named(mode.name()), Some(mode));
+            let config = format!(r#"{{"mode":"{}"}}"#, mode.name());
+            assert_eq!(policy(&config).mode, mode);
+        }
+        assert_eq!(Mode::named("yolo"), None);
     }
 
     #[test]

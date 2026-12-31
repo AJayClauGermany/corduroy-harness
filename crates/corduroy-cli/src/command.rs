@@ -67,6 +67,7 @@ use corduroy_harness::core::{
 use corduroy_harness::{Arrivals, Front, Harness, HarnessError, Status};
 use tokio::sync::Notify;
 
+use corduroy_experimental::chat_commands::{self, Came, Lapses, NoSuch, Offered};
 use corduroy_std::{SignIn, Standard};
 
 use crate::agent::{AGENT_FILE, Agent, AgentFile, Places, assemble_from};
@@ -1221,6 +1222,11 @@ const HELP: &str = "/sessions  list sessions\n/session NAME  switch to a session
 const BELTS_HELP: &str = "/belts  list the tool belts\n/belts NAME LEVEL  offer none, \
                           read-only or full of one, until you leave";
 
+/// The command's own chat commands, which no plugin's takes the place of (a prototype: H21).
+const OWN: [&str; 7] = [
+    "help", "tools", "belts", "sessions", "session", "exit", "quit",
+];
+
 /// What a line typed at the prompt asks for.
 enum Typed<'a> {
     Nothing,
@@ -1228,6 +1234,10 @@ enum Typed<'a> {
     Switch(&'a str),
     /// Change the level of a tool belt (a prototype: H20).
     Flip(&'a str, Level),
+    /// Say what can be typed.
+    Help,
+    /// A `/command` that is none of the command's own, with what follows it.
+    Other(&'a str, &'a str),
     Prompt(&'a str),
 }
 
@@ -1241,13 +1251,7 @@ fn typed<'a>(line: &'a str, agent: &Agent, session: &SessionId, out: &Out) -> Ty
         "" => Typed::Nothing,
         "/exit" | "/quit" => Typed::Exit,
         "/session" if !rest.is_empty() => Typed::Switch(rest),
-        "/help" => {
-            say(out, HELP);
-            if !agent.belts().is_empty() {
-                say(out, BELTS_HELP);
-            }
-            Typed::Nothing
-        }
+        "/help" => Typed::Help,
         "/belts" => belts_asked(rest, agent, out),
         "/sessions" => {
             let lines = sessions::listed(harness, Some(session))
@@ -1273,12 +1277,92 @@ fn typed<'a>(line: &'a str, agent: &Agent, session: &SessionId, out: &Out) -> Ty
             say(out, &lines.join("\n"));
             Typed::Nothing
         }
-        command if command.starts_with('/') => {
-            say(out, &format!("unknown command {command}; /help lists them"));
-            Typed::Nothing
-        }
+        command if command.starts_with('/') => Typed::Other(command, rest),
         _ => Typed::Prompt(line),
     }
+}
+
+/// The chat commands `agent`'s plugins offer; none without the switch (a prototype: H21).
+async fn offered(agent: &Agent) -> Offered {
+    if !agent.file.experimental.offers_commands() {
+        return Offered::default();
+    }
+    chat_commands::offered(&agent.harness, &OWN)
+        .await
+        .unwrap_or_default()
+}
+
+/// Say what can be typed.
+async fn help(agent: &Agent, out: &Out) {
+    say(out, HELP);
+    if !agent.belts().is_empty() {
+        say(out, BELTS_HELP);
+    }
+    let offered = offered(agent).await.to_string();
+    if !offered.is_empty() {
+        say(out, &offered);
+    }
+}
+
+/// Have the plugin that offers `command` do it, `rest` being what was typed after it, and
+/// return the message it gives to be said, if it gives one. A prototype (H21 in
+/// `docs/open-questions.md`).
+async fn other(
+    agent: &Agent,
+    session: &SessionId,
+    (command, rest): (&str, &str),
+    (out, lapses): (&Out, &Lapses),
+    again: &Again<'_>,
+) -> Result<Option<String>, HarnessError> {
+    // The plugins are those of the agent file as it is now, as before a run.
+    if agent.file.experimental.offers_commands() && !ready(again, out) {
+        return Ok(None);
+    }
+    let offered = offered(agent).await;
+    let found = match offered.find(command.trim_start_matches('/')) {
+        Ok(found) => found,
+        Err(NoSuch::Unknown) => {
+            say(out, &format!("unknown command {command}; /help lists them"));
+            return Ok(None);
+        }
+        Err(NoSuch::Several(names)) => {
+            let names: Vec<String> = names.iter().map(|name| format!("/{name}")).collect();
+            say(
+                out,
+                &format!("{command} is offered by several: {}", names.join(", ")),
+            );
+            return Ok(None);
+        }
+    };
+    let pressed = async {
+        // Without a way to hear Ctrl-C, the plugin's own time is what ends the wait.
+        if tokio::signal::ctrl_c().await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    };
+    let came = chat_commands::typed(&agent.harness, session, (found, rest), pressed).await?;
+    match came {
+        Ok(Came::Shown { text, lapses: lost }) => {
+            lapses.keep(&found.plugin, lost);
+            say(out, &text);
+        }
+        // The person sees what is said in their name before it is.
+        Ok(Came::Said(text)) => {
+            say(out, &format!("› {text}"));
+            return Ok(Some(text));
+        }
+        Err(error) => say(out, &format!("! {command} ({}): {error}", found.plugin)),
+    }
+    Ok(None)
+}
+
+/// Say so when something the person set with a plugin's chat command is lost because the
+/// plugin starts again. A prototype (H21).
+fn lapses(harness: &Harness, out: &Out) -> Lapses {
+    let out = Arc::clone(out);
+    Lapses::listen(harness, move |plugin, lost| {
+        say(&out, &format!("! {plugin} starts again: {lost}"));
+    })
 }
 
 /// List the tool belts, or read `rest` as the one to change and its level. A prototype (H20
@@ -1338,6 +1422,9 @@ fn open_fronts(harness: &Harness, out: &Out) {
     }
 }
 
+/// What a conversation begins with.
+const GREETING: &str = "corduroy: type a prompt, /help for commands, /exit or ctrl-d to leave";
+
 /// Talk to the agent until the input ends or `/exit`.
 async fn chat(
     agent: &Agent,
@@ -1347,10 +1434,7 @@ async fn chat(
     again: &Again<'_>,
 ) -> Result<ExitCode, Box<dyn Error>> {
     let (harness, out) = (&agent.harness, ends.out);
-    say(
-        out,
-        "corduroy: type a prompt, /help for commands, /exit or ctrl-d to leave",
-    );
+    say(out, GREETING);
     let mut shown = terminal::watch(harness, &session, ends.answers, out, ends.live);
     let outcome = terminal::resume(harness, &session, input, out).await?;
     let started = !outcome.session.conversation().is_empty();
@@ -1359,6 +1443,7 @@ async fn chat(
     }
     // What is typed on the agent's page, say, begins a run as what is typed here does.
     let said = terminal::Said::listen(harness);
+    let lapses = lapses(harness, out);
     loop {
         say_prompt(out);
         let line = tokio::select! {
@@ -1386,6 +1471,14 @@ async fn chat(
                 shown = terminal::watch(harness, &session, ends.answers, out, ends.live);
             }
             Typed::Flip(name, level) => flip(agent, (name, level), out, again),
+            Typed::Help => help(agent, out).await,
+            Typed::Other(command, rest) => {
+                let asked = other(agent, &session, (command, rest), (out, &lapses), again).await?;
+                if let Some(prompt) = asked {
+                    let run = terminal::prompt(harness, &session, &prompt, input, out);
+                    ends.end(&run.await?.status);
+                }
+            }
             Typed::Prompt(prompt) => {
                 if !ready(again, out) {
                     continue;
@@ -1395,6 +1488,7 @@ async fn chat(
             }
         }
     }
+    lapses.close(harness);
     said.close(harness);
     Ok(ExitCode::SUCCESS)
 }

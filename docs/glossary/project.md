@@ -194,6 +194,13 @@ The measure for the shipped add-ons: what a person gets from Goose out of the bo
 reachable here with shipped add-ons alone. It is a yardstick for whether the plugin system
 can express enough, and not a goal.
 
+### table stakes
+
+The features at least three in four of the harnesses read for [Table
+stakes](../table-stakes.md) document, which someone coming from another harness expects to
+find. Matching them earns nothing by itself and lacking them costs. A measure, like the
+[Goose baseline](#goose-baseline), and not a promise.
+
 ### test-driven pair
 
 The case the design is held to for the second use: two agents doing test-driven

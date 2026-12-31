@@ -732,3 +732,37 @@ are offered.
 three levels are enough; and whether `/belts` should write the file.
 
 > Found:
+
+## T34. Commands a plugin offers
+
+*Answers:* [H21](open-questions.md#h21-how-does-a-plugin-give-the-person-something-to-type), by
+[X47](prototypes.md#x47-chat-commands-a-plugin-offers). Without the switch only the command's
+own `/` lines can be typed; with it, what plugins offer can be too. In your agent file:
+
+```toml
+[experimental]
+chat_commands = true
+
+[[add-ons]]
+name = "saved-prompts"
+path = "saved-prompts.wasm"
+grants = { fs-read = "{workspace}/.corduroy/prompts/**" }
+```
+
+Then keep a prompt you type often:
+
+```bash
+mkdir -p .corduroy/prompts && printf -- '---\ndescription: Look over a file\nargument-hint: <file>\n---\nRead $ARGUMENTS and tell me the one thing you would change, and why.\n' > .corduroy/prompts/look-over.md
+```
+
+Start `corduroy`, type `/help`, then `/look-over README.md`. In an agent with `approval` and
+`compact`, as the default one has, type `/mode` and `/mode approve`, ask for something, then
+`/mode smart`; and after a few messages `/compact`, and ask what you were talking about. Change
+`look-over.md` and type its command again: it is read each time. `corduroy log` shows
+`session/typed` before the message.
+
+*Look at:* whether you keep prompts this way, or type them; whether a mode you changed should
+hold for this conversation alone; whether the whole prompt should be shown as it is said; and
+whether the page should have the same commands.
+
+> Found:

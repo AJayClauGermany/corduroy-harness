@@ -2,8 +2,8 @@
 
 The add-ons in [`add-ons/`](../../add-ons), built with `cargo add-ons` to
 `add-ons/target/wasm32-unknown-unknown/release/<name>.wasm` (with `-` as `_`). Every one but
-`lean-shell` has an entry in the default agent (`corduroy init`), which grants each exactly
-what is listed here. Configuration goes in the entry's `config`; every key is optional unless marked.
+`lean-shell` and `saved-prompts` has an entry in the default agent (`corduroy init`), which
+grants each exactly what is listed here. Configuration goes in the entry's `config`; every key is optional unless marked.
 
 Each crate's documentation (`src/lib.rs`) is the authoritative description.
 
@@ -171,6 +171,12 @@ tool keeps `corduroy` from driving any run, and an `allow` entry that is warns, 
 `[tools]` gives the name to an add-on that is listed and off. Grants: none. Its entry says `gates = ["tool/call"]`, which only
 [`guards = "declared"`](agent-file.md#experimental) (a prototype) holds it to.
 
+With [`chat_commands = true`](agent-file.md#experimental) (a prototype), `/mode` says the mode
+and `/mode <mode>` changes it, for every session, until `corduroy` ends or the add-on starts
+again (after a trap, or when its entry changes): the mode is then the configured one, and the
+terminal says `! approval starts again: …`. The lists stay as they are. Only the person can: an
+add-on that calls the service is refused.
+
 ## inspect
 
 A gate at `tool/call` and a reader of tool results, after Goose's inspectors.
@@ -195,6 +201,22 @@ Context files in the system prompt, read again before every request.
 Config: `files` (`AGENTS.md`, `.goosehints`, `CLAUDE.md`; relative paths are in the
 workspace), `max_bytes` (32 KiB in all). Grants: `fs-read` on those files; a file the grant
 does not reach is skipped.
+
+## saved-prompts
+
+**A prototype** ([X47](../prototypes.md#x47-chat-commands-a-plugin-offers)). Prompts kept as
+files, each typed as a [chat command](../glossary/command.md#chat-command): `/look-over the
+gate` says what `look-over.md` holds, as the person's message. It does nothing unless
+[`chat_commands = true`](agent-file.md#experimental).
+
+A file's name is lowercase letters, digits, `-` and `_`, and `.md`; any other is left out.
+`$ARGUMENTS` in it is replaced by what was typed after the name, which otherwise goes at the
+end. Front matter may give a `description` (its first line, if not) and an `argument-hint`,
+which `/help` shows. The files are read each time.
+
+Service: `chat-commands`, which answers the person and no plugin. Config: `dir`
+(`.corduroy/prompts`; a relative path is in the workspace). Grants: `fs-read` on that
+directory.
 
 ## today
 
@@ -273,6 +295,10 @@ the last one took and was answered with, and an estimate of what was added since
 Config: `model` (required, as `<provider>/<model>`), `max_tokens` (three quarters of what the
 session's model holds, as its [description](agent-file.md#providersnamemodelsmodel) says;
 100 000 if it does not say), `max_messages` (off). Grants: `llm`.
+
+With [`chat_commands = true`](agent-file.md#experimental) (a prototype), `/compact` has the
+session it is typed in summarised before its next request, whatever the counts say. If the
+summary cannot be written, it is tried again before the request after.
 
 ## subagents
 

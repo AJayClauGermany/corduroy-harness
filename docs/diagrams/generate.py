@@ -167,6 +167,7 @@ RUN_STATES: list[tuple[str, str, str]] = [
 RUN_SIDE_TOPICS: dict[str, str] = {
     "message/repeated": "a message given again by its id, not recorded twice",
     "message/waiting": "a message for a working session, kept until its turn",
+    "session/typed": "a person typed a chat command a plugin offers (a prototype)",
     "tool/named": "a bare tool name goes to a tool (of no session)",
     "tool/progress": "how far a running call has got (a prototype)",
     "model/partial": "what was written when a request ended without an answer",
@@ -558,7 +559,7 @@ def read_topics() -> list[Topic]:
 
 
 def read_add_ons() -> list[AddOn]:
-    guest = read("add-ons/guest/src/lib.rs")
+    guest = read("add-ons/guest/src/lib.rs") + read("add-ons/guest/src/chat_commands.rs")
     guest_consts = dict(CONST_RE.findall(guest))
     found = []
     for lib in sorted((ROOT / "add-ons").glob("*/src/lib.rs")):

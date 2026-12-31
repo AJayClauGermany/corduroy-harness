@@ -90,6 +90,7 @@ remain opt-in even where the underlying mechanism now belongs to the harness.
 | [X40](#x40-the-harness-in-a-web-page) | [P14](open-questions.md#p14-how-does-it-reach-people), [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives), [F7](open-questions.md#f7-is-the-contract-of-every-add-on-host-written-in-the-core) | The core and the loop built for `wasm32-unknown-unknown` and bound to JavaScript, a web page as the host, and the shipped add-ons on the browser's own WebAssembly engine | `crates/corduroy-web`, `web/`, `scripts/web.sh`, `.github/workflows/web.yml` |
 | [X44](#x44-a-timer-the-host-hands-in) | [G26](open-questions.md#g26-where-does-the-loop-get-what-a-runtime-gives) | The host's timer, handed to the harness, wakes a model request at the run's time limit, on any build | `src/timer.rs`, `src/stop.rs` (`within_timed`), `src/harness.rs` (`Harness::with_timer`), `tests/limits.rs` |
 | [X46](#x46-tools-turned-on-together-as-a-belt) | [H20](open-questions.md#h20-how-are-tools-turned-on-together) | Add-ons and MCP servers packed as a tool belt, turned to `none`, `read-only` or `full` by one word, in the file or at the prompt | `corduroy-experimental` (`belts`), `corduroy-cli` (`belts`, `agent`, `command`) |
+| [X47](#x47-chat-commands-a-plugin-offers) | [H21](open-questions.md#h21-how-does-a-plugin-give-the-person-something-to-type) | A plugin offers the person chat commands through a service named after it, and answers with text to show or a message to say; and prompts kept as files, by an add-on | `corduroy-experimental` (`chat_commands`), `corduroy-cli` (`command`, `experimental`), `corduroy-wasm` (`WasmRuntime::with_chat_commands`), `corduroy-guest` (`chat_commands`), `add-ons/` (`saved-prompts`, `approval`, `compact`) |
 
 [What is missing](#what-is-missing) gathers, in one list to work from, what X10, X11,
 X20, X21 and X25 to X27 found the core and the loop do not give yet.
@@ -126,6 +127,8 @@ tool_progress = true          # X33: a running tool's reports are shown and chec
 hearing = "granted"           # X37: an add-on hears only what its `log-read` grant reaches
 replace_add_ons = true        # X38: an add-on whose code changed is replaced before the next run
 guards = "declared"           # X39: an add-on gates only the points its entry lists in `gates`
+
+chat_commands = true          # X47: what plugins offer the person to type can be typed
 
 [experimental.belts.notes]    # X46: add-ons and MCP servers turned on together
 level = "read-only"           # none, read-only, full
@@ -3042,6 +3045,120 @@ more that somebody uses, the level alone is what is changed from day to day, and
 then become a promised key, and the switch goes. It fails if `read_only` has to be written
 tool by tool for most servers tried, since that is the work a belt was to spare, or if a tool
 offered at `read-only` is found to have changed something.
+
+
+## X47. Chat commands a plugin offers
+
+*For:* [H21](open-questions.md#h21-how-does-a-plugin-give-the-person-something-to-type).
+
+**The form tried.** No new kind of thing plugins contribute. A plugin provides the service
+`chat-commands/<plugin>`, named after itself, and the terminal asks it when the person types
+a `/command` the command does not have.
+
+| Method | Payload | Answer |
+| --- | --- | --- |
+| `list` | `{}` | `[{"name", "args"?, "does"}]` |
+| `call` | `{"name", "rest", "session"}` | `{"show": "…", "lapses"?}`, text for the person, or `{"say": "…"}`, a message said to the agent as theirs |
+
+- *The person is the caller.* The service is called as `user`, a name no plugin can have, so
+  a guard can take a change of mode from the person and refuse it to an add-on that holds a
+  `service` grant.
+- *An add-on offers under its own name.* It provides `chat-commands`, and the WebAssembly
+  add-on host registers that as `chat-commands/<add-on>`; one that names another's is refused.
+  With the switch off the host registers nothing, so an agent is what it was.
+- *No name is taken from another.* The command's own come first. A name one plugin offers is
+  `/<name>`; one that two offer, or that the command has, is `/<plugin>/<name>`, which always
+  works. `/help` lists each as it is typed.
+- *What was typed is an event of the person's,* `session/typed`: the plugin, the command, what
+  followed it, and whether text was shown, a message said or it failed. The text shown is not
+  recorded, as no service's answer is. A message is shown to the person before it is said.
+- *What does not last is said to be over.* `lapses` is what the person is told if the plugin
+  starts again (a trap, or its entry or code read again) and has lost what they set. The
+  terminal keeps the last one a plugin gave and says it then, once: `! approval starts again:
+  the mode you set, …`.
+- *No gate is asked,* since the person is whom a gate would ask. What the plugin does in
+  answer it does with its own grants, and the run a message begins is gated as any run.
+- *A plugin has a minute to answer,* and Ctrl-C gives up on it: it is told to stop, and what
+  it answers later goes nowhere.
+
+Three add-ons use it, through `corduroy_guest::chat_commands`, which refuses any caller but
+the person:
+
+- `saved-prompts`: each `<name>.md` in its directory is a command that says the file, with
+  `$ARGUMENTS` replaced by what was typed after the name.
+- `approval`: `/mode` says the [permission mode](glossary/gates.md#permission-mode), and
+  `/mode auto`, `smart`, `approve` or `chat` changes it for the whole agent. Its `allow` and
+  `deny` lists stay.
+- `compact`: `/compact` has the session it is typed in summarised before its next request.
+
+The core, the loop and the add-on world are unchanged.
+
+**Try it.** `cargo nextest run -p corduroy-cli --test chat_commands`, and
+[T34](trials.md#t34-commands-a-plugin-offers).
+
+**What building it answered.**
+
+- *Two answers are enough for the three cases.* A saved prompt is a message to say. A change
+  of mode is text to show, once the plugin has changed itself. "Summarize now" is text to
+  show too: the plugin marks the conversation as due, and the layer that asks it before each
+  request finds it so.
+- *A grant is not needed to offer a command,* as none is to provide any service. The person's
+  typing it is the permission, for that one call.
+- *The caller's name is enough to tell the person from a plugin.* An add-on with `service =
+  "*"` that calls `approval`'s `/mode` is refused.
+- *The add-on host has to name the service.* As first built, an add-on wrote its own name in
+  the service's, and three things went wrong: it could write another plugin's, so `/help`
+  said `(approval)` of what was not; it offered nothing under another name in the agent file;
+  and an agent with two entries of `approval` would have lost the second, a guard, as the name
+  was taken. The host knows the add-on's name, so all three went.
+
+**What it found.**
+
+1. *"Summarize now" is "before the next request".* A command cannot have the harness do
+   anything by itself: it shows, or it says. For a summary the difference is small, and the
+   person is told; a command that has to act on the conversation (`/undo`, `/branch`) is not
+   a plugin's to offer this way.
+2. *A summary that fails is not told to the person who asked.* The layer leaves the
+   conversation be when the summariser cannot answer, and `compact` stays due, so it is tried
+   again before each request until one is written. The failed model call is in the log alone.
+3. *A mode that was changed does not last, and that is meant.* It lives in the add-on's
+   instance, so it is the configured one again when corduroy starts again, when the entry
+   changes, and after a trap. *Decided since* (31 December 2026): it is not kept. The agent
+   file is where a mode is set for good, and one loosened for a task and forgotten is worse
+   than one to set again; to keep it `approval` would also need `state`, which no agent file
+   there is grants it. What was wrong was that a mode made stricter could be loosened with no
+   word of it while the person was there, so the terminal now says so (`lapses`). It says so
+   and does not stop the run: calls after it are held to the agent file's mode.
+4. *A mode is the agent's and not the session's.* `/mode auto` in one conversation is `auto`
+   for a sub-agent too, and for what is typed on the page.
+5. *A message said for the person looks like theirs.* `session/typed` comes just before it and
+   names the plugin, but the `message` itself does not say so: the two are tied by their order
+   alone. A saved prompt is also a file, and an agent that may write in the workspace may write
+   there; the person sees the words as they are said, and is not asked first.
+6. *Only the terminal has them.* The page, `corduroy run "/name"` and `corduroy acp` send what
+   is typed to the model as it is, though the Agent Client Protocol has a list of commands of
+   its own to fill. What resolves a name is in one module, so another front end could use it;
+   as an extension it would need it from the loop, beside `Outside`.
+
+**What came of the test below.** It passed: the three cases are commands of a plugin over one
+service, all three in shipped add-ons; the person is told from a plugin; and the log says who
+typed, what answered and which message was a plugin's words (by order: 5). So H21 needs no
+eighth kind.
+
+**Still to decide.** Whether an agent has this without a switch; whether a changed mode is
+a session's or the agent's; whether the `message` names the plugin whose words it
+holds; and whether the page and `acp` list the same commands. The first two are *the
+person's*.
+
+**What ends it** (written before it was built, 31 December 2026). It passes if the three
+cases H21 names (a prompt kept in a file, "summarize now", a change of what the approval gate
+asks about) can each be a plugin's chat command over one service, with nothing changed in the
+core, the loop or the add-on world; if the plugin can tell the person from another plugin
+that calls the same service; and if the log says who typed, which plugin answered and whose
+words a prompt was. It fails if one of the three needs a new kind of thing plugins
+contribute, or an answer that is neither text to show nor a prompt to say. If it passes, that
+no eighth kind is needed is settled; whether the terminal has it by default is *the
+person's*, since it changes what they see.
 
 ## What is missing
 

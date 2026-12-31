@@ -21,6 +21,7 @@ members = [
     "add-on-manager",
     "recall",
     "review",
+    "saved-prompts",
     "search",
     "shell-tool",
     "skills",

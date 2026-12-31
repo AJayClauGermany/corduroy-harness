@@ -165,6 +165,7 @@ keep changing after 1.0.
 | `approval` | a gate at `tool/call`: [permission modes](gates.md#permission-mode) |
 | `inspect` | a gate at `tool/call`: dangerous commands, credentials, repetition, injected instructions |
 | `hints` | hint files in the prompt |
+| `saved-prompts` | prompts kept as files, typed as [chat commands](command.md#chat-command); a prototype, off in the default agent |
 | `today` | the date in the prompt, and the tool `now` |
 | `todo` | a todo list for each session |
 | `memory` | memories saved by category |
