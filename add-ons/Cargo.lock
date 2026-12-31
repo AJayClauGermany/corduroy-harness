@@ -287,6 +287,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "saved-prompts"
+version = "0.1.0"
+dependencies = [
+ "corduroy-guest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "search"
 version = "0.1.0"
 dependencies = [

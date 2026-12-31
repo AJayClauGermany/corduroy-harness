@@ -28,8 +28,9 @@ serde_json = { workspace = true, features = ["std"] }
 # `packages`: a package's manifest, and the hash of what it holds.
 sha2 = { workspace = true }
 toml = { workspace = true }
+# `chat_commands`: a plugin is asked away from the executor's threads, for a bounded time.
+tokio = { workspace = true, features = ["time"] }
 
 [dev-dependencies]
 corduroy-scripted = { workspace = true }
-tokio = { workspace = true }
 corduroy-test-support = { workspace = true }

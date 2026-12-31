@@ -70,6 +70,7 @@ Recorded beside a run rather than as a step of it:
 | --- | --- | --- |
 | `message/repeated` | harness | a message given again by its id, not recorded twice |
 | `message/waiting` | user | a message for a working session, kept until its turn |
+| `session/typed` | user | a person typed a chat command a plugin offers (a prototype) |
 | `tool/named` | harness | a bare tool name goes to a tool (of no session) |
 | `tool/progress` | harness | how far a running call has got (a prototype) |
 | `model/partial` | harness | what was written when a request ended without an answer |

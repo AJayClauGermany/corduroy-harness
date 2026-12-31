@@ -2,8 +2,8 @@
 
 The add-ons in [`add-ons/`](../../add-ons), built with `cargo add-ons` to
 `add-ons/target/wasm32-unknown-unknown/release/<name>.wasm` (with `-` as `_`). Every one but
-`lean-shell` has an entry in the default agent (`corduroy init`), which grants each exactly
-what is listed here. Configuration goes in the entry's `config`; every key is optional unless marked.
+`lean-shell` and `saved-prompts` has an entry in the default agent (`corduroy init`), which
+grants each exactly what is listed here. Configuration goes in the entry's `config`; every key is optional unless marked.
 
 Each crate's documentation (`src/lib.rs`) is the authoritative description.
 
@@ -195,6 +195,22 @@ Context files in the system prompt, read again before every request.
 Config: `files` (`AGENTS.md`, `.goosehints`, `CLAUDE.md`; relative paths are in the
 workspace), `max_bytes` (32 KiB in all). Grants: `fs-read` on those files; a file the grant
 does not reach is skipped.
+
+## saved-prompts
+
+**A prototype** ([X47](../prototypes.md#x47-chat-commands-a-plugin-offers)). Prompts kept as
+files, each typed as a [chat command](../glossary/command.md#chat-command): `/look-over the
+gate` says what `look-over.md` holds, as the person's message. It does nothing unless
+[`chat_commands = true`](agent-file.md#experimental).
+
+A file's name is lowercase letters, digits, `-` and `_`, and `.md`; any other is left out.
+`$ARGUMENTS` in it is replaced by what was typed after the name, which otherwise goes at the
+end. Front matter may give a `description` (its first line, if not) and an `argument-hint`,
+which `/help` shows. The files are read each time.
+
+Service: `chat-commands/saved-prompts`, which answers the person and no plugin. The entry has
+to be named `saved-prompts`. Config: `dir` (`.corduroy/prompts`; a relative path is in the
+workspace). Grants: `fs-read` on that directory.
 
 ## today
 

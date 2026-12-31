@@ -58,7 +58,19 @@ not the command's own.
 ### chat command
 
 A line typed in a conversation that begins with `/` and is the command's, not the model's:
-`/help`, `/tools`, `/sessions`, `/session <name>`, and `/exit` or `/quit`.
+`/help`, `/tools`, `/sessions`, `/session <name>`, and `/exit` or `/quit`. With a switch on, a
+plugin may offer some too (a **prototype**,
+[X47](../prototypes.md#x47-chat-commands-a-plugin-offers)): it answers with text to show, or
+with a message that is said as the person's.
+
+- **Not** a tool: the person types it, the model is not told of it, and no gate is asked.
+
+### saved prompt
+
+A **prototype**. A prompt kept as a file, which the add-on `saved-prompts` offers as a
+[chat command](#chat-command) of the file's name.
+
+- **Not** a [prompt part](plugins.md#prompt-part): it is said once, as a message, when it is typed.
 
 ### answer and progress
 

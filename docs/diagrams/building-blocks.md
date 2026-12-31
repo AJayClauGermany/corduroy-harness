@@ -59,6 +59,7 @@ flowchart TB
     ao_pi_tools["pi-tools"]
     ao_recall["recall"]
     ao_review["review"]
+    ao_saved_prompts["saved-prompts"]
     ao_search["search"]
     ao_skills["skills"]
     ao_subagents["subagents"]

@@ -18,16 +18,18 @@
 //! | [`packages`] | I6, E16 | add-ons the agent writes as packages, which the person allows and which come back at every start |
 //! | [`together`] | G25 | a layer that makes the read-only calls of a step side by side, and records their results in the model's order |
 //! | [`prompt_order`] | B10 | a layer that sends the prompt parts that vary after the conversation |
+//! | [`chat_commands`] | H21 | what a plugin gives the person to type, through a service it provides |
 //! | [`page_json`] | P14 | the `page` kind, built with what the page reads served as JSON as well, for another front end |
 //!
 //! Each is an extension like any other (a plugin compiled in, registered through its
-//! `Context`), and each but two is an extension kind under a name that begins with `x-`
+//! `Context`), and each but three is an extension kind under a name that begins with `x-`
 //! ([`kinds`]), so that nobody takes it for part of what is promised. They are a crate of
 //! their own, apart from the standard set (`corduroy-std`), which holds only what ships
 //! promised: the command adds these kinds to its [`Standard`](corduroy_std::Standard) as it
 //! reads an agent file's `[experimental]` table.
 //! [`belts`] is none, because it is put around a plugin the command has built, an add-on or
-//! an MCP server. The last is no extension of its own: it changes how the page is built, so a switch puts
+//! an MCP server; nor is [`chat_commands`], which is asked by a front end and plugs nothing
+//! in. The last is no extension of its own: it changes how the page is built, so a switch puts
 //! it in place of the [`PAGE`](corduroy_std::extension::PAGE) kind, and the page's entry in an
 //! agent file stays as it is.
 
@@ -37,6 +39,7 @@
 )]
 
 pub mod belts;
+pub mod chat_commands;
 pub mod fallback;
 pub mod go_on;
 pub mod packages;

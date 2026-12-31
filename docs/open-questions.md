@@ -2582,6 +2582,14 @@ plugin offers and is called when the person types it, and which answers with tex
 a prompt to send. A saved prompt is then an add-on that reads a folder of files. The terminal
 and the page list the same commands, and what is typed is recorded as the person's.
 
+*Prototype.* [X47](prototypes.md#x47-chat-commands-a-plugin-offers) builds that for the
+terminal, behind the switch `chat_commands`, with the add-on `saved-prompts`. No eighth kind
+was needed for a saved prompt, a change of mode or "summarize now". It found that an add-on
+can offer commands under another plugin's name, since the core holds only a loop to its
+plugin's own, and that a command can show or say but not have the harness act, so a summary
+comes before the next request. Left to decide: whether an agent has it without a switch, and
+whether the page and `acp` list the same commands.
+
 ## I. Add-ons and the guest SDKs
 
 Add-ons may keep changing after 1.0. These are the few things about them that others will

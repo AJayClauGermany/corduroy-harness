@@ -28,6 +28,7 @@
 //! hearing = "granted"           # an add-on hears only what its `log-read` grant reaches
 //! guards = "declared"           # an add-on gates only the points its entry lists in `gates`
 //! replace_add_ons = true        # an add-on whose code changed is replaced before the next run
+//! chat_commands = true          # what plugins offer the person to type can be typed
 //!
 //! [experimental.belts.notes]    # add-ons and MCP servers turned on together, by one word
 //! level = "read-only"
@@ -131,6 +132,9 @@ pub struct Experimental {
     /// not start.
     #[serde(default)]
     pub replace_add_ons: Option<bool>,
+    /// Whether the person can type the chat commands plugins offer through a service.
+    #[serde(default)]
+    pub chat_commands: Option<bool>,
     /// Tool belts: add-ons and MCP servers turned on together, by name. None, or left out,
     /// changes nothing.
     #[serde(default)]
@@ -181,7 +185,7 @@ pub struct Switch {
 }
 
 /// Every switch, in the order `corduroy experiments` lists them.
-pub const SWITCHES: [Switch; 18] = [
+pub const SWITCHES: [Switch; 19] = [
     Switch {
         key: "tool_seconds",
         question: "G15",
@@ -320,6 +324,15 @@ pub const SWITCHES: [Switch; 18] = [
                its entry the same, is replaced in place: same name, grants and bare names, \
                its state read back from the log. Where the new code does not start, the old \
                goes on and the command says why",
+    },
+    Switch {
+        key: "chat_commands",
+        question: "H21",
+        takes: "true or false",
+        does: "what a plugin offers through the service chat-commands/PLUGIN can be typed in a \
+               conversation, and /help lists it: a prompt kept in a file, which the add-on \
+               saved-prompts reads, or something the plugin does and says. What was typed is \
+               recorded as the person's",
     },
     Switch {
         key: "belts",
@@ -479,6 +492,7 @@ impl Experimental {
             self.replace_add_ons
                 .filter(|on| *on)
                 .map(|on| on.to_string()),
+            self.chat_commands.filter(|on| *on).map(|on| on.to_string()),
             (!self.belts.is_empty()).then(|| {
                 let levels: Vec<String> = self
                     .belts
@@ -516,6 +530,11 @@ impl Experimental {
     /// read again (F8).
     pub(crate) fn replaces_add_ons(&self) -> bool {
         self.replace_add_ons == Some(true)
+    }
+
+    /// Whether the person can type what plugins offer (H21).
+    pub(crate) fn offers_commands(&self) -> bool {
+        self.chat_commands == Some(true)
     }
 
     /// Whether the table is as `other`, but for the belts, which are put in place while the
@@ -783,7 +802,7 @@ mod tests {
              packages = true\nscheduler = true\nshaping = true\npage_json = true\n\
              prompt_order = \"varying-last\"\ncalls = \"together\"\ntool_progress = true\n\
              loop = \"default\"\nhearing = \"granted\"\n\
-             guards = \"declared\"\nreplace_add_ons = true\n\
+             guards = \"declared\"\nreplace_add_ons = true\nchat_commands = true\n\
              [experimental.harnesses.other]\ncommand = \"corduroy\"\nargs = [\"acp\"]\n\
              [experimental.belts.notes]\nlevel = \"read-only\"\n",
         )
@@ -862,7 +881,8 @@ mod tests {
              go_on = 0\nfallback = \"\"\nqueue = \"off\"\n\
              store = \"file\"\nloop = \"\"\nharnesses = {}\n\
              packages = false\nscheduler = false\nshaping = false\n\
-             prompt_order = \"names\"\ncalls = \"in-order\"\ntool_progress = false\n",
+             prompt_order = \"names\"\ncalls = \"in-order\"\ntool_progress = false\n\
+             chat_commands = false\n",
         )
         .unwrap();
 
