@@ -2587,9 +2587,10 @@ terminal, behind the switch `chat_commands`: prompts kept as files (`saved-promp
 (`approval`) and `/compact` (`compact`). No eighth kind was needed. It found that the add-on
 host has to name the service, so that none is offered in another plugin's name; that a command
 can show or say but not have the harness act, so a summary comes before the next request; and
-that a mode changed this way lasts only until the add-on starts again. Left to decide: whether
-an agent has it without a switch, whether a changed mode is kept, and whether the page and
-`acp` list the same commands.
+that a mode changed this way lasts only until the add-on starts again, which the terminal then
+says (decided: it is not kept). Left to decide: whether an agent has it without a switch,
+whether a changed mode is the session's or the agent's, and whether the page and `acp` list
+the same commands.
 
 ## I. Add-ons and the guest SDKs
 

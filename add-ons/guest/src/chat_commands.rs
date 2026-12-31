@@ -4,7 +4,7 @@
 //! `docs/prototypes.md`): asked of an add-on only where the agent file's switch
 //! `chat_commands` is on, and offered to nobody otherwise. An add-on that offers commands
 //! provides [`CHAT_COMMANDS`], which the add-on host names after the add-on, reads each call with
-//! [`asked`], and answers with [`list`], [`show`] or [`say`].
+//! [`asked`], and answers with [`list`], [`show`], [`show_until_restart`] or [`say`].
 
 use serde::Deserialize;
 use serde_json::json;
@@ -75,6 +75,14 @@ pub fn list<'a>(commands: impl IntoIterator<Item = (&'a str, Option<&'a str>, &'
 #[must_use]
 pub fn show(text: &str) -> String {
     json!({"show": text}).to_string()
+}
+
+/// The answer that shows the person `text`, for what is kept in the instance's memory alone.
+/// `lapses` is what they are told if the add-on starts again and has lost what they set;
+/// `None` where it would lose nothing.
+#[must_use]
+pub fn show_until_restart(text: &str, lapses: Option<&str>) -> String {
+    json!({"show": text, "lapses": lapses}).to_string()
 }
 
 /// The answer that says `text` to the agent as the person's message.

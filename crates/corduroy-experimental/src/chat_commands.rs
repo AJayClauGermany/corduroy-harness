@@ -22,19 +22,24 @@
 //! * **What was typed is recorded as the person's** ([`TYPED`]), with the plugin that answered
 //!   and what came of it, before a message it gave is said. The text shown is not recorded,
 //!   as no service's answer is.
+//! * **What does not last is said to be over.** A plugin that keeps what the person set in its
+//!   memory alone adds `"lapses": "…"` to the text it shows: what they are to be told if it
+//!   starts again and has lost it. The front end keeps that, and tells it then ([`Lapses`]).
 //! * **No gate is asked**, since the person is the one a gate would ask. What the plugin does
 //!   in answer it does with its own grants, and a run its message begins is gated as any run.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use corduroy_harness::core::call::Stop;
-use corduroy_harness::core::{CallError, Draft, Services, SessionId, Source};
+use corduroy_harness::core::{
+    CallError, Draft, Event, ListenerId, Pattern, Services, SessionId, Source,
+};
 use corduroy_harness::{Harness, HarnessError};
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
 /// What the name of a service that offers chat commands begins with: the plugin's own name
 /// follows.
@@ -76,17 +81,29 @@ struct Listed {
 
 /// What a plugin answers a `call` with.
 #[derive(Deserialize)]
-#[serde(rename_all = "snake_case", deny_unknown_fields)]
+#[serde(untagged, deny_unknown_fields)]
 enum Answer {
-    Show(String),
-    Say(String),
+    Show {
+        show: String,
+        #[serde(default)]
+        lapses: Option<String>,
+    },
+    Say {
+        say: String,
+    },
 }
 
 /// What came of a chat command.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Came {
     /// Text to show the person.
-    Shown(String),
+    Shown {
+        /// The text.
+        text: String,
+        /// What to tell them if the plugin starts again, where something they set holds only
+        /// until then ([`Lapses`]).
+        lapses: Option<String>,
+    },
     /// A message to say to the agent as the person's.
     Said(String),
 }
@@ -300,7 +317,7 @@ pub async fn typed(
         "command": command.name,
         "rest": rest,
         "came": match &came {
-            Ok(Came::Shown(_)) => "shown",
+            Ok(Came::Shown { .. }) => "shown",
             Ok(Came::Said(_)) => "said",
             Err(_) => "failed",
         },
@@ -316,6 +333,70 @@ pub async fn typed(
     Ok(came)
 }
 
+/// What the person set that holds only until its plugin starts again, by plugin, each with
+/// what to tell them when it does.
+///
+/// A plugin starts again after a trap, and when its entry or its code is read again. It is
+/// told of a trap at once, before the plugin is asked for anything more.
+#[derive(Debug)]
+pub struct Lapses {
+    held: Arc<Mutex<BTreeMap<String, String>>>,
+    listener: ListenerId,
+}
+
+impl Lapses {
+    /// Listen to the plugins of `harness`, and `tell` the person, with the plugin's name and
+    /// its words, once for each time something they set is lost.
+    ///
+    /// `tell` is called where the event is committed, so it records nothing.
+    pub fn listen(harness: &Harness, tell: impl Fn(&str, &str) + Send + Sync + 'static) -> Self {
+        let held = Arc::new(Mutex::new(BTreeMap::<String, String>::new()));
+        let kept = Arc::clone(&held);
+        let listener = harness.events().subscribe(Pattern::any(), move |event| {
+            let Some(plugin) = started_again(event) else {
+                return;
+            };
+            let lost = kept
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&plugin);
+            if let Some(lapses) = lost {
+                tell(&plugin, &lapses);
+            }
+        });
+        Self { held, listener }
+    }
+
+    /// Keep what the last text `plugin` showed says would be lost, in place of what it said
+    /// before: `None` where nothing would be.
+    pub fn keep(&self, plugin: &str, lapses: Option<String>) {
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        match lapses {
+            Some(lapses) => held.insert(plugin.to_owned(), lapses),
+            None => held.remove(plugin),
+        };
+    }
+
+    /// Stop listening.
+    pub fn close(self, harness: &Harness) {
+        harness.events().unsubscribe(self.listener);
+    }
+}
+
+/// The plugin `event` says has lost what was in its memory, if it says so of one.
+fn started_again(event: &Event) -> Option<String> {
+    let named = match &*event.topic {
+        "add-on/trapped" => "add-on",
+        "plugin/activated" => "plugin",
+        _ => return None,
+    };
+    if event.source != Source::Harness {
+        return None;
+    }
+    let payload: Value = serde_json::from_str(&event.payload).ok()?;
+    Some(payload.get(named)?.as_str()?.to_owned())
+}
+
 /// Why a plugin did not do a command, as the person is told it: in the plugin's words where
 /// it gave any.
 fn refused(error: CallError) -> String {
@@ -328,11 +409,11 @@ fn refused(error: CallError) -> String {
 /// What `answer`, a plugin's to a `call`, comes to.
 fn came_of(answer: &str) -> Result<Came, String> {
     match serde_json::from_str(answer) {
-        Ok(Answer::Show(text)) => Ok(Came::Shown(text)),
-        Ok(Answer::Say(text)) if text.trim().is_empty() => {
+        Ok(Answer::Show { show, lapses }) => Ok(Came::Shown { text: show, lapses }),
+        Ok(Answer::Say { say }) if say.trim().is_empty() => {
             Err("it gave an empty message to say".to_owned())
         }
-        Ok(Answer::Say(text)) => Ok(Came::Said(text)),
+        Ok(Answer::Say { say }) => Ok(Came::Said(say)),
         Err(error) => Err(format!(
             "its answer is neither text to show nor a message to say: {error}"
         )),
@@ -416,10 +497,27 @@ mod tests {
     fn an_answer_is_text_to_show_or_a_message_to_say() {
         assert_eq!(
             came_of(r#"{"show": "done"}"#),
-            Ok(Came::Shown("done".into()))
+            Ok(Came::Shown {
+                text: "done".into(),
+                lapses: None
+            })
+        );
+        assert_eq!(
+            came_of(r#"{"show": "shut", "lapses": "it is open"}"#),
+            Ok(Came::Shown {
+                text: "shut".into(),
+                lapses: Some("it is open".into())
+            })
         );
         assert_eq!(came_of(r#"{"say": "go"}"#), Ok(Came::Said("go".into())));
-        for wrong in [r#"{"say": " "}"#, r#"{"do": "x"}"#, "{}", "done"] {
+        for wrong in [
+            r#"{"say": " "}"#,
+            r#"{"say": "go", "show": "x"}"#,
+            r#"{"say": "go", "lapses": "x"}"#,
+            r#"{"do": "x"}"#,
+            "{}",
+            "done",
+        ] {
             assert!(came_of(wrong).is_err(), "{wrong}");
         }
     }

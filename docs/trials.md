@@ -762,7 +762,7 @@ Start `corduroy`, type `/help`, then `/look-over README.md`. In an agent with `a
 `session/typed` before the message.
 
 *Look at:* whether you keep prompts this way, or type them; whether a mode you changed should
-last past this conversation, or hold for it alone; whether the whole prompt should be shown as
-it is said; and whether the page should have the same commands.
+hold for this conversation alone; whether the whole prompt should be shown as it is said; and
+whether the page should have the same commands.
 
 > Found:

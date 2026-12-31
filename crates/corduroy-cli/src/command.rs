@@ -67,7 +67,7 @@ use corduroy_harness::core::{
 use corduroy_harness::{Arrivals, Front, Harness, HarnessError, Status};
 use tokio::sync::Notify;
 
-use corduroy_experimental::chat_commands::{self, Came, NoSuch, Offered};
+use corduroy_experimental::chat_commands::{self, Came, Lapses, NoSuch, Offered};
 use corduroy_std::{SignIn, Standard};
 
 use crate::agent::{AGENT_FILE, Agent, AgentFile, Places, assemble_from};
@@ -1311,7 +1311,7 @@ async fn other(
     agent: &Agent,
     session: &SessionId,
     (command, rest): (&str, &str),
-    out: &Out,
+    (out, lapses): (&Out, &Lapses),
     again: &Again<'_>,
 ) -> Result<Option<String>, HarnessError> {
     // The plugins are those of the agent file as it is now, as before a run.
@@ -1342,7 +1342,10 @@ async fn other(
     };
     let came = chat_commands::typed(&agent.harness, session, (found, rest), pressed).await?;
     match came {
-        Ok(Came::Shown(text)) => say(out, &text),
+        Ok(Came::Shown { text, lapses: lost }) => {
+            lapses.keep(&found.plugin, lost);
+            say(out, &text);
+        }
         // The person sees what is said in their name before it is.
         Ok(Came::Said(text)) => {
             say(out, &format!("› {text}"));
@@ -1351,6 +1354,15 @@ async fn other(
         Err(error) => say(out, &format!("! {command} ({}): {error}", found.plugin)),
     }
     Ok(None)
+}
+
+/// Say so when something the person set with a plugin's chat command is lost because the
+/// plugin starts again. A prototype (H21).
+fn lapses(harness: &Harness, out: &Out) -> Lapses {
+    let out = Arc::clone(out);
+    Lapses::listen(harness, move |plugin, lost| {
+        say(&out, &format!("! {plugin} starts again: {lost}"));
+    })
 }
 
 /// List the tool belts, or read `rest` as the one to change and its level. A prototype (H20
@@ -1410,6 +1422,9 @@ fn open_fronts(harness: &Harness, out: &Out) {
     }
 }
 
+/// What a conversation begins with.
+const GREETING: &str = "corduroy: type a prompt, /help for commands, /exit or ctrl-d to leave";
+
 /// Talk to the agent until the input ends or `/exit`.
 async fn chat(
     agent: &Agent,
@@ -1419,10 +1434,7 @@ async fn chat(
     again: &Again<'_>,
 ) -> Result<ExitCode, Box<dyn Error>> {
     let (harness, out) = (&agent.harness, ends.out);
-    say(
-        out,
-        "corduroy: type a prompt, /help for commands, /exit or ctrl-d to leave",
-    );
+    say(out, GREETING);
     let mut shown = terminal::watch(harness, &session, ends.answers, out, ends.live);
     let outcome = terminal::resume(harness, &session, input, out).await?;
     let started = !outcome.session.conversation().is_empty();
@@ -1431,6 +1443,7 @@ async fn chat(
     }
     // What is typed on the agent's page, say, begins a run as what is typed here does.
     let said = terminal::Said::listen(harness);
+    let lapses = lapses(harness, out);
     loop {
         say_prompt(out);
         let line = tokio::select! {
@@ -1460,7 +1473,7 @@ async fn chat(
             Typed::Flip(name, level) => flip(agent, (name, level), out, again),
             Typed::Help => help(agent, out).await,
             Typed::Other(command, rest) => {
-                let asked = other(agent, &session, (command, rest), out, again).await?;
+                let asked = other(agent, &session, (command, rest), (out, &lapses), again).await?;
                 if let Some(prompt) = asked {
                     let run = terminal::prompt(harness, &session, &prompt, input, out);
                     ends.end(&run.await?.status);
@@ -1475,6 +1488,7 @@ async fn chat(
             }
         }
     }
+    lapses.close(harness);
     said.close(harness);
     Ok(ExitCode::SUCCESS)
 }

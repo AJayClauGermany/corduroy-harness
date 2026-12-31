@@ -173,8 +173,9 @@ tool keeps `corduroy` from driving any run, and an `allow` entry that is warns, 
 
 With [`chat_commands = true`](agent-file.md#experimental) (a prototype), `/mode` says the mode
 and `/mode <mode>` changes it, for every session, until `corduroy` ends or the add-on starts
-again. The lists stay as they are. Only the person can: an add-on that calls the service is
-refused.
+again (after a trap, or when its entry changes): the mode is then the configured one, and the
+terminal says `! approval starts again: …`. The lists stay as they are. Only the person can: an
+add-on that calls the service is refused.
 
 ## inspect
 

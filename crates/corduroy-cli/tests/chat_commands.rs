@@ -6,9 +6,11 @@
 #[path = "support/chat.rs"]
 pub mod chat;
 
+use std::collections::VecDeque;
 use std::fs;
+use std::io::{BufRead, Read};
 use std::net::SocketAddr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use corduroy_cli::command::{Console, run_on};
@@ -20,9 +22,59 @@ use crate::chat::{agent_file, answer, model, tool_call};
 
 /// Run the command in `workspace`, `typed` being what is typed, and return what it wrote.
 fn corduroy(workspace: &Path, args: &[&str], typed: &str) -> Result<String, String> {
+    corduroy_reading(
+        workspace,
+        args,
+        Box::new(std::io::Cursor::new(typed.as_bytes().to_vec())),
+    )
+}
+
+/// What is typed, a line at a time, the agent file being written anew just before some lines
+/// are. The command asks for a line only once it is done with the one before.
+struct Typing {
+    file: PathBuf,
+    /// The lines still to come, each with the agent file as it is from then on, if it changes.
+    lines: VecDeque<(&'static str, Option<String>)>,
+    /// What is left of the line being read.
+    line: &'static [u8],
+}
+
+impl Read for Typing {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let read = self.fill_buf()?.read(buf)?;
+        self.consume(read);
+        Ok(read)
+    }
+}
+
+impl BufRead for Typing {
+    fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+        if self.line.is_empty()
+            && let Some((line, file)) = self.lines.pop_front()
+        {
+            if let Some(file) = file {
+                fs::write(&self.file, file)?;
+            }
+            self.line = line.as_bytes();
+        }
+        Ok(self.line)
+    }
+
+    fn consume(&mut self, amount: usize) {
+        self.line = self.line.get(amount..).unwrap_or_default();
+    }
+}
+
+/// Run the command in `workspace`, reading what is typed from `input`, and return what it
+/// wrote.
+fn corduroy_reading(
+    workspace: &Path,
+    args: &[&str],
+    input: Box<dyn BufRead + Send>,
+) -> Result<String, String> {
     let written = Arc::new(Mutex::new(Vec::new()));
     let console = Console {
-        input: Box::new(std::io::Cursor::new(typed.as_bytes().to_vec())),
+        input,
         out: Arc::<Mutex<Vec<u8>>>::clone(&written),
         err: Arc::<Mutex<Vec<u8>>>::clone(&written),
         piped: false,
@@ -237,6 +289,71 @@ fn the_person_changes_the_approval_mode_and_an_add_on_cannot() {
     assert_eq!(came, ["shown", "shown", "failed", "shown"]);
 }
 
+/// How often `line` is in `said`.
+fn times(said: &str, line: &str) -> usize {
+    said.matches(line).count()
+}
+
+#[test]
+fn a_mode_lost_because_the_gate_starts_again_is_said_once_and_the_configured_one_is_not() {
+    let workspace = scratch("cli-chat-commands-lapse");
+    let (address, _seen) = model(Vec::new()).unwrap();
+    let with = |allow: &str| {
+        agent(address, ON).replace(
+            "mode = \"auto\"",
+            &format!("mode = \"auto\", allow = [{allow}]"),
+        )
+    };
+    let file = workspace.join("corduroy.toml");
+    fs::write(&file, with("")).unwrap();
+
+    let typing = Typing {
+        file,
+        lines: VecDeque::from([
+            ("/mode approve\n", None),
+            // Its entry changed, so the gate starts again before the next line is done.
+            ("/mode\n", Some(with("\"read\""))),
+            ("/mode\n", Some(with("\"tree\""))),
+            // Set back to what the agent file says: nothing is lost with it.
+            ("/mode approve\n", None),
+            ("/mode auto\n", None),
+            ("/mode\n", Some(with("\"read\""))),
+            ("/exit\n", None),
+        ]),
+        line: &[],
+    };
+    let said = corduroy_reading(&workspace, &[], Box::new(typing)).unwrap();
+
+    let lost = "! approval starts again: the mode you set, `approve`, no longer holds, and the \
+                agent file's does; /mode says it\n";
+    assert_eq!(times(&said, lost), 1, "{said}");
+    assert_eq!(times(&said, "starts again:"), 1, "{said}");
+    assert_eq!(times(&said, "auto: every tool runs\n"), 3, "{said}");
+    let after = said.split(lost).nth(1).unwrap();
+    assert!(after.contains("auto: every tool runs\n"), "{said}");
+}
+
+#[test]
+fn what_a_trap_loses_is_said_before_the_run_goes_on() {
+    let workspace = scratch("cli-chat-commands-trap");
+    let (address, _seen) = model(vec![
+        tool_call("bed__bed_trap", &json!({})),
+        tool_call("bed__bed_count", &json!({})),
+        answer("Counted."),
+    ])
+    .unwrap();
+    let more = format!("{}{ON}", bed("\"chat-commands\""));
+    fs::write(workspace.join("corduroy.toml"), agent(address, &more)).unwrap();
+
+    let said = corduroy(&workspace, &[], "/hold\ncount\n/exit\n").unwrap();
+
+    let lost = "! bed starts again: the gate is not held\n";
+    assert_eq!(times(&said, lost), 1, "{said}");
+    let (before, after) = said.split_once(lost).unwrap();
+    assert!(before.contains("▸ bed__bed_trap"), "{said}");
+    assert!(after.contains("▸ bed__bed_count"), "{said}");
+}
+
 #[test]
 fn the_person_asks_for_a_summary_which_is_made_before_the_next_request_and_once() {
     let workspace = scratch("cli-chat-commands-compact");
@@ -293,12 +410,8 @@ fn an_add_on_offers_commands_under_its_own_name_and_no_other() {
         corduroy(&workspace, args, "/help\n/exit\n")
     };
 
-    // The testbed answers every method with the call it was given, which is no list.
     let said = wrote("cli-chat-commands-own", "\"chat-commands\"", &[]).unwrap();
-    assert!(
-        said.contains("! the commands of bed could not be read"),
-        "{said}"
-    );
+    assert!(said.contains("/hold  holds the gate (bed)"), "{said}");
     // One that names another's does not start, so no run is driven, and `check` says why.
     let said = wrote(
         "cli-chat-commands-others",

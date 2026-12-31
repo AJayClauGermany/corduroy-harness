@@ -3058,7 +3058,7 @@ a `/command` the command does not have.
 | Method | Payload | Answer |
 | --- | --- | --- |
 | `list` | `{}` | `[{"name", "args"?, "does"}]` |
-| `call` | `{"name", "rest", "session"}` | `{"show": "…"}`, text for the person, or `{"say": "…"}`, a message said to the agent as theirs |
+| `call` | `{"name", "rest", "session"}` | `{"show": "…", "lapses"?}`, text for the person, or `{"say": "…"}`, a message said to the agent as theirs |
 
 - *The person is the caller.* The service is called as `user`, a name no plugin can have, so
   a guard can take a change of mode from the person and refuse it to an add-on that holds a
@@ -3072,6 +3072,10 @@ a `/command` the command does not have.
 - *What was typed is an event of the person's,* `session/typed`: the plugin, the command, what
   followed it, and whether text was shown, a message said or it failed. The text shown is not
   recorded, as no service's answer is. A message is shown to the person before it is said.
+- *What does not last is said to be over.* `lapses` is what the person is told if the plugin
+  starts again (a trap, or its entry or code read again) and has lost what they set. The
+  terminal keeps the last one a plugin gave and says it then, once: `! approval starts again:
+  the mode you set, …`.
 - *No gate is asked,* since the person is whom a gate would ask. What the plugin does in
   answer it does with its own grants, and the run a message begins is gated as any run.
 - *A plugin has a minute to answer,* and Ctrl-C gives up on it: it is told to stop, and what
@@ -3117,11 +3121,14 @@ The core, the loop and the add-on world are unchanged.
 2. *A summary that fails is not told to the person who asked.* The layer leaves the
    conversation be when the summariser cannot answer, and `compact` stays due, so it is tried
    again before each request until one is written. The failed model call is in the log alone.
-3. *A mode that was changed does not last.* It lives in the add-on's instance, so it is the
-   configured one again when corduroy starts again, when the entry changes, and after a trap:
-   a mode made stricter would then be loosened with no word but `add-on/trapped`. To keep it
-   `approval` would need `state`, a capability it has none of today, and an add-on that imports
-   what an existing agent file does not grant does not start.
+3. *A mode that was changed does not last, and that is meant.* It lives in the add-on's
+   instance, so it is the configured one again when corduroy starts again, when the entry
+   changes, and after a trap. *Decided since* (31 December 2026): it is not kept. The agent
+   file is where a mode is set for good, and one loosened for a task and forgotten is worse
+   than one to set again; to keep it `approval` would also need `state`, which no agent file
+   there is grants it. What was wrong was that a mode made stricter could be loosened with no
+   word of it while the person was there, so the terminal now says so (`lapses`). It says so
+   and does not stop the run: calls after it are held to the agent file's mode.
 4. *A mode is the agent's and not the session's.* `/mode auto` in one conversation is `auto`
    for a sub-agent too, and for what is typed on the page.
 5. *A message said for the person looks like theirs.* `session/typed` comes just before it and
@@ -3139,7 +3146,7 @@ typed, what answered and which message was a plugin's words (by order: 5). So H2
 eighth kind.
 
 **Still to decide.** Whether an agent has this without a switch; whether a changed mode is
-kept, and for a session or the agent; whether the `message` names the plugin whose words it
+a session's or the agent's; whether the `message` names the plugin whose words it
 holds; and whether the page and `acp` list the same commands. The first two are *the
 person's*.
 
