@@ -757,11 +757,12 @@ mkdir -p .corduroy/prompts && printf -- '---\ndescription: Look over a file\narg
 
 Start `corduroy`, type `/help`, then `/look-over README.md`. In an agent with `approval` and
 `compact`, as the default one has, type `/mode` and `/mode approve`, ask for something, then
-`/mode smart`; and after a few messages `/compact`, and ask what you were talking about. Change the file and type it again:
-it is read each time. `corduroy log` shows `session/typed` before the message.
+`/mode smart`; and after a few messages `/compact`, and ask what you were talking about. Change
+`look-over.md` and type its command again: it is read each time. `corduroy log` shows
+`session/typed` before the message.
 
-*Look at:* whether you keep prompts this way, or type them; whether a mode you
-changed should last past this conversation, or hold for it alone; whether the whole prompt should be shown as it is said;
-and whether the page should have the same commands.
+*Look at:* whether you keep prompts this way, or type them; whether a mode you changed should
+last past this conversation, or hold for it alone; whether the whole prompt should be shown as
+it is said; and whether the page should have the same commands.
 
 > Found:

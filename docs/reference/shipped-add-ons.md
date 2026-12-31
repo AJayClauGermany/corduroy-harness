@@ -213,8 +213,9 @@ A file's name is lowercase letters, digits, `-` and `_`, and `.md`; any other is
 end. Front matter may give a `description` (its first line, if not) and an `argument-hint`,
 which `/help` shows. The files are read each time.
 
-Service: `chat-commands`, which answers the person and no plugin. Config: `dir` (`.corduroy/prompts`; a relative path is in the
-workspace). Grants: `fs-read` on that directory.
+Service: `chat-commands`, which answers the person and no plugin. Config: `dir`
+(`.corduroy/prompts`; a relative path is in the workspace). Grants: `fs-read` on that
+directory.
 
 ## today
 
